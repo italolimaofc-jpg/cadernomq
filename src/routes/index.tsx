@@ -23,7 +23,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { questions, attempts, notes, setNote, addQuestions, answer, clearAll } = useStore();
+  const { questions, attempts, notes, setNote, tags, setTags, addQuestions, answer, clearAll } = useStore();
   const extract = useServerFn(extractQuestions);
   const [subject, setSubject] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
@@ -32,16 +32,17 @@ function Index() {
 
   const subjects = useMemo(() => [...new Set(questions.map((q) => q.subject))].sort(), [questions]);
   const list = subject === "Todos" ? questions : questions.filter((q) => q.subject === subject);
-  const [groupBy, setGroupBy] = useState<"nenhum" | "assunto" | "pdf">("assunto");
+  const [groupBy, setGroupBy] = useState<"nenhum" | "assunto" | "pdf" | "etiqueta">("assunto");
   const groups = useMemo(() => {
     if (groupBy === "nenhum") return [["Todas", list]] as [string, typeof list][];
     const m = new Map<string, typeof list>();
     list.forEach((q) => {
-      const k = groupBy === "pdf" ? q.source : q.subject;
-      m.set(k, [...(m.get(k) ?? []), q]);
+      const keys =
+        groupBy === "pdf" ? [q.source] : groupBy === "etiqueta" ? (tags[q.id]?.length ? tags[q.id]! : ["Sem etiqueta"]) : [q.subject];
+      keys.forEach((k) => m.set(k, [...(m.get(k) ?? []), q]));
     });
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [list, groupBy]);
+  }, [list, groupBy, tags]);
   const answered = questions.filter((q) => attempts[q.id]).length;
   const right = questions.filter((q) => attempts[q.id]?.correct).length;
 
@@ -103,9 +104,9 @@ function Index() {
           <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted-foreground">Agrupar:</span>
-            {(["nenhum", "assunto", "pdf"] as const).map((g) => (
+            {(["nenhum", "assunto", "pdf", "etiqueta"] as const).map((g) => (
               <button key={g} onClick={() => setGroupBy(g)} className={cn("chip", groupBy === g && "chip-active")}>
-                {g === "nenhum" ? "Sem grupos" : g === "assunto" ? "Por assunto / área" : "Por PDF"}
+                {g === "nenhum" ? "Sem grupos" : g === "assunto" ? "Por assunto / área" : g === "pdf" ? "Por PDF" : "Por etiqueta"}
               </button>
             ))}
           </div>
@@ -114,7 +115,7 @@ function Index() {
               <details key={name} open className="group-section">
                 {groupBy !== "nenhum" && (
                   <summary className="group-summary">
-                    <span className="font-display text-2xl">{name}</span>
+                    <span className="font-display text-2xl">{groupBy === "etiqueta" && name !== "Sem etiqueta" ? `#${name}` : name}</span>
                     <span className="text-sm text-muted-foreground">
                       {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
                     </span>
@@ -122,7 +123,7 @@ function Index() {
                 )}
                 <div className="mt-4 space-y-6">
                   {qs.map((q, i) => (
-                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} />
+                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} />
                   ))}
                 </div>
               </details>

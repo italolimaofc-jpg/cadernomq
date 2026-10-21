@@ -141,6 +141,14 @@
   .group-summary::before { content: "▾"; color: var(--primary); transition: transform .2s; }
   .group-summary > :first-child { margin-right: auto; }
   .group-section:not([open]) .group-summary::before { transform: rotate(-90deg); }
+  .user-tag { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; padding: .2rem .6rem; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); }
+  .user-tag button { color: var(--muted-foreground); }
+  .user-tag button:hover { color: var(--primary); }
+  .tag-input { background: transparent; border: 1px dashed var(--border); border-radius: 999px; padding: .2rem .7rem; font-size: .8rem; width: 8rem; color: var(--foreground); }
+  .tag-input:focus { outline: none; border-color: var(--primary); }
+  .stat-bar { display: flex; height: .55rem; border-radius: 999px; overflow: hidden; background: var(--muted); }
+  .stat-right { background: var(--success); }
+  .stat-wrong { background: var(--primary); }
   .nav-link { color: var(--muted-foreground); }
   .nav-link[data-status="active"] { color: var(--foreground); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--primary); }
 }

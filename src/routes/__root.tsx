@@ -123,6 +123,7 @@ function RootComponent() {
           <div className="flex gap-5 text-sm">
             <Link to="/" className="nav-link" activeOptions={{ exact: true }}>Questões</Link>
             <Link to="/erros" className="nav-link">Revisar erros</Link>
+            <Link to="/painel" className="nav-link">Painel</Link>
           </div>
         </nav>
         <Outlet />
