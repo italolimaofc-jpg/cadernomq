@@ -3,7 +3,7 @@ import type { ExtractedQuestion } from "./extract.functions";
 
 export type Question = ExtractedQuestion & { id: string; source: string };
 export type Attempt = { selected: string; correct: boolean; at: number };
-type State = { questions: Question[]; attempts: Record<string, Attempt>; notes?: Record<string, string> };
+type State = { questions: Question[]; attempts: Record<string, Attempt>; notes?: Record<string, string>; tags?: Record<string, string[]> };
 
 const KEY = "questoes-app-v1";
 const empty: State = { questions: [], attempts: {} };
@@ -57,7 +57,11 @@ export function useStore() {
     const s = read();
     write({ ...s, notes: { ...(s.notes ?? {}), [id]: text } });
   }, []);
+  const setTags = useCallback((id: string, list: string[]) => {
+    const s = read();
+    write({ ...s, tags: { ...(s.tags ?? {}), [id]: list } });
+  }, []);
   const clearAll = useCallback(() => write({ ...empty }), []);
 
-  return { ...state, notes: state.notes ?? {}, setNote, addQuestions, answer, reset, clearAll };
+  return { ...state, notes: state.notes ?? {}, setNote, tags: state.tags ?? {}, setTags, addQuestions, answer, reset, clearAll };
 }

@@ -10,6 +10,8 @@ export function QuestionCard({
   fresh,
   note,
   onNote,
+  tags,
+  onTags,
 }: {
   q: Question;
   index: number;
@@ -18,6 +20,8 @@ export function QuestionCard({
   fresh?: boolean;
   note?: string;
   onNote?: (t: string) => void;
+  tags?: string[];
+  onTags?: (t: string[]) => void;
 }) {
   const [local, setLocal] = useState<string | null>(null);
   const selected = fresh ? local : (local ?? attempt?.selected ?? null);
@@ -68,6 +72,7 @@ export function QuestionCard({
           )}
         </div>
       )}
+      {onTags && <TagEditor tags={tags ?? []} onTags={onTags} />}
       {onNote && <NoteBox note={note ?? ""} onNote={onNote} />}
     </article>
   );
@@ -116,6 +121,33 @@ function NoteBox({ note, onNote }: { note: string; onNote: (t: string) => void }
         placeholder="Anote dicas, pegadinhas, o raciocínio…"
         onChange={(e) => setText(e.target.value)}
         onBlur={() => onNote(text.trim())}
+      />
+    </div>
+  );
+}
+
+function TagEditor({ tags, onTags }: { tags: string[]; onTags: (t: string[]) => void }) {
+  const [v, setV] = useState("");
+  const add = () => {
+    const t = v.trim();
+    if (t && !tags.includes(t)) onTags([...tags, t]);
+    setV("");
+  };
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-2">
+      {tags.map((t) => (
+        <span key={t} className="user-tag">
+          #{t}
+          <button aria-label={`Remover etiqueta ${t}`} onClick={() => onTags(tags.filter((x) => x !== t))}>×</button>
+        </span>
+      ))}
+      <input
+        className="tag-input"
+        value={v}
+        placeholder="+ etiqueta"
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && add()}
+        onBlur={add}
       />
     </div>
   );

@@ -18,7 +18,7 @@ export const Route = createFileRoute("/erros")({
 });
 
 function Erros() {
-  const { questions, attempts, notes, setNote, answer } = useStore();
+  const { questions, attempts, notes, setNote, tags, setTags, answer } = useStore();
   const [subject, setSubject] = useState("Todos");
   const wrong = useMemo(() => questions.filter((q) => attempts[q.id] && !attempts[q.id].correct), [questions, attempts]);
   // Keep the snapshot so a question answered correctly here stays visible until leaving.
@@ -45,7 +45,7 @@ function Erros() {
           <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
           <div className="space-y-6">
             {list.map((q, i) => (
-              <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} />
+              <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} />
             ))}
           </div>
         </>
