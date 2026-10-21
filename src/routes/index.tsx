@@ -22,10 +22,11 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { questions, attempts, addQuestions, answer, clearAll } = useStore();
+  const { questions, attempts, notes, setNote, addQuestions, answer, clearAll } = useStore();
   const extract = useServerFn(extractQuestions);
   const [subject, setSubject] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
   const subjects = useMemo(() => [...new Set(questions.map((q) => q.subject))].sort(), [questions]);
@@ -36,10 +37,14 @@ function Index() {
   async function onFile(file: File) {
     try {
       setBusy("Lendo o PDF…");
-      const text = await pdfToText(file);
+      setProgress(0);
+      const text = await pdfToText(file, (p) => setProgress(p * 25));
       if (text.length < 20) throw new Error("Não encontramos texto neste PDF (talvez seja escaneado).");
       setBusy("Identificando as questões… isso pode levar um minuto.");
-      const qs = await extract({ data: { text: text.slice(0, 200_000) } });
+      // AI step has no real progress signal: ease toward 95% until it finishes.
+      const timer = setInterval(() => setProgress((p) => p + (95 - p) * 0.04), 500);
+      const qs = await extract({ data: { text: text.slice(0, 200_000) } }).finally(() => clearInterval(timer));
+      setProgress(100);
       if (!qs.length) throw new Error("Nenhuma questão encontrada no PDF.");
       addQuestions(qs, file.name);
       toast.success(`${qs.length} questões adicionadas`);
@@ -68,7 +73,12 @@ function Index() {
           <button className="btn-primary" disabled={!!busy} onClick={() => input.current?.click()}>
             {busy ? "Processando…" : "Enviar PDF"}
           </button>
-          <p className="text-sm text-muted-foreground">{busy ?? `${questions.length} questões · ${answered} respondidas · ${right} acertos`}</p>
+          {busy && (
+            <div className="progress-track" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
+              <div className="progress-fill" style={{ width: `${progress}%` }} />
+            </div>
+          )}
+          <p className="text-sm text-muted-foreground">{busy ? `${Math.round(progress)}% · ` : ""}{busy ?? `${questions.length} questões · ${answered} respondidas · ${right} acertos`}</p>
           {questions.length > 0 && !busy && (
             <button className="self-start text-xs text-muted-foreground underline" onClick={() => confirm("Apagar todas as questões?") && clearAll()}>
               Apagar tudo
@@ -82,7 +92,7 @@ function Index() {
           <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
           <div className="space-y-6">
             {list.map((q, i) => (
-              <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} />
+              <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} />
             ))}
           </div>
         </>

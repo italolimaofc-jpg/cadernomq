@@ -1,4 +1,4 @@
-export async function pdfToText(file: File): Promise<string> {
+export async function pdfToText(file: File, onProgress?: (p: number) => void): Promise<string> {
   const pdfjs = await import("pdfjs-dist");
   const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
@@ -8,6 +8,7 @@ export async function pdfToText(file: File): Promise<string> {
     const page = await doc.getPage(i);
     const c = await page.getTextContent();
     text += c.items.map((it) => ("str" in it ? it.str + (it.hasEOL ? "\n" : " ") : "")).join("") + "\n\n";
+    onProgress?.(i / doc.numPages);
   }
   return text.trim();
 }

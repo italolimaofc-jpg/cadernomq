@@ -66,40 +66,41 @@
 
 :root {
   --radius: 0.5rem;
-  --background: oklch(0.97 0.012 85);
-  --foreground: oklch(0.22 0.02 60);
-  --card: oklch(0.99 0.006 85);
-  --card-foreground: oklch(0.22 0.02 60);
-  --popover: oklch(0.99 0.006 85);
-  --popover-foreground: oklch(0.22 0.02 60);
-  --primary: oklch(0.56 0.15 38);
+  --background: oklch(0.15 0.004 20);
+  --foreground: oklch(0.93 0.005 20);
+  --card: oklch(0.2 0.005 20);
+  --card-foreground: oklch(0.93 0.005 20);
+  --popover: oklch(0.2 0.005 20);
+  --popover-foreground: oklch(0.93 0.005 20);
+  --primary: oklch(0.6 0.21 25);
+  --primary-glow: oklch(0.68 0.22 30);
   --primary-foreground: oklch(0.98 0.01 85);
-  --secondary: oklch(0.93 0.02 85);
-  --secondary-foreground: oklch(0.22 0.02 60);
-  --muted: oklch(0.93 0.02 85);
-  --muted-foreground: oklch(0.5 0.02 60);
-  --accent: oklch(0.93 0.03 70);
-  --accent-foreground: oklch(0.22 0.02 60);
-  --destructive: oklch(0.55 0.2 25);
+  --secondary: oklch(0.26 0.006 20);
+  --secondary-foreground: oklch(0.93 0.005 20);
+  --muted: oklch(0.26 0.006 20);
+  --muted-foreground: oklch(0.65 0.01 20);
+  --accent: oklch(0.28 0.03 25);
+  --accent-foreground: oklch(0.93 0.005 20);
+  --destructive: oklch(0.65 0.2 20);
   --destructive-foreground: oklch(0.98 0.01 85);
-  --success: oklch(0.52 0.12 150);
-  --border: oklch(0.87 0.02 80);
-  --input: oklch(0.87 0.02 80);
-  --ring: oklch(0.56 0.15 38);
+  --success: oklch(0.7 0.15 150);
+  --border: oklch(0.3 0.008 20);
+  --input: oklch(0.3 0.008 20);
+  --ring: oklch(0.6 0.21 25);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.97 0.012 85);
-  --sidebar-foreground: oklch(0.22 0.02 60);
-  --sidebar-primary: oklch(0.56 0.15 38);
+  --sidebar: oklch(0.15 0.004 20);
+  --sidebar-foreground: oklch(0.93 0.005 20);
+  --sidebar-primary: oklch(0.6 0.21 25);
   --sidebar-primary-foreground: oklch(0.98 0.01 85);
-  --sidebar-accent: oklch(0.93 0.02 85);
-  --sidebar-accent-foreground: oklch(0.22 0.02 60);
-  --sidebar-border: oklch(0.87 0.02 80);
-  --sidebar-ring: oklch(0.56 0.15 38);
-  --shadow-paper: 0 1px 0 var(--border), 0 12px 30px -18px oklch(0.3 0.04 60 / 0.35);
+  --sidebar-accent: oklch(0.26 0.006 20);
+  --sidebar-accent-foreground: oklch(0.93 0.005 20);
+  --sidebar-border: oklch(0.3 0.008 20);
+  --sidebar-ring: oklch(0.6 0.21 25);
+  --shadow-paper: 0 1px 0 oklch(1 0 0 / 0.04) inset, 0 18px 40px -20px oklch(0 0 0 / 0.7);
 }
 
 @layer base {
@@ -127,10 +128,14 @@
   .option-wrong .option-letter { color: var(--destructive); }
   .chip { font-size: .85rem; padding: .35rem .9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--card); transition: all .15s; }
   .chip:hover { border-color: var(--primary); }
-  .chip-active { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+  .chip-active { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
   .btn-primary { background: var(--primary); color: var(--primary-foreground); padding: .8rem 1.2rem; border-radius: var(--radius); font-weight: 600; transition: filter .15s; }
   .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
   .btn-primary:disabled { opacity: .6; }
+  .progress-track { height: .5rem; border-radius: 999px; background: var(--muted); overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--primary-glow)); box-shadow: 0 0 12px var(--primary); transition: width .4s ease; }
+  .note-box { width: 100%; resize: vertical; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .8rem; font-size: .9rem; color: var(--foreground); }
+  .note-box:focus { outline: none; border-color: var(--primary); }
   .nav-link { color: var(--muted-foreground); }
   .nav-link[data-status="active"] { color: var(--foreground); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--primary); }
 }
