@@ -1,0 +1,93 @@
+import { useState } from "react";
+import { isCorrect, type Attempt, type Question } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+export function QuestionCard({
+  q,
+  index,
+  attempt,
+  onAnswer,
+  fresh,
+}: {
+  q: Question;
+  index: number;
+  attempt?: Attempt;
+  onAnswer: (letter: string) => void;
+  fresh?: boolean;
+}) {
+  const [local, setLocal] = useState<string | null>(null);
+  const selected = fresh ? local : (local ?? attempt?.selected ?? null);
+  const done = selected !== null;
+
+  return (
+    <article className="paper-card p-6 md:p-8">
+      <header className="mb-4 flex items-center justify-between gap-3">
+        <span className="font-display text-3xl text-primary">{String(index).padStart(2, "0")}</span>
+        <span className="tag">{q.subject}</span>
+      </header>
+      <p className="whitespace-pre-line text-[1.05rem] leading-relaxed">{q.statement}</p>
+      <ul className="mt-5 space-y-2">
+        {q.options.map((o) => {
+          const right = isCorrect(q, o.letter);
+          const picked = selected === o.letter;
+          return (
+            <li key={o.letter}>
+              <button
+                disabled={done}
+                onClick={() => {
+                  setLocal(o.letter);
+                  onAnswer(o.letter);
+                }}
+                className={cn(
+                  "option",
+                  done && right && "option-right",
+                  done && picked && !right && "option-wrong",
+                )}
+              >
+                <span className="option-letter">{o.letter}</span>
+                <span>{o.text}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {done && (
+        <div className="mt-5 border-t border-border pt-4 text-sm">
+          <p className={cn("font-semibold", isCorrect(q, selected) ? "text-success" : "text-destructive")}>
+            {isCorrect(q, selected) ? "Você acertou!" : `Resposta correta: ${q.answer ?? "não informada"}`}
+          </p>
+          {q.explanation && <p className="mt-1 text-muted-foreground">{q.explanation}</p>}
+          {fresh && (
+            <button className="mt-3 text-primary underline underline-offset-4" onClick={() => setLocal(null)}>
+              Tentar de novo
+            </button>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function SubjectFilter({
+  subjects,
+  value,
+  onChange,
+}: {
+  subjects: string[];
+  value: string;
+  onChange: (s: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {["Todos", ...subjects].map((s) => (
+        <button
+          key={s}
+          onClick={() => onChange(s)}
+          className={cn("chip", value === s && "chip-active")}
+        >
+          {s}
+        </button>
+      ))}
+    </div>
+  );
+}
