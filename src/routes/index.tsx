@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { extractQuestions } from "@/lib/extract.functions";
 import { pdfToText } from "@/lib/pdf";
 import { useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
 export const Route = createFileRoute("/")({
@@ -31,6 +32,16 @@ function Index() {
 
   const subjects = useMemo(() => [...new Set(questions.map((q) => q.subject))].sort(), [questions]);
   const list = subject === "Todos" ? questions : questions.filter((q) => q.subject === subject);
+  const [groupBy, setGroupBy] = useState<"nenhum" | "assunto" | "pdf">("assunto");
+  const groups = useMemo(() => {
+    if (groupBy === "nenhum") return [["Todas", list]] as [string, typeof list][];
+    const m = new Map<string, typeof list>();
+    list.forEach((q) => {
+      const k = groupBy === "pdf" ? q.source : q.subject;
+      m.set(k, [...(m.get(k) ?? []), q]);
+    });
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [list, groupBy]);
   const answered = questions.filter((q) => attempts[q.id]).length;
   const right = questions.filter((q) => attempts[q.id]?.correct).length;
 
