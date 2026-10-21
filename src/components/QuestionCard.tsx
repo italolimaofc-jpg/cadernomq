@@ -15,10 +15,10 @@ export function QuestionCard({
 }: {
   q: Question;
   index: number;
-  attempt?: Attempt;
+  attempt?: Attempt | undefined;
   onAnswer: (letter: string) => void;
   fresh?: boolean;
-  note?: string;
+  note?: string | undefined;
   onNote?: (t: string) => void;
   tags?: string[];
   onTags?: (t: string[]) => void;

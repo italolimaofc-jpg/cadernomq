@@ -20,7 +20,7 @@ export const Route = createFileRoute("/erros")({
 function Erros() {
   const { questions, attempts, notes, setNote, tags, setTags, answer } = useStore();
   const [subject, setSubject] = useState("Todos");
-  const wrong = useMemo(() => questions.filter((q) => attempts[q.id] && !attempts[q.id].correct), [questions, attempts]);
+  const wrong = useMemo(() => questions.filter((q) => attempts[q.id] && !attempts[q.id]!.correct), [questions, attempts]);
   // Keep the snapshot so a question answered correctly here stays visible until leaving.
   const [ids] = useState<Set<string>>(() => new Set());
   wrong.forEach((q) => ids.add(q.id));
