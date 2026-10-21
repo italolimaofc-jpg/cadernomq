@@ -90,9 +90,31 @@ function Index() {
       {questions.length > 0 ? (
         <>
           <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
-          <div className="space-y-6">
-            {list.map((q, i) => (
-              <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} />
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Agrupar:</span>
+            {(["nenhum", "assunto", "pdf"] as const).map((g) => (
+              <button key={g} onClick={() => setGroupBy(g)} className={cn("chip", groupBy === g && "chip-active")}>
+                {g === "nenhum" ? "Sem grupos" : g === "assunto" ? "Por assunto / área" : "Por PDF"}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-10">
+            {groups.map(([name, qs]) => (
+              <details key={name} open className="group-section">
+                {groupBy !== "nenhum" && (
+                  <summary className="group-summary">
+                    <span className="font-display text-2xl">{name}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
+                    </span>
+                  </summary>
+                )}
+                <div className="mt-4 space-y-6">
+                  {qs.map((q, i) => (
+                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} />
+                  ))}
+                </div>
+              </details>
             ))}
           </div>
         </>
