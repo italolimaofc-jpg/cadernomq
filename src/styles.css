@@ -138,7 +138,8 @@
   .note-box:focus { outline: none; border-color: var(--primary); }
   .group-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; cursor: pointer; list-style: none; padding-bottom: .6rem; border-bottom: 1px solid var(--border); }
   .group-summary::-webkit-details-marker { display: none; }
-  .group-summary::before { content: "▾"; color: var(--primary); margin-right: .5rem; transition: transform .2s; }
+  .group-summary::before { content: "▾"; color: var(--primary); transition: transform .2s; }
+  .group-summary > :first-child { margin-right: auto; }
   .group-section:not([open]) .group-summary::before { transform: rotate(-90deg); }
   .nav-link { color: var(--muted-foreground); }
   .nav-link[data-status="active"] { color: var(--foreground); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--primary); }
