@@ -8,12 +8,16 @@ export function QuestionCard({
   attempt,
   onAnswer,
   fresh,
+  note,
+  onNote,
 }: {
   q: Question;
   index: number;
   attempt?: Attempt;
   onAnswer: (letter: string) => void;
   fresh?: boolean;
+  note?: string;
+  onNote?: (t: string) => void;
 }) {
   const [local, setLocal] = useState<string | null>(null);
   const selected = fresh ? local : (local ?? attempt?.selected ?? null);
@@ -64,6 +68,7 @@ export function QuestionCard({
           )}
         </div>
       )}
+      {onNote && <NoteBox note={note ?? ""} onNote={onNote} />}
     </article>
   );
 }
@@ -88,6 +93,30 @@ export function SubjectFilter({
           {s}
         </button>
       ))}
+    </div>
+  );
+}
+
+function NoteBox({ note, onNote }: { note: string; onNote: (t: string) => void }) {
+  const [open, setOpen] = useState(!!note);
+  const [text, setText] = useState(note);
+  if (!open)
+    return (
+      <button className="mt-4 text-sm text-muted-foreground hover:text-primary" onClick={() => setOpen(true)}>
+        + Adicionar comentário
+      </button>
+    );
+  return (
+    <div className="mt-5">
+      <label className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Seu comentário</label>
+      <textarea
+        className="note-box"
+        rows={3}
+        value={text}
+        placeholder="Anote dicas, pegadinhas, o raciocínio…"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => onNote(text.trim())}
+      />
     </div>
   );
 }
