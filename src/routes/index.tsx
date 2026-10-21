@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { extractQuestions } from "@/lib/extract.functions";
 import { pdfToText } from "@/lib/pdf";
 import { useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
 export const Route = createFileRoute("/")({
@@ -31,6 +32,16 @@ function Index() {
 
   const subjects = useMemo(() => [...new Set(questions.map((q) => q.subject))].sort(), [questions]);
   const list = subject === "Todos" ? questions : questions.filter((q) => q.subject === subject);
+  const [groupBy, setGroupBy] = useState<"nenhum" | "assunto" | "pdf">("assunto");
+  const groups = useMemo(() => {
+    if (groupBy === "nenhum") return [["Todas", list]] as [string, typeof list][];
+    const m = new Map<string, typeof list>();
+    list.forEach((q) => {
+      const k = groupBy === "pdf" ? q.source : q.subject;
+      m.set(k, [...(m.get(k) ?? []), q]);
+    });
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [list, groupBy]);
   const answered = questions.filter((q) => attempts[q.id]).length;
   const right = questions.filter((q) => attempts[q.id]?.correct).length;
 
@@ -90,9 +101,31 @@ function Index() {
       {questions.length > 0 ? (
         <>
           <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
-          <div className="space-y-6">
-            {list.map((q, i) => (
-              <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} />
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Agrupar:</span>
+            {(["nenhum", "assunto", "pdf"] as const).map((g) => (
+              <button key={g} onClick={() => setGroupBy(g)} className={cn("chip", groupBy === g && "chip-active")}>
+                {g === "nenhum" ? "Sem grupos" : g === "assunto" ? "Por assunto / área" : "Por PDF"}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-10">
+            {groups.map(([name, qs]) => (
+              <details key={name} open className="group-section">
+                {groupBy !== "nenhum" && (
+                  <summary className="group-summary">
+                    <span className="font-display text-2xl">{name}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
+                    </span>
+                  </summary>
+                )}
+                <div className="mt-4 space-y-6">
+                  {qs.map((q, i) => (
+                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} />
+                  ))}
+                </div>
+              </details>
             ))}
           </div>
         </>

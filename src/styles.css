@@ -136,6 +136,11 @@
   .progress-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--primary-glow)); box-shadow: 0 0 12px var(--primary); transition: width .4s ease; }
   .note-box { width: 100%; resize: vertical; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .8rem; font-size: .9rem; color: var(--foreground); }
   .note-box:focus { outline: none; border-color: var(--primary); }
+  .group-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; cursor: pointer; list-style: none; padding-bottom: .6rem; border-bottom: 1px solid var(--border); }
+  .group-summary::-webkit-details-marker { display: none; }
+  .group-summary::before { content: "▾"; color: var(--primary); transition: transform .2s; }
+  .group-summary > :first-child { margin-right: auto; }
+  .group-section:not([open]) .group-summary::before { transform: rotate(-90deg); }
   .nav-link { color: var(--muted-foreground); }
   .nav-link[data-status="active"] { color: var(--foreground); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--primary); }
 }
