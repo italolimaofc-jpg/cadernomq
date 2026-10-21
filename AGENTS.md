@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Questions and attempts persist in browser localStorage (src/lib/store.ts); PDF text is extracted client-side with pdfjs and parsed into questions by an AI server function — no accounts needed.
