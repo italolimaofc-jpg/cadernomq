@@ -1,24 +1,94 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { extractQuestions } from "@/lib/extract.functions";
+import { pdfToText } from "@/lib/pdf";
+import { useStore } from "@/lib/store";
+import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Caderno de Questões — resolva questões do seu PDF" },
+      { name: "description", content: "Envie um PDF de prova e resolva as questões, filtre por assunto e revise seus erros." },
+      { property: "og:title", content: "Caderno de Questões" },
+      { property: "og:description", content: "Transforme PDFs de provas em questões interativas." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
+  const { questions, attempts, addQuestions, answer, clearAll } = useStore();
+  const extract = useServerFn(extractQuestions);
+  const [subject, setSubject] = useState("Todos");
+  const [busy, setBusy] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const subjects = useMemo(() => [...new Set(questions.map((q) => q.subject))].sort(), [questions]);
+  const list = subject === "Todos" ? questions : questions.filter((q) => q.subject === subject);
+  const answered = questions.filter((q) => attempts[q.id]).length;
+  const right = questions.filter((q) => attempts[q.id]?.correct).length;
+
+  async function onFile(file: File) {
+    try {
+      setBusy("Lendo o PDF…");
+      const text = await pdfToText(file);
+      if (text.length < 20) throw new Error("Não encontramos texto neste PDF (talvez seja escaneado).");
+      setBusy("Identificando as questões… isso pode levar um minuto.");
+      const qs = await extract({ data: { text: text.slice(0, 200_000) } });
+      if (!qs.length) throw new Error("Nenhuma questão encontrada no PDF.");
+      addQuestions(qs, file.name);
+      toast.success(`${qs.length} questões adicionadas`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao processar");
+    } finally {
+      setBusy(null);
+      if (input.current) input.current.value = "";
+    }
+  }
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="space-y-10">
+      <section className="grid gap-6 md:grid-cols-[1.4fr_1fr] md:items-end">
+        <div>
+          <h1 className="font-display text-5xl leading-[1.05] md:text-6xl">
+            Seu PDF de prova,<br />
+            <em className="text-primary">pronto para resolver.</em>
+          </h1>
+          <p className="mt-4 max-w-md text-muted-foreground">
+            Envie um arquivo com questões e elas aparecem aqui para você praticar.
+          </p>
+        </div>
+        <div className="paper-card flex flex-col gap-3 p-6">
+          <input ref={input} type="file" accept="application/pdf" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+          <button className="btn-primary" disabled={!!busy} onClick={() => input.current?.click()}>
+            {busy ? "Processando…" : "Enviar PDF"}
+          </button>
+          <p className="text-sm text-muted-foreground">{busy ?? `${questions.length} questões · ${answered} respondidas · ${right} acertos`}</p>
+          {questions.length > 0 && !busy && (
+            <button className="self-start text-xs text-muted-foreground underline" onClick={() => confirm("Apagar todas as questões?") && clearAll()}>
+              Apagar tudo
+            </button>
+          )}
+        </div>
+      </section>
+
+      {questions.length > 0 ? (
+        <>
+          <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
+          <div className="space-y-6">
+            {list.map((q, i) => (
+              <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} />
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="py-16 text-center font-display text-2xl text-muted-foreground">Nenhuma questão ainda. Envie seu primeiro PDF.</p>
+      )}
     </div>
   );
 }
