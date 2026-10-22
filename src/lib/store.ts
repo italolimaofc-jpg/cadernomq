@@ -1,28 +1,65 @@
 import { useEffect, useState, useCallback } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
 import type { ExtractedQuestion } from "./extract.functions";
 
 export type Question = ExtractedQuestion & { id: string; source: string };
 export type Attempt = { selected: string; correct: boolean; at: number };
-type State = { questions: Question[]; attempts: Record<string, Attempt>; notes?: Record<string, string>; tags?: Record<string, string[]> };
+type State = {
+  ready: boolean;
+  session: Session | null;
+  displayName: string | null;
+  questions: Question[];
+  attempts: Record<string, Attempt>;
+  notes: Record<string, string>;
+  tags: Record<string, string[]>;
+};
 
-const KEY = "questoes-app-v1";
-const empty: State = { questions: [], attempts: {} };
+const blank = { questions: [], attempts: {}, notes: {}, tags: {} };
+let state: State = { ready: false, session: null, displayName: null, ...blank };
 const listeners = new Set<() => void>();
-let cache: State | null = null;
+let started = false;
 
-function read(): State {
-  if (cache) return cache;
-  try {
-    cache = JSON.parse(localStorage.getItem(KEY) || "") as State;
-  } catch {
-    cache = { ...empty };
-  }
-  return cache!;
-}
-function write(s: State) {
-  cache = s;
-  localStorage.setItem(KEY, JSON.stringify(s));
+function set(p: Partial<State>) {
+  state = { ...state, ...p };
   listeners.forEach((l) => l());
+}
+
+type Row = {
+  id: string; source: string; subject: string; statement: string;
+  options: unknown; answer: string | null; explanation: string | null;
+  attempt: unknown; note: string | null; tags: string[];
+};
+
+async function load(session: Session | null) {
+  if (!session) return set({ ready: true, session: null, displayName: null, ...blank });
+  set({ session });
+  const [{ data: rows }, { data: prof }] = await Promise.all([
+    supabase.from("questions").select("*").order("created_at"),
+    supabase.from("profiles").select("display_name").eq("id", session.user.id).maybeSingle(),
+  ]);
+  const qs: Question[] = [], attempts: State["attempts"] = {}, notes: State["notes"] = {}, tags: State["tags"] = {};
+  for (const r of (rows ?? []) as Row[]) {
+    qs.push({ id: r.id, source: r.source, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation });
+    if (r.attempt) attempts[r.id] = r.attempt as Attempt;
+    if (r.note) notes[r.id] = r.note;
+    if (r.tags?.length) tags[r.id] = r.tags;
+  }
+  set({ ready: true, displayName: prof?.display_name ?? null, questions: qs, attempts, notes, tags });
+}
+
+function start() {
+  if (started) return;
+  started = true;
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "TOKEN_REFRESHED") return set({ session });
+    if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") void load(session);
+  });
+}
+
+async function patch(id: string, values: Record<string, unknown>) {
+  const { error } = await supabase.from("questions").update(values as never).eq("id", id);
+  if (error) console.error(error);
 }
 
 export function isCorrect(q: Question, letter: string) {
@@ -30,38 +67,46 @@ export function isCorrect(q: Question, letter: string) {
 }
 
 export function useStore() {
-  const [state, setState] = useState<State>(empty);
+  const [s, setS] = useState<State>(state);
   useEffect(() => {
-    const sync = () => setState(read());
-    sync();
+    const sync = () => setS(state);
     listeners.add(sync);
+    start();
+    sync();
     return () => void listeners.delete(sync);
   }, []);
 
-  const addQuestions = useCallback((qs: ExtractedQuestion[], source: string) => {
-    const s = read();
-    const added = qs.map((q) => ({ ...q, source, id: crypto.randomUUID() }));
-    write({ ...s, questions: [...s.questions, ...added] });
+  const addQuestions = useCallback(async (qs: ExtractedQuestion[], source: string) => {
+    const { data, error } = await supabase
+      .from("questions")
+      .insert(qs.map((q) => ({ source, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation })))
+      .select("id, source, subject, statement, options, answer, explanation");
+    if (error) throw new Error("Não foi possível salvar as questões.");
+    set({ questions: [...state.questions, ...((data ?? []) as Question[])] });
   }, []);
   const answer = useCallback((q: Question, selected: string) => {
-    const s = read();
-    write({ ...s, attempts: { ...s.attempts, [q.id]: { selected, correct: isCorrect(q, selected), at: Date.now() } } });
+    const a = { selected, correct: isCorrect(q, selected), at: Date.now() };
+    set({ attempts: { ...state.attempts, [q.id]: a } });
+    void patch(q.id, { attempt: a });
   }, []);
   const reset = useCallback((ids: string[]) => {
-    const s = read();
-    const attempts = { ...s.attempts };
-    ids.forEach((i) => delete attempts[i]);
-    write({ ...s, attempts });
+    const attempts = { ...state.attempts };
+    ids.forEach((i) => { delete attempts[i]; void patch(i, { attempt: null }); });
+    set({ attempts });
   }, []);
   const setNote = useCallback((id: string, text: string) => {
-    const s = read();
-    write({ ...s, notes: { ...(s.notes ?? {}), [id]: text } });
+    set({ notes: { ...state.notes, [id]: text } });
+    void patch(id, { note: text });
   }, []);
   const setTags = useCallback((id: string, list: string[]) => {
-    const s = read();
-    write({ ...s, tags: { ...(s.tags ?? {}), [id]: list } });
+    set({ tags: { ...state.tags, [id]: list } });
+    void patch(id, { tags: list });
   }, []);
-  const clearAll = useCallback(() => write({ ...empty }), []);
+  const clearAll = useCallback(async () => {
+    if (!state.session) return;
+    await supabase.from("questions").delete().eq("user_id", state.session.user.id);
+    set({ ...blank });
+  }, []);
 
-  return { ...state, notes: state.notes ?? {}, setNote, tags: state.tags ?? {}, setTags, addQuestions, answer, reset, clearAll };
+  return { ...s, setNote, setTags, addQuestions, answer, reset, clearAll };
 }

@@ -13,6 +13,9 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
+import { AuthForm } from "@/components/AuthForm";
+import { useStore } from "@/lib/store";
+import { supabase } from "@/integrations/supabase/client";
 
 function NotFoundComponent() {
   return (
@@ -114,19 +117,28 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const { ready, session, displayName } = useStore();
+
+  async function signOut() {
+    await supabase.auth.signOut();
+  }
 
   return (
     <QueryClientProvider client={queryClient}>
       <div className="mx-auto max-w-3xl px-5 pb-24">
-        <nav className="flex items-center justify-between py-6">
+        <nav className="flex flex-wrap items-center justify-between gap-3 py-6">
           <Link to="/" className="font-display text-xl">Caderno<span className="text-primary">.</span></Link>
-          <div className="flex gap-5 text-sm">
-            <Link to="/" className="nav-link" activeOptions={{ exact: true }}>Questões</Link>
-            <Link to="/erros" className="nav-link">Revisar erros</Link>
-            <Link to="/painel" className="nav-link">Painel</Link>
-          </div>
+          {session && (
+            <div className="flex flex-wrap items-center gap-5 text-sm">
+              <Link to="/" className="nav-link" activeOptions={{ exact: true }}>Questões</Link>
+              <Link to="/erros" className="nav-link">Revisar erros</Link>
+              <Link to="/painel" className="nav-link">Painel</Link>
+              <span className="text-muted-foreground">{displayName ?? session.user.email}</span>
+              <button onClick={signOut} className="nav-link">Sair</button>
+            </div>
+          )}
         </nav>
-        <Outlet />
+        {!ready ? <p className="py-16 text-center text-muted-foreground">Carregando…</p> : session ? <Outlet /> : <AuthForm />}
       </div>
       <Toaster richColors position="top-center" />
     </QueryClientProvider>
