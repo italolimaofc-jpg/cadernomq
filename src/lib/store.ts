@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { ExtractedQuestion } from "./extract.functions";
 
 export type Question = ExtractedQuestion & { id: string; source: string };
-/** ms = time spent on the question before answering (capped at 15 min). */
+/** ms = total time spent on the question across attempts (each attempt capped at 15 min). */
 export type Attempt = { selected: string; correct: boolean; at: number; ms?: number };
 export const MAX_MS = 15 * 60_000;
 type State = {
@@ -87,7 +87,7 @@ export function useStore() {
     set({ questions: [...state.questions, ...((data ?? []) as Question[])] });
   }, []);
   const answer = useCallback((q: Question, selected: string, ms?: number) => {
-    const a: Attempt = { selected, correct: isCorrect(q, selected), at: Date.now(), ...(ms ? { ms } : {}) };
+    const a: Attempt = { selected, correct: isCorrect(q, selected), at: Date.now(), ...(ms || state.attempts[q.id]?.ms ? { ms: (state.attempts[q.id]?.ms ?? 0) + (ms ?? 0) } : {}) };
     set({ attempts: { ...state.attempts, [q.id]: a } });
     void patch(q.id, { attempt: a });
   }, []);
