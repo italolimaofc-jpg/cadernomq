@@ -14,7 +14,69 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      profiles: {
+        Row: {
+          created_at: string
+          display_name: string | null
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          display_name?: string | null
+          id: string
+        }
+        Update: {
+          created_at?: string
+          display_name?: string | null
+          id?: string
+        }
+        Relationships: []
+      }
+      questions: {
+        Row: {
+          answer: string | null
+          attempt: Json | null
+          created_at: string
+          explanation: string | null
+          id: string
+          note: string | null
+          options: Json
+          source: string
+          statement: string
+          subject: string
+          tags: string[]
+          user_id: string
+        }
+        Insert: {
+          answer?: string | null
+          attempt?: Json | null
+          created_at?: string
+          explanation?: string | null
+          id?: string
+          note?: string | null
+          options?: Json
+          source: string
+          statement: string
+          subject: string
+          tags?: string[]
+          user_id?: string
+        }
+        Update: {
+          answer?: string | null
+          attempt?: Json | null
+          created_at?: string
+          explanation?: string | null
+          id?: string
+          note?: string | null
+          options?: Json
+          source?: string
+          statement?: string
+          subject?: string
+          tags?: string[]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
