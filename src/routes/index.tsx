@@ -58,7 +58,7 @@ function Index() {
       const qs = await extract({ data: { text: text.slice(0, 200_000) } }).finally(() => clearInterval(timer));
       setProgress(100);
       if (!qs.length) throw new Error("Nenhuma questão encontrada no PDF.");
-      addQuestions(qs, file.name);
+      await addQuestions(qs, file.name);
       toast.success(`${qs.length} questões adicionadas`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao processar");
