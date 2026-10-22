@@ -4,7 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import type { ExtractedQuestion } from "./extract.functions";
 
 export type Question = ExtractedQuestion & { id: string; source: string };
-export type Attempt = { selected: string; correct: boolean; at: number };
+/** ms = time spent on the question before answering (capped at 15 min). */
+export type Attempt = { selected: string; correct: boolean; at: number; ms?: number };
+export const MAX_MS = 15 * 60_000;
 type State = {
   ready: boolean;
   session: Session | null;
@@ -84,8 +86,8 @@ export function useStore() {
     if (error) throw new Error("Não foi possível salvar as questões.");
     set({ questions: [...state.questions, ...((data ?? []) as Question[])] });
   }, []);
-  const answer = useCallback((q: Question, selected: string) => {
-    const a = { selected, correct: isCorrect(q, selected), at: Date.now() };
+  const answer = useCallback((q: Question, selected: string, ms?: number) => {
+    const a: Attempt = { selected, correct: isCorrect(q, selected), at: Date.now(), ...(ms ? { ms } : {}) };
     set({ attempts: { ...state.attempts, [q.id]: a } });
     void patch(q.id, { attempt: a });
   }, []);
