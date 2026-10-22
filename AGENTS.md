@@ -9,4 +9,6 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
-- Questions and attempts persist in browser localStorage (src/lib/store.ts); PDF text is extracted client-side with pdfjs and parsed into questions by an AI server function — no accounts needed.
+- Questions persist per account in Lovable Cloud; PDF text is extracted client-side with pdfjs and parsed into questions by an AI server function.
+- User data (questions, attempts, notes, tags) lives in the Lovable Cloud `questions` table scoped by RLS to the owner; src/lib/store.ts keeps an in-memory cache synced to it — why: data must follow the user's account.
+- Signed-out visitors see the inline AuthForm rendered by __root instead of pages — why: every page needs an account.

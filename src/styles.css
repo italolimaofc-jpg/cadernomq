@@ -127,6 +127,8 @@
   .option-wrong { border-color: var(--destructive); background: color-mix(in oklab, var(--destructive) 10%, var(--background)); }
   .option-wrong .option-letter { color: var(--destructive); }
   .chip { font-size: .85rem; padding: .35rem .9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--card); transition: all .15s; }
+  .auth-input { width: 100%; padding: .6rem .8rem; border-radius: .5rem; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font-size: .9rem; }
+  .auth-input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
   .chip:hover { border-color: var(--primary); }
   .chip-active { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
   .btn-primary { background: var(--primary); color: var(--primary-foreground); padding: .8rem 1.2rem; border-radius: var(--radius); font-weight: 600; transition: filter .15s; }
