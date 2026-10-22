@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { isCorrect, type Attempt, type Question } from "@/lib/store";
+import { useEffect, useRef, useState } from "react";
+import { isCorrect, MAX_MS, type Attempt, type Question } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export function QuestionCard({
@@ -16,7 +16,7 @@ export function QuestionCard({
   q: Question;
   index: number;
   attempt?: Attempt | undefined;
-  onAnswer: (letter: string) => void;
+  onAnswer: (letter: string, ms?: number) => void;
   fresh?: boolean;
   note?: string | undefined;
   onNote?: (t: string) => void;
@@ -26,9 +26,20 @@ export function QuestionCard({
   const [local, setLocal] = useState<string | null>(null);
   const selected = fresh ? local : (local ?? attempt?.selected ?? null);
   const done = selected !== null;
+  // Timer starts when the card first scrolls into view.
+  const ref = useRef<HTMLElement>(null);
+  const seenAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (done || !ref.current) return;
+    const io = new IntersectionObserver(([e]) => {
+      if (e?.isIntersecting && seenAt.current === null) seenAt.current = Date.now();
+    }, { threshold: 0.3 });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [done]);
 
   return (
-    <article className="paper-card p-6 md:p-8">
+    <article ref={ref} className="paper-card p-6 md:p-8">
       <header className="mb-4 flex items-center justify-between gap-3">
         <span className="font-display text-3xl text-primary">{String(index).padStart(2, "0")}</span>
         <span className="tag">{q.subject}</span>
@@ -44,7 +55,9 @@ export function QuestionCard({
                 disabled={done}
                 onClick={() => {
                   setLocal(o.letter);
-                  onAnswer(o.letter);
+                  const ms = seenAt.current ? Math.min(Date.now() - seenAt.current, MAX_MS) : undefined;
+                  seenAt.current = null;
+                  onAnswer(o.letter, ms);
                 }}
                 className={cn(
                   "option",

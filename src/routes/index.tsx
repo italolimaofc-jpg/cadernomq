@@ -123,7 +123,7 @@ function Index() {
                 )}
                 <div className="mt-4 space-y-6">
                   {qs.map((q, i) => (
-                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l) => answer(q, l)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} />
+                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l, ms) => answer(q, l, ms)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} />
                   ))}
                 </div>
               </details>
