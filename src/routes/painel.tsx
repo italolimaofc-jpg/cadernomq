@@ -48,9 +48,9 @@ export function fmtTime(ms: number) {
 
 function Painel() {
   const { questions, attempts, tags } = useStore();
-  const [by, setBy] = useState<"assunto" | "etiqueta">("assunto");
+  const [by, setBy] = useState<"area" | "assunto" | "etiqueta">("area");
   const rows = buildStats(questions, attempts, (q) =>
-    by === "assunto" ? [q.subject] : tags[q.id]?.length ? tags[q.id]! : ["Sem etiqueta"],
+    by === "area" ? [q.area] : by === "assunto" ? [q.subject] : tags[q.id]?.length ? tags[q.id]! : ["Sem etiqueta"],
   );
   const right = questions.filter((q) => attempts[q.id]?.correct).length;
   const wrong = questions.filter((q) => attempts[q.id] && !attempts[q.id]!.correct).length;
@@ -72,9 +72,9 @@ function Painel() {
         ))}
       </div>
       <div className="flex gap-2">
-        {(["assunto", "etiqueta"] as const).map((b) => (
+        {(["area", "assunto", "etiqueta"] as const).map((b) => (
           <button key={b} onClick={() => setBy(b)} className={cn("chip", by === b && "chip-active")}>
-            {b === "assunto" ? "Por assunto / área" : "Por etiqueta"}
+            {b === "area" ? "Por área" : b === "assunto" ? "Por assunto" : "Por etiqueta"}
           </button>
         ))}
       </div>

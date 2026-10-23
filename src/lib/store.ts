@@ -28,7 +28,7 @@ function set(p: Partial<State>) {
 }
 
 type Row = {
-  id: string; source: string; subject: string; statement: string;
+  id: string; source: string; area: string; subject: string; statement: string;
   options: unknown; answer: string | null; explanation: string | null;
   attempt: unknown; note: string | null; tags: string[];
 };
@@ -42,7 +42,7 @@ async function load(session: Session | null) {
   ]);
   const qs: Question[] = [], attempts: State["attempts"] = {}, notes: State["notes"] = {}, tags: State["tags"] = {};
   for (const r of (rows ?? []) as Row[]) {
-    qs.push({ id: r.id, source: r.source, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation });
+    qs.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation });
     if (r.attempt) attempts[r.id] = r.attempt as Attempt;
     if (r.note) notes[r.id] = r.note;
     if (r.tags?.length) tags[r.id] = r.tags;
@@ -81,8 +81,8 @@ export function useStore() {
   const addQuestions = useCallback(async (qs: ExtractedQuestion[], source: string) => {
     const { data, error } = await supabase
       .from("questions")
-      .insert(qs.map((q) => ({ source, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation })))
-      .select("id, source, subject, statement, options, answer, explanation");
+      .insert(qs.map((q) => ({ source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation })))
+      .select("id, source, area, subject, statement, options, answer, explanation");
     if (error) throw new Error("Não foi possível salvar as questões.");
     set({ questions: [...state.questions, ...((data ?? []) as Question[])] });
   }, []);

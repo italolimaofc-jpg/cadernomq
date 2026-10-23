@@ -4,6 +4,7 @@ import { z } from "zod";
 const QuestionSchema = z.object({
   questions: z.array(
     z.object({
+      area: z.string(),
       subject: z.string(),
       statement: z.string(),
       options: z.array(z.object({ letter: z.string(), text: z.string() })),
@@ -30,7 +31,7 @@ export const extractQuestions = createServerFn({ method: "POST" })
     const result = streamText({
       model: provider.responses("openai/gpt-6-astra"),
       instructions:
-        "Você extrai questões de provas a partir de texto de PDF. Para cada questão: identifique o assunto/disciplina (curto, ex.: 'Matemática', 'Direito Constitucional'; em provas de medicina use a área médica, ex.: 'Cardiologia', 'Pediatria', 'Ginecologia e Obstetrícia', 'Cirurgia', 'Medicina Preventiva'; use nomes consistentes entre questões), o enunciado completo, as alternativas (letra e texto; para Certo/Errado use letras 'C' e 'E'), a resposta correta (letra) se houver gabarito no texto, senão resolva você mesmo e informe a letra, e uma explicação breve. Não invente questões.",
+        "Você extrai questões de provas a partir de texto de PDF. Para cada questão: identifique separadamente a ÁREA (grande área/disciplina, ex.: 'Matemática', 'Direito Constitucional'; em medicina a especialidade, ex.: 'Cardiologia', 'Pediatria', 'Ginecologia e Obstetrícia', 'Cirurgia', 'Medicina Preventiva') e o ASSUNTO (tema específico dentro da área, ex.: área 'Cardiologia' e assunto 'Hipertensão arterial'; área 'Matemática' e assunto 'Geometria plana'); use nomes curtos e consistentes entre questões, o enunciado completo, as alternativas (letra e texto; para Certo/Errado use letras 'C' e 'E'), a resposta correta (letra) se houver gabarito no texto, senão resolva você mesmo e informe a letra, e uma explicação breve. Não invente questões.",
       prompt: data.text,
       output: Output.object({ schema: QuestionSchema }),
       providerOptions: {
