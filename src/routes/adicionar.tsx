@@ -33,8 +33,8 @@ function Adicionar() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const options = opts.map((t, i) => ({ letter: LETTERS[i]!, text: t.trim() })).filter((o) => o.text);
-    if (!statement.trim() || options.length < 2) return toast.error("Preencha o enunciado e pelo menos 2 alternativas.");
-    if (!options.some((o) => o.letter === answer)) return toast.error("A resposta correta precisa ter texto.");
+    if (!statement.trim() || options.length < 2) { toast.error("Preencha o enunciado e pelo menos 2 alternativas."); return; }
+    if (!options.some((o) => o.letter === answer)) { toast.error("A resposta correta precisa ter texto."); return; }
     setSaving(true);
     try {
       await addQuestions(
