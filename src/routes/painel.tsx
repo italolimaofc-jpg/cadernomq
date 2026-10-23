@@ -17,7 +17,7 @@ export const Route = createFileRoute("/painel")({
   component: Painel,
 });
 
-type Row = { name: string; total: number; right: number; wrong: number };
+type Row = { name: string; total: number; right: number; wrong: number; ms: number };
 
 export function buildStats(
   questions: Question[],
@@ -27,14 +27,23 @@ export function buildStats(
   const m = new Map<string, Row>();
   for (const q of questions) {
     for (const k of keyOf(q)) {
-      const r = m.get(k) ?? { name: k, total: 0, right: 0, wrong: 0 };
+      const r = m.get(k) ?? { name: k, total: 0, right: 0, wrong: 0, ms: 0 };
       r.total++;
       const a = attempts[q.id];
-      if (a) a.correct ? r.right++ : r.wrong++;
+      if (a) {
+        a.correct ? r.right++ : r.wrong++;
+        r.ms += a.ms ?? 0;
+      }
       m.set(k, r);
     }
   }
   return [...m.values()].sort((a, b) => b.total - a.total);
+}
+
+export function fmtTime(ms: number) {
+  const min = Math.round(ms / 60_000);
+  if (ms > 0 && min === 0) return "<1 min";
+  return min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}min` : `${min} min`;
 }
 
 function Painel() {

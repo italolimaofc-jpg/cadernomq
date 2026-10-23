@@ -133,6 +133,7 @@ function RootComponent() {
               <Link to="/" className="nav-link" activeOptions={{ exact: true }}>Questões</Link>
               <Link to="/erros" className="nav-link">Revisar erros</Link>
               <Link to="/painel" className="nav-link">Painel</Link>
+              <Link to="/adicionar" className="nav-link">Adicionar</Link>
               <span className="text-muted-foreground">{displayName ?? session.user.email}</span>
               <button onClick={signOut} className="nav-link">Sair</button>
             </div>
