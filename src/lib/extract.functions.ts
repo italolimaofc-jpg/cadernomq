@@ -28,8 +28,11 @@ export const extractQuestions = createServerFn({ method: "POST" })
       apiKey,
       headers: { "Lovable-API-Key": apiKey, "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
     });
+    let streamErr: unknown;
     const result = streamText({
       model: provider.responses("openai/gpt-6-astra"),
+      maxRetries: 0,
+      onError: ({ error }) => { streamErr = error; },
       instructions:
         "Você extrai questões de provas a partir de texto de PDF. Para cada questão: identifique separadamente a ÁREA (grande área/disciplina, ex.: 'Matemática', 'Direito Constitucional'; em medicina a especialidade, ex.: 'Cardiologia', 'Pediatria', 'Ginecologia e Obstetrícia', 'Cirurgia', 'Medicina Preventiva') e o ASSUNTO (tema específico dentro da área, ex.: área 'Cardiologia' e assunto 'Hipertensão arterial'; área 'Matemática' e assunto 'Geometria plana'); use nomes curtos e consistentes entre questões, o enunciado completo, as alternativas (letra e texto; para Certo/Errado use letras 'C' e 'E'), a resposta correta (letra) se houver gabarito no texto, senão resolva você mesmo e informe a letra, e uma explicação breve. Não invente questões.",
       prompt: data.text,
@@ -47,10 +50,12 @@ export const extractQuestions = createServerFn({ method: "POST" })
       const out = await result.output;
       return out.questions.filter((q) => q.statement.trim() && q.options.length >= 2);
     } catch (e) {
-      if (NoObjectGeneratedError.isInstance(e)) throw new Error("Não foi possível ler as questões do PDF.");
-      const msg = e instanceof Error ? e.message : String(e);
-      if (msg.includes("402")) throw new Error("Créditos de IA esgotados.");
-      if (msg.includes("429")) throw new Error("Muitas requisições, tente novamente em instantes.");
-      throw new Error("Falha ao processar o PDF: " + msg.slice(0, 200));
+      const err = (streamErr ?? e) as { statusCode?: number; message?: string };
+      const status = err?.statusCode;
+      if (status === 402) throw new Error("Créditos de IA esgotados. Adicione créditos ao seu espaço de trabalho para ler PDFs.");
+      if (status === 403) throw new Error("A IA está bloqueada para este espaço de trabalho (limite ou permissão).");
+      if (status === 429) throw new Error("Muitas requisições, tente novamente em instantes.");
+      if (!streamErr && NoObjectGeneratedError.isInstance(e)) throw new Error("Não foi possível ler as questões do PDF.");
+      throw new Error("Falha ao processar o PDF: " + String(err?.message ?? e).slice(0, 200));
     }
   });
