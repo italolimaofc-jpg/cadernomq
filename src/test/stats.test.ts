@@ -3,7 +3,7 @@ import { buildStats } from "@/routes/painel";
 import type { Question } from "@/lib/store";
 
 const q = (id: string, subject: string) =>
-  ({ id, subject, statement: "", options: [], answer: "A", explanation: null, source: "x.pdf" }) as Question;
+  ({ id, area: subject, subject, statement: "", options: [], answer: "A", explanation: null, source: "x.pdf" }) as Question;
 
 describe("painel por assunto", () => {
   it("conta acertos e erros por assunto", () => {

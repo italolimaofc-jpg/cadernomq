@@ -26,19 +26,22 @@ function Index() {
   const { questions, attempts, notes, setNote, tags, setTags, addQuestions, answer, clearAll } = useStore();
   const extract = useServerFn(extractQuestions);
   const [subject, setSubject] = useState("Todos");
+  const [area, setArea] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
-  const subjects = useMemo(() => [...new Set(questions.map((q) => q.subject))].sort(), [questions]);
-  const list = subject === "Todos" ? questions : questions.filter((q) => q.subject === subject);
-  const [groupBy, setGroupBy] = useState<"nenhum" | "assunto" | "pdf" | "etiqueta">("assunto");
+  const areas = useMemo(() => [...new Set(questions.map((q) => q.area))].sort(), [questions]);
+  const byArea = area === "Todos" ? questions : questions.filter((q) => q.area === area);
+  const subjects = useMemo(() => [...new Set(byArea.map((q) => q.subject))].sort(), [byArea]);
+  const list = subject === "Todos" ? byArea : byArea.filter((q) => q.subject === subject);
+  const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "pdf" | "etiqueta">("area");
   const groups = useMemo(() => {
     if (groupBy === "nenhum") return [["Todas", list]] as [string, typeof list][];
     const m = new Map<string, typeof list>();
     list.forEach((q) => {
       const keys =
-        groupBy === "pdf" ? [q.source] : groupBy === "etiqueta" ? (tags[q.id]?.length ? tags[q.id]! : ["Sem etiqueta"]) : [q.subject];
+        groupBy === "pdf" ? [q.source] : groupBy === "etiqueta" ? (tags[q.id]?.length ? tags[q.id]! : ["Sem etiqueta"]) : groupBy === "area" ? [q.area] : [q.subject];
       keys.forEach((k) => m.set(k, [...(m.get(k) ?? []), q]));
     });
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -101,12 +104,17 @@ function Index() {
 
       {questions.length > 0 ? (
         <>
-          <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
+          <div className="space-y-2">
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">Área</p>
+            <SubjectFilter subjects={areas} value={area} onChange={(a) => { setArea(a); setSubject("Todos"); }} />
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
+            <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
+          </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted-foreground">Agrupar:</span>
-            {(["nenhum", "assunto", "pdf", "etiqueta"] as const).map((g) => (
+            {(["nenhum", "area", "assunto", "pdf", "etiqueta"] as const).map((g) => (
               <button key={g} onClick={() => setGroupBy(g)} className={cn("chip", groupBy === g && "chip-active")}>
-                {g === "nenhum" ? "Sem grupos" : g === "assunto" ? "Por assunto / área" : g === "pdf" ? "Por PDF" : "Por etiqueta"}
+                {g === "nenhum" ? "Sem grupos" : g === "area" ? "Por área" : g === "assunto" ? "Por assunto" : g === "pdf" ? "Por PDF" : "Por etiqueta"}
               </button>
             ))}
           </div>

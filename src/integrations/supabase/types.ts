@@ -35,6 +35,7 @@ export type Database = {
       questions: {
         Row: {
           answer: string | null
+          area: string
           attempt: Json | null
           created_at: string
           explanation: string | null
@@ -49,6 +50,7 @@ export type Database = {
         }
         Insert: {
           answer?: string | null
+          area?: string
           attempt?: Json | null
           created_at?: string
           explanation?: string | null
@@ -63,6 +65,7 @@ export type Database = {
         }
         Update: {
           answer?: string | null
+          area?: string
           attempt?: Json | null
           created_at?: string
           explanation?: string | null

@@ -1,0 +1,1 @@
+ALTER TABLE public.questions ADD COLUMN area text NOT NULL DEFAULT 'Geral';

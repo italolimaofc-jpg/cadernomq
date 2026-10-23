@@ -23,12 +23,14 @@ const LETTERS = ["A", "B", "C", "D", "E"];
 function Adicionar() {
   const { addQuestions, questions } = useStore();
   const [subject, setSubject] = useState("");
+  const [area, setArea] = useState("");
   const [statement, setStatement] = useState("");
   const [opts, setOpts] = useState<string[]>(["", "", "", ""]);
   const [answer, setAnswer] = useState("A");
   const [explanation, setExplanation] = useState("");
   const [saving, setSaving] = useState(false);
   const subjects = [...new Set(questions.map((q) => q.subject))].sort();
+  const areas = [...new Set(questions.map((q) => q.area))].sort();
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -38,7 +40,7 @@ function Adicionar() {
     setSaving(true);
     try {
       await addQuestions(
-        [{ subject: subject.trim() || "Geral", statement: statement.trim(), options, answer, explanation: explanation.trim() || null }],
+        [{ area: area.trim() || "Geral", subject: subject.trim() || area.trim() || "Geral", statement: statement.trim(), options, answer, explanation: explanation.trim() || null }],
         "Adicionadas manualmente",
       );
       toast.success("Questão adicionada");
@@ -55,8 +57,13 @@ function Adicionar() {
       <h1 className="font-display text-5xl">Adicionar questão</h1>
       <div className="paper-card space-y-5 p-6">
         <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Assunto / área</span>
-          <input className="tag-input w-full" list="subjects" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Cardiologia" />
+          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Área</span>
+          <input className="tag-input w-full" list="areas" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Cardiologia" />
+          <datalist id="areas">{areas.map((s) => <option key={s} value={s} />)}</datalist>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Assunto</span>
+          <input className="tag-input w-full" list="subjects" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Hipertensão arterial" />
           <datalist id="subjects">{subjects.map((s) => <option key={s} value={s} />)}</datalist>
         </label>
         <label className="block">

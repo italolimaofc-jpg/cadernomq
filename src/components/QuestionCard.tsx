@@ -42,7 +42,8 @@ export function QuestionCard({
     <article ref={ref} className="paper-card p-6 md:p-8">
       <header className="mb-4 flex items-center justify-between gap-3">
         <span className="font-display text-3xl text-primary">{String(index).padStart(2, "0")}</span>
-        <span className="tag">{q.subject}</span>
+        <span className="tag">{q.area}</span>
+        {q.subject !== q.area && <span className="tag">{q.subject}</span>}
       </header>
       <p className="whitespace-pre-line text-[1.05rem] leading-relaxed">{q.statement}</p>
       <ul className="mt-5 space-y-2">

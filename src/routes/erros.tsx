@@ -25,8 +25,8 @@ function Erros() {
   const [ids] = useState<Set<string>>(() => new Set());
   wrong.forEach((q) => ids.add(q.id));
   const all = questions.filter((q) => ids.has(q.id));
-  const subjects = [...new Set(all.map((q) => q.subject))].sort();
-  const list = subject === "Todos" ? all : all.filter((q) => q.subject === subject);
+  const subjects = [...new Set(all.map((q) => q.area))].sort();
+  const list = subject === "Todos" ? all : all.filter((q) => q.area === subject);
 
   return (
     <div className="space-y-8">
