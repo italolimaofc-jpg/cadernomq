@@ -47,7 +47,7 @@ function Adicionar() {
         "Adicionadas manualmente",
       );
       toast.success("Questão adicionada");
-      setStatement(""); setOpts(["", "", "", ""]); setExplanation(""); setAnswer("A");
+      setStatement(""); setOpts(["", "", "", ""]); setExplanation(""); setAnswer(tf ? "V" : "A");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar");
     } finally {
@@ -77,7 +77,8 @@ function Adicionar() {
         <p className="text-sm text-muted-foreground">Uma lista de questões com enunciado, alternativas, resposta (letra), área, assunto e explicação opcional.</p>
         <pre className="overflow-x-auto rounded bg-muted p-3 text-xs text-muted-foreground">{`[{ "area": "Cardiologia", "assunto": "Hipertensão arterial",
    "enunciado": "Qual…?", "alternativas": ["…", "…", "…"],
-   "resposta": "B", "explicacao": "…" }]`}</pre>
+   "resposta": "B", "explicacao": "…" },
+ { "tipo": "vf", "enunciado": "A afirmação…", "resposta": "V" }]`}</pre>
         <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onJson(e.target.files[0])} />
         <button type="button" className="btn-primary" disabled={saving} onClick={() => jsonInput.current?.click()}>{saving ? "Importando…" : "Enviar JSON"}</button>
       </div>
@@ -125,6 +126,7 @@ function Adicionar() {
             <button type="button" className="text-sm text-muted-foreground hover:text-primary" onClick={() => setOpts([...opts, ""])}>+ alternativa</button>
           )}
         </div>
+        )}
         <label className="block">
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Explicação (opcional)</span>
           <textarea className="note-box" rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
