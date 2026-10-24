@@ -97,6 +97,20 @@ function Adicionar() {
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Enunciado</span>
           <textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} />
         </label>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={cn("chip", !tf && "chip-active")} onClick={() => { setTf(false); setAnswer("A"); }}>Múltipla escolha</button>
+          <button type="button" className={cn("chip", tf && "chip-active")} onClick={() => { setTf(true); setAnswer("V"); }}>Verdadeiro ou Falso</button>
+        </div>
+        {tf ? (
+          <div className="space-y-2">
+            <span className="block text-xs uppercase tracking-widest text-muted-foreground">Resposta correta</span>
+            <div className="flex gap-2">
+              {TF_OPTIONS.map((o) => (
+                <button key={o.letter} type="button" onClick={() => setAnswer(o.letter)} className={cn("chip", answer === o.letter && "chip-active")}>{o.text}</button>
+              ))}
+            </div>
+          </div>
+        ) : (
         <div className="space-y-2">
           <span className="block text-xs uppercase tracking-widest text-muted-foreground">Alternativas (marque a correta)</span>
           {opts.map((t, i) => (
