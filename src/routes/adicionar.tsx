@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { parseQuestionsJson } from "@/lib/json-import";
+import { parseQuestionsJson, TF_OPTIONS } from "@/lib/json-import";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -30,15 +30,16 @@ function Adicionar() {
   const [answer, setAnswer] = useState("A");
   const [explanation, setExplanation] = useState("");
   const [saving, setSaving] = useState(false);
+  const [tf, setTf] = useState(false);
   const jsonInput = useRef<HTMLInputElement>(null);
   const subjects = [...new Set(questions.map((q) => q.subject))].sort();
   const areas = [...new Set(questions.map((q) => q.area))].sort();
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const options = opts.map((t, i) => ({ letter: LETTERS[i]!, text: t.trim() })).filter((o) => o.text);
+    const options = tf ? TF_OPTIONS : opts.map((t, i) => ({ letter: LETTERS[i]!, text: t.trim() })).filter((o) => o.text);
     if (!statement.trim() || options.length < 2) { toast.error("Preencha o enunciado e pelo menos 2 alternativas."); return; }
-    if (!options.some((o) => o.letter === answer)) { toast.error("A resposta correta precisa ter texto."); return; }
+    if (!options.some((o) => o.letter === answer)) { toast.error(tf ? "Marque Verdadeiro ou Falso." : "A resposta correta precisa ter texto."); return; }
     setSaving(true);
     try {
       await addQuestions(
