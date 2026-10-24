@@ -2,6 +2,7 @@ import type { ExtractedQuestion } from "@/lib/extract.functions";
 
 const LETTERS = "ABCDEFGHIJ";
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+export const TF_OPTIONS = [{ letter: "V", text: "Verdadeiro" }, { letter: "F", text: "Falso" }];
 
 /** Accepts an array of questions or { questions: [...] }. Options may be strings or { letter, text }. */
 export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
@@ -13,11 +14,22 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
   list.forEach((q: any, i) => {
     const statement = str(q?.statement ?? q?.enunciado);
     const rawOpts: unknown[] = Array.isArray(q?.options ?? q?.alternativas) ? (q.options ?? q.alternativas) : [];
-    const options = rawOpts
-      .map((o: any, j) => (typeof o === "string" ? { letter: LETTERS[j]!, text: o.trim() } : { letter: str(o?.letter ?? o?.letra).toUpperCase() || LETTERS[j]!, text: str(o?.text ?? o?.texto) }))
-      .filter((o) => o.text);
+    const rawAns = q?.answer ?? q?.resposta;
+    const type = str(q?.type ?? q?.tipo).toLowerCase().replace(/[^a-z]/g, "");
+    const isTF = ["vf", "tf", "verdadeiroefalso", "verdadeirooufalso", "truefalse"].includes(type) || (!rawOpts.length && (typeof rawAns === "boolean" || /^(v|f|verdadeiro|falso|true|false)$/i.test(str(rawAns))));
+    let answer: string | null;
+    let options: { letter: string; text: string }[];
+    if (isTF) {
+      options = TF_OPTIONS;
+      const a = typeof rawAns === "boolean" ? rawAns : str(rawAns).toLowerCase();
+      answer = a === true || ["v", "verdadeiro", "true"].includes(a as string) ? "V" : a === false || ["f", "falso", "false"].includes(a as string) ? "F" : null;
+    } else {
+      options = rawOpts
+        .map((o: any, j) => (typeof o === "string" ? { letter: LETTERS[j]!, text: o.trim() } : { letter: str(o?.letter ?? o?.letra).toUpperCase() || LETTERS[j]!, text: str(o?.text ?? o?.texto) }))
+        .filter((o) => o.text);
+      answer = str(rawAns).toUpperCase() || null;
+    }
     if (!statement || options.length < 2) throw new Error(`Questão ${i + 1}: precisa de enunciado e pelo menos 2 alternativas.`);
-    const answer = str(q?.answer ?? q?.resposta).toUpperCase() || null;
     if (answer && !options.some((o) => o.letter === answer)) throw new Error(`Questão ${i + 1}: resposta "${answer}" não corresponde a nenhuma alternativa.`);
     const area = str(q?.area ?? q?.área) || "Geral";
     out.push({ area, subject: str(q?.subject ?? q?.assunto) || area, statement, options, answer, explanation: str(q?.explanation ?? q?.explicacao ?? q?.explicação) || null });

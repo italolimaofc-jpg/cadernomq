@@ -15,3 +15,15 @@ describe("parseQuestionsJson", () => {
     expect(() => parseQuestionsJson(JSON.stringify([{ statement: "X", options: ["a"] }]))).toThrow();
   });
 });
+
+describe("true/false questions", () => {
+  it("builds V/F options from tipo vf", () => {
+    const [q] = parseQuestionsJson(JSON.stringify([{ tipo: "vf", enunciado: "A terra é redonda.", resposta: "Verdadeiro" }]));
+    expect(q!.options.map((o) => o.letter)).toEqual(["V", "F"]);
+    expect(q!.answer).toBe("V");
+  });
+  it("accepts boolean answer without alternativas", () => {
+    const [q] = parseQuestionsJson(JSON.stringify([{ enunciado: "X", resposta: false }]));
+    expect(q!.answer).toBe("F");
+  });
+});
