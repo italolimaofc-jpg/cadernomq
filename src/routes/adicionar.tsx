@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { parseQuestionsJson } from "@/lib/json-import";
+import { parseQuestionsJson, TF_OPTIONS } from "@/lib/json-import";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -30,15 +30,16 @@ function Adicionar() {
   const [answer, setAnswer] = useState("A");
   const [explanation, setExplanation] = useState("");
   const [saving, setSaving] = useState(false);
+  const [tf, setTf] = useState(false);
   const jsonInput = useRef<HTMLInputElement>(null);
   const subjects = [...new Set(questions.map((q) => q.subject))].sort();
   const areas = [...new Set(questions.map((q) => q.area))].sort();
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const options = opts.map((t, i) => ({ letter: LETTERS[i]!, text: t.trim() })).filter((o) => o.text);
+    const options = tf ? TF_OPTIONS : opts.map((t, i) => ({ letter: LETTERS[i]!, text: t.trim() })).filter((o) => o.text);
     if (!statement.trim() || options.length < 2) { toast.error("Preencha o enunciado e pelo menos 2 alternativas."); return; }
-    if (!options.some((o) => o.letter === answer)) { toast.error("A resposta correta precisa ter texto."); return; }
+    if (!options.some((o) => o.letter === answer)) { toast.error(tf ? "Marque Verdadeiro ou Falso." : "A resposta correta precisa ter texto."); return; }
     setSaving(true);
     try {
       await addQuestions(
@@ -46,7 +47,7 @@ function Adicionar() {
         "Adicionadas manualmente",
       );
       toast.success("Questão adicionada");
-      setStatement(""); setOpts(["", "", "", ""]); setExplanation(""); setAnswer("A");
+      setStatement(""); setOpts(["", "", "", ""]); setExplanation(""); setAnswer(tf ? "V" : "A");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar");
     } finally {
@@ -76,7 +77,8 @@ function Adicionar() {
         <p className="text-sm text-muted-foreground">Uma lista de questões com enunciado, alternativas, resposta (letra), área, assunto e explicação opcional.</p>
         <pre className="overflow-x-auto rounded bg-muted p-3 text-xs text-muted-foreground">{`[{ "area": "Cardiologia", "assunto": "Hipertensão arterial",
    "enunciado": "Qual…?", "alternativas": ["…", "…", "…"],
-   "resposta": "B", "explicacao": "…" }]`}</pre>
+   "resposta": "B", "explicacao": "…" },
+ { "tipo": "vf", "enunciado": "A afirmação…", "resposta": "V" }]`}</pre>
         <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onJson(e.target.files[0])} />
         <button type="button" className="btn-primary" disabled={saving} onClick={() => jsonInput.current?.click()}>{saving ? "Importando…" : "Enviar JSON"}</button>
       </div>
@@ -96,6 +98,20 @@ function Adicionar() {
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Enunciado</span>
           <textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} />
         </label>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={cn("chip", !tf && "chip-active")} onClick={() => { setTf(false); setAnswer("A"); }}>Múltipla escolha</button>
+          <button type="button" className={cn("chip", tf && "chip-active")} onClick={() => { setTf(true); setAnswer("V"); }}>Verdadeiro ou Falso</button>
+        </div>
+        {tf ? (
+          <div className="space-y-2">
+            <span className="block text-xs uppercase tracking-widest text-muted-foreground">Resposta correta</span>
+            <div className="flex gap-2">
+              {TF_OPTIONS.map((o) => (
+                <button key={o.letter} type="button" onClick={() => setAnswer(o.letter)} className={cn("chip", answer === o.letter && "chip-active")}>{o.text}</button>
+              ))}
+            </div>
+          </div>
+        ) : (
         <div className="space-y-2">
           <span className="block text-xs uppercase tracking-widest text-muted-foreground">Alternativas (marque a correta)</span>
           {opts.map((t, i) => (
@@ -110,6 +126,7 @@ function Adicionar() {
             <button type="button" className="text-sm text-muted-foreground hover:text-primary" onClick={() => setOpts([...opts, ""])}>+ alternativa</button>
           )}
         </div>
+        )}
         <label className="block">
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Explicação (opcional)</span>
           <textarea className="note-box" rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
