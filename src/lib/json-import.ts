@@ -1,0 +1,27 @@
+import type { ExtractedQuestion } from "@/lib/extract.functions";
+
+const LETTERS = "ABCDEFGHIJ";
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+
+/** Accepts an array of questions or { questions: [...] }. Options may be strings or { letter, text }. */
+export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
+  let data: unknown;
+  try { data = JSON.parse(raw); } catch { throw new Error("Arquivo JSON inválido."); }
+  const list = Array.isArray(data) ? data : (data as { questions?: unknown })?.questions;
+  if (!Array.isArray(list)) throw new Error('O JSON deve ser uma lista de questões ou { "questions": [...] }.');
+  const out: ExtractedQuestion[] = [];
+  list.forEach((q: any, i) => {
+    const statement = str(q?.statement ?? q?.enunciado);
+    const rawOpts: unknown[] = Array.isArray(q?.options ?? q?.alternativas) ? (q.options ?? q.alternativas) : [];
+    const options = rawOpts
+      .map((o: any, j) => (typeof o === "string" ? { letter: LETTERS[j]!, text: o.trim() } : { letter: str(o?.letter ?? o?.letra).toUpperCase() || LETTERS[j]!, text: str(o?.text ?? o?.texto) }))
+      .filter((o) => o.text);
+    if (!statement || options.length < 2) throw new Error(`Questão ${i + 1}: precisa de enunciado e pelo menos 2 alternativas.`);
+    const answer = str(q?.answer ?? q?.resposta).toUpperCase() || null;
+    if (answer && !options.some((o) => o.letter === answer)) throw new Error(`Questão ${i + 1}: resposta "${answer}" não corresponde a nenhuma alternativa.`);
+    const area = str(q?.area ?? q?.área) || "Geral";
+    out.push({ area, subject: str(q?.subject ?? q?.assunto) || area, statement, options, answer, explanation: str(q?.explanation ?? q?.explicacao ?? q?.explicação) || null });
+  });
+  if (!out.length) throw new Error("Nenhuma questão no arquivo.");
+  return out;
+}
