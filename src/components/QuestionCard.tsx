@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isCorrect, MAX_MS, type Attempt, type Question } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { Pencil, Search } from "lucide-react";
 
 export function QuestionCard({
   q,
@@ -12,6 +13,9 @@ export function QuestionCard({
   onNote,
   tags,
   onTags,
+  selected: checked,
+  onSelect,
+  onEdit,
 }: {
   q: Question;
   index: number;
@@ -22,6 +26,9 @@ export function QuestionCard({
   onNote?: (t: string) => void;
   tags?: string[];
   onTags?: (t: string[]) => void;
+  selected?: boolean;
+  onSelect?: (v: boolean) => void;
+  onEdit?: () => void;
 }) {
   const [local, setLocal] = useState<string | null>(null);
   const selected = fresh ? local : (local ?? attempt?.selected ?? null);
@@ -40,12 +47,21 @@ export function QuestionCard({
 
   return (
     <article ref={ref} className="paper-card p-6 md:p-8">
-      <header className="mb-4 flex items-center justify-between gap-3">
+      <header className="mb-4 flex flex-wrap items-center gap-3">
+        {onSelect && <input type="checkbox" className="h-4 w-4 accent-primary" aria-label="Selecionar questão" checked={!!checked} onChange={(e) => onSelect(e.target.checked)} />}
         <span className="font-display text-3xl text-primary">{String(index).padStart(2, "0")}</span>
         <span className="tag">{q.area}</span>
         {q.subject !== q.area && <span className="tag">{q.subject}</span>}
+        {onEdit && <button className="ml-auto text-muted-foreground hover:text-primary" aria-label="Editar questão" onClick={onEdit}><Pencil className="h-4 w-4" /></button>}
       </header>
       <p className="whitespace-pre-line text-[1.05rem] leading-relaxed">{q.statement}</p>
+      {q.images?.length > 0 && (
+        <div className="mt-4 space-y-3">
+          {q.images.map((src, i) => (
+            <a key={src + i} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`Imagem da questão ${index}`} className="max-h-[28rem] w-auto rounded border border-border" loading="lazy" /></a>
+          ))}
+        </div>
+      )}
       <ul className="mt-5 space-y-2">
         {q.options.map((o) => {
           const right = isCorrect(q, o.letter);
@@ -101,9 +117,15 @@ export function SubjectFilter({
   value: string;
   onChange: (s: string) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const LIMIT = 6;
+  const q = query.trim().toLowerCase();
+  const matches = q ? subjects.filter((s) => s.toLowerCase().includes(q)) : subjects.slice(0, LIMIT);
+  // Keep the active choice visible even when it falls outside the first 6.
+  const shown = value !== "Todos" && !matches.includes(value) ? [...matches, value] : matches;
   return (
-    <div className="flex flex-wrap gap-2">
-      {["Todos", ...subjects].map((s) => (
+    <div className="flex flex-wrap items-center gap-2">
+      {["Todos", ...shown].map((s) => (
         <button
           key={s}
           onClick={() => onChange(s)}
@@ -112,6 +134,12 @@ export function SubjectFilter({
           {s}
         </button>
       ))}
+      {subjects.length > LIMIT && (
+        <label className="flex items-center gap-1 rounded-full border border-border px-3 py-1 text-sm">
+          <Search className="h-4 w-4 text-muted-foreground" />
+          <input className="w-32 bg-transparent outline-none" placeholder={`Buscar (+${subjects.length - LIMIT})`} value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+      )}
     </div>
   );
 }

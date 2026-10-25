@@ -83,10 +83,13 @@ export function useStore() {
     const imgs = await Promise.all(qs.map((q) => Promise.all((q.images ?? []).map(resolveImage))));
     const { data, error } = await supabase
       .from("questions")
-      .insert(qs.map((q, i) => ({ source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation, images: imgs[i]! })))
+      .insert(qs.map((q, i) => ({ source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation, images: imgs[i]!, tags: q.tags ?? [] })))
       .select("id, source, area, subject, statement, options, answer, explanation, images");
     if (error) throw new Error("Não foi possível salvar as questões.");
-    set({ questions: [...state.questions, ...((data ?? []) as Question[])] });
+    const added = (data ?? []) as Question[];
+    const t = { ...state.tags };
+    added.forEach((q, i) => { if (qs[i]?.tags?.length) t[q.id] = qs[i]!.tags!; });
+    set({ questions: [...state.questions, ...added], tags: t });
   }, []);
   const answer = useCallback((q: Question, selected: string, ms?: number) => {
     const a: Attempt = { selected, correct: isCorrect(q, selected), at: Date.now(), ...(ms || state.attempts[q.id]?.ms ? { ms: (state.attempts[q.id]?.ms ?? 0) + (ms ?? 0) } : {}) };

@@ -18,7 +18,7 @@ const QuestionSchema = z.object({
 
 export type ExtractedQuestion = z.infer<typeof QuestionSchema>["questions"][number];
 /** A question ready to be saved (from PDF, JSON or the form). */
-export type NewQuestion = Omit<ExtractedQuestion, "page" | "hasImage"> & { images?: string[] };
+export type NewQuestion = Omit<ExtractedQuestion, "page" | "hasImage"> & { images?: string[]; tags?: string[] };
 
 export const extractQuestions = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ text: z.string().min(20).max(200_000) }).parse(d))

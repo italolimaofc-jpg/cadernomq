@@ -34,7 +34,8 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
     const area = str(q?.area ?? q?.área) || "Geral";
     const rawImgs = q?.images ?? q?.imagens ?? q?.image ?? q?.imagem;
     const images = (Array.isArray(rawImgs) ? rawImgs : rawImgs ? [rawImgs] : []).map(str).filter((u: string) => /^(https?:|data:image\/)/.test(u));
-    out.push({ images, area, subject: str(q?.subject ?? q?.assunto) || area, statement, options, answer, explanation: str(q?.explanation ?? q?.explicacao ?? q?.explicação) || null });
+    const tags = (Array.isArray(q?.tags ?? q?.etiquetas) ? (q.tags ?? q.etiquetas) : []).map(str).filter(Boolean);
+    out.push({ images, tags, area, subject: str(q?.subject ?? q?.assunto) || area, statement, options, answer, explanation: str(q?.explanation ?? q?.explicacao ?? q?.explicação) || null });
   });
   if (!out.length) throw new Error("Nenhuma questão no arquivo.");
   return out;
