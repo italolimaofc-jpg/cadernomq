@@ -15,6 +15,13 @@
       "when": 1792792645616,
       "tag": "0001_add_area",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792886536509,
+      "tag": "0002_question_images",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,3 @@
+ALTER TABLE public.questions ADD COLUMN images text[] NOT NULL DEFAULT '{}'::text[];
+CREATE POLICY "qimg own insert" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'question-images' AND (storage.foldername(name))[1] = auth.uid()::text);
+CREATE POLICY "qimg own delete" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'question-images' AND (storage.foldername(name))[1] = auth.uid()::text);
