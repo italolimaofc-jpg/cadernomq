@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import type { ExtractedQuestion } from "./extract.functions";
+import type { NewQuestion as ExtractedQuestion } from "./extract.functions";
+import { resolveImage } from "./images";
 
-export type Question = ExtractedQuestion & { id: string; source: string };
+export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[] };
 /** ms = total time spent on the question across attempts (each attempt capped at 15 min). */
 export type Attempt = { selected: string; correct: boolean; at: number; ms?: number };
 export const MAX_MS = 15 * 60_000;
@@ -30,7 +31,7 @@ function set(p: Partial<State>) {
 type Row = {
   id: string; source: string; area: string; subject: string; statement: string;
   options: unknown; answer: string | null; explanation: string | null;
-  attempt: unknown; note: string | null; tags: string[];
+  attempt: unknown; note: string | null; tags: string[]; images: string[] | null;
 };
 
 async function load(session: Session | null) {
@@ -42,7 +43,7 @@ async function load(session: Session | null) {
   ]);
   const qs: Question[] = [], attempts: State["attempts"] = {}, notes: State["notes"] = {}, tags: State["tags"] = {};
   for (const r of (rows ?? []) as Row[]) {
-    qs.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation });
+    qs.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [] });
     if (r.attempt) attempts[r.id] = r.attempt as Attempt;
     if (r.note) notes[r.id] = r.note;
     if (r.tags?.length) tags[r.id] = r.tags;
@@ -79,10 +80,11 @@ export function useStore() {
   }, []);
 
   const addQuestions = useCallback(async (qs: ExtractedQuestion[], source: string) => {
+    const imgs = await Promise.all(qs.map((q) => Promise.all((q.images ?? []).map(resolveImage))));
     const { data, error } = await supabase
       .from("questions")
-      .insert(qs.map((q) => ({ source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation })))
-      .select("id, source, area, subject, statement, options, answer, explanation");
+      .insert(qs.map((q, i) => ({ source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation, images: imgs[i]! })))
+      .select("id, source, area, subject, statement, options, answer, explanation, images");
     if (error) throw new Error("Não foi possível salvar as questões.");
     set({ questions: [...state.questions, ...((data ?? []) as Question[])] });
   }, []);
@@ -104,11 +106,22 @@ export function useStore() {
     set({ tags: { ...state.tags, [id]: list } });
     void patch(id, { tags: list });
   }, []);
+  /** Edit fields of several questions at once. */
+  const updateQuestions = useCallback(async (ids: string[], values: Partial<Omit<Question, "id">>) => {
+    const { error } = await supabase.from("questions").update(values as never).in("id", ids);
+    if (error) throw new Error("Não foi possível salvar as alterações.");
+    set({ questions: state.questions.map((q) => (ids.includes(q.id) ? { ...q, ...values } : q)) });
+  }, []);
+  const deleteQuestions = useCallback(async (ids: string[]) => {
+    const { error } = await supabase.from("questions").delete().in("id", ids);
+    if (error) throw new Error("Não foi possível excluir.");
+    set({ questions: state.questions.filter((q) => !ids.includes(q.id)) });
+  }, []);
   const clearAll = useCallback(async () => {
     if (!state.session) return;
     await supabase.from("questions").delete().eq("user_id", state.session.user.id);
     set({ ...blank });
   }, []);
 
-  return { ...s, setNote, setTags, addQuestions, answer, reset, clearAll };
+  return { ...s, setNote, setTags, addQuestions, updateQuestions, deleteQuestions, answer, reset, clearAll };
 }
