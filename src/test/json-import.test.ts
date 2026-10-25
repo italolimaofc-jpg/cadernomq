@@ -27,3 +27,10 @@ describe("true/false questions", () => {
     expect(q!.answer).toBe("F");
   });
 });
+
+describe("json images", () => {
+  it("keeps http and data image links, drops others", () => {
+    const [q] = parseQuestionsJson(JSON.stringify([{ enunciado: "x", alternativas: ["a", "b"], imagens: ["https://e.com/a.png", "data:image/png;base64,AA", "ftp://x"] }]));
+    expect(q!.images).toEqual(["https://e.com/a.png", "data:image/png;base64,AA"]);
+  });
+});

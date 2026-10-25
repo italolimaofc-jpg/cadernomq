@@ -4,6 +4,7 @@ import { parseQuestionsJson, TF_OPTIONS } from "@/lib/json-import";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { ImagePicker } from "@/components/ImagePicker";
 
 export const Route = createFileRoute("/adicionar")({
   head: () => ({
@@ -31,6 +32,7 @@ function Adicionar() {
   const [explanation, setExplanation] = useState("");
   const [saving, setSaving] = useState(false);
   const [tf, setTf] = useState(false);
+  const [images, setImages] = useState<string[]>([]);
   const jsonInput = useRef<HTMLInputElement>(null);
   const subjects = [...new Set(questions.map((q) => q.subject))].sort();
   const areas = [...new Set(questions.map((q) => q.area))].sort();
@@ -43,11 +45,11 @@ function Adicionar() {
     setSaving(true);
     try {
       await addQuestions(
-        [{ area: area.trim() || "Geral", subject: subject.trim() || area.trim() || "Geral", statement: statement.trim(), options, answer, explanation: explanation.trim() || null }],
+        [{ area: area.trim() || "Geral", subject: subject.trim() || area.trim() || "Geral", statement: statement.trim(), options, answer, explanation: explanation.trim() || null, images }],
         "Adicionadas manualmente",
       );
       toast.success("Questão adicionada");
-      setStatement(""); setOpts(["", "", "", ""]); setExplanation(""); setAnswer(tf ? "V" : "A");
+      setStatement(""); setOpts(["", "", "", ""]); setExplanation(""); setImages([]); setAnswer(tf ? "V" : "A");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar");
     } finally {
@@ -77,7 +79,8 @@ function Adicionar() {
         <p className="text-sm text-muted-foreground">Uma lista de questões com enunciado, alternativas, resposta (letra), área, assunto e explicação opcional.</p>
         <pre className="overflow-x-auto rounded bg-muted p-3 text-xs text-muted-foreground">{`[{ "area": "Cardiologia", "assunto": "Hipertensão arterial",
    "enunciado": "Qual…?", "alternativas": ["…", "…", "…"],
-   "resposta": "B", "explicacao": "…" },
+   "resposta": "B", "explicacao": "…",
+   "imagens": ["https://…/ecg.png"] },
  { "tipo": "vf", "enunciado": "A afirmação…", "resposta": "V" }]`}</pre>
         <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onJson(e.target.files[0])} />
         <button type="button" className="btn-primary" disabled={saving} onClick={() => jsonInput.current?.click()}>{saving ? "Importando…" : "Enviar JSON"}</button>
@@ -98,6 +101,10 @@ function Adicionar() {
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Enunciado</span>
           <textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} />
         </label>
+        <div>
+          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Imagens (opcional)</span>
+          <ImagePicker images={images} onChange={setImages} />
+        </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={cn("chip", !tf && "chip-active")} onClick={() => { setTf(false); setAnswer("A"); }}>Múltipla escolha</button>
           <button type="button" className={cn("chip", tf && "chip-active")} onClick={() => { setTf(true); setAnswer("V"); }}>Verdadeiro ou Falso</button>
