@@ -18,7 +18,7 @@ export function EditQuestionDialog({ q, onClose }: { q: Question; onClose: () =>
 
   async function save() {
     const opts = options.filter((o) => o.text.trim());
-    if (!statement.trim() || opts.length < 2) return toast.error("Preencha o enunciado e pelo menos 2 alternativas.");
+    if (!statement.trim() || opts.length < 2) { toast.error("Preencha o enunciado e pelo menos 2 alternativas."); return; }
     setSaving(true);
     try {
       await updateQuestions([q.id], {
