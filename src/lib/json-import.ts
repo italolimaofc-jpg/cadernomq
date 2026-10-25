@@ -1,4 +1,4 @@
-import type { ExtractedQuestion } from "@/lib/extract.functions";
+import type { NewQuestion as ExtractedQuestion } from "@/lib/extract.functions";
 
 const LETTERS = "ABCDEFGHIJ";
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
@@ -32,7 +32,9 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
     if (!statement || options.length < 2) throw new Error(`Questão ${i + 1}: precisa de enunciado e pelo menos 2 alternativas.`);
     if (answer && !options.some((o) => o.letter === answer)) throw new Error(`Questão ${i + 1}: resposta "${answer}" não corresponde a nenhuma alternativa.`);
     const area = str(q?.area ?? q?.área) || "Geral";
-    out.push({ area, subject: str(q?.subject ?? q?.assunto) || area, statement, options, answer, explanation: str(q?.explanation ?? q?.explicacao ?? q?.explicação) || null });
+    const rawImgs = q?.images ?? q?.imagens ?? q?.image ?? q?.imagem;
+    const images = (Array.isArray(rawImgs) ? rawImgs : rawImgs ? [rawImgs] : []).map(str).filter((u: string) => /^(https?:|data:image\/)/.test(u));
+    out.push({ images, area, subject: str(q?.subject ?? q?.assunto) || area, statement, options, answer, explanation: str(q?.explanation ?? q?.explicacao ?? q?.explicação) || null });
   });
   if (!out.length) throw new Error("Nenhuma questão no arquivo.");
   return out;

@@ -10,11 +10,15 @@ const QuestionSchema = z.object({
       options: z.array(z.object({ letter: z.string(), text: z.string() })),
       answer: z.string().nullable(),
       explanation: z.string().nullable(),
+      page: z.number().nullable(),
+      hasImage: z.boolean(),
     }),
   ),
 });
 
 export type ExtractedQuestion = z.infer<typeof QuestionSchema>["questions"][number];
+/** A question ready to be saved (from PDF, JSON or the form). */
+export type NewQuestion = Omit<ExtractedQuestion, "page" | "hasImage"> & { images?: string[] };
 
 export const extractQuestions = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ text: z.string().min(20).max(200_000) }).parse(d))
@@ -34,7 +38,7 @@ export const extractQuestions = createServerFn({ method: "POST" })
       maxRetries: 0,
       onError: ({ error }) => { streamErr = error; },
       instructions:
-        "Você extrai questões de provas a partir de texto de PDF. Para cada questão: identifique separadamente a ÁREA (grande área/disciplina, ex.: 'Matemática', 'Direito Constitucional'; em medicina a especialidade, ex.: 'Cardiologia', 'Pediatria', 'Ginecologia e Obstetrícia', 'Cirurgia', 'Medicina Preventiva') e o ASSUNTO (tema específico dentro da área, ex.: área 'Cardiologia' e assunto 'Hipertensão arterial'; área 'Matemática' e assunto 'Geometria plana'); use nomes curtos e consistentes entre questões, o enunciado completo, as alternativas (letra e texto; para Certo/Errado use letras 'C' e 'E'; para Verdadeiro ou Falso use as alternativas V='Verdadeiro' e F='Falso'), a resposta correta (letra) se houver gabarito no texto, senão resolva você mesmo e informe a letra, e uma explicação breve. Não invente questões.",
+        "Você extrai questões de provas a partir de texto de PDF. Para cada questão: identifique separadamente a ÁREA (grande área/disciplina, ex.: 'Matemática', 'Direito Constitucional'; em medicina a especialidade, ex.: 'Cardiologia', 'Pediatria', 'Ginecologia e Obstetrícia', 'Cirurgia', 'Medicina Preventiva') e o ASSUNTO (tema específico dentro da área, ex.: área 'Cardiologia' e assunto 'Hipertensão arterial'; área 'Matemática' e assunto 'Geometria plana'); use nomes curtos e consistentes entre questões, o enunciado completo, as alternativas (letra e texto; para Certo/Errado use letras 'C' e 'E'; para Verdadeiro ou Falso use as alternativas V='Verdadeiro' e F='Falso'), a resposta correta (letra) se houver gabarito no texto, senão resolva você mesmo e informe a letra, e uma explicação breve. O texto tem marcadores [[PÁGINA n]]: informe em 'page' a página onde a questão começa, e em 'hasImage' true se o enunciado se referir a figura, imagem, gráfico, tabela, ECG, radiografia ou esquema. Não invente questões.",
       prompt: data.text,
       output: Output.object({ schema: QuestionSchema }),
       providerOptions: {
