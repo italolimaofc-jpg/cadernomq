@@ -3,7 +3,12 @@ import { useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { extractQuestions } from "@/lib/extract.functions";
-import { pdfToText } from "@/lib/pdf";
+import { pdfToText, renderPages } from "@/lib/pdf";
+import { uploadImage } from "@/lib/images";
+import { downloadJson } from "@/lib/export";
+import { EditQuestionDialog } from "@/components/EditQuestionDialog";
+import { BulkBar } from "@/components/BulkBar";
+import type { Question } from "@/lib/store";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
@@ -24,6 +29,10 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const { questions, attempts, notes, setNote, tags, setTags, addQuestions, answer, clearAll } = useStore();
+  const [withImages, setWithImages] = useState(true);
+  const [editing, setEditing] = useState<Question | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const toggle = (id: string, v: boolean) => setSel((p) => { const n = new Set(p); v ? n.add(id) : n.delete(id); return n; });
   const extract = useServerFn(extractQuestions);
   const [subject, setSubject] = useState("Todos");
   const [area, setArea] = useState("Todos");
@@ -61,7 +70,16 @@ function Index() {
       const qs = await extract({ data: { text: text.slice(0, 200_000) } }).finally(() => clearInterval(timer));
       setProgress(100);
       if (!qs.length) throw new Error("Nenhuma questão encontrada no PDF.");
-      await addQuestions(qs, file.name);
+      const pageUrls = new Map<number, string>();
+      if (withImages) {
+        const pages = [...new Set(qs.filter((q) => q.hasImage && q.page).map((q) => q.page!))];
+        if (pages.length) {
+          setBusy("Salvando as imagens das páginas…");
+          const blobs = await renderPages(file, pages);
+          for (const [n, b] of blobs) pageUrls.set(n, await uploadImage(b));
+        }
+      }
+      await addQuestions(qs.map(({ page, hasImage, ...q }) => ({ ...q, images: hasImage && page && pageUrls.has(page) ? [pageUrls.get(page)!] : [] })), file.name);
       toast.success(`${qs.length} questões adicionadas`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao processar");
@@ -88,12 +106,21 @@ function Index() {
           <button className="btn-primary" disabled={!!busy} onClick={() => input.current?.click()}>
             {busy ? "Processando…" : "Enviar PDF"}
           </button>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button className={cn("chip", !withImages && "chip-active")} onClick={() => setWithImages(false)}>Só texto</button>
+            <button className={cn("chip", withImages && "chip-active")} onClick={() => setWithImages(true)}>Com imagens</button>
+          </div>
           {busy && (
             <div className="progress-track" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
               <div className="progress-fill" style={{ width: `${progress}%` }} />
             </div>
           )}
           <p className="text-sm text-muted-foreground">{busy ? `${Math.round(progress)}% · ` : ""}{busy ?? `${questions.length} questões · ${answered} respondidas · ${right} acertos`}</p>
+          {questions.length > 0 && !busy && (
+            <button className="self-start text-xs text-muted-foreground underline" onClick={() => downloadJson(questions, tags)}>
+              Exportar banco (JSON)
+            </button>
+          )}
           {questions.length > 0 && !busy && (
             <button className="self-start text-xs text-muted-foreground underline" onClick={() => confirm("Apagar todas as questões?") && clearAll()}>
               Apagar tudo
@@ -118,6 +145,12 @@ function Index() {
               </button>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <button className="chip" onClick={() => setSel(new Set(list.map((q) => q.id)))}>Selecionar todas ({list.length})</button>
+            {list.length > 0 && <button className="chip" onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}>Exportar filtradas</button>}
+          </div>
+          {sel.size > 0 && <BulkBar ids={[...sel]} onDone={() => setSel(new Set())} />}
+          {editing && <EditQuestionDialog q={editing} onClose={() => setEditing(null)} />}
           <div className="space-y-10">
             {groups.map(([name, qs]) => (
               <details key={name} open className="group-section">
@@ -131,7 +164,7 @@ function Index() {
                 )}
                 <div className="mt-4 space-y-6">
                   {qs.map((q, i) => (
-                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l, ms) => answer(q, l, ms)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} />
+                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l, ms) => answer(q, l, ms)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} selected={sel.has(q.id)} onSelect={(v) => toggle(q.id, v)} onEdit={() => setEditing(q)} />
                   ))}
                 </div>
               </details>

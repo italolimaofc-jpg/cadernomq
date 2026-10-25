@@ -40,6 +40,7 @@ export type Database = {
           created_at: string
           explanation: string | null
           id: string
+          images: string[]
           note: string | null
           options: Json
           source: string
@@ -55,6 +56,7 @@ export type Database = {
           created_at?: string
           explanation?: string | null
           id?: string
+          images?: string[]
           note?: string | null
           options?: Json
           source: string
@@ -70,6 +72,7 @@ export type Database = {
           created_at?: string
           explanation?: string | null
           id?: string
+          images?: string[]
           note?: string | null
           options?: Json
           source?: string
