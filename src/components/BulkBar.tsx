@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { useStore } from "@/lib/store";
+import { DIFFICULTIES, useStore } from "@/lib/store";
 import { downloadJson } from "@/lib/export";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -22,6 +22,11 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
       <button className="chip" disabled={!area.trim()} onClick={() => run(() => updateQuestions(ids, { area: area.trim() }), "Área alterada").then(() => setArea(""))}>Aplicar</button>
       <input className="tag-input w-32" placeholder="Novo assunto" value={subject} onChange={(e) => setSubject(e.target.value)} />
       <button className="chip" disabled={!subject.trim()} onClick={() => run(() => updateQuestions(ids, { subject: subject.trim() }), "Assunto alterado").then(() => setSubject(""))}>Aplicar</button>
+      <select className="tag-input w-32 bg-transparent" value="" aria-label="Nova dificuldade" onChange={(e) => { const d = e.target.value; void run(() => updateQuestions(ids, { difficulty: d === "__none" ? null : d }), "Dificuldade alterada"); }}>
+        <option value="" disabled>Dificuldade…</option>
+        {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
+        <option value="__none">Sem dificuldade</option>
+      </select>
       <input className="tag-input w-28" placeholder="+ etiqueta" value={tag} onChange={(e) => setTag(e.target.value)} />
       <button className="chip" disabled={!tag.trim()} onClick={() => run(() => ids.forEach((id) => { const t = tags[id] ?? []; if (!t.includes(tag.trim())) setTags(id, [...t, tag.trim()]); }), "Etiqueta adicionada").then(() => setTag(""))}>Etiquetar</button>
       <button className="chip" onClick={() => run(() => reset(ids), "Marcadas como não respondidas")}>Zerar respostas</button>

@@ -120,11 +120,13 @@ export function QuestionCard({
 
 export function SubjectFilter({
   subjects,
-  value,
+  value = "Todos",
+  multi,
   onChange,
 }: {
   subjects: string[];
-  value: string;
+  value?: string;
+  multi?: string[];
   onChange: (s: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -132,14 +134,15 @@ export function SubjectFilter({
   const q = query.trim().toLowerCase();
   const matches = q ? subjects.filter((s) => s.toLowerCase().includes(q)) : subjects.slice(0, LIMIT);
   // Keep the active choice visible even when it falls outside the first 6.
-  const shown = value !== "Todos" && !matches.includes(value) ? [...matches, value] : matches;
+  const active = multi ?? (value === "Todos" ? [] : [value]);
+  const shown = [...matches, ...active.filter((a) => !matches.includes(a))];
   return (
     <div className="flex flex-wrap items-center gap-2">
       {["Todos", ...shown].map((s) => (
         <button
           key={s}
           onClick={() => onChange(s)}
-          className={cn("chip", value === s && "chip-active")}
+          className={cn("chip", (s === "Todos" ? !active.length : active.includes(s)) && "chip-active")}
         >
           {s}
         </button>
