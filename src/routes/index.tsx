@@ -28,13 +28,13 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { questions, attempts, notes, setNote, tags, setTags, addQuestions, answer, clearAll } = useStore();
+  const { questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, answer, clearAll } = useStore();
   const [withImages, setWithImages] = useState(true);
   const [editing, setEditing] = useState<Question | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const toggle = (id: string, v: boolean) => setSel((p) => { const n = new Set(p); v ? n.add(id) : n.delete(id); return n; });
   const extract = useServerFn(extractQuestions);
-  const [subject, setSubject] = useState("Todos");
+  const [picked, setPicked] = useState<string[]>([]);
   const [area, setArea] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
@@ -43,7 +43,7 @@ function Index() {
   const areas = useMemo(() => [...new Set(questions.map((q) => q.area))].sort(), [questions]);
   const byArea = area === "Todos" ? questions : questions.filter((q) => q.area === area);
   const subjects = useMemo(() => [...new Set(byArea.map((q) => q.subject))].sort(), [byArea]);
-  const list = subject === "Todos" ? byArea : byArea.filter((q) => q.subject === subject);
+  const list = picked.length ? byArea.filter((q) => picked.includes(q.subject)) : byArea;
   const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "pdf" | "etiqueta">("area");
   const groups = useMemo(() => {
     if (groupBy === "nenhum") return [["Todas", list]] as [string, typeof list][];
@@ -133,9 +133,9 @@ function Index() {
         <>
           <div className="space-y-2">
             <p className="text-xs uppercase tracking-widest text-muted-foreground">Área</p>
-            <SubjectFilter subjects={areas} value={area} onChange={(a) => { setArea(a); setSubject("Todos"); }} />
+            <SubjectFilter subjects={areas} value={area} onChange={(a) => { setArea(a); setPicked([]); }} />
             <p className="text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
-            <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
+            <SubjectFilter subjects={subjects} multi={picked} onChange={(s) => setPicked((p) => (s === "Todos" ? [] : p.includes(s) ? p.filter((x) => x !== s) : [...p, s]))} />
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted-foreground">Agrupar:</span>
@@ -156,6 +156,7 @@ function Index() {
               <details key={name} open className="group-section">
                 {groupBy !== "nenhum" && (
                   <summary className="group-summary">
+                    <GroupCheck ids={qs.map((q) => q.id)} sel={sel} onChange={(ids, v) => setSel((p) => { const n = new Set(p); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} />
                     <span className="font-display text-2xl">{groupBy === "etiqueta" && name !== "Sem etiqueta" ? `#${name}` : name}</span>
                     <span className="text-sm text-muted-foreground">
                       {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
@@ -164,7 +165,7 @@ function Index() {
                 )}
                 <div className="mt-4 space-y-6">
                   {qs.map((q, i) => (
-                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l, ms) => answer(q, l, ms)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} selected={sel.has(q.id)} onSelect={(v) => toggle(q.id, v)} onEdit={() => setEditing(q)} />
+                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l, ms) => answer(q, l, ms)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} selected={sel.has(q.id)} onSelect={(v) => toggle(q.id, v)} onEdit={() => setEditing(q)} highlights={highlights[q.id] ?? []} onHighlights={(h) => setHighlights(q.id, h)} />
                   ))}
                 </div>
               </details>
@@ -175,5 +176,20 @@ function Index() {
         <p className="py-16 text-center font-display text-2xl text-muted-foreground">Nenhuma questão ainda. Envie seu primeiro PDF.</p>
       )}
     </div>
+  );
+}
+
+function GroupCheck({ ids, sel, onChange }: { ids: string[]; sel: Set<string>; onChange: (ids: string[], v: boolean) => void }) {
+  const n = ids.filter((i) => sel.has(i)).length;
+  return (
+    <input
+      type="checkbox"
+      className="h-4 w-4 accent-primary"
+      aria-label="Selecionar grupo"
+      checked={n > 0 && n === ids.length}
+      ref={(el) => { if (el) el.indeterminate = n > 0 && n < ids.length; }}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => onChange(ids, e.target.checked)}
+    />
   );
 }

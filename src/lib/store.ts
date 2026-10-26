@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { NewQuestion as ExtractedQuestion } from "./extract.functions";
 import { resolveImage } from "./images";
 
-export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[] };
+export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[]; difficulty?: string | null };
+export const DIFFICULTIES = ["Fácil", "Média", "Difícil"] as const;
 /** ms = total time spent on the question across attempts (each attempt capped at 15 min). */
 export type Attempt = { selected: string; correct: boolean; at: number; ms?: number };
 export const MAX_MS = 15 * 60_000;
@@ -16,9 +17,10 @@ type State = {
   attempts: Record<string, Attempt>;
   notes: Record<string, string>;
   tags: Record<string, string[]>;
+  highlights: Record<string, string[]>;
 };
 
-const blank = { questions: [], attempts: {}, notes: {}, tags: {} };
+const blank = { questions: [], attempts: {}, notes: {}, tags: {}, highlights: {} };
 let state: State = { ready: false, session: null, displayName: null, ...blank };
 const listeners = new Set<() => void>();
 let started = false;
@@ -32,6 +34,7 @@ type Row = {
   id: string; source: string; area: string; subject: string; statement: string;
   options: unknown; answer: string | null; explanation: string | null;
   attempt: unknown; note: string | null; tags: string[]; images: string[] | null;
+  difficulty: string | null; highlights: string[] | null;
 };
 
 async function load(session: Session | null) {
@@ -41,14 +44,15 @@ async function load(session: Session | null) {
     supabase.from("questions").select("*").order("created_at"),
     supabase.from("profiles").select("display_name").eq("id", session.user.id).maybeSingle(),
   ]);
-  const qs: Question[] = [], attempts: State["attempts"] = {}, notes: State["notes"] = {}, tags: State["tags"] = {};
+  const qs: Question[] = [], attempts: State["attempts"] = {}, notes: State["notes"] = {}, tags: State["tags"] = {}, highlights: State["highlights"] = {};
   for (const r of (rows ?? []) as Row[]) {
-    qs.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [] });
+    qs.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [], difficulty: r.difficulty });
+    if (r.highlights?.length) highlights[r.id] = r.highlights;
     if (r.attempt) attempts[r.id] = r.attempt as Attempt;
     if (r.note) notes[r.id] = r.note;
     if (r.tags?.length) tags[r.id] = r.tags;
   }
-  set({ ready: true, displayName: prof?.display_name ?? null, questions: qs, attempts, notes, tags });
+  set({ ready: true, displayName: prof?.display_name ?? null, questions: qs, attempts, notes, tags, highlights });
 }
 
 function start() {
@@ -84,7 +88,7 @@ export function useStore() {
     const { data, error } = await supabase
       .from("questions")
       .insert(qs.map((q, i) => ({ source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation, images: imgs[i]!, tags: q.tags ?? [] })))
-      .select("id, source, area, subject, statement, options, answer, explanation, images");
+      .select("id, source, area, subject, statement, options, answer, explanation, images, difficulty");
     if (error) throw new Error("Não foi possível salvar as questões.");
     const added = (data ?? []) as Question[];
     const t = { ...state.tags };
@@ -109,6 +113,10 @@ export function useStore() {
     set({ tags: { ...state.tags, [id]: list } });
     void patch(id, { tags: list });
   }, []);
+  const setHighlights = useCallback((id: string, list: string[]) => {
+    set({ highlights: { ...state.highlights, [id]: list } });
+    void patch(id, { highlights: list });
+  }, []);
   /** Edit fields of several questions at once. */
   const updateQuestions = useCallback(async (ids: string[], values: Partial<Omit<Question, "id">>) => {
     const { error } = await supabase.from("questions").update(values as never).in("id", ids);
@@ -126,5 +134,5 @@ export function useStore() {
     set({ ...blank });
   }, []);
 
-  return { ...s, setNote, setTags, addQuestions, updateQuestions, deleteQuestions, answer, reset, clearAll };
+  return { ...s, setHighlights, setNote, setTags, addQuestions, updateQuestions, deleteQuestions, answer, reset, clearAll };
 }

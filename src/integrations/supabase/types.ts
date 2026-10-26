@@ -38,7 +38,9 @@ export type Database = {
           area: string
           attempt: Json | null
           created_at: string
+          difficulty: string | null
           explanation: string | null
+          highlights: string[]
           id: string
           images: string[]
           note: string | null
@@ -54,7 +56,9 @@ export type Database = {
           area?: string
           attempt?: Json | null
           created_at?: string
+          difficulty?: string | null
           explanation?: string | null
+          highlights?: string[]
           id?: string
           images?: string[]
           note?: string | null
@@ -70,7 +74,9 @@ export type Database = {
           area?: string
           attempt?: Json | null
           created_at?: string
+          difficulty?: string | null
           explanation?: string | null
+          highlights?: string[]
           id?: string
           images?: string[]
           note?: string | null

@@ -154,3 +154,10 @@
   .nav-link { color: var(--muted-foreground); }
   .nav-link[data-status="active"] { color: var(--foreground); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--primary); }
 }
+
+.hl-mark { background: oklch(0.88 0.17 95 / 0.55); color: inherit; border-radius: 2px; padding: 0 1px; cursor: pointer; }
+.hl-menu { position: fixed; z-index: 50; transform: translate(-50%, calc(-100% - 6px)); display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 0.8rem; border-radius: 6px; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); box-shadow: 0 4px 14px oklch(0 0 0 / 0.4); }
+.diff-facil { color: oklch(0.75 0.15 150); }
+.diff-media { color: oklch(0.8 0.15 85); }
+.diff-dificil { color: var(--primary); }
+.option .select-text { user-select: text; }

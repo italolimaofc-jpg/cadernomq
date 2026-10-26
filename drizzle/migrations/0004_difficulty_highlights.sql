@@ -1,0 +1,1 @@
+ALTER TABLE public.questions ADD COLUMN IF NOT EXISTS difficulty text, ADD COLUMN IF NOT EXISTS highlights text[] NOT NULL DEFAULT '{}';

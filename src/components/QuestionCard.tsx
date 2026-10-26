@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { isCorrect, MAX_MS, type Attempt, type Question } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Pencil, Search } from "lucide-react";
+import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 
 export function QuestionCard({
   q,
@@ -16,6 +17,8 @@ export function QuestionCard({
   selected: checked,
   onSelect,
   onEdit,
+  highlights,
+  onHighlights,
 }: {
   q: Question;
   index: number;
@@ -29,7 +32,10 @@ export function QuestionCard({
   selected?: boolean;
   onSelect?: (v: boolean) => void;
   onEdit?: () => void;
+  highlights?: string[];
+  onHighlights?: (h: string[]) => void;
 }) {
+  const hl = highlights ?? [];
   const [local, setLocal] = useState<string | null>(null);
   const selected = fresh ? local : (local ?? attempt?.selected ?? null);
   const done = selected !== null;
@@ -52,9 +58,11 @@ export function QuestionCard({
         <span className="font-display text-3xl text-primary">{String(index).padStart(2, "0")}</span>
         <span className="tag">{q.area}</span>
         {q.subject !== q.area && <span className="tag">{q.subject}</span>}
+        {q.difficulty && <span className={cn("tag", "diff-" + q.difficulty.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase())}>{q.difficulty}</span>}
         {onEdit && <button className="ml-auto text-muted-foreground hover:text-primary" aria-label="Editar questão" onClick={onEdit}><Pencil className="h-4 w-4" /></button>}
       </header>
-      <p className="whitespace-pre-line text-[1.05rem] leading-relaxed">{q.statement}</p>
+      <HighlightZone hl={hl} onChange={(h) => onHighlights?.(h)}>
+      <p className="whitespace-pre-line text-[1.05rem] leading-relaxed"><Marked text={q.statement} hl={hl} /></p>
       {q.images?.length > 0 && (
         <div className="mt-4 space-y-3">
           {q.images.map((src, i) => (
@@ -71,6 +79,7 @@ export function QuestionCard({
               <button
                 disabled={done}
                 onClick={() => {
+                  if (hasSelection()) return;
                   setLocal(o.letter);
                   const ms = seenAt.current ? Math.min(Date.now() - seenAt.current, MAX_MS) : undefined;
                   seenAt.current = null;
@@ -83,12 +92,13 @@ export function QuestionCard({
                 )}
               >
                 <span className="option-letter">{o.letter}</span>
-                <span>{o.text}</span>
+                <span className="select-text"><Marked text={o.text} hl={hl} /></span>
               </button>
             </li>
           );
         })}
       </ul>
+      </HighlightZone>
       {done && (
         <div className="mt-5 border-t border-border pt-4 text-sm">
           <p className={cn("font-semibold", isCorrect(q, selected) ? "text-success" : "text-destructive")}>
@@ -110,11 +120,13 @@ export function QuestionCard({
 
 export function SubjectFilter({
   subjects,
-  value,
+  value = "Todos",
+  multi,
   onChange,
 }: {
   subjects: string[];
-  value: string;
+  value?: string;
+  multi?: string[];
   onChange: (s: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -122,14 +134,15 @@ export function SubjectFilter({
   const q = query.trim().toLowerCase();
   const matches = q ? subjects.filter((s) => s.toLowerCase().includes(q)) : subjects.slice(0, LIMIT);
   // Keep the active choice visible even when it falls outside the first 6.
-  const shown = value !== "Todos" && !matches.includes(value) ? [...matches, value] : matches;
+  const active = multi ?? (value === "Todos" ? [] : [value]);
+  const shown = [...matches, ...active.filter((a) => !matches.includes(a))];
   return (
     <div className="flex flex-wrap items-center gap-2">
       {["Todos", ...shown].map((s) => (
         <button
           key={s}
           onClick={() => onChange(s)}
-          className={cn("chip", value === s && "chip-active")}
+          className={cn("chip", (s === "Todos" ? !active.length : active.includes(s)) && "chip-active")}
         >
           {s}
         </button>
