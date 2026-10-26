@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useStore, type Question } from "@/lib/store";
+import { DIFFICULTIES, useStore, type Question } from "@/lib/store";
 import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ export function EditQuestionDialog({ q, onClose }: { q: Question; onClose: () =>
   const [options, setOptions] = useState(q.options);
   const [answer, setAnswer] = useState(q.answer ?? "");
   const [explanation, setExplanation] = useState(q.explanation ?? "");
+  const [difficulty, setDifficulty] = useState(q.difficulty ?? "");
   const [images, setImages] = useState(q.images);
   const [saving, setSaving] = useState(false);
 
@@ -23,7 +24,7 @@ export function EditQuestionDialog({ q, onClose }: { q: Question; onClose: () =>
     try {
       await updateQuestions([q.id], {
         area: area.trim() || "Geral", subject: subject.trim() || area.trim() || "Geral", statement: statement.trim(),
-        options: opts, answer: answer || null, explanation: explanation.trim() || null, images,
+        options: opts, answer: answer || null, explanation: explanation.trim() || null, images, difficulty: difficulty || null,
       });
       toast.success("Questão atualizada");
       onClose();
@@ -41,6 +42,12 @@ export function EditQuestionDialog({ q, onClose }: { q: Question; onClose: () =>
             <Field label="Área"><input className="tag-input w-full" value={area} onChange={(e) => setArea(e.target.value)} /></Field>
             <Field label="Assunto"><input className="tag-input w-full" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
           </div>
+          <Field label="Dificuldade">
+            <select className="tag-input w-full bg-transparent" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+              <option value="">Não definida</option>
+              {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </Field>
           <Field label="Enunciado"><textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} /></Field>
           <Field label="Imagens"><ImagePicker images={images} onChange={setImages} /></Field>
           <Field label="Alternativas (marque a correta)">
