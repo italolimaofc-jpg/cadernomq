@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdicionarRouteImport } from './routes/adicionar'
 import { Route as ErrosRouteImport } from './routes/erros'
 import { Route as PainelRouteImport } from './routes/painel'
+import { Route as SimuladoRouteImport } from './routes/simulado'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const PainelRoute = PainelRouteImport.update({
   path: '/painel',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SimuladoRoute = SimuladoRouteImport.update({
+  id: '/simulado',
+  path: '/simulado',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/adicionar': typeof AdicionarRoute
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
+  '/simulado': typeof SimuladoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/adicionar': typeof AdicionarRoute
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
+  '/simulado': typeof SimuladoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,14 @@ export interface FileRoutesById {
   '/adicionar': typeof AdicionarRoute
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
+  '/simulado': typeof SimuladoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/adicionar' | '/erros' | '/painel'
+  fullPaths: '/' | '/adicionar' | '/erros' | '/painel' | '/simulado'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/adicionar' | '/erros' | '/painel'
-  id: '__root__' | '/' | '/adicionar' | '/erros' | '/painel'
+  to: '/' | '/adicionar' | '/erros' | '/painel' | '/simulado'
+  id: '__root__' | '/' | '/adicionar' | '/erros' | '/painel' | '/simulado'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +76,7 @@ export interface RootRouteChildren {
   AdicionarRoute: typeof AdicionarRoute
   ErrosRoute: typeof ErrosRoute
   PainelRoute: typeof PainelRoute
+  SimuladoRoute: typeof SimuladoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +109,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PainelRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/simulado': {
+      id: '/simulado'
+      path: '/simulado'
+      fullPath: '/simulado'
+      preLoaderRoute: typeof SimuladoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +124,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdicionarRoute: AdicionarRoute,
   ErrosRoute: ErrosRoute,
   PainelRoute: PainelRoute,
+  SimuladoRoute: SimuladoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
