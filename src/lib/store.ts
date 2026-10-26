@@ -69,6 +69,14 @@ async function patch(id: string, values: Record<string, unknown>) {
   if (error) console.error(error);
 }
 
+export type QType = "Discursivas" | "Fechadas" | "V/F";
+export const QTYPES: QType[] = ["Fechadas", "V/F", "Discursivas"];
+export function questionType(q: Pick<Question, "options">): QType {
+  if (q.options.length < 2) return "Discursivas";
+  const l = q.options.map((o) => o.letter.toUpperCase()).sort().join("");
+  return l === "FV" ? "V/F" : "Fechadas";
+}
+
 export function isCorrect(q: Question, letter: string) {
   return !!q.answer && q.answer.trim().toUpperCase() === letter.trim().toUpperCase();
 }

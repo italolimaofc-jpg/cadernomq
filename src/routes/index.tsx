@@ -9,7 +9,7 @@ import { downloadJson } from "@/lib/export";
 import { EditQuestionDialog } from "@/components/EditQuestionDialog";
 import { BulkBar } from "@/components/BulkBar";
 import type { Question } from "@/lib/store";
-import { useStore } from "@/lib/store";
+import { QTYPES, questionType, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
@@ -43,7 +43,9 @@ function Index() {
   const areas = useMemo(() => [...new Set(questions.map((q) => q.area))].sort(), [questions]);
   const byArea = area === "Todos" ? questions : questions.filter((q) => q.area === area);
   const subjects = useMemo(() => [...new Set(byArea.map((q) => q.subject))].sort(), [byArea]);
-  const list = picked.length ? byArea.filter((q) => picked.includes(q.subject)) : byArea;
+  const [types, setTypes] = useState<string[]>([]);
+  const byType = types.length ? byArea.filter((q) => types.includes(questionType(q))) : byArea;
+  const list = picked.length ? byType.filter((q) => picked.includes(q.subject)) : byArea;
   const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "pdf" | "etiqueta">("area");
   const groups = useMemo(() => {
     if (groupBy === "nenhum") return [["Todas", list]] as [string, typeof list][];
@@ -134,6 +136,8 @@ function Index() {
           <div className="space-y-2">
             <p className="text-xs uppercase tracking-widest text-muted-foreground">Área</p>
             <SubjectFilter subjects={areas} value={area} onChange={(a) => { setArea(a); setPicked([]); }} />
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">Tipo</p>
+            <SubjectFilter subjects={QTYPES} multi={types} onChange={(t) => setTypes((p) => (t === "Todos" ? [] : p.includes(t) ? p.filter((x) => x !== t) : [...p, t]))} />
             <p className="text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
             <SubjectFilter subjects={subjects} multi={picked} onChange={(s) => setPicked((p) => (s === "Todos" ? [] : p.includes(s) ? p.filter((x) => x !== s) : [...p, s]))} />
           </div>
