@@ -132,6 +132,7 @@ function RootComponent() {
             <div className="flex flex-wrap items-center gap-5 text-sm">
               <Link to="/" className="nav-link" activeOptions={{ exact: true }}>Questões</Link>
               <Link to="/erros" className="nav-link">Revisar erros</Link>
+              <Link to="/simulado" className="nav-link">Simulado</Link>
               <Link to="/painel" className="nav-link">Painel</Link>
               <Link to="/adicionar" className="nav-link">Adicionar</Link>
               <span className="text-muted-foreground">{displayName ?? session.user.email}</span>
