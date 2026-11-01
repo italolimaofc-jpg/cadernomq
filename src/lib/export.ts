@@ -1,4 +1,5 @@
 import type { Question } from "./store";
+import { taxonomy } from "./filters";
 
 /** Same shape the JSON importer reads, so another user can import the file directly. */
 export function toExportJson(qs: Question[], tags: Record<string, string[]> = {}) {
@@ -13,6 +14,15 @@ export function downloadJson(qs: Question[], tags: Record<string, string[]>, nam
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export function downloadTaxonomy(qs: Question[]) {
+  const blob = new Blob([JSON.stringify(taxonomy(qs), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "areas-e-assuntos.json";
   a.click();
   URL.revokeObjectURL(a.href);
 }
