@@ -5,11 +5,12 @@ import { toast } from "sonner";
 import { extractQuestions } from "@/lib/extract.functions";
 import { pdfToText, renderPages } from "@/lib/pdf";
 import { uploadImage } from "@/lib/images";
-import { downloadJson } from "@/lib/export";
+import { downloadJson, downloadTaxonomy } from "@/lib/export";
+import { filterQuestions, sortQuestions, SORTS, STATUSES, type Sort, type Status } from "@/lib/filters";
 import { EditQuestionDialog } from "@/components/EditQuestionDialog";
 import { BulkBar } from "@/components/BulkBar";
 import type { Question } from "@/lib/store";
-import { QTYPES, questionType, useStore } from "@/lib/store";
+import { QTYPES, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
