@@ -44,8 +44,12 @@ function Index() {
   const byArea = area === "Todos" ? questions : questions.filter((q) => q.area === area);
   const subjects = useMemo(() => [...new Set(byArea.map((q) => q.subject))].sort(), [byArea]);
   const [types, setTypes] = useState<string[]>([]);
-  const byType = types.length ? byArea.filter((q) => types.includes(questionType(q))) : byArea;
-  const list = picked.length ? byType.filter((q) => picked.includes(q.subject)) : byArea;
+  const [status, setStatus] = useState<Status>("Todas");
+  const [sort, setSort] = useState<Sort>("padrao");
+  const list = useMemo(
+    () => sortQuestions(filterQuestions(questions, attempts, { area, types, subjects: picked, status }), attempts, sort),
+    [questions, attempts, area, types, picked, status, sort],
+  );
   const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "pdf" | "etiqueta">("area");
   const groups = useMemo(() => {
     if (groupBy === "nenhum") return [["Todas", list]] as [string, typeof list][];
@@ -140,6 +144,12 @@ function Index() {
             <SubjectFilter subjects={QTYPES} multi={types} onChange={(t) => setTypes((p) => (t === "Todos" ? [] : p.includes(t) ? p.filter((x) => x !== t) : [...p, t]))} />
             <p className="text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
             <SubjectFilter subjects={subjects} multi={picked} onChange={(s) => setPicked((p) => (s === "Todos" ? [] : p.includes(s) ? p.filter((x) => x !== s) : [...p, s]))} />
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">Status</p>
+            <div className="flex flex-wrap gap-2 text-sm">
+              {STATUSES.map((s) => (
+                <button key={s} onClick={() => setStatus(s)} className={cn("chip", status === s && "chip-active")}>{s}</button>
+              ))}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted-foreground">Agrupar:</span>
@@ -150,8 +160,15 @@ function Index() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm">
+            <label className="flex items-center gap-2">
+              <span className="text-muted-foreground">Ordenar:</span>
+              <select className="chip bg-background" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
             <button className="chip" onClick={() => setSel(new Set(list.map((q) => q.id)))}>Selecionar todas ({list.length})</button>
             {list.length > 0 && <button className="chip" onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}>Exportar filtradas</button>}
+            <button className="chip" onClick={() => downloadTaxonomy(questions)}>Exportar assuntos/áreas</button>
           </div>
           {sel.size > 0 && <BulkBar ids={[...sel]} onDone={() => setSel(new Set())} />}
           {editing && <EditQuestionDialog q={editing} onClose={() => setEditing(null)} />}
