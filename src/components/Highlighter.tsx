@@ -1,17 +1,46 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Highlighter as HlIcon, X } from "lucide-react";
 
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Highlights are stored as "field:start:end" (field = "s" for statement or the option letter). Legacy entries are plain text. */
+type Span = { start: number; end: number; key: string };
+const parse = (h: string) => { const m = /^([^:]+):(\d+):(\d+)$/.exec(h); return m ? { field: m[1]!, start: +m[2]!, end: +m[3]! } : null; };
 
-/** Wraps every saved highlighted phrase inside `text` with <mark data-hl>. */
-export function Marked({ text, hl }: { text: string; hl: string[] }) {
-  const list = hl.filter(Boolean).sort((a, b) => b.length - a.length);
-  if (!list.length) return <>{text}</>;
-  const parts = text.split(new RegExp(`(${list.map(esc).join("|")})`, "g"));
-  return <>{parts.map((p, i) => (list.includes(p) ? <mark key={i} data-hl={p} className="hl-mark">{p}</mark> : p))}</>;
+function spansFor(text: string, field: string, hl: string[]): Span[] {
+  const out: Span[] = [];
+  for (const h of hl) {
+    const p = parse(h);
+    if (p) { if (p.field === field && p.end <= text.length && p.start < p.end) out.push({ start: p.start, end: p.end, key: h }); }
+    else if (h) { const i = text.indexOf(h); if (i >= 0) out.push({ start: i, end: i + h.length, key: h }); }
+  }
+  out.sort((a, b) => a.start - b.start);
+  const merged: Span[] = [];
+  for (const s of out) { const last = merged[merged.length - 1]; if (last && s.start < last.end) continue; merged.push(s); }
+  return merged;
 }
 
-type Menu = { x: number; y: number; text: string; remove: boolean };
+/** Renders text with only the exact saved ranges marked. */
+export function Marked({ text, hl, field }: { text: string; hl: string[]; field: string }) {
+  const spans = spansFor(text, field, hl);
+  const parts: ReactNode[] = [];
+  let pos = 0;
+  spans.forEach((s, i) => {
+    if (s.start > pos) parts.push(text.slice(pos, s.start));
+    parts.push(<mark key={i} data-hl={s.key} className="hl-mark">{text.slice(s.start, s.end)}</mark>);
+    pos = s.end;
+  });
+  parts.push(text.slice(pos));
+  return <span data-hl-field={field}>{parts}</span>;
+}
+
+/** Character offset of (node, offset) inside container. */
+function offsetIn(container: Node, node: Node, offset: number) {
+  const r = document.createRange();
+  r.selectNodeContents(container);
+  r.setEnd(node, offset);
+  return r.toString().length;
+}
+
+type Menu = { x: number; y: number; key: string; remove: boolean };
 
 /** Shows a floating "Destacar" / "Remover destaque" menu for text selected inside children. */
 export function HighlightZone({ hl, onChange, children }: { hl: string[]; onChange: (h: string[]) => void; children: ReactNode }) {
@@ -26,21 +55,30 @@ export function HighlightZone({ hl, onChange, children }: { hl: string[]; onChan
 
   const onUp = (e: React.MouseEvent) => {
     const sel = window.getSelection();
-    const text = sel?.toString().trim() ?? "";
-    if (text.length >= 2 && sel && ref.current?.contains(sel.anchorNode)) {
-      const r = sel.getRangeAt(0).getBoundingClientRect();
-      return setMenu({ x: r.left + r.width / 2, y: r.top, text, remove: hl.includes(text) });
+    if (sel && sel.rangeCount && sel.toString().trim().length >= 2 && ref.current?.contains(sel.anchorNode)) {
+      const range = sel.getRangeAt(0);
+      const el = (n: Node) => (n.nodeType === 1 ? (n as Element) : n.parentElement);
+      const fs = el(range.startContainer)?.closest("[data-hl-field]");
+      const fe = el(range.endContainer)?.closest("[data-hl-field]");
+      if (fs && fs === fe) {
+        const start = offsetIn(fs, range.startContainer, range.startOffset);
+        const end = offsetIn(fs, range.endContainer, range.endOffset);
+        if (end > start) {
+          const r = range.getBoundingClientRect();
+          return setMenu({ x: r.left + r.width / 2, y: r.top, key: `${fs.getAttribute("data-hl-field")}:${start}:${end}`, remove: false });
+        }
+      }
     }
     const mark = (e.target as HTMLElement).closest?.("mark[data-hl]");
     if (mark) {
       const r = mark.getBoundingClientRect();
-      setMenu({ x: r.left + r.width / 2, y: r.top, text: mark.getAttribute("data-hl")!, remove: true });
+      setMenu({ x: r.left + r.width / 2, y: r.top, key: mark.getAttribute("data-hl")!, remove: true });
     }
   };
 
   const apply = () => {
     if (!menu) return;
-    onChange(menu.remove ? hl.filter((h) => h !== menu.text) : [...hl, menu.text]);
+    onChange(menu.remove ? hl.filter((h) => h !== menu.key) : [...hl, menu.key]);
     window.getSelection()?.removeAllRanges();
     setMenu(null);
   };

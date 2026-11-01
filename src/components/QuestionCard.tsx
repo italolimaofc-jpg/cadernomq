@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isCorrect, MAX_MS, type Attempt, type Question } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { Pencil, Search } from "lucide-react";
+import { Eraser, Pencil, Search } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 
 export function QuestionCard({
@@ -59,10 +59,11 @@ export function QuestionCard({
         <span className="tag">{q.area}</span>
         {q.subject !== q.area && <span className="tag">{q.subject}</span>}
         {q.difficulty && <span className={cn("tag", "diff-" + q.difficulty.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase())}>{q.difficulty}</span>}
-        {onEdit && <button className="ml-auto text-muted-foreground hover:text-primary" aria-label="Editar questão" onClick={onEdit}><Pencil className="h-4 w-4" /></button>}
+        {hl.length > 0 && onHighlights && <button className="ml-auto text-muted-foreground hover:text-primary" aria-label="Limpar marcações" title="Limpar marcações" onClick={() => onHighlights([])}><Eraser className="h-4 w-4" /></button>}
+        {onEdit && <button className={cn("text-muted-foreground hover:text-primary", !(hl.length && onHighlights) && "ml-auto")} aria-label="Editar questão" onClick={onEdit}><Pencil className="h-4 w-4" /></button>}
       </header>
       <HighlightZone hl={hl} onChange={(h) => onHighlights?.(h)}>
-      <p className="whitespace-pre-line text-[1.05rem] leading-relaxed"><Marked text={q.statement} hl={hl} /></p>
+      <p className="whitespace-pre-line text-[1.05rem] leading-relaxed"><Marked text={q.statement} hl={hl} field="s" /></p>
       {q.images?.length > 0 && (
         <div className="mt-4 space-y-3">
           {q.images.map((src, i) => (
@@ -92,7 +93,7 @@ export function QuestionCard({
                 )}
               >
                 <span className="option-letter">{o.letter}</span>
-                <span className="select-text"><Marked text={o.text} hl={hl} /></span>
+                <span className="select-text"><Marked text={o.text} hl={hl} field={o.letter} /></span>
               </button>
             </li>
           );
