@@ -124,7 +124,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
   const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
   async function submit() {
     const err = validateQuestion(f);
-    if (err) return toast.error(err);
+    if (err) { toast.error(err); return; }
     setBusy(true);
     try {
       await onSave({
