@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useStore, type Question, type Attempt } from "@/lib/store";
+import { usePublicBank } from "@/lib/public-bank";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/painel")({
@@ -47,7 +48,12 @@ export function fmtTime(ms: number) {
 }
 
 function Painel() {
-  const { questions, attempts, tags } = useStore();
+  const priv = useStore();
+  const pub = usePublicBank();
+  const [bank, setBank] = useState<"privado" | "publico">("privado");
+  const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
+  const attempts = bank === "privado" ? priv.attempts : pub.attempts;
+  const tags = bank === "privado" ? priv.tags : {};
   const [by, setBy] = useState<"area" | "assunto" | "etiqueta">("area");
   const rows = buildStats(questions, attempts, (q) =>
     by === "area" ? [q.area] : by === "assunto" ? [q.subject] : tags[q.id]?.length ? tags[q.id]! : ["Sem etiqueta"],
@@ -59,6 +65,11 @@ function Painel() {
   return (
     <div className="space-y-8">
       <h1 className="font-display text-5xl">Painel</h1>
+      <div className="flex gap-2">
+        <button className={cn("chip", bank === "privado" && "chip-active")} onClick={() => setBank("privado")}>Meu Banco</button>
+        <button className={cn("chip", bank === "publico" && "chip-active")} onClick={() => setBank("publico")}>Banco Público</button>
+      </div>
+      <p className="text-sm text-muted-foreground">{right + wrong} respondidas</p>
       <div className="grid grid-cols-3 gap-4">
         {[
           ["Acertos", right, "text-success"],

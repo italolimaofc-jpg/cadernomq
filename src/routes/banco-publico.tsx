@@ -1,0 +1,168 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Pencil, Trash2 } from "lucide-react";
+import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
+import { validateQuestion } from "@/lib/validate";
+import { QuestionCard } from "@/components/QuestionCard";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/banco-publico")({
+  head: () => ({
+    meta: [
+      { title: "Banco Público — Caderno de Questões" },
+      { name: "description", content: "Resolva as questões do banco geral, com filtros por disciplina, banca e ano." },
+      { property: "og:title", content: "Banco Público — Caderno de Questões" },
+      { property: "og:description", content: "Banco geral de questões para todos os usuários." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: BancoPublico,
+});
+
+const STATUS = ["Todas", "Não respondidas", "Respondidas", "Acertadas", "Erradas"] as const;
+const LETTERS = ["A", "B", "C", "D", "E"];
+
+function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+  return (
+    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      {label}
+      <select className="rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground" value={value} onChange={(e) => onChange(e.target.value)}>
+        {["Todos", ...options].map((o) => <option key={o}>{o}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function BancoPublico() {
+  const bank = usePublicBank();
+  const { questions, attempts, isAdmin } = bank;
+  const [subject, setSubject] = useState("Todos");
+  const [banca, setBanca] = useState("Todos");
+  const [ano, setAno] = useState("Todos");
+  const [status, setStatus] = useState<(typeof STATUS)[number]>("Todas");
+  const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<PublicQuestion | "new" | null>(null);
+  const [round, setRound] = useState(0);
+
+  const uniq = (f: (q: PublicQuestion) => string | null) => [...new Set(questions.map(f).filter(Boolean) as string[])].sort();
+  const list = useMemo(() => questions.filter((q) => {
+    const a = attempts[q.id];
+    if (subject !== "Todos" && q.subject !== subject) return false;
+    if (banca !== "Todos" && q.banca !== banca) return false;
+    if (ano !== "Todos" && String(q.ano) !== ano) return false;
+    if (status === "Não respondidas" && a) return false;
+    if (status === "Respondidas" && !a) return false;
+    if (status === "Acertadas" && !a?.correct) return false;
+    if (status === "Erradas" && (!a || a.correct)) return false;
+    if (search && !q.statement.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  }), [questions, attempts, subject, banca, ano, status, search]);
+
+  const right = Object.values(attempts).filter((a) => a.correct).length;
+  const done = Object.keys(attempts).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-5xl">Banco Público</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{questions.length} questões · {done} respondidas · {right} acertos</p>
+        </div>
+        <div className="flex gap-2">
+          {isAdmin && <button className="btn-primary" onClick={() => setEditing("new")}>Adicionar questão</button>}
+          {done > 0 && <button className="chip" onClick={() => { if (confirm("Apagar todo o seu progresso no banco público?")) { void bank.reset(); setRound((r) => r + 1); } }}>Resetar progresso</button>}
+        </div>
+      </div>
+
+      {editing && <PublicForm q={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSave={bank.save} />}
+
+      <div className="paper-card grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
+        <Select label="Disciplina/assunto" value={subject} options={uniq((q) => q.subject)} onChange={setSubject} />
+        <Select label="Banca" value={banca} options={uniq((q) => q.banca)} onChange={setBanca} />
+        <Select label="Ano" value={ano} options={uniq((q) => (q.ano ? String(q.ano) : null))} onChange={setAno} />
+        <input className="col-span-2 rounded border border-border bg-card px-2 py-1.5 text-sm md:col-span-1 md:self-end" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="col-span-2 flex flex-wrap gap-2 md:col-span-4">
+          {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => setStatus(s)}>{s}</button>)}
+        </div>
+      </div>
+
+      {!bank.ready ? <p className="text-center text-muted-foreground">Carregando…</p> : list.length === 0 ? (
+        <p className="py-10 text-center text-muted-foreground">Nenhuma questão encontrada.</p>
+      ) : list.map((q, i) => {
+        const a = attempts[q.id];
+        return (
+          <div key={q.id + round} className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {q.banca && <span className="tag">{q.banca}</span>}
+              {q.ano && <span className="tag">{q.ano}</span>}
+              {a && <span className={cn("tag", a.correct ? "text-success" : "text-primary")}>{a.correct ? "✓ Acertou" : "✗ Errou"}</span>}
+              {a && <button className="text-primary underline" onClick={() => { void bank.reset([q.id]); setRound((r) => r + 1); }}>Refazer</button>}
+              {isAdmin && (
+                <span className="ml-auto flex gap-3">
+                  <button aria-label="Editar" onClick={() => setEditing(q)}><Pencil className="h-4 w-4" /></button>
+                  <button aria-label="Excluir" onClick={() => confirm("Excluir esta questão do banco público?") && bank.remove(q.id).catch((e) => toast.error(e.message))}><Trash2 className="h-4 w-4" /></button>
+                </span>
+              )}
+            </div>
+            <QuestionCard q={q} index={i + 1} attempt={a} onAnswer={(l) => void bank.answer(q, l)} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose: () => void; onSave: ReturnType<typeof usePublicBank>["save"] }) {
+  const [f, setF] = useState({
+    area: q?.area ?? "", subject: q?.subject ?? "", banca: q?.banca ?? "", ano: q?.ano ? String(q.ano) : "",
+    statement: q?.statement ?? "", answer: q?.answer ?? "", explanation: q?.explanation ?? "",
+    options: LETTERS.map((l) => ({ letter: l, text: q?.options.find((o) => o.letter === l)?.text ?? "" })),
+  });
+  const [busy, setBusy] = useState(false);
+  const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
+  async function submit() {
+    const err = validateQuestion(f);
+    if (err) { toast.error(err); return; }
+    setBusy(true);
+    try {
+      await onSave({
+        area: f.area.trim() || "Geral", subject: f.subject.trim(), banca: f.banca.trim() || null, ano: f.ano ? Number(f.ano) : null,
+        statement: f.statement.trim(), answer: f.answer.trim().toUpperCase(), explanation: f.explanation.trim() || null,
+        options: f.options.filter((o) => o.text.trim()), images: q?.images ?? [],
+      }, q?.id);
+      toast.success("Questão salva");
+      onClose();
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <div className="paper-card space-y-3 p-5">
+      <h2 className="font-display text-2xl">{q ? "Editar questão" : "Nova questão pública"}</h2>
+      <div className="grid grid-cols-2 gap-3">
+        <input className={inp} placeholder="Área" value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} />
+        <input className={inp} placeholder="Disciplina/assunto *" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
+        <input className={inp} placeholder="Banca" value={f.banca} onChange={(e) => setF({ ...f, banca: e.target.value })} />
+        <input className={inp} placeholder="Ano" inputMode="numeric" value={f.ano} onChange={(e) => setF({ ...f, ano: e.target.value })} />
+      </div>
+      <textarea className={inp} rows={4} placeholder="Enunciado *" value={f.statement} onChange={(e) => setF({ ...f, statement: e.target.value })} />
+      {f.options.map((o, i) => (
+        <div key={o.letter} className="flex items-center gap-2">
+          <span className="w-5 font-semibold">{o.letter}</span>
+          <input className={inp} value={o.text} onChange={(e) => setF({ ...f, options: f.options.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })} />
+        </div>
+      ))}
+      <div className="grid grid-cols-2 gap-3">
+        <select className={inp} value={f.answer} onChange={(e) => setF({ ...f, answer: e.target.value })}>
+          <option value="">Gabarito *</option>
+          {f.options.filter((o) => o.text.trim()).map((o) => <option key={o.letter}>{o.letter}</option>)}
+        </select>
+      </div>
+      <textarea className={inp} rows={2} placeholder="Comentário/explicação (opcional)" value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
+      <div className="flex gap-2">
+        <button className="btn-primary" disabled={busy} onClick={submit}>{busy ? "Salvando…" : "Salvar"}</button>
+        <button className="chip" onClick={onClose}>Cancelar</button>
+      </div>
+    </div>
+  );
+}

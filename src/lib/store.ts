@@ -107,10 +107,12 @@ export function useStore() {
     const a: Attempt = { selected, correct: isCorrect(q, selected), at: Date.now(), ...(ms || state.attempts[q.id]?.ms ? { ms: (state.attempts[q.id]?.ms ?? 0) + (ms ?? 0) } : {}) };
     set({ attempts: { ...state.attempts, [q.id]: a } });
     void patch(q.id, { attempt: a });
+    void supabase.from("user_answers").upsert({ question_id: q.id, bank: "private", selected, correct: a.correct, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
   }, []);
   const reset = useCallback((ids: string[]) => {
     const attempts = { ...state.attempts };
     ids.forEach((i) => { delete attempts[i]; void patch(i, { attempt: null }); });
+    if (ids.length) void supabase.from("user_answers").delete().eq("bank", "private").in("question_id", ids);
     set({ attempts });
   }, []);
   const setNote = useCallback((id: string, text: string) => {

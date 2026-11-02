@@ -130,7 +130,8 @@ function RootComponent() {
           <Link to="/" className="font-display text-xl">Caderno<span className="text-primary">.</span></Link>
           {session && (
             <div className="flex flex-wrap items-center gap-5 text-sm">
-              <Link to="/" className="nav-link" activeOptions={{ exact: true }}>Questões</Link>
+              <Link to="/banco-publico" className="nav-link">Banco Público</Link>
+              <Link to="/" className="nav-link" activeOptions={{ exact: true }}>Meu Banco (Privado)</Link>
               <Link to="/erros" className="nav-link">Revisar erros</Link>
               <Link to="/simulado" className="nav-link">Simulado</Link>
               <Link to="/painel" className="nav-link">Painel</Link>

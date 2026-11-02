@@ -1,0 +1,66 @@
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { isCorrect, type Attempt, type Question } from "./store";
+
+export type PublicQuestion = Question & { banca: string | null; ano: number | null };
+export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty">;
+
+type S = { ready: boolean; isAdmin: boolean; questions: PublicQuestion[]; attempts: Record<string, Attempt> };
+
+/** Public bank: everyone signed in reads; only admins write (enforced by RLS). Progress lives in user_answers. */
+export function usePublicBank() {
+  const [s, setS] = useState<S>({ ready: false, isAdmin: false, questions: [], attempts: {} });
+
+  const load = useCallback(async () => {
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) return;
+    const [{ data: qs }, { data: ans }, { data: roles }] = await Promise.all([
+      supabase.from("public_questions").select("*").order("created_at"),
+      supabase.from("user_answers").select("question_id, selected, correct, answered_at").eq("bank", "public"),
+      supabase.from("user_roles").select("role").eq("user_id", u.user.id),
+    ]);
+    const attempts: Record<string, Attempt> = {};
+    (ans ?? []).forEach((a) => (attempts[a.question_id] = { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at) }));
+    setS({
+      ready: true,
+      isAdmin: !!roles?.some((r) => r.role === "admin"),
+      attempts,
+      questions: (qs ?? []).map((r) => ({
+        id: r.id, source: r.banca ?? "Banco Público", area: r.area, subject: r.subject, statement: r.statement,
+        options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [],
+        banca: r.banca, ano: r.ano,
+      })),
+    });
+  }, []);
+  useEffect(() => void load(), [load]);
+
+  const answer = useCallback(async (q: PublicQuestion, selected: string) => {
+    const correct = isCorrect(q, selected);
+    setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: { selected, correct, at: Date.now() } } }));
+    await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
+  }, []);
+  const reset = useCallback(async (ids?: string[]) => {
+    let qy = supabase.from("user_answers").delete().eq("bank", "public");
+    if (ids) qy = qy.in("question_id", ids);
+    await qy;
+    setS((p) => {
+      if (!ids) return { ...p, attempts: {} };
+      const a = { ...p.attempts };
+      ids.forEach((i) => delete a[i]);
+      return { ...p, attempts: a };
+    });
+  }, []);
+  const save = useCallback(async (input: PublicInput, id?: string) => {
+    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, banca: input.banca, ano: input.ano, images: input.images };
+    const { error } = id ? await supabase.from("public_questions").update(row).eq("id", id) : await supabase.from("public_questions").insert(row);
+    if (error) throw new Error("Não foi possível salvar (apenas administradores podem alterar o banco público).");
+    await load();
+  }, [load]);
+  const remove = useCallback(async (id: string) => {
+    const { error } = await supabase.from("public_questions").delete().eq("id", id);
+    if (error) throw new Error("Não foi possível excluir.");
+    await load();
+  }, [load]);
+
+  return { ...s, answer, reset, save, remove };
+}
