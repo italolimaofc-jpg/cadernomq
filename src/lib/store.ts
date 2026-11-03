@@ -7,7 +7,8 @@ import { resolveImage } from "./images";
 export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[]; difficulty?: string | null };
 export const DIFFICULTIES = ["Fácil", "Média", "Difícil"] as const;
 /** ms = total time spent on the question across attempts (each attempt capped at 15 min). */
-export type Attempt = { selected: string; correct: boolean; at: number; ms?: number };
+/** selected: letter (fechada/C-E), V/F sequence, or self-assessment (discursiva). response: typed answer for discursivas. */
+export type Attempt = { selected: string; correct: boolean; at: number; ms?: number; response?: string; result?: "acertou" | "parcial" | "errou"; hits?: number; total?: number };
 export const MAX_MS = 15 * 60_000;
 type State = {
   ready: boolean;
@@ -69,18 +70,43 @@ async function patch(id: string, values: Record<string, unknown>) {
   if (error) console.error(error);
 }
 
-export type QType = "Discursivas" | "Fechadas" | "Certo ou Errado";
-export const QTYPES: QType[] = ["Fechadas", "Certo ou Errado", "Discursivas"];
+export type QType = "Discursivas" | "Fechadas" | "Certo ou Errado" | "V/F";
+export const QTYPES: QType[] = ["Fechadas", "Certo ou Errado", "V/F", "Discursivas"];
+/** V/F por afirmações: options are numbered statements and answer is a V/F sequence (e.g. "VFVVF"). */
+export function isVFMulti(q: Pick<Question, "options" | "answer">) {
+  const a = (q.answer ?? "").trim().toUpperCase();
+  return q.options.length >= 2 && /^[VF]+$/.test(a) && a.length === q.options.length && q.options.every((o) => /^\d+$/.test(o.letter));
+}
 /** Binary questions (legacy V/F or C/E letters) are "Certo ou Errado". */
-export function questionType(q: Pick<Question, "options">): QType {
+export function questionType(q: Pick<Question, "options"> & { answer?: string | null }): QType {
   if (q.options.length < 2) return "Discursivas";
+  if (isVFMulti({ options: q.options, answer: q.answer ?? null })) return "V/F";
   const l = q.options.map((o) => o.letter.toUpperCase()).sort().join("");
   return l === "FV" || l === "CE" ? "Certo ou Errado" : "Fechadas";
 }
-export const TIPO_DB: Record<QType, string> = { Fechadas: "fechada", "Certo ou Errado": "certo_errado", Discursivas: "discursiva" };
+export const TIPO_DB: Record<QType, string> = { Fechadas: "fechada", "Certo ou Errado": "certo_errado", "V/F": "verdadeiro_falso", Discursivas: "discursiva" };
+export type Result = "acertou" | "parcial" | "errou";
+export const RESULT_LABEL: Record<Result, string> = { acertou: "Acertei", parcial: "Parcial", errou: "Errei" };
 
-export function isCorrect(q: Question, letter: string) {
-  return !!q.answer && q.answer.trim().toUpperCase() === letter.trim().toUpperCase();
+/** Grades an answer. V/F: selected is the user's sequence; correct only if every item matches. Discursiva: selected is the self-assessment. */
+export function grade(q: Question, selected: string): { correct: boolean; result: Result; hits?: number; total?: number } {
+  const t = questionType(q);
+  if (t === "Discursivas") {
+    const r = (["acertou", "parcial", "errou"].includes(selected) ? selected : "errou") as Result;
+    return { correct: r === "acertou", result: r };
+  }
+  const s = selected.trim().toUpperCase();
+  if (t === "V/F") {
+    const a = (q.answer ?? "").toUpperCase();
+    const hits = [...a].filter((c, i) => s[i] === c).length;
+    const correct = hits === a.length;
+    return { correct, result: correct ? "acertou" : "errou", hits, total: a.length };
+  }
+  const correct = !!q.answer && q.answer.trim().toUpperCase() === s;
+  return { correct, result: correct ? "acertou" : "errou" };
+}
+export function isCorrect(q: Question, selected: string) {
+  return grade(q, selected).correct;
 }
 
 export function useStore() {
