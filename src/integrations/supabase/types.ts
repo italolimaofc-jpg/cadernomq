@@ -151,8 +151,11 @@ export type Database = {
           answered_at: string
           bank: string
           correct: boolean
+          detail: Json | null
           id: string
           question_id: string
+          response: string | null
+          result: string | null
           selected: string
           user_id: string
         }
@@ -160,8 +163,11 @@ export type Database = {
           answered_at?: string
           bank: string
           correct: boolean
+          detail?: Json | null
           id?: string
           question_id: string
+          response?: string | null
+          result?: string | null
           selected: string
           user_id?: string
         }
@@ -169,8 +175,11 @@ export type Database = {
           answered_at?: string
           bank?: string
           correct?: boolean
+          detail?: Json | null
           id?: string
           question_id?: string
+          response?: string | null
+          result?: string | null
           selected?: string
           user_id?: string
         }
