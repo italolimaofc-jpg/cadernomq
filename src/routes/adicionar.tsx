@@ -41,7 +41,7 @@ function Adicionar() {
     e.preventDefault();
     const options = tf ? TF_OPTIONS : opts.map((t, i) => ({ letter: LETTERS[i]!, text: t.trim() })).filter((o) => o.text);
     if (!statement.trim() || options.length < 2) { toast.error("Preencha o enunciado e pelo menos 2 alternativas."); return; }
-    if (!options.some((o) => o.letter === answer)) { toast.error(tf ? "Marque Verdadeiro ou Falso." : "A resposta correta precisa ter texto."); return; }
+    if (!options.some((o) => o.letter === answer)) { toast.error(tf ? "Marque Certo ou Errado." : "A resposta correta precisa ter texto."); return; }
     setSaving(true);
     try {
       await addQuestions(

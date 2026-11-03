@@ -13,7 +13,7 @@ Múltipla escolha:
   "explicacao": "comentário da questão"
 }
 
-Verdadeiro/Falso (uma afirmação por entrada):
+Certo ou Errado (uma afirmação por entrada):
 {
   "area": "Ginecologia",
   "assunto": "<assunto>",
