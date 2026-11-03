@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { isCorrect, questionType, TIPO_DB, type Attempt, type Question } from "./store";
+import { grade, questionType, TIPO_DB, type Attempt, type Question } from "./store";
 
 export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string };
 export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo">;
@@ -16,11 +16,11 @@ export function usePublicBank() {
     if (!u.user) return;
     const [{ data: qs }, { data: ans }, { data: roles }] = await Promise.all([
       supabase.from("public_questions").select("*").order("created_at"),
-      supabase.from("user_answers").select("question_id, selected, correct, answered_at").eq("bank", "public"),
+      supabase.from("user_answers").select("question_id, selected, correct, answered_at, response, result, detail").eq("bank", "public"),
       supabase.from("user_roles").select("role").eq("user_id", u.user.id),
     ]);
     const attempts: Record<string, Attempt> = {};
-    (ans ?? []).forEach((a) => (attempts[a.question_id] = { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at) }));
+    (ans ?? []).forEach((a) => (attempts[a.question_id] = { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as Attempt["result"] } : {}), ...((a.detail as object | null) ?? {}) }));
     setS({
       ready: true,
       isAdmin: !!roles?.some((r) => r.role === "admin"),
@@ -34,10 +34,11 @@ export function usePublicBank() {
   }, []);
   useEffect(() => void load(), [load]);
 
-  const answer = useCallback(async (q: PublicQuestion, selected: string) => {
-    const correct = isCorrect(q, selected);
-    setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: { selected, correct, at: Date.now() } } }));
-    await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
+  const answer = useCallback(async (q: PublicQuestion, selected: string, response?: string) => {
+    const g = grade(q, selected);
+    const detail = g.total ? { hits: g.hits, total: g.total } : null;
+    setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: { selected, correct: g.correct, result: g.result, at: Date.now(), ...(detail ?? {}), ...(response ? { response } : {}) } } }));
+    await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct: g.correct, result: g.result, response: response ?? null, detail, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
   }, []);
   const reset = useCallback(async (ids?: string[]) => {
     let qy = supabase.from("user_answers").delete().eq("bank", "public");

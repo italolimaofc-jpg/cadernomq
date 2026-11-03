@@ -131,11 +131,13 @@ export function useStore() {
     added.forEach((q, i) => { if (qs[i]?.tags?.length) t[q.id] = qs[i]!.tags!; });
     set({ questions: [...state.questions, ...added], tags: t });
   }, []);
-  const answer = useCallback((q: Question, selected: string, ms?: number) => {
-    const a: Attempt = { selected, correct: isCorrect(q, selected), at: Date.now(), ...(ms || state.attempts[q.id]?.ms ? { ms: (state.attempts[q.id]?.ms ?? 0) + (ms ?? 0) } : {}) };
+  const answer = useCallback((q: Question, selected: string, ms?: number, response?: string) => {
+    const g = grade(q, selected);
+    const prevMs = state.attempts[q.id]?.ms;
+    const a: Attempt = { selected, correct: g.correct, result: g.result, at: Date.now(), ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}) };
     set({ attempts: { ...state.attempts, [q.id]: a } });
     void patch(q.id, { attempt: a });
-    void supabase.from("user_answers").upsert({ question_id: q.id, bank: "private", selected, correct: a.correct, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
+    void supabase.from("user_answers").upsert({ question_id: q.id, bank: "private", selected, correct: a.correct, result: g.result, response: response ?? null, detail: g.total ? { hits: g.hits, total: g.total } : null, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
   }, []);
   const reset = useCallback((ids: string[]) => {
     const attempts = { ...state.attempts };
