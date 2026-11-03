@@ -120,7 +120,7 @@ function BancoPublico() {
 
 function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose: () => void; onSave: ReturnType<typeof usePublicBank>["save"] }) {
   const [f, setF] = useState({
-    area: q?.area ?? "", subject: q?.subject ?? "", banca: q?.banca ?? "", ano: q?.ano ? String(q.ano) : "",
+    area: q?.area ?? "", subject: q?.subject ?? "", instituicao: q?.instituicao ?? "", ano: q?.ano ? String(q.ano) : "",
     statement: q?.statement ?? "", answer: q?.answer ?? "", explanation: q?.explanation ?? "",
     options: LETTERS.map((l) => ({ letter: l, text: q?.options.find((o) => o.letter === l)?.text ?? "" })),
   });
