@@ -2,7 +2,7 @@ import type { NewQuestion as ExtractedQuestion } from "@/lib/extract.functions";
 
 const LETTERS = "ABCDEFGHIJ";
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
-export const TF_OPTIONS = [{ letter: "V", text: "Verdadeiro" }, { letter: "F", text: "Falso" }];
+export const TF_OPTIONS = [{ letter: "C", text: "Certo" }, { letter: "E", text: "Errado" }];
 
 /** Accepts an array of questions or { questions: [...] }. Options may be strings or { letter, text }. */
 export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
@@ -16,13 +16,13 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
     const rawOpts: unknown[] = Array.isArray(q?.options ?? q?.alternativas) ? (q.options ?? q.alternativas) : [];
     const rawAns = q?.answer ?? q?.resposta;
     const type = str(q?.type ?? q?.tipo).toLowerCase().replace(/[^a-z]/g, "");
-    const isTF = ["vf", "tf", "verdadeiroefalso", "verdadeirooufalso", "truefalse"].includes(type) || (!rawOpts.length && (typeof rawAns === "boolean" || /^(v|f|verdadeiro|falso|true|false)$/i.test(str(rawAns))));
+    const isTF = ["vf", "tf", "ce", "certoerrado", "certoouerrado", "verdadeiroefalso", "verdadeirooufalso", "truefalse"].includes(type) || (!rawOpts.length && (typeof rawAns === "boolean" || /^(v|f|c|e|certo|errado|verdadeiro|falso|true|false)$/i.test(str(rawAns))));
     let answer: string | null;
     let options: { letter: string; text: string }[];
     if (isTF) {
       options = TF_OPTIONS;
       const a = typeof rawAns === "boolean" ? rawAns : str(rawAns).toLowerCase();
-      answer = a === true || ["v", "verdadeiro", "true"].includes(a as string) ? "V" : a === false || ["f", "falso", "false"].includes(a as string) ? "F" : null;
+      answer = a === true || ["c", "certo", "v", "verdadeiro", "true"].includes(a as string) ? "C" : a === false || ["e", "errado", "f", "falso", "false"].includes(a as string) ? "E" : null;
     } else {
       options = rawOpts
         .map((o: any, j) => (typeof o === "string" ? { letter: LETTERS[j]!, text: o.trim() } : { letter: str(o?.letter ?? o?.letra).toUpperCase() || LETTERS[j]!, text: str(o?.text ?? o?.texto) }))

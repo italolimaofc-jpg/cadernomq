@@ -19,14 +19,14 @@ Verdadeiro/Falso (uma afirmação por entrada):
   "assunto": "<assunto>",
   "tipo": "vf",
   "enunciado": "contexto da questão + afirmação",
-  "resposta": "V",
+  "resposta": "C",
   "explicacao": "comentário"
 }
 
 Regras do formato:
 - "alternativas" é uma lista de textos SEM a letra ("a)", "A)") na frente, na ordem A, B, C, D, E.
-- "resposta" é a letra maiúscula correspondente (A–E), ou "V"/"F".
-- Se uma questão de V/F tiver várias afirmações (I, II, III...), desdobre em uma entrada vf por afirmação, repetindo o enunciado-base antes da afirmação.
+- "resposta" é a letra maiúscula correspondente (A–E), ou "C"/"E" (Certo/Errado).
+- Se uma questão de Certo ou Errado tiver várias afirmações (I, II, III...), desdobre em uma entrada vf por afirmação, repetindo o enunciado-base antes da afirmação.
 - Não inclua o campo "imagens" (não há URLs).
 - Corrija apenas quebras de linha e hifenização do PDF. Não reescreva nem resuma enunciados e alternativas. Não deixe numeração, cabeçalhos, rodapés, "Atualizado em...", tags como [P2_155][Q5], nomes de turma nem anotações internas (ex.: "(Alternativa Correta...)", "[Nota: ...]").
 
@@ -40,7 +40,7 @@ Ignore (não coloque no JSON):
 1. Questões repetidas: considere repetida a mesma questão que aparece em provas, turmas ou seções diferentes, mesmo com pequenas variações de redação ou ordem das alternativas. Mantenha uma só cópia (a mais completa, limpa e, de preferência, com gabarito). Se duas versões têm conteúdo diferente de verdade (idade, dado clínico ou alternativas que mudam a resposta correta), são questões distintas: mantenha ambas.
 2. Questões riscadas, cortadas ou anuladas à mão no PDF (examine visualmente cada página, inclusive riscos diagonais sobre várias questões).
 3. FRAGMENTOS: alternativas sem enunciado, enunciados cortados, questões com trecho ilegível ou cortado, marcadas como incompletas ou com a figura ausente, e questões em que só aparece a alternativa correta. Nunca inclua fragmentos.
-4. Questões discursivas, sem alternativas ou V/F, e questões que dependem de tabela para preencher.
+4. Questões discursivas, sem alternativas ou Certo ou Errado, e questões que dependem de tabela para preencher.
 5. Modelos genéricos de questão com variáveis do tipo "[60 / 67 / 70 / 73] anos".
 6. Se eu pedir, questões com imagem (veja o item 6).
 

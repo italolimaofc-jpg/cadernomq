@@ -10,7 +10,7 @@ const base = { area: "Todos", types: [], subjects: [], status: "Todas" as const 
 
 describe("filters", () => {
   it("type filter works without a subject chosen", () => {
-    expect(filterQuestions(qs, att, { ...base, types: ["V/F"] }).map((q) => q.id)).toEqual(["2"]);
+    expect(filterQuestions(qs, att, { ...base, types: ["Certo ou Errado"] }).map((q) => q.id)).toEqual(["2"]);
   });
   it("status filter", () => {
     expect(filterQuestions(qs, att, { ...base, status: "Respondidas" }).map((q) => q.id)).toEqual(["1"]);

@@ -49,7 +49,7 @@ function Adicionar() {
         "Adicionadas manualmente",
       );
       toast.success("Questão adicionada");
-      setStatement(""); setOpts(["", "", "", ""]); setExplanation(""); setImages([]); setAnswer(tf ? "V" : "A");
+      setStatement(""); setOpts(["", "", "", ""]); setExplanation(""); setImages([]); setAnswer(tf ? "C" : "A");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar");
     } finally {
@@ -81,7 +81,7 @@ function Adicionar() {
    "enunciado": "Qual…?", "alternativas": ["…", "…", "…"],
    "resposta": "B", "explicacao": "…",
    "imagens": ["https://…/ecg.png"] },
- { "tipo": "vf", "enunciado": "A afirmação…", "resposta": "V" }]`}</pre>
+ { "tipo": "certo_errado", "enunciado": "A afirmação…", "resposta": "C" }]`}</pre>
         <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onJson(e.target.files[0])} />
         <button type="button" className="btn-primary" disabled={saving} onClick={() => jsonInput.current?.click()}>{saving ? "Importando…" : "Enviar JSON"}</button>
       </div>
@@ -107,7 +107,7 @@ function Adicionar() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={cn("chip", !tf && "chip-active")} onClick={() => { setTf(false); setAnswer("A"); }}>Múltipla escolha</button>
-          <button type="button" className={cn("chip", tf && "chip-active")} onClick={() => { setTf(true); setAnswer("V"); }}>Verdadeiro ou Falso</button>
+          <button type="button" className={cn("chip", tf && "chip-active")} onClick={() => { setTf(true); setAnswer("C"); }}>Certo ou Errado</button>
         </div>
         {tf ? (
           <div className="space-y-2">
