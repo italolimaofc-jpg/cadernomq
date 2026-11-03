@@ -69,13 +69,15 @@ async function patch(id: string, values: Record<string, unknown>) {
   if (error) console.error(error);
 }
 
-export type QType = "Discursivas" | "Fechadas" | "V/F";
-export const QTYPES: QType[] = ["Fechadas", "V/F", "Discursivas"];
+export type QType = "Discursivas" | "Fechadas" | "Certo ou Errado";
+export const QTYPES: QType[] = ["Fechadas", "Certo ou Errado", "Discursivas"];
+/** Binary questions (legacy V/F or C/E letters) are "Certo ou Errado". */
 export function questionType(q: Pick<Question, "options">): QType {
   if (q.options.length < 2) return "Discursivas";
   const l = q.options.map((o) => o.letter.toUpperCase()).sort().join("");
-  return l === "FV" ? "V/F" : "Fechadas";
+  return l === "FV" || l === "CE" ? "Certo ou Errado" : "Fechadas";
 }
+export const TIPO_DB: Record<QType, string> = { Fechadas: "fechada", "Certo ou Errado": "certo_errado", Discursivas: "discursiva" };
 
 export function isCorrect(q: Question, letter: string) {
   return !!q.answer && q.answer.trim().toUpperCase() === letter.trim().toUpperCase();

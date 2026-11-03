@@ -43,9 +43,11 @@ export type Database = {
           explanation: string | null
           id: string
           images: string[]
+          instituicao: string | null
           options: Json
           statement: string
           subject: string
+          tipo: string
         }
         Insert: {
           ano?: number | null
@@ -57,9 +59,11 @@ export type Database = {
           explanation?: string | null
           id?: string
           images?: string[]
+          instituicao?: string | null
           options?: Json
           statement: string
           subject: string
+          tipo?: string
         }
         Update: {
           ano?: number | null
@@ -71,9 +75,11 @@ export type Database = {
           explanation?: string | null
           id?: string
           images?: string[]
+          instituicao?: string | null
           options?: Json
           statement?: string
           subject?: string
+          tipo?: string
         }
         Relationships: []
       }

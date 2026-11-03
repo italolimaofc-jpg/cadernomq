@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { isCorrect, type Attempt, type Question } from "./store";
+import { isCorrect, questionType, TIPO_DB, type Attempt, type Question } from "./store";
 
-export type PublicQuestion = Question & { banca: string | null; ano: number | null };
-export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty">;
+export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string };
+export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo">;
 
 type S = { ready: boolean; isAdmin: boolean; questions: PublicQuestion[]; attempts: Record<string, Attempt> };
 
@@ -26,9 +26,9 @@ export function usePublicBank() {
       isAdmin: !!roles?.some((r) => r.role === "admin"),
       attempts,
       questions: (qs ?? []).map((r) => ({
-        id: r.id, source: r.banca ?? "Banco Público", area: r.area, subject: r.subject, statement: r.statement,
+        id: r.id, source: r.instituicao ?? r.banca ?? "Banco Público", area: r.area, subject: r.subject, statement: r.statement,
         options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [],
-        banca: r.banca, ano: r.ano,
+        instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo,
       })),
     });
   }, []);
@@ -51,7 +51,7 @@ export function usePublicBank() {
     });
   }, []);
   const save = useCallback(async (input: PublicInput, id?: string) => {
-    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, banca: input.banca, ano: input.ano, images: input.images };
+    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, tipo: TIPO_DB[questionType(input)] };
     const { error } = id ? await supabase.from("public_questions").update(row).eq("id", id) : await supabase.from("public_questions").insert(row);
     if (error) throw new Error("Não foi possível salvar (apenas administradores podem alterar o banco público).");
     await load();

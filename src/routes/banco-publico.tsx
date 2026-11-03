@@ -1,3 +1,4 @@
+import { QTYPES, questionType } from "@/lib/store";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +12,7 @@ export const Route = createFileRoute("/banco-publico")({
   head: () => ({
     meta: [
       { title: "Banco Público — Caderno de Questões" },
-      { name: "description", content: "Resolva as questões do banco geral, com filtros por disciplina, banca e ano." },
+      { name: "description", content: "Resolva as questões do banco geral, com filtros por disciplina, instituição, tipo e ano." },
       { property: "og:title", content: "Banco Público — Caderno de Questões" },
       { property: "og:description", content: "Banco geral de questões para todos os usuários." },
       { property: "og:type", content: "website" },
@@ -40,6 +41,7 @@ function BancoPublico() {
   const { questions, attempts, isAdmin } = bank;
   const [subject, setSubject] = useState("Todos");
   const [banca, setBanca] = useState("Todos");
+  const [tipo, setTipo] = useState("Todos");
   const [ano, setAno] = useState("Todos");
   const [status, setStatus] = useState<(typeof STATUS)[number]>("Todas");
   const [search, setSearch] = useState("");
@@ -50,15 +52,16 @@ function BancoPublico() {
   const list = useMemo(() => questions.filter((q) => {
     const a = attempts[q.id];
     if (subject !== "Todos" && q.subject !== subject) return false;
-    if (banca !== "Todos" && q.banca !== banca) return false;
+    if (banca !== "Todos" && q.instituicao !== banca) return false;
     if (ano !== "Todos" && String(q.ano) !== ano) return false;
+    if (tipo !== "Todos" && questionType(q) !== tipo) return false;
     if (status === "Não respondidas" && a) return false;
     if (status === "Respondidas" && !a) return false;
     if (status === "Acertadas" && !a?.correct) return false;
     if (status === "Erradas" && (!a || a.correct)) return false;
     if (search && !q.statement.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
-  }), [questions, attempts, subject, banca, ano, status, search]);
+  }), [questions, attempts, subject, banca, tipo, ano, status, search]);
 
   const right = Object.values(attempts).filter((a) => a.correct).length;
   const done = Object.keys(attempts).length;
@@ -80,7 +83,8 @@ function BancoPublico() {
 
       <div className="paper-card grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
         <Select label="Disciplina/assunto" value={subject} options={uniq((q) => q.subject)} onChange={setSubject} />
-        <Select label="Banca" value={banca} options={uniq((q) => q.banca)} onChange={setBanca} />
+        <Select label="Instituição" value={banca} options={uniq((q) => q.instituicao)} onChange={setBanca} />
+        <Select label="Tipo" value={tipo} options={QTYPES} onChange={setTipo} />
         <Select label="Ano" value={ano} options={uniq((q) => (q.ano ? String(q.ano) : null))} onChange={setAno} />
         <input className="col-span-2 rounded border border-border bg-card px-2 py-1.5 text-sm md:col-span-1 md:self-end" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="col-span-2 flex flex-wrap gap-2 md:col-span-4">
@@ -95,7 +99,7 @@ function BancoPublico() {
         return (
           <div key={q.id + round} className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {q.banca && <span className="tag">{q.banca}</span>}
+              {q.instituicao && <span className="tag">{q.instituicao}</span>}
               {q.ano && <span className="tag">{q.ano}</span>}
               {a && <span className={cn("tag", a.correct ? "text-success" : "text-primary")}>{a.correct ? "✓ Acertou" : "✗ Errou"}</span>}
               {a && <button className="text-primary underline" onClick={() => { void bank.reset([q.id]); setRound((r) => r + 1); }}>Refazer</button>}
@@ -116,7 +120,7 @@ function BancoPublico() {
 
 function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose: () => void; onSave: ReturnType<typeof usePublicBank>["save"] }) {
   const [f, setF] = useState({
-    area: q?.area ?? "", subject: q?.subject ?? "", banca: q?.banca ?? "", ano: q?.ano ? String(q.ano) : "",
+    area: q?.area ?? "", subject: q?.subject ?? "", instituicao: q?.instituicao ?? "", ano: q?.ano ? String(q.ano) : "",
     statement: q?.statement ?? "", answer: q?.answer ?? "", explanation: q?.explanation ?? "",
     options: LETTERS.map((l) => ({ letter: l, text: q?.options.find((o) => o.letter === l)?.text ?? "" })),
   });
@@ -128,7 +132,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
     setBusy(true);
     try {
       await onSave({
-        area: f.area.trim() || "Geral", subject: f.subject.trim(), banca: f.banca.trim() || null, ano: f.ano ? Number(f.ano) : null,
+        area: f.area.trim() || "Geral", subject: f.subject.trim(), instituicao: f.instituicao.trim() || null, ano: f.ano ? Number(f.ano) : null,
         statement: f.statement.trim(), answer: f.answer.trim().toUpperCase(), explanation: f.explanation.trim() || null,
         options: f.options.filter((o) => o.text.trim()), images: q?.images ?? [],
       }, q?.id);
@@ -142,7 +146,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
       <div className="grid grid-cols-2 gap-3">
         <input className={inp} placeholder="Área" value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} />
         <input className={inp} placeholder="Disciplina/assunto *" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
-        <input className={inp} placeholder="Banca" value={f.banca} onChange={(e) => setF({ ...f, banca: e.target.value })} />
+        <input className={inp} placeholder="Instituição" value={f.instituicao} onChange={(e) => setF({ ...f, instituicao: e.target.value })} />
         <input className={inp} placeholder="Ano" inputMode="numeric" value={f.ano} onChange={(e) => setF({ ...f, ano: e.target.value })} />
       </div>
       <textarea className={inp} rows={4} placeholder="Enunciado *" value={f.statement} onChange={(e) => setF({ ...f, statement: e.target.value })} />
