@@ -47,7 +47,7 @@ function Simulado() {
           <button className="ml-auto chip" onClick={() => { setExam(null); setRes({}); }}>Novo simulado</button>
         </div>
         {exam.map((q, i) => (
-          <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l, ms) => { answer(q, l, ms); setRes((r) => ({ ...r, [q.id]: !!q.answer && q.answer.toUpperCase() === l.toUpperCase() })); }} />
+          <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => { answer(q, l, ms, resp); setRes((r) => ({ ...r, [q.id]: isCorrect(q, l) })); }} />
         ))}
       </div>
     );

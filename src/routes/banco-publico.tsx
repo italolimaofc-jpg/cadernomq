@@ -110,7 +110,7 @@ function BancoPublico() {
                 </span>
               )}
             </div>
-            <QuestionCard q={q} index={i + 1} attempt={a} onAnswer={(l) => void bank.answer(q, l)} />
+            <QuestionCard q={q} index={i + 1} attempt={a} onAnswer={(l, _ms, resp) => void bank.answer(q, l, resp)} />
           </div>
         );
       })}
