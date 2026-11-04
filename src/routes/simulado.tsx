@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { useStore, type Question } from "@/lib/store";
+import { isCorrect, useStore, type Question } from "@/lib/store";
 import { buildSimulado } from "@/lib/simulado";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
