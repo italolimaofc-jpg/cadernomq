@@ -19,7 +19,21 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
     const isTF = ["vf", "tf", "ce", "certoerrado", "certoouerrado", "verdadeiroefalso", "verdadeirooufalso", "truefalse"].includes(type) || (!rawOpts.length && (typeof rawAns === "boolean" || /^(v|f|c|e|certo|errado|verdadeiro|falso|true|false)$/i.test(str(rawAns))));
     let answer: string | null;
     let options: { letter: string; text: string }[];
-    if (isTF) {
+    const items: unknown[] = Array.isArray(q?.afirmacoes ?? q?.afirmações ?? q?.statements) ? (q.afirmacoes ?? q.afirmações ?? q.statements) : [];
+    const seq = str(rawAns).toUpperCase().replace(/[^VF]/g, "");
+    const isDisc = ["discursiva", "discursive", "essay", "aberta"].includes(type);
+    if (isDisc) {
+      if (!statement) throw new Error(`Questão ${i + 1}: precisa de enunciado.`);
+      out.push({ images: [], tags: [], area: str(q?.area ?? q?.área) || "Geral", subject: str(q?.subject ?? q?.assunto) || str(q?.area ?? q?.área) || "Geral", statement, options: [], answer: null, explanation: str(q?.resposta_modelo ?? q?.model_answer ?? q?.explicacao ?? q?.explanation) || null });
+      return;
+    }
+    if (items.length || (["vf", "verdadeirooufalso", "verdadeiroefalso"].includes(type) && rawOpts.length >= 4 && seq.length === rawOpts.length)) {
+      const texts = (items.length ? items : rawOpts).map((o: any) => (typeof o === "string" ? o.trim() : str(o?.text ?? o?.texto)));
+      if (texts.length < 4 || texts.length > 5) throw new Error(`Questão ${i + 1}: V/F precisa de 4 ou 5 afirmações.`);
+      if (seq.length !== texts.length) throw new Error(`Questão ${i + 1}: a resposta V/F deve ter ${texts.length} letras (ex.: "VFVF").`);
+      options = texts.map((t, j) => ({ letter: String(j + 1), text: t }));
+      answer = seq;
+    } else if (isTF) {
       options = TF_OPTIONS;
       const a = typeof rawAns === "boolean" ? rawAns : str(rawAns).toLowerCase();
       answer = a === true || ["c", "certo", "v", "verdadeiro", "true"].includes(a as string) ? "C" : a === false || ["e", "errado", "f", "falso", "false"].includes(a as string) ? "E" : null;

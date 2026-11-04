@@ -34,3 +34,19 @@ describe("json images", () => {
     expect(q!.images).toEqual(["https://e.com/a.png", "data:image/png;base64,AA"]);
   });
 });
+
+describe("new question types", () => {
+  it("imports V/F with 4 statements as numbered items and a sequence answer", () => {
+    const [q] = parseQuestionsJson(JSON.stringify([{ tipo: "vf", enunciado: "Julgue", afirmacoes: ["a", "b", "c", "d"], resposta: "VFVF" }]));
+    expect(q!.options.map((o) => o.letter)).toEqual(["1", "2", "3", "4"]);
+    expect(q!.answer).toBe("VFVF");
+  });
+  it("rejects V/F with 3 statements", () => {
+    expect(() => parseQuestionsJson(JSON.stringify([{ tipo: "vf", enunciado: "J", afirmacoes: ["a", "b", "c"], resposta: "VFV" }]))).toThrow();
+  });
+  it("imports discursiva with model answer and no options", () => {
+    const [q] = parseQuestionsJson(JSON.stringify([{ tipo: "discursiva", enunciado: "Explique", resposta_modelo: "Porque sim" }]));
+    expect(q!.options).toEqual([]);
+    expect(q!.explanation).toBe("Porque sim");
+  });
+});
