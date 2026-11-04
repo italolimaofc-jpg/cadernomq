@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Trash2 } from "lucide-react";
 import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
-import { validateQuestion } from "@/lib/validate";
+import { validateQuestion, type DraftType } from "@/lib/validate";
+import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { QuestionCard } from "@/components/QuestionCard";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +24,6 @@ export const Route = createFileRoute("/banco-publico")({
 });
 
 const STATUS = ["Todas", "Não respondidas", "Respondidas", "Acertadas", "Erradas"] as const;
-const LETTERS = ["A", "B", "C", "D", "E"];
 
 function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
   return (
@@ -110,7 +110,7 @@ function BancoPublico() {
                 </span>
               )}
             </div>
-            <QuestionCard q={q} index={i + 1} attempt={a} onAnswer={(l) => void bank.answer(q, l)} />
+            <QuestionCard q={q} index={i + 1} attempt={a} onAnswer={(l, _ms, resp) => void bank.answer(q, l, resp)} />
           </div>
         );
       })}
@@ -119,22 +119,26 @@ function BancoPublico() {
 }
 
 function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose: () => void; onSave: ReturnType<typeof usePublicBank>["save"] }) {
+  const initType: DraftType = q ? questionType(q) : "Fechadas";
   const [f, setF] = useState({
     area: q?.area ?? "", subject: q?.subject ?? "", instituicao: q?.instituicao ?? "", ano: q?.ano ? String(q.ano) : "",
-    statement: q?.statement ?? "", answer: q?.answer ?? "", explanation: q?.explanation ?? "",
-    options: LETTERS.map((l) => ({ letter: l, text: q?.options.find((o) => o.letter === l)?.text ?? "" })),
+    statement: q?.statement ?? "", explanation: q?.explanation ?? "",
   });
+  const [tipo, setTipo] = useState<DraftType>(initType);
+  const [texts, setTexts] = useState<string[]>(q && (initType === "Fechadas" || initType === "V/F") ? q.options.map((o) => o.text) : blankFor(initType).texts);
+  const [answer, setAnswer] = useState(q?.answer ?? blankFor(initType).answer);
   const [busy, setBusy] = useState(false);
   const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
   async function submit() {
-    const err = validateQuestion(f);
+    const built = buildOptions(tipo, texts, answer);
+    const err = validateQuestion({ ...f, options: built.options, answer: built.answer ?? "", tipo });
     if (err) { toast.error(err); return; }
     setBusy(true);
     try {
       await onSave({
         area: f.area.trim() || "Geral", subject: f.subject.trim(), instituicao: f.instituicao.trim() || null, ano: f.ano ? Number(f.ano) : null,
-        statement: f.statement.trim(), answer: f.answer.trim().toUpperCase(), explanation: f.explanation.trim() || null,
-        options: f.options.filter((o) => o.text.trim()), images: q?.images ?? [],
+        statement: f.statement.trim(), answer: built.answer?.toUpperCase() ?? null, explanation: f.explanation.trim() || null,
+        options: built.options, images: q?.images ?? [],
       }, q?.id);
       toast.success("Questão salva");
       onClose();
@@ -150,19 +154,8 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
         <input className={inp} placeholder="Ano" inputMode="numeric" value={f.ano} onChange={(e) => setF({ ...f, ano: e.target.value })} />
       </div>
       <textarea className={inp} rows={4} placeholder="Enunciado *" value={f.statement} onChange={(e) => setF({ ...f, statement: e.target.value })} />
-      {f.options.map((o, i) => (
-        <div key={o.letter} className="flex items-center gap-2">
-          <span className="w-5 font-semibold">{o.letter}</span>
-          <input className={inp} value={o.text} onChange={(e) => setF({ ...f, options: f.options.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })} />
-        </div>
-      ))}
-      <div className="grid grid-cols-2 gap-3">
-        <select className={inp} value={f.answer} onChange={(e) => setF({ ...f, answer: e.target.value })}>
-          <option value="">Gabarito *</option>
-          {f.options.filter((o) => o.text.trim()).map((o) => <option key={o.letter}>{o.letter}</option>)}
-        </select>
-      </div>
-      <textarea className={inp} rows={2} placeholder="Comentário/explicação (opcional)" value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
+      <TypeFields tipo={tipo} onTipo={setTipo} texts={texts} onTexts={setTexts} answer={answer} onAnswer={setAnswer} />
+      <textarea className={inp} rows={3} placeholder={tipo === "Discursivas" ? "Resposta modelo" : "Comentário/explicação (opcional)"} value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
       <div className="flex gap-2">
         <button className="btn-primary" disabled={busy} onClick={submit}>{busy ? "Salvando…" : "Salvar"}</button>
         <button className="chip" onClick={onClose}>Cancelar</button>

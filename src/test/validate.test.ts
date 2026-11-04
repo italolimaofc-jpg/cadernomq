@@ -9,3 +9,14 @@ describe("validateQuestion", () => {
   it("rejects missing statement", () => expect(validateQuestion({ ...base, statement: " " })).not.toBeNull());
   it("rejects invalid year", () => expect(validateQuestion({ ...base, ano: "20x" })).not.toBeNull());
 });
+
+describe("validateQuestion by type", () => {
+  const items = (n: number) => Array.from({ length: n }, (_, i) => ({ letter: String(i + 1), text: "x" }));
+  it("V/F needs 4 or 5 statements", () => {
+    expect(validateQuestion({ ...base, tipo: "V/F", options: items(3), answer: "VFV" })).not.toBeNull();
+    expect(validateQuestion({ ...base, tipo: "V/F", options: items(4), answer: "VFVF" })).toBeNull();
+    expect(validateQuestion({ ...base, tipo: "V/F", options: items(6), answer: "VFVFVF" })).not.toBeNull();
+  });
+  it("V/F needs a V or F on every statement", () => expect(validateQuestion({ ...base, tipo: "V/F", options: items(4), answer: "VF V" })).not.toBeNull());
+  it("discursiva needs no options", () => expect(validateQuestion({ ...base, tipo: "Discursivas", options: [], answer: "" })).toBeNull());
+});

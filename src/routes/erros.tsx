@@ -46,7 +46,7 @@ function Erros() {
           <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
           <div className="space-y-6">
             {list.map((q, i) => (
-              <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l, ms) => answer(q, l, ms)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} highlights={highlights[q.id] ?? []} onHighlights={(h) => setHighlights(q.id, h)} />
+              <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => answer(q, l, ms, resp)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} highlights={highlights[q.id] ?? []} onHighlights={(h) => setHighlights(q.id, h)} />
             ))}
           </div>
         </>

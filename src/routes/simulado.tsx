@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { useStore, type Question } from "@/lib/store";
+import { isCorrect, useStore, type Question } from "@/lib/store";
 import { buildSimulado } from "@/lib/simulado";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
@@ -47,7 +47,7 @@ function Simulado() {
           <button className="ml-auto chip" onClick={() => { setExam(null); setRes({}); }}>Novo simulado</button>
         </div>
         {exam.map((q, i) => (
-          <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l, ms) => { answer(q, l, ms); setRes((r) => ({ ...r, [q.id]: !!q.answer && q.answer.toUpperCase() === l.toUpperCase() })); }} />
+          <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => { answer(q, l, ms, resp); setRes((r) => ({ ...r, [q.id]: isCorrect(q, l) })); }} />
         ))}
       </div>
     );

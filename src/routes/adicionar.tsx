@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { parseQuestionsJson, TF_OPTIONS } from "@/lib/json-import";
+import { parseQuestionsJson } from "@/lib/json-import";
+import { validateQuestion, type DraftType } from "@/lib/validate";
+import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
-import { cn } from "@/lib/utils";
 import { ImagePicker } from "@/components/ImagePicker";
 
 export const Route = createFileRoute("/adicionar")({
@@ -20,18 +21,16 @@ export const Route = createFileRoute("/adicionar")({
   component: Adicionar,
 });
 
-const LETTERS = ["A", "B", "C", "D", "E"];
-
 function Adicionar() {
   const { addQuestions, questions } = useStore();
   const [subject, setSubject] = useState("");
   const [area, setArea] = useState("");
   const [statement, setStatement] = useState("");
-  const [opts, setOpts] = useState<string[]>(["", "", "", ""]);
+  const [tipo, setTipo] = useState<DraftType>("Fechadas");
+  const [opts, setOpts] = useState<string[]>(blankFor("Fechadas").texts);
   const [answer, setAnswer] = useState("A");
   const [explanation, setExplanation] = useState("");
   const [saving, setSaving] = useState(false);
-  const [tf, setTf] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const jsonInput = useRef<HTMLInputElement>(null);
   const subjects = [...new Set(questions.map((q) => q.subject))].sort();
@@ -39,17 +38,18 @@ function Adicionar() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const options = tf ? TF_OPTIONS : opts.map((t, i) => ({ letter: LETTERS[i]!, text: t.trim() })).filter((o) => o.text);
-    if (!statement.trim() || options.length < 2) { toast.error("Preencha o enunciado e pelo menos 2 alternativas."); return; }
-    if (!options.some((o) => o.letter === answer)) { toast.error(tf ? "Marque Certo ou Errado." : "A resposta correta precisa ter texto."); return; }
+    const built = buildOptions(tipo, opts, answer);
+    const err = validateQuestion({ statement, subject: subject || area || "Geral", options: built.options, answer: built.answer ?? "", tipo });
+    if (err) { toast.error(err); return; }
+    const { options } = built;
     setSaving(true);
     try {
       await addQuestions(
-        [{ area: area.trim() || "Geral", subject: subject.trim() || area.trim() || "Geral", statement: statement.trim(), options, answer, explanation: explanation.trim() || null, images }],
+        [{ area: area.trim() || "Geral", subject: subject.trim() || area.trim() || "Geral", statement: statement.trim(), options, answer: built.answer, explanation: explanation.trim() || null, images }],
         "Adicionadas manualmente",
       );
       toast.success("Questão adicionada");
-      setStatement(""); setOpts(["", "", "", ""]); setExplanation(""); setImages([]); setAnswer(tf ? "C" : "A");
+      setStatement(""); setExplanation(""); setImages([]); const b = blankFor(tipo); setOpts(b.texts); setAnswer(b.answer);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar");
     } finally {
@@ -81,7 +81,9 @@ function Adicionar() {
    "enunciado": "Qual…?", "alternativas": ["…", "…", "…"],
    "resposta": "B", "explicacao": "…",
    "imagens": ["https://…/ecg.png"] },
- { "tipo": "certo_errado", "enunciado": "A afirmação…", "resposta": "C" }]`}</pre>
+ { "tipo": "certo_errado", "enunciado": "A afirmação…", "resposta": "C" },
+ { "tipo": "vf", "enunciado": "Julgue:", "afirmacoes": ["…", "…", "…", "…"], "resposta": "VFVF" },
+ { "tipo": "discursiva", "enunciado": "Explique…", "resposta_modelo": "…" }]`}</pre>
         <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onJson(e.target.files[0])} />
         <button type="button" className="btn-primary" disabled={saving} onClick={() => jsonInput.current?.click()}>{saving ? "Importando…" : "Enviar JSON"}</button>
       </div>
@@ -105,37 +107,9 @@ function Adicionar() {
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Imagens (opcional)</span>
           <ImagePicker images={images} onChange={setImages} />
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={cn("chip", !tf && "chip-active")} onClick={() => { setTf(false); setAnswer("A"); }}>Múltipla escolha</button>
-          <button type="button" className={cn("chip", tf && "chip-active")} onClick={() => { setTf(true); setAnswer("C"); }}>Certo ou Errado</button>
-        </div>
-        {tf ? (
-          <div className="space-y-2">
-            <span className="block text-xs uppercase tracking-widest text-muted-foreground">Resposta correta</span>
-            <div className="flex gap-2">
-              {TF_OPTIONS.map((o) => (
-                <button key={o.letter} type="button" onClick={() => setAnswer(o.letter)} className={cn("chip", answer === o.letter && "chip-active")}>{o.text}</button>
-              ))}
-            </div>
-          </div>
-        ) : (
-        <div className="space-y-2">
-          <span className="block text-xs uppercase tracking-widest text-muted-foreground">Alternativas (marque a correta)</span>
-          {opts.map((t, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <button type="button" onClick={() => setAnswer(LETTERS[i]!)} className={cn("chip", answer === LETTERS[i] && "chip-active")} aria-label={`Marcar ${LETTERS[i]} como correta`}>
-                {LETTERS[i]}
-              </button>
-              <input className="tag-input flex-1" value={t} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? e.target.value : x)))} />
-            </div>
-          ))}
-          {opts.length < 5 && (
-            <button type="button" className="text-sm text-muted-foreground hover:text-primary" onClick={() => setOpts([...opts, ""])}>+ alternativa</button>
-          )}
-        </div>
-        )}
+        <TypeFields tipo={tipo} onTipo={setTipo} texts={opts} onTexts={setOpts} answer={answer} onAnswer={setAnswer} />
         <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Explicação (opcional)</span>
+          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">{tipo === "Discursivas" ? "Resposta modelo" : "Explicação (opcional)"}</span>
           <textarea className="note-box" rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
         </label>
         <button className="btn-primary" disabled={saving}>{saving ? "Salvando…" : "Salvar questão"}</button>

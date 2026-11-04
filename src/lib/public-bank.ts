@@ -20,7 +20,7 @@ export function usePublicBank() {
       supabase.from("user_roles").select("role").eq("user_id", u.user.id),
     ]);
     const attempts: Record<string, Attempt> = {};
-    (ans ?? []).forEach((a) => (attempts[a.question_id] = { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as Attempt["result"] } : {}), ...((a.detail as object | null) ?? {}) }));
+    (ans ?? []).forEach((a) => (attempts[a.question_id] = { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as NonNullable<Attempt["result"]> } : {}), ...((a.detail as object | null) ?? {}) }));
     setS({
       ready: true,
       isAdmin: !!roles?.some((r) => r.role === "admin"),

@@ -46,6 +46,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-success: var(--success);
+  --color-warning: var(--warning);
   --font-display: "Fraunces", Georgia, serif;
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --color-ring-offset-background: var(--background);
@@ -84,6 +85,7 @@
   --destructive: oklch(0.65 0.2 20);
   --destructive-foreground: oklch(0.98 0.01 85);
   --success: oklch(0.7 0.15 150);
+  --warning: oklch(0.8 0.14 85);
   --border: oklch(0.3 0.008 20);
   --input: oklch(0.3 0.008 20);
   --ring: oklch(0.6 0.21 25);
