@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { grade, questionType, type Question } from "@/lib/store";
 
-const base = { id: "1", source: "x", area: "A", subject: "S", statement: "Q", explanation: null, images: [] } as const;
+const base = { id: "1", source: "x", area: "A", subject: "S", statement: "Q", explanation: null, images: [] as string[] };
 const vf: Question = { ...base, options: ["a", "b", "c", "d", "e"].map((t, i) => ({ letter: String(i + 1), text: t })), answer: "VFVVF" };
 const disc: Question = { ...base, options: [], answer: null };
 

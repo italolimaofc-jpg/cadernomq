@@ -248,7 +248,7 @@ function VFItems({ q, hl, done, selected, onSubmit }: { q: Question; hl: string[
   );
 }
 
-function Discursive({ q, done, attempt, onSubmit }: { q: Question; done: boolean; attempt?: Attempt; onSubmit: (r: Result, text: string) => void }) {
+function Discursive({ q, done, attempt, onSubmit }: { q: Question; done: boolean; attempt?: Attempt | undefined; onSubmit: (r: Result, text: string) => void }) {
   const [text, setText] = useState(attempt?.response ?? "");
   const [revealed, setRevealed] = useState(false);
   const show = revealed || done;
