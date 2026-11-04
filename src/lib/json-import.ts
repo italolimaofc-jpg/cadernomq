@@ -44,7 +44,7 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
       answer = str(rawAns).toUpperCase() || null;
     }
     if (!statement || options.length < 2) throw new Error(`Questão ${i + 1}: precisa de enunciado e pelo menos 2 alternativas.`);
-    if (answer && !options.some((o) => o.letter === answer)) throw new Error(`Questão ${i + 1}: resposta "${answer}" não corresponde a nenhuma alternativa.`);
+    if (answer && !/^\d/.test(options[0]!.letter) && !options.some((o) => o.letter === answer)) throw new Error(`Questão ${i + 1}: resposta "${answer}" não corresponde a nenhuma alternativa.`);
     const area = str(q?.area ?? q?.área) || "Geral";
     const rawImgs = q?.images ?? q?.imagens ?? q?.image ?? q?.imagem;
     const images = (Array.isArray(rawImgs) ? rawImgs : rawImgs ? [rawImgs] : []).map(str).filter((u: string) => /^(https?:|data:image\/)/.test(u));
