@@ -1,0 +1,76 @@
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { JSON_TEMPLATE, parseQuestionsJson, parseQuestionsMeta } from "@/lib/json-import";
+import { questionType } from "@/lib/store";
+import type { NewQuestion } from "@/lib/extract.functions";
+
+export type ImportItem = NewQuestion & { instituicao: string | null; ano: number | null };
+
+export function JsonImporter({ onImport, title = "Importar arquivo JSON" }: { onImport: (items: ImportItem[], fileName: string) => Promise<void>; title?: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<{ name: string; items: ImportItem[] } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function onFile(file: File) {
+    try {
+      const raw = await file.text();
+      const qs = parseQuestionsJson(raw);
+      const meta = parseQuestionsMeta(raw);
+      setPreview({ name: file.name, items: qs.map((q, i) => ({ ...q, ...(meta[i] ?? { instituicao: null, ano: null }) })) });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao ler o arquivo");
+    } finally {
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  async function confirm() {
+    if (!preview) return;
+    setSaving(true);
+    try {
+      await onImport(preview.items, preview.name);
+      toast.success(`${preview.items.length} questões adicionadas`);
+      setPreview(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao importar");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function downloadTemplate() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(JSON_TEMPLATE, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "modelo-questoes.json"; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="paper-card space-y-3 p-6">
+      <p className="font-display text-2xl">{title}</p>
+      <p className="text-sm text-muted-foreground">Envie uma lista de questões (múltipla escolha, Certo ou Errado, V/F ou discursiva). Você verá uma prévia antes de salvar.</p>
+      <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary" disabled={saving} onClick={() => input.current?.click()}>Enviar JSON</button>
+        <button type="button" className="chip" onClick={downloadTemplate}>Baixar modelo .json</button>
+      </div>
+      {preview && (
+        <div className="space-y-3 rounded border border-border p-3">
+          <p className="text-sm"><strong>{preview.items.length}</strong> questões encontradas em <em>{preview.name}</em></p>
+          <ul className="max-h-72 space-y-2 overflow-auto text-sm">
+            {preview.items.map((q, i) => (
+              <li key={i} className="rounded bg-muted p-2">
+                <p className="text-xs text-muted-foreground">{i + 1}. {questionType(q)} · {q.area} · {q.subject}{q.instituicao ? ` · ${q.instituicao}` : ""}{q.ano ? ` · ${q.ano}` : ""}</p>
+                <p className="line-clamp-2">{q.statement}</p>
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary" disabled={saving} onClick={confirm}>{saving ? "Salvando…" : "Confirmar importação"}</button>
+            <button type="button" className="chip" disabled={saving} onClick={() => setPreview(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
