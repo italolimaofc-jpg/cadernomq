@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { OWNER_EMAIL } from "@/lib/owner";
 import {
   Outlet,
   Link,
