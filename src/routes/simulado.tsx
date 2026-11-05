@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { isCorrect, useStore, type Question } from "@/lib/store";
 import { buildSimulado } from "@/lib/simulado";
+import { usePublicBank } from "@/lib/public-bank";
+import { cn } from "@/lib/utils";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
 export const Route = createFileRoute("/simulado")({
@@ -22,7 +24,11 @@ const toggle = (set: (f: (p: string[]) => string[]) => void) => (s: string) =>
   set((p) => (s === "Todos" ? [] : p.includes(s) ? p.filter((x) => x !== s) : [...p, s]));
 
 function Simulado() {
-  const { questions, answer } = useStore();
+  const priv = useStore();
+  const pub = usePublicBank();
+  const [bank, setBank] = useState<"privado" | "publico">("privado");
+  const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
+  const answer = (q: Question, l: string, ms: number, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp));
   const [areas, setAreas] = useState<string[]>([]);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [count, setCount] = useState(10);
@@ -56,7 +62,10 @@ function Simulado() {
   return (
     <div className="space-y-6">
       <h1 className="font-display text-5xl">Criar simulado</h1>
-      <p className="text-muted-foreground">Monte uma prova usando só as questões do seu banco. Sem escolha = todas.</p>
+      <p className="text-muted-foreground">Monte uma prova com questões do seu banco ou do Banco Público. Sem escolha = todas.</p>
+      <div className="flex gap-2">
+        {(["privado", "publico"] as const).map((b) => <button key={b} className={cn("chip", bank === b && "chip-active")} onClick={() => { setBank(b); setAreas([]); setSubjects([]); }}>{b === "privado" ? "Meu Banco" : "Banco Público"}</button>)}
+      </div>
       <div className="paper-card space-y-4 p-6">
         <p className="text-xs uppercase tracking-widest text-muted-foreground">Área</p>
         <SubjectFilter subjects={allAreas} multi={areas} onChange={(a) => { toggle(setAreas)(a); setSubjects([]); }} />
