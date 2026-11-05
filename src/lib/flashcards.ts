@@ -97,7 +97,7 @@ export function useFlashcards() {
   const duplicateDeck = useCallback(async (id: string) => {
     const src = state.decks.find((d) => d.id === id);
     if (!src) return;
-    const copy = await createDeck({ name: `${src.name} (cópia)`, description: src.description ?? undefined, area: src.area, subject: src.subject });
+    const copy = await createDeck({ name: `${src.name} (cópia)`, ...(src.description ? { description: src.description } : {}), area: src.area, subject: src.subject });
     const srcCards = state.cards.filter((c) => c.deck_id === id);
     if (srcCards.length) await addCards(copy.id, srcCards.map((c) => ({ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty })));
   }, []);

@@ -48,7 +48,7 @@ export function AiCardPreview({ cards, area, subject, decks, defaultDeckName, on
             {editing === i ? (
               <FlashcardEditor
                 initial={{ front: c.front, back: c.back, area, subject, tags: c.tags, difficulty: c.difficulty }}
-                onSave={(nc) => { setItems(items.map((x, j) => (j === i ? { ...x, front: nc.front, back: nc.back, tags: nc.tags, difficulty: nc.difficulty } : x))); setEditing(null); }}
+                onSave={(nc) => { setItems(items.map((x, j) => (j === i ? { ...x, front: nc.front, back: nc.back, tags: nc.tags, difficulty: nc.difficulty as GeneratedCard["difficulty"] } : x))); setEditing(null); }}
                 onCancel={() => setEditing(null)}
               />
             ) : (
