@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState } from "react";
-import { parseQuestionsJson } from "@/lib/json-import";
+import { useState } from "react";
+import { JsonImporter } from "@/components/JsonImporter";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { toast } from "sonner";
@@ -33,7 +33,6 @@ function Adicionar() {
   const [explanation, setExplanation] = useState("");
   const [saving, setSaving] = useState(false);
   const [images, setImages] = useState<string[]>([]);
-  const jsonInput = useRef<HTMLInputElement>(null);
   const subjects = [...new Set(questions.map((q) => q.subject))].sort();
   const areas = [...new Set(questions.map((q) => q.area))].sort();
 
@@ -58,36 +57,10 @@ function Adicionar() {
     }
   }
 
-  async function onJson(file: File) {
-    setSaving(true);
-    try {
-      const qs = parseQuestionsJson(await file.text());
-      await addQuestions(qs, file.name);
-      toast.success(`${qs.length} questões adicionadas`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao importar");
-    } finally {
-      setSaving(false);
-      if (jsonInput.current) jsonInput.current.value = "";
-    }
-  }
-
   return (
     <form onSubmit={save} className="mx-auto max-w-2xl space-y-6">
       <h1 className="font-display text-5xl">Adicionar questão</h1>
-      <div className="paper-card space-y-3 p-6">
-        <p className="font-display text-2xl">Importar arquivo JSON</p>
-        <p className="text-sm text-muted-foreground">Uma lista de questões com enunciado, alternativas, resposta (letra), área, assunto e explicação opcional.</p>
-        <pre className="overflow-x-auto rounded bg-muted p-3 text-xs text-muted-foreground">{`[{ "area": "Cardiologia", "assunto": "Hipertensão arterial",
-   "enunciado": "Qual…?", "alternativas": ["…", "…", "…"],
-   "resposta": "B", "explicacao": "…",
-   "imagens": ["https://…/ecg.png"] },
- { "tipo": "certo_errado", "enunciado": "A afirmação…", "resposta": "C" },
- { "tipo": "vf", "enunciado": "Julgue:", "afirmacoes": ["…", "…", "…", "…"], "resposta": "VFVF" },
- { "tipo": "discursiva", "enunciado": "Explique…", "resposta_modelo": "…" }]`}</pre>
-        <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onJson(e.target.files[0])} />
-        <button type="button" className="btn-primary" disabled={saving} onClick={() => jsonInput.current?.click()}>{saving ? "Importando…" : "Enviar JSON"}</button>
-      </div>
+      <JsonImporter onImport={(items, name) => addQuestions(items, name)} />
       <div className="paper-card space-y-3 p-6">
         <div className="flex items-center justify-between gap-3">
           <p className="font-display text-2xl">Prompt para gerar o JSON com IA</p>

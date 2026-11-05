@@ -6,6 +6,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
+import { JsonImporter } from "@/components/JsonImporter";
 import { QuestionCard } from "@/components/QuestionCard";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +82,7 @@ function BancoPublico() {
         </div>
       </div>
 
+      {isAdmin && <JsonImporter title="Importar JSON no Banco Público" onImport={async (items) => { for (const q of items) await bank.save({ ...q, images: q.images ?? [] } as never); }} />}
       {editing && <PublicForm q={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSave={bank.save} />}
 
       <div className="paper-card grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
