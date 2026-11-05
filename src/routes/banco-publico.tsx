@@ -9,6 +9,7 @@ import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 import { cn } from "@/lib/utils";
+import { PublicBulkBar } from "@/components/PublicBulkBar";
 
 export const Route = createFileRoute("/banco-publico")({
   head: () => ({
@@ -49,6 +50,7 @@ function BancoPublico() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<PublicQuestion | "new" | null>(null);
   const [round, setRound] = useState(0);
+  const [sel, setSel] = useState<Set<string>>(new Set());
 
   const uniq = (f: (q: PublicQuestion) => string | null) => [...new Set(questions.map(f).filter(Boolean) as string[])].sort();
   const list = useMemo(() => questions.filter((q) => {
@@ -108,6 +110,8 @@ function BancoPublico() {
         </div>
       </div>
 
+      {isAdmin && sel.size > 0 && <PublicBulkBar ids={[...sel]} total={list.length} onAll={() => setSel(new Set(list.map((q) => q.id)))} onDone={() => setSel(new Set())} update={bank.updateMany} remove={bank.removeMany} />}
+
       {!bank.ready ? <p className="text-center text-muted-foreground">Carregando…</p> : list.length === 0 ? (
         <p className="py-10 text-center text-muted-foreground">Nenhuma questão encontrada.</p>
       ) : list.map((q, i) => {
@@ -115,6 +119,7 @@ function BancoPublico() {
         return (
           <div key={q.id + round} className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
+              {isAdmin && <input type="checkbox" aria-label="Selecionar questão" className="h-4 w-4 accent-primary" checked={sel.has(q.id)} onChange={(e) => setSel((p) => { const n = new Set(p); if (e.target.checked) n.add(q.id); else n.delete(q.id); return n; })} />}
               {q.instituicao && <span className="tag">{q.instituicao}</span>}
               {q.ano && <span className="tag">{q.ano}</span>}
               {a && <span className={cn("tag", a.correct ? "text-success" : "text-primary")}>{a.correct ? "✓ Acertou" : "✗ Errou"}</span>}
