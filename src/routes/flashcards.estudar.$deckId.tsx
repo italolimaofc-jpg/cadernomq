@@ -1,0 +1,147 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { useFlashcards, type Flashcard } from "@/lib/flashcards";
+import { isDue, RATINGS, type Rating } from "@/lib/srs";
+
+export const Route = createFileRoute("/flashcards/estudar/$deckId")({
+  head: () => ({
+    meta: [
+      { title: "Estudar flashcards — Caderno de Questões" },
+      { name: "description", content: "Sessão de revisão com repetição espaçada." },
+      { property: "og:title", content: "Estudar flashcards — Caderno de Questões" },
+      { property: "og:description", content: "Sessão de revisão com repetição espaçada." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: Estudar,
+});
+
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
+function Estudar() {
+  const { deckId } = Route.useParams();
+  const { ready, decks, cards, reviewCard } = useFlashcards();
+  const reviewAll = deckId === "hoje";
+
+  const base = useMemo(() => {
+    const list = reviewAll ? cards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)) : cards.filter((c) => c.deck_id === deckId);
+    return list;
+  }, [cards, deckId, reviewAll]);
+
+  const [session, setSession] = useState<Flashcard[] | null>(null);
+  const [idx, setIdx] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [done, setDone] = useState(0);
+  const [acertos, setAcertos] = useState(0);
+  const [dificuldades, setDificuldades] = useState(0);
+
+  const deck = decks.find((d) => d.id === deckId);
+  const queue = session ?? base;
+  const card = queue[idx];
+
+  if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
+  if (!base.length) {
+    return (
+      <div className="py-16 text-center">
+        <p className="text-muted-foreground">{reviewAll ? "Nenhum cartão para revisar hoje. 🎉" : "Este baralho não tem cartões."}</p>
+        <Link to="/flashcards" className="mt-4 inline-block text-primary underline">Voltar aos flashcards</Link>
+      </div>
+    );
+  }
+
+  async function rate(r: Rating) {
+    if (!card) return;
+    try {
+      await reviewCard(card, r);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao registrar");
+    }
+    if (r === "sei") setAcertos((n) => n + 1);
+    if (r !== "sei") setDificuldades((n) => n + 1);
+    setDone((n) => n + 1);
+    setFlipped(false);
+    // "Não sei" requeues the card at the end of the session.
+    if (r === "nao_sei") setSession((s) => { const q = [...(s ?? base)]; q.push(q.splice(idx, 1)[0]!); return q; });
+    else if (idx >= queue.length - 1) setIdx(queue.length); // end of session
+  }
+
+  const finished = idx >= queue.length;
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm"><Link to="/flashcards" className="text-muted-foreground hover:text-foreground">← Sair da revisão</Link></p>
+          <h1 className="font-display text-3xl">{reviewAll ? "Revisão de hoje" : deck?.name ?? "Estudo"}</h1>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" className="chip" onClick={() => { setSession(shuffle(queue)); setIdx(0); setFlipped(false); }}>Embaralhar</button>
+          <button type="button" className="chip" onClick={() => { setSession(null); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Reiniciar</button>
+        </div>
+      </div>
+
+      <div>
+        <div className="flex justify-between text-xs text-muted-foreground">
+          <span>{Math.min(idx + 1, queue.length)} de {queue.length}</span>
+          <span>{acertos} sei · {dificuldades} dificuldades</span>
+        </div>
+        <div className="progress-track mt-1"><div className="progress-fill" style={{ width: `${(done / queue.length) * 100}%` }} /></div>
+      </div>
+
+      {finished ? (
+        <div className="paper-card space-y-3 p-8 text-center">
+          <p className="font-display text-3xl">Sessão concluída!</p>
+          <p className="text-sm text-muted-foreground">{acertos} dominados · {dificuldades} com dificuldade nesta sessão.</p>
+          <div className="flex justify-center gap-2">
+            <button type="button" className="chip" onClick={() => { setSession(null); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Estudar novamente</button>
+            <Link to="/flashcards" className="btn-primary">Voltar</Link>
+          </div>
+        </div>
+      ) : card && (
+        <>
+          <button
+            type="button"
+            onClick={() => setFlipped((v) => !v)}
+            className="paper-card block min-h-64 w-full p-8 text-center transition-transform"
+            style={{ perspective: "1000px" }}
+          >
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">{flipped ? "Verso" : "Frente"} · toque para virar</p>
+            <p className="mt-6 text-xl leading-relaxed">{flipped ? card.back : card.front}</p>
+            {flipped && card.image && <img src={card.image} alt="" className="mx-auto mt-4 max-h-56 rounded" />}
+            <p className="mt-6 text-xs text-muted-foreground">{card.area} · {card.subject}</p>
+          </button>
+
+          <div className="flex flex-wrap justify-center gap-2">
+            <button type="button" className="chip" disabled={idx === 0} onClick={() => { setIdx(idx - 1); setFlipped(false); }}>← Anterior</button>
+            {!flipped && <button type="button" className="btn-primary" onClick={() => setFlipped(true)}>Revelar resposta</button>}
+            <button type="button" className="chip" disabled={idx >= queue.length - 1} onClick={() => { setIdx(idx + 1); setFlipped(false); }}>Próximo →</button>
+          </div>
+
+          {flipped && (
+            <div className="grid grid-cols-3 gap-2">
+              {RATINGS.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={r.id === "sei" ? "btn-primary" : "chip"}
+                  onClick={() => rate(r.id)}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

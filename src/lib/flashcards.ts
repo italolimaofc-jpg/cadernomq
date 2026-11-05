@@ -1,0 +1,152 @@
+import { useEffect, useState, useCallback } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
+import { schedule, NEW_SRS, type Rating, type Mastery } from "./srs";
+import type { CardDraft } from "./flashcard-json";
+
+export type Deck = {
+  id: string;
+  name: string;
+  description: string | null;
+  area: string;
+  subject: string;
+  created_at: string;
+};
+
+export type Flashcard = {
+  id: string;
+  deck_id: string;
+  front: string;
+  back: string;
+  area: string;
+  subject: string;
+  tags: string[];
+  difficulty: string | null;
+  origin: string;
+  image: string | null;
+  next_due: string | null;
+  interval_days: number;
+  ease: number;
+  reps: number;
+  mastery: Mastery;
+  last_rating: Rating | null;
+  created_at: string;
+};
+
+type State = { ready: boolean; decks: Deck[]; cards: Flashcard[] };
+let state: State = { ready: false, decks: [], cards: [] };
+const listeners = new Set<() => void>();
+let started = false;
+
+function set(p: Partial<State>) {
+  state = { ...state, ...p };
+  listeners.forEach((l) => l());
+}
+
+async function load(session: Session | null) {
+  if (!session) return set({ ready: true, decks: [], cards: [] });
+  const [{ data: decks }, { data: cards }] = await Promise.all([
+    supabase.from("flashcard_decks").select("*").order("created_at", { ascending: false }),
+    supabase.from("flashcards").select("*").order("created_at"),
+  ]);
+  set({ ready: true, decks: (decks ?? []) as Deck[], cards: (cards ?? []) as Flashcard[] });
+}
+
+function start() {
+  if (started) return;
+  started = true;
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "TOKEN_REFRESHED") return;
+    if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") void load(session);
+  });
+}
+
+export function useFlashcards() {
+  const [s, setS] = useState<State>(state);
+  useEffect(() => {
+    const sync = () => setS(state);
+    listeners.add(sync);
+    start();
+    sync();
+    return () => void listeners.delete(sync);
+  }, []);
+
+  const createDeck = useCallback(async (d: { name: string; description?: string; area?: string; subject?: string }) => {
+    const { data, error } = await supabase
+      .from("flashcard_decks")
+      .insert({ name: d.name.trim(), description: d.description?.trim() || null, area: d.area?.trim() || "Geral", subject: d.subject?.trim() || "Geral" })
+      .select()
+      .single();
+    if (error || !data) throw new Error("Não foi possível criar o baralho.");
+    set({ decks: [data as Deck, ...state.decks] });
+    return data as Deck;
+  }, []);
+
+  const updateDeck = useCallback(async (id: string, values: Partial<Pick<Deck, "name" | "description" | "area" | "subject">>) => {
+    const { error } = await supabase.from("flashcard_decks").update(values).eq("id", id);
+    if (error) throw new Error("Não foi possível salvar o baralho.");
+    set({ decks: state.decks.map((d) => (d.id === id ? { ...d, ...values } : d)) });
+  }, []);
+
+  const deleteDeck = useCallback(async (id: string) => {
+    const { error } = await supabase.from("flashcard_decks").delete().eq("id", id);
+    if (error) throw new Error("Não foi possível excluir o baralho.");
+    set({ decks: state.decks.filter((d) => d.id !== id), cards: state.cards.filter((c) => c.deck_id !== id) });
+  }, []);
+
+  const duplicateDeck = useCallback(async (id: string) => {
+    const src = state.decks.find((d) => d.id === id);
+    if (!src) return;
+    const copy = await createDeck({ name: `${src.name} (cópia)`, ...(src.description ? { description: src.description } : {}), area: src.area, subject: src.subject });
+    const srcCards = state.cards.filter((c) => c.deck_id === id);
+    if (srcCards.length) await addCards(copy.id, srcCards.map((c) => ({ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty })));
+  }, []);
+
+  const addCards = useCallback(async (deckId: string, drafts: CardDraft[], origin = "manual") => {
+    if (!drafts.length) return;
+    const { data, error } = await supabase
+      .from("flashcards")
+      .insert(drafts.map((c) => ({ deck_id: deckId, front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, origin })))
+      .select();
+    if (error) throw new Error("Não foi possível salvar os cartões.");
+    set({ cards: [...state.cards, ...((data ?? []) as Flashcard[])] });
+  }, []);
+
+  const updateCard = useCallback(async (id: string, values: Partial<Pick<Flashcard, "front" | "back" | "area" | "subject" | "tags" | "difficulty" | "image">>) => {
+    const { error } = await supabase.from("flashcards").update(values).eq("id", id);
+    if (error) throw new Error("Não foi possível salvar o cartão.");
+    set({ cards: state.cards.map((c) => (c.id === id ? { ...c, ...values } : c)) });
+  }, []);
+
+  const deleteCard = useCallback(async (id: string) => {
+    const { error } = await supabase.from("flashcards").delete().eq("id", id);
+    if (error) throw new Error("Não foi possível excluir o cartão.");
+    set({ cards: state.cards.filter((c) => c.id !== id) });
+  }, []);
+
+  const duplicateCard = useCallback(async (id: string) => {
+    const c = state.cards.find((x) => x.id === id);
+    if (!c) return;
+    await addCards(c.deck_id, [{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty }], c.origin);
+  }, []);
+
+  /** Records a review: updates the card's SRS state and logs the review. */
+  const reviewCard = useCallback(async (card: Flashcard, rating: Rating) => {
+    const cur = { intervalDays: card.interval_days, ease: card.ease, reps: card.reps, mastery: card.mastery };
+    const next = schedule(cur.mastery === "novo" ? NEW_SRS : cur, rating);
+    const values = {
+      interval_days: next.intervalDays,
+      ease: next.ease,
+      reps: next.reps,
+      mastery: next.mastery,
+      last_rating: rating,
+      next_due: new Date(next.nextDue).toISOString(),
+    };
+    const { error } = await supabase.from("flashcards").update(values).eq("id", card.id);
+    if (error) throw new Error("Não foi possível registrar a revisão.");
+    void supabase.from("flashcard_reviews").insert({ card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery });
+    set({ cards: state.cards.map((c) => (c.id === card.id ? { ...c, ...values } : c)) });
+  }, []);
+
+  return { ...s, createDeck, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };
+}

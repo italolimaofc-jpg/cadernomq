@@ -14,6 +14,145 @@ export type Database = {
   }
   public: {
     Tables: {
+      flashcard_decks: {
+        Row: {
+          area: string
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          subject: string
+          user_id: string
+        }
+        Insert: {
+          area?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          subject?: string
+          user_id?: string
+        }
+        Update: {
+          area?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          subject?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      flashcard_reviews: {
+        Row: {
+          card_id: string
+          id: string
+          interval_days: number
+          mastery: string
+          rating: string
+          reviewed_at: string
+          user_id: string
+        }
+        Insert: {
+          card_id: string
+          id?: string
+          interval_days?: number
+          mastery?: string
+          rating: string
+          reviewed_at?: string
+          user_id?: string
+        }
+        Update: {
+          card_id?: string
+          id?: string
+          interval_days?: number
+          mastery?: string
+          rating?: string
+          reviewed_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flashcard_reviews_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "flashcards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flashcards: {
+        Row: {
+          area: string
+          back: string
+          created_at: string
+          deck_id: string
+          difficulty: string | null
+          ease: number
+          front: string
+          id: string
+          image: string | null
+          interval_days: number
+          last_rating: string | null
+          mastery: string
+          next_due: string | null
+          origin: string
+          reps: number
+          subject: string
+          tags: string[]
+          user_id: string
+        }
+        Insert: {
+          area?: string
+          back: string
+          created_at?: string
+          deck_id: string
+          difficulty?: string | null
+          ease?: number
+          front: string
+          id?: string
+          image?: string | null
+          interval_days?: number
+          last_rating?: string | null
+          mastery?: string
+          next_due?: string | null
+          origin?: string
+          reps?: number
+          subject?: string
+          tags?: string[]
+          user_id?: string
+        }
+        Update: {
+          area?: string
+          back?: string
+          created_at?: string
+          deck_id?: string
+          difficulty?: string | null
+          ease?: number
+          front?: string
+          id?: string
+          image?: string | null
+          interval_days?: number
+          last_rating?: string | null
+          mastery?: string
+          next_due?: string | null
+          origin?: string
+          reps?: number
+          subject?: string
+          tags?: string[]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flashcards_deck_id_fkey"
+            columns: ["deck_id"]
+            isOneToOne: false
+            referencedRelation: "flashcard_decks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
