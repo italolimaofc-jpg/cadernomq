@@ -1,0 +1,91 @@
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type CardDraft, type ParsedDeck } from "@/lib/flashcard-json";
+import type { Deck } from "@/lib/flashcards";
+
+/** Imports a deck from JSON (file or pasted text), with preview and target-deck selection. */
+export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (deckId: string | null, deckName: string, cards: CardDraft[]) => Promise<void> }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [pasted, setPasted] = useState("");
+  const [preview, setPreview] = useState<ParsedDeck | null>(null);
+  const [target, setTarget] = useState<string>("novo");
+  const [saving, setSaving] = useState(false);
+
+  function parse(raw: string) {
+    try {
+      setPreview(parseDeckJson(raw));
+      setTarget("novo");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao ler o JSON");
+    }
+  }
+
+  async function onFile(file: File) {
+    parse(await file.text());
+    if (input.current) input.current.value = "";
+  }
+
+  async function confirm() {
+    if (!preview) return;
+    setSaving(true);
+    try {
+      await onImport(target === "novo" ? null : target, preview.deck, preview.cards);
+      toast.success(`${preview.cards.length} cartões importados`);
+      setPreview(null);
+      setPasted("");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao importar");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function downloadTemplate() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(FLASHCARD_JSON_TEMPLATE, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "modelo-flashcards.json"; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="paper-card space-y-3 p-6">
+      <p className="font-display text-2xl">Importar JSON</p>
+      <p className="text-sm text-muted-foreground">Envie um arquivo ou cole o conteúdo. Você verá uma prévia antes de salvar.</p>
+      <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary" disabled={saving} onClick={() => input.current?.click()}>Enviar JSON</button>
+        <button type="button" className="chip" onClick={downloadTemplate}>Baixar modelo .json</button>
+      </div>
+      <textarea className="note-box" rows={3} placeholder='Ou cole aqui: { "deck": "...", "cards": [...] }' value={pasted} onChange={(e) => setPasted(e.target.value)} />
+      {pasted.trim() && <button type="button" className="chip" onClick={() => parse(pasted)}>Pré-visualizar conteúdo colado</button>}
+      {preview && (
+        <div className="space-y-3 rounded border border-border p-3">
+          <p className="text-sm">
+            <strong>{preview.cards.length}</strong> cartões em <em>{preview.deck}</em>
+            {preview.duplicates > 0 && <span className="text-muted-foreground"> · {preview.duplicates} duplicado(s) ignorado(s)</span>}
+          </p>
+          <ul className="max-h-72 space-y-2 overflow-auto text-sm">
+            {preview.cards.map((c, i) => (
+              <li key={i} className="rounded bg-muted p-2">
+                <p className="text-xs text-muted-foreground">{i + 1}. {c.area} · {c.subject}{c.difficulty ? ` · ${c.difficulty}` : ""}</p>
+                <p className="line-clamp-2 font-medium">{c.front}</p>
+                <p className="line-clamp-2 text-muted-foreground">{c.back}</p>
+              </li>
+            ))}
+          </ul>
+          <label className="block">
+            <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Baralho de destino</span>
+            <select className="tag-input w-full" value={target} onChange={(e) => setTarget(e.target.value)}>
+              <option value="novo">Criar novo: {preview.deck}</option>
+              {decks.map((d) => <option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
+            </select>
+          </label>
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary" disabled={saving} onClick={confirm}>{saving ? "Salvando…" : "Confirmar importação"}</button>
+            <button type="button" className="chip" disabled={saving} onClick={() => setPreview(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
