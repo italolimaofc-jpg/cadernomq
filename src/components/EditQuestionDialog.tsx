@@ -1,30 +1,34 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DIFFICULTIES, useStore, type Question } from "@/lib/store";
+import { DIFFICULTIES, questionType, useStore, type Question } from "@/lib/store";
 import { ImagePicker } from "@/components/ImagePicker";
-import { cn } from "@/lib/utils";
+import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
+import { validateQuestion, type DraftType } from "@/lib/validate";
 
 export function EditQuestionDialog({ q, onClose }: { q: Question; onClose: () => void }) {
   const { updateQuestions } = useStore();
+  const initType = questionType(q) as DraftType;
   const [area, setArea] = useState(q.area);
   const [subject, setSubject] = useState(q.subject);
   const [statement, setStatement] = useState(q.statement);
-  const [options, setOptions] = useState(q.options);
-  const [answer, setAnswer] = useState(q.answer ?? "");
+  const [tipo, setTipo] = useState<DraftType>(initType);
+  const [texts, setTexts] = useState<string[]>(initType === "Fechadas" || initType === "V/F" ? q.options.map((o) => o.text) : blankFor(initType).texts);
+  const [answer, setAnswer] = useState(q.answer ?? blankFor(initType).answer);
   const [explanation, setExplanation] = useState(q.explanation ?? "");
   const [difficulty, setDifficulty] = useState(q.difficulty ?? "");
   const [images, setImages] = useState(q.images);
   const [saving, setSaving] = useState(false);
 
   async function save() {
-    const opts = options.filter((o) => o.text.trim());
-    if (!statement.trim() || (q.options.length >= 2 && opts.length < 2)) { toast.error("Preencha o enunciado e pelo menos 2 alternativas."); return; }
+    const built = buildOptions(tipo, texts, answer);
+    const err = validateQuestion({ area, subject: subject.trim() || area.trim() || "Geral", statement, options: built.options, answer: built.answer ?? "", tipo, ano: "", explanation } as never);
+    if (err) { toast.error(err); return; }
     setSaving(true);
     try {
       await updateQuestions([q.id], {
         area: area.trim() || "Geral", subject: subject.trim() || area.trim() || "Geral", statement: statement.trim(),
-        options: opts, answer: answer || null, explanation: explanation.trim() || null, images, difficulty: difficulty || null,
+        options: built.options, answer: built.answer || null, explanation: explanation.trim() || null, images, difficulty: difficulty || null,
       });
       toast.success("Questão atualizada");
       onClose();
@@ -50,17 +54,10 @@ export function EditQuestionDialog({ q, onClose }: { q: Question; onClose: () =>
           </Field>
           <Field label="Enunciado"><textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} /></Field>
           <Field label="Imagens"><ImagePicker images={images} onChange={setImages} /></Field>
-          <Field label="Alternativas (marque a correta)">
-            <div className="space-y-2">
-              {options.map((o, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <button type="button" onClick={() => setAnswer(o.letter)} className={cn("chip", answer === o.letter && "chip-active")}>{o.letter}</button>
-                  <input className="tag-input flex-1" value={o.text} onChange={(e) => setOptions(options.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
-                </div>
-              ))}
-            </div>
+          <Field label="Tipo e resposta">
+            <TypeFields tipo={tipo} onTipo={setTipo} texts={texts} onTexts={setTexts} answer={answer} onAnswer={setAnswer} />
           </Field>
-          <Field label="Explicação"><textarea className="note-box" rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} /></Field>
+          <Field label={tipo === "Discursivas" ? "Resposta modelo" : "Explicação"}><textarea className="note-box" rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} /></Field>
           <div className="flex justify-end gap-2">
             <button className="chip" onClick={onClose}>Cancelar</button>
             <button className="btn-primary" disabled={saving} onClick={save}>{saving ? "Salvando…" : "Salvar"}</button>
