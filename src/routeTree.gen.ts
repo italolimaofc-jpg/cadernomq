@@ -17,6 +17,7 @@ import { Route as ErrosRouteImport } from './routes/erros'
 import { Route as FlashcardsRouteImport } from './routes/flashcards'
 import { Route as PainelRouteImport } from './routes/painel'
 import { Route as SimuladoRouteImport } from './routes/simulado'
+import { Route as FlashcardsNovoRouteImport } from './routes/flashcards.novo'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +59,11 @@ const SimuladoRoute = SimuladoRouteImport.update({
   path: '/simulado',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FlashcardsNovoRoute = FlashcardsNovoRouteImport.update({
+  id: '/novo',
+  path: '/novo',
+  getParentRoute: () => FlashcardsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -65,9 +71,10 @@ export interface FileRoutesByFullPath {
   '/admins': typeof AdminsRoute
   '/banco-publico': typeof BancoPublicoRoute
   '/erros': typeof ErrosRoute
-  '/flashcards': typeof FlashcardsRoute
+  '/flashcards': typeof FlashcardsRouteWithChildren
   '/painel': typeof PainelRoute
   '/simulado': typeof SimuladoRoute
+  '/flashcards/novo': typeof FlashcardsNovoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -75,9 +82,10 @@ export interface FileRoutesByTo {
   '/admins': typeof AdminsRoute
   '/banco-publico': typeof BancoPublicoRoute
   '/erros': typeof ErrosRoute
-  '/flashcards': typeof FlashcardsRoute
+  '/flashcards': typeof FlashcardsRouteWithChildren
   '/painel': typeof PainelRoute
   '/simulado': typeof SimuladoRoute
+  '/flashcards/novo': typeof FlashcardsNovoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -86,9 +94,10 @@ export interface FileRoutesById {
   '/admins': typeof AdminsRoute
   '/banco-publico': typeof BancoPublicoRoute
   '/erros': typeof ErrosRoute
-  '/flashcards': typeof FlashcardsRoute
+  '/flashcards': typeof FlashcardsRouteWithChildren
   '/painel': typeof PainelRoute
   '/simulado': typeof SimuladoRoute
+  '/flashcards/novo': typeof FlashcardsNovoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +110,7 @@ export interface FileRouteTypes {
     | '/flashcards'
     | '/painel'
     | '/simulado'
+    | '/flashcards/novo'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
     | '/flashcards'
     | '/painel'
     | '/simulado'
+    | '/flashcards/novo'
   id:
     | '__root__'
     | '/'
@@ -121,6 +132,7 @@ export interface FileRouteTypes {
     | '/flashcards'
     | '/painel'
     | '/simulado'
+    | '/flashcards/novo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -129,7 +141,7 @@ export interface RootRouteChildren {
   AdminsRoute: typeof AdminsRoute
   BancoPublicoRoute: typeof BancoPublicoRoute
   ErrosRoute: typeof ErrosRoute
-  FlashcardsRoute: typeof FlashcardsRoute
+  FlashcardsRoute: typeof FlashcardsRouteWithChildren
   PainelRoute: typeof PainelRoute
   SimuladoRoute: typeof SimuladoRoute
 }
@@ -192,8 +204,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SimuladoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/flashcards/novo': {
+      id: '/flashcards/novo'
+      path: '/novo'
+      fullPath: '/flashcards/novo'
+      preLoaderRoute: typeof FlashcardsNovoRouteImport
+      parentRoute: typeof FlashcardsRoute
+    }
   }
 }
+
+interface FlashcardsRouteChildren {
+  FlashcardsNovoRoute: typeof FlashcardsNovoRoute
+}
+
+const FlashcardsRouteChildren: FlashcardsRouteChildren = {
+  FlashcardsNovoRoute: FlashcardsNovoRoute,
+}
+
+const FlashcardsRouteWithChildren = FlashcardsRoute._addFileChildren(
+  FlashcardsRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -201,7 +232,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminsRoute: AdminsRoute,
   BancoPublicoRoute: BancoPublicoRoute,
   ErrosRoute: ErrosRoute,
-  FlashcardsRoute: FlashcardsRoute,
+  FlashcardsRoute: FlashcardsRouteWithChildren,
   PainelRoute: PainelRoute,
   SimuladoRoute: SimuladoRoute,
 }
