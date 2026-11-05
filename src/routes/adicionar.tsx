@@ -6,6 +6,7 @@ import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { ImagePicker } from "@/components/ImagePicker";
+import PROMPT from "@/assets/prompt-json-import.txt?raw";
 
 export const Route = createFileRoute("/adicionar")({
   head: () => ({
@@ -86,6 +87,14 @@ function Adicionar() {
  { "tipo": "discursiva", "enunciado": "Explique…", "resposta_modelo": "…" }]`}</pre>
         <input ref={jsonInput} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onJson(e.target.files[0])} />
         <button type="button" className="btn-primary" disabled={saving} onClick={() => jsonInput.current?.click()}>{saving ? "Importando…" : "Enviar JSON"}</button>
+      </div>
+      <div className="paper-card space-y-3 p-6">
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-display text-2xl">Prompt para gerar o JSON com IA</p>
+          <button type="button" className="chip" onClick={() => navigator.clipboard.writeText(PROMPT).then(() => toast.success("Prompt copiado"), () => toast.error("Não foi possível copiar"))}>Copiar prompt</button>
+        </div>
+        <p className="text-sm text-muted-foreground">1. Copie o prompt. 2. Cole numa IA junto com o PDF. 3. Salve a resposta como arquivo .json. 4. Envie acima. Prefira lotes de até 30 questões.</p>
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-xs text-muted-foreground">{PROMPT}</pre>
       </div>
       <p className="font-display text-2xl">Ou cadastre manualmente</p>
       <div className="paper-card space-y-5 p-6">

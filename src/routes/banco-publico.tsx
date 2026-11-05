@@ -39,6 +39,7 @@ function Select({ label, value, options, onChange }: { label: string; value: str
 function BancoPublico() {
   const bank = usePublicBank();
   const { questions, attempts, isAdmin } = bank;
+  const [area, setArea] = useState("Todos");
   const [subject, setSubject] = useState("Todos");
   const [banca, setBanca] = useState("Todos");
   const [tipo, setTipo] = useState("Todos");
@@ -51,6 +52,7 @@ function BancoPublico() {
   const uniq = (f: (q: PublicQuestion) => string | null) => [...new Set(questions.map(f).filter(Boolean) as string[])].sort();
   const list = useMemo(() => questions.filter((q) => {
     const a = attempts[q.id];
+    if (area !== "Todos" && q.area !== area) return false;
     if (subject !== "Todos" && q.subject !== subject) return false;
     if (banca !== "Todos" && q.instituicao !== banca) return false;
     if (ano !== "Todos" && String(q.ano) !== ano) return false;
@@ -61,7 +63,7 @@ function BancoPublico() {
     if (status === "Erradas" && (!a || a.correct)) return false;
     if (search && !q.statement.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
-  }), [questions, attempts, subject, banca, tipo, ano, status, search]);
+  }), [questions, attempts, area, subject, banca, tipo, ano, status, search]);
 
   const right = Object.values(attempts).filter((a) => a.correct).length;
   const done = Object.keys(attempts).length;
@@ -82,7 +84,8 @@ function BancoPublico() {
       {editing && <PublicForm q={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSave={bank.save} />}
 
       <div className="paper-card grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
-        <Select label="Disciplina/assunto" value={subject} options={uniq((q) => q.subject)} onChange={setSubject} />
+        <Select label="Área" value={area} options={uniq((q) => q.area)} onChange={(v) => { setArea(v); setSubject("Todos"); }} />
+        <Select label="Assunto" value={subject} options={[...new Set(questions.filter((q) => area === "Todos" || q.area === area).map((q) => q.subject))].sort()} onChange={setSubject} />
         <Select label="Instituição" value={banca} options={uniq((q) => q.instituicao)} onChange={setBanca} />
         <Select label="Tipo" value={tipo} options={QTYPES} onChange={setTipo} />
         <Select label="Ano" value={ano} options={uniq((q) => (q.ano ? String(q.ano) : null))} onChange={setAno} />
