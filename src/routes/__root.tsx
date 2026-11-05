@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { OWNER_EMAIL } from "@/lib/owner";
 import {
   Outlet,
   Link,
@@ -142,6 +143,7 @@ function RootComponent() {
               <Link to="/simulado" className="nav-link">Simulado</Link>
               <Link to="/painel" className="nav-link">Painel</Link>
               <Link to="/adicionar" className="nav-link">Adicionar</Link>
+              {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="nav-link">Admins</Link>}
               <span className="text-muted-foreground">{displayName ?? session.user.email}</span>
               <button onClick={signOut} className="nav-link">Sair</button>
             </div>
