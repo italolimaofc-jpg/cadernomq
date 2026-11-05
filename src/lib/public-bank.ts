@@ -63,5 +63,17 @@ export function usePublicBank() {
     await load();
   }, [load]);
 
-  return { ...s, answer, reset, save, remove };
+  const updateMany = useCallback(async (ids: string[], patch: { area?: string; subject?: string; instituicao?: string | null; ano?: number | null }) => {
+    const { error } = await supabase.from("public_questions").update(patch).in("id", ids);
+    if (error) throw error;
+    await load();
+  }, [load]);
+
+  const removeMany = useCallback(async (ids: string[]) => {
+    const { error } = await supabase.from("public_questions").delete().in("id", ids);
+    if (error) throw error;
+    await load();
+  }, [load]);
+
+  return { ...s, answer, reset, save, remove, updateMany, removeMany };
 }
