@@ -8,6 +8,7 @@ import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
+import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
 
@@ -148,6 +149,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
   const [tipo, setTipo] = useState<DraftType>(initType);
   const [texts, setTexts] = useState<string[]>(q && (initType === "Fechadas" || initType === "V/F") ? q.options.map((o) => o.text) : blankFor(initType).texts);
   const [answer, setAnswer] = useState(q?.answer ?? blankFor(initType).answer);
+  const [images, setImages] = useState<string[]>(q?.images ?? []);
   const [busy, setBusy] = useState(false);
   const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
   async function submit() {
@@ -159,7 +161,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
       await onSave({
         area: f.area.trim() || "Geral", subject: f.subject.trim(), instituicao: f.instituicao.trim() || null, ano: f.ano ? Number(f.ano) : null,
         statement: f.statement.trim(), answer: built.answer?.toUpperCase() ?? null, explanation: f.explanation.trim() || null,
-        options: built.options, images: q?.images ?? [],
+        options: built.options, images,
       }, q?.id);
       toast.success("Questão salva");
       onClose();
@@ -175,6 +177,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
         <input className={inp} placeholder="Ano" inputMode="numeric" value={f.ano} onChange={(e) => setF({ ...f, ano: e.target.value })} />
       </div>
       <textarea className={inp} rows={4} placeholder="Enunciado *" value={f.statement} onChange={(e) => setF({ ...f, statement: e.target.value })} />
+      <div><p className="mb-1 text-xs text-muted-foreground">Imagens</p><ImagePicker images={images} onChange={setImages} /></div>
       <TypeFields tipo={tipo} onTipo={setTipo} texts={texts} onTexts={setTexts} answer={answer} onAnswer={setAnswer} />
       <textarea className={inp} rows={3} placeholder={tipo === "Discursivas" ? "Resposta modelo" : "Comentário/explicação (opcional)"} value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
       <div className="flex gap-2">
