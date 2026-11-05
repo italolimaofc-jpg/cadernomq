@@ -85,7 +85,7 @@ function BancoPublico() {
       </div>
 
       {isAdmin && <JsonImporter title="Importar JSON no Banco Público" onImport={async (items) => { for (const q of items) await bank.save({ ...q, images: q.images ?? [] } as never); }} />}
-      {editing && <PublicForm q={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSave={bank.save} />}
+      {editing === "new" && <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />}
 
       <div className="paper-card grid gap-3 p-4">
         <div>
@@ -131,7 +131,7 @@ function BancoPublico() {
                 </span>
               )}
             </div>
-            <QuestionCard q={q} index={i + 1} attempt={a} onAnswer={(l, _ms, resp) => void bank.answer(q, l, resp)} />
+            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i + 1} attempt={a} onAnswer={(l, _ms, resp) => void bank.answer(q, l, resp)} />}
           </div>
         );
       })}
