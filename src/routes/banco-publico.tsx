@@ -7,7 +7,7 @@ import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
-import { QuestionCard } from "@/components/QuestionCard";
+import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/banco-publico")({
@@ -85,14 +85,25 @@ function BancoPublico() {
       {isAdmin && <JsonImporter title="Importar JSON no Banco Público" onImport={async (items) => { for (const q of items) await bank.save({ ...q, images: q.images ?? [] } as never); }} />}
       {editing && <PublicForm q={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSave={bank.save} />}
 
-      <div className="paper-card grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
-        <Select label="Área" value={area} options={uniq((q) => q.area)} onChange={(v) => { setArea(v); setSubject("Todos"); }} />
-        <Select label="Assunto" value={subject} options={[...new Set(questions.filter((q) => area === "Todos" || q.area === area).map((q) => q.subject))].sort()} onChange={setSubject} />
-        <Select label="Instituição" value={banca} options={uniq((q) => q.instituicao)} onChange={setBanca} />
-        <Select label="Tipo" value={tipo} options={QTYPES} onChange={setTipo} />
-        <Select label="Ano" value={ano} options={uniq((q) => (q.ano ? String(q.ano) : null))} onChange={setAno} />
-        <input className="col-span-2 rounded border border-border bg-card px-2 py-1.5 text-sm md:col-span-1 md:self-end" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <div className="col-span-2 flex flex-wrap gap-2 md:col-span-4">
+      <div className="paper-card grid gap-3 p-4">
+        <div>
+          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Área</p>
+          <SubjectFilter subjects={uniq((q) => q.area)} value={area} onChange={(v) => { setArea(v); setSubject("Todos"); }} />
+        </div>
+        <div>
+          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Tipo</p>
+          <SubjectFilter subjects={QTYPES} value={tipo} onChange={setTipo} />
+        </div>
+        <div>
+          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
+          <SubjectFilter subjects={[...new Set(questions.filter((q) => area === "Todos" || q.area === area).map((q) => q.subject))].sort()} value={subject} onChange={setSubject} />
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Select label="Instituição" value={banca} options={uniq((q) => q.instituicao)} onChange={setBanca} />
+          <Select label="Ano" value={ano} options={uniq((q) => (q.ano ? String(q.ano) : null))} onChange={setAno} />
+          <input className="col-span-2 rounded border border-border bg-card px-2 py-1.5 text-sm md:col-span-2 md:self-end" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap gap-2">
           {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => setStatus(s)}>{s}</button>)}
         </div>
       </div>
