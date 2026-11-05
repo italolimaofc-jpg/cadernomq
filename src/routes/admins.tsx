@@ -1,0 +1,62 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { useStore } from "@/lib/store";
+import { OWNER_EMAIL } from "@/lib/owner";
+import { addAdmin, listAdmins, removeAdmin } from "@/lib/admins.functions";
+
+export const Route = createFileRoute("/admins")({
+  head: () => ({
+    meta: [
+      { title: "Administradores — Caderno de Questões" },
+      { name: "description", content: "Gerencie quem pode editar o Banco Público." },
+      { property: "og:title", content: "Administradores — Caderno de Questões" },
+      { property: "og:description", content: "Gerenciamento de administradores." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: Admins,
+});
+
+function Admins() {
+  const { session } = useStore();
+  const isOwner = session?.user.email?.toLowerCase() === OWNER_EMAIL;
+  const list = useServerFn(listAdmins), add = useServerFn(addAdmin), rm = useServerFn(removeAdmin);
+  const [admins, setAdmins] = useState<{ id: string; email: string }[]>([]);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => list().then(setAdmins).catch((e) => toast.error(e.message)), [list]);
+  useEffect(() => { if (isOwner) void load(); }, [isOwner, load]);
+
+  if (!isOwner) return <p className="py-16 text-center text-muted-foreground">Página não encontrada.</p>;
+
+  return (
+    <div className="space-y-6">
+      <h1 className="font-display text-5xl">Administradores</h1>
+      <form className="paper-card flex flex-wrap gap-2 p-4" onSubmit={async (e) => {
+        e.preventDefault(); setBusy(true);
+        try { await add({ data: { email } }); toast.success("Administrador adicionado"); setEmail(""); await load(); }
+        catch (err) { toast.error(err instanceof Error ? err.message : "Erro"); }
+        setBusy(false);
+      }}>
+        <input type="email" required className="tag-input flex-1" placeholder="E-mail da conta" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <button className="btn-primary" disabled={busy}>Tornar administrador</button>
+      </form>
+      <ul className="paper-card divide-y divide-border">
+        {admins.map((a) => (
+          <li key={a.id} className="flex items-center justify-between p-3 text-sm">
+            <span>{a.email}</span>
+            {a.email.toLowerCase() !== OWNER_EMAIL && (
+              <button className="text-primary underline" onClick={async () => {
+                if (!confirm(`Remover ${a.email} dos administradores?`)) return;
+                try { await rm({ data: { id: a.id } }); await load(); } catch (e) { toast.error(e instanceof Error ? e.message : "Erro"); }
+              }}>Remover</button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
