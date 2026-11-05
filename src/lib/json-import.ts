@@ -54,3 +54,21 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
   if (!out.length) throw new Error("Nenhuma questão no arquivo.");
   return out;
 }
+
+/** Instituição/ano for each question, aligned by index with parseQuestionsJson. */
+export function parseQuestionsMeta(raw: string): { instituicao: string | null; ano: number | null }[] {
+  const data = JSON.parse(raw);
+  const list: any[] = Array.isArray(data) ? data : data?.questions ?? [];
+  return list.map((q) => {
+    const inst = str(q?.instituicao ?? q?.instituição ?? q?.banca ?? q?.institution);
+    const ano = parseInt(str(q?.ano ?? q?.year), 10);
+    return { instituicao: inst || null, ano: Number.isFinite(ano) ? ano : null };
+  });
+}
+
+export const JSON_TEMPLATE = [
+  { tipo: "fechada", instituicao: "USP", ano: 2024, area: "Cardiologia", assunto: "Hipertensão arterial", enunciado: "Qual…?", alternativas: ["…", "…", "…", "…"], resposta: "B", explicacao: "…" },
+  { tipo: "certo_errado", instituicao: "Cebraspe", ano: 2024, area: "Clínica Médica", assunto: "Diabetes", enunciado: "A afirmação…", resposta: "C", explicacao: "…" },
+  { tipo: "verdadeiro_falso", instituicao: "ENARE", ano: 2024, area: "Pediatria", assunto: "Aleitamento", enunciado: "Julgue:", afirmacoes: ["…", "…", "…", "…"], resposta: "VFVF", explicacao: "…" },
+  { tipo: "discursiva", instituicao: "UNICAMP", ano: 2024, area: "Cirurgia Geral", assunto: "Apendicite", enunciado: "Explique…", resposta_modelo: "…" },
+];
