@@ -28,7 +28,7 @@ function Simulado() {
   const pub = usePublicBank();
   const [bank, setBank] = useState<"privado" | "publico">("privado");
   const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
-  const answer = (q: Question, l: string, ms: number, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp));
+  const answer = (q: Question, l: string, ms = 0, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp));
   const [areas, setAreas] = useState<string[]>([]);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [count, setCount] = useState(10);

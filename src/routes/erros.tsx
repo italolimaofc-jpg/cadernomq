@@ -26,7 +26,7 @@ function Erros() {
   const { notes, setNote, tags, setTags, highlights, setHighlights } = priv;
   const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
   const attempts = bank === "privado" ? priv.attempts : pub.attempts;
-  const answer = (q: Question, l: string, ms: number, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp));
+  const answer = (q: Question, l: string, ms = 0, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp));
   const [subject, setSubject] = useState("Todos");
   const wrong = useMemo(() => questions.filter((q) => attempts[q.id] && !attempts[q.id]!.correct), [questions, attempts]);
   // Keep the snapshot so a question answered correctly here stays visible until leaving.
