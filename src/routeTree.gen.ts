@@ -18,7 +18,9 @@ import { Route as FlashcardsRouteImport } from './routes/flashcards'
 import { Route as PainelRouteImport } from './routes/painel'
 import { Route as SimuladoRouteImport } from './routes/simulado'
 import { Route as FlashcardsDeckIdRouteImport } from './routes/flashcards.$deckId'
+import { Route as FlashcardsIaRouteImport } from './routes/flashcards.ia'
 import { Route as FlashcardsNovoRouteImport } from './routes/flashcards.novo'
+import { Route as FlashcardsEstudarDeckIdRouteImport } from './routes/flashcards.estudar.$deckId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -65,9 +67,19 @@ const FlashcardsDeckIdRoute = FlashcardsDeckIdRouteImport.update({
   path: '/$deckId',
   getParentRoute: () => FlashcardsRoute,
 } as any)
+const FlashcardsIaRoute = FlashcardsIaRouteImport.update({
+  id: '/ia',
+  path: '/ia',
+  getParentRoute: () => FlashcardsRoute,
+} as any)
 const FlashcardsNovoRoute = FlashcardsNovoRouteImport.update({
   id: '/novo',
   path: '/novo',
+  getParentRoute: () => FlashcardsRoute,
+} as any)
+const FlashcardsEstudarDeckIdRoute = FlashcardsEstudarDeckIdRouteImport.update({
+  id: '/estudar/$deckId',
+  path: '/estudar/$deckId',
   getParentRoute: () => FlashcardsRoute,
 } as any)
 
@@ -81,7 +93,9 @@ export interface FileRoutesByFullPath {
   '/painel': typeof PainelRoute
   '/simulado': typeof SimuladoRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
+  '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
+  '/flashcards/estudar/$deckId': typeof FlashcardsEstudarDeckIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -93,7 +107,9 @@ export interface FileRoutesByTo {
   '/painel': typeof PainelRoute
   '/simulado': typeof SimuladoRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
+  '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
+  '/flashcards/estudar/$deckId': typeof FlashcardsEstudarDeckIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -106,7 +122,9 @@ export interface FileRoutesById {
   '/painel': typeof PainelRoute
   '/simulado': typeof SimuladoRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
+  '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
+  '/flashcards/estudar/$deckId': typeof FlashcardsEstudarDeckIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -120,7 +138,9 @@ export interface FileRouteTypes {
     | '/painel'
     | '/simulado'
     | '/flashcards/$deckId'
+    | '/flashcards/ia'
     | '/flashcards/novo'
+    | '/flashcards/estudar/$deckId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -132,7 +152,9 @@ export interface FileRouteTypes {
     | '/painel'
     | '/simulado'
     | '/flashcards/$deckId'
+    | '/flashcards/ia'
     | '/flashcards/novo'
+    | '/flashcards/estudar/$deckId'
   id:
     | '__root__'
     | '/'
@@ -144,7 +166,9 @@ export interface FileRouteTypes {
     | '/painel'
     | '/simulado'
     | '/flashcards/$deckId'
+    | '/flashcards/ia'
     | '/flashcards/novo'
+    | '/flashcards/estudar/$deckId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -223,6 +247,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlashcardsDeckIdRouteImport
       parentRoute: typeof FlashcardsRoute
     }
+    '/flashcards/ia': {
+      id: '/flashcards/ia'
+      path: '/ia'
+      fullPath: '/flashcards/ia'
+      preLoaderRoute: typeof FlashcardsIaRouteImport
+      parentRoute: typeof FlashcardsRoute
+    }
     '/flashcards/novo': {
       id: '/flashcards/novo'
       path: '/novo'
@@ -230,17 +261,28 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlashcardsNovoRouteImport
       parentRoute: typeof FlashcardsRoute
     }
+    '/flashcards/estudar/$deckId': {
+      id: '/flashcards/estudar/$deckId'
+      path: '/estudar/$deckId'
+      fullPath: '/flashcards/estudar/$deckId'
+      preLoaderRoute: typeof FlashcardsEstudarDeckIdRouteImport
+      parentRoute: typeof FlashcardsRoute
+    }
   }
 }
 
 interface FlashcardsRouteChildren {
   FlashcardsDeckIdRoute: typeof FlashcardsDeckIdRoute
+  FlashcardsIaRoute: typeof FlashcardsIaRoute
   FlashcardsNovoRoute: typeof FlashcardsNovoRoute
+  FlashcardsEstudarDeckIdRoute: typeof FlashcardsEstudarDeckIdRoute
 }
 
 const FlashcardsRouteChildren: FlashcardsRouteChildren = {
   FlashcardsDeckIdRoute: FlashcardsDeckIdRoute,
+  FlashcardsIaRoute: FlashcardsIaRoute,
   FlashcardsNovoRoute: FlashcardsNovoRoute,
+  FlashcardsEstudarDeckIdRoute: FlashcardsEstudarDeckIdRoute,
 }
 
 const FlashcardsRouteWithChildren = FlashcardsRoute._addFileChildren(

@@ -141,6 +141,7 @@ function RootComponent() {
               <Link to="/" className="nav-link" activeOptions={{ exact: true }}>Meu Banco (Privado)</Link>
               <Link to="/erros" className="nav-link">Revisar erros</Link>
               <Link to="/simulado" className="nav-link">Simulado</Link>
+              <Link to="/flashcards" className="nav-link">Flashcards</Link>
               <Link to="/painel" className="nav-link">Painel</Link>
               <Link to="/adicionar" className="nav-link">Adicionar</Link>
               {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="nav-link">Admins</Link>}
