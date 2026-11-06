@@ -9,7 +9,7 @@ import { DeckImporter } from "@/components/DeckImporter";
 import { AiCardPreview } from "@/components/AiCardPreview";
 import { generateFlashcardsFromErrors, type GeneratedCard } from "@/lib/flashcards.functions";
 
-export const Route = createFileRoute("/flashcards")({
+export const Route = createFileRoute("/flashcards/")({
   head: () => ({
     meta: [
       { title: "Flashcards — Caderno de Questões" },
