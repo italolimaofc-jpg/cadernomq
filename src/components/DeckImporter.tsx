@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type CardDraft, type ParsedDeck } from "@/lib/flashcard-json";
 import type { Deck } from "@/lib/flashcards";
+import PROMPT from "@/assets/prompt-flashcards-json.txt?raw";
 
 /** Imports a deck from JSON (file or pasted text), with preview and target-deck selection. */
 export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (deckId: string | null, deckName: string, cards: CardDraft[]) => Promise<void> }) {
@@ -58,6 +59,14 @@ export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (de
       </div>
       <textarea className="note-box" rows={3} placeholder='Ou cole aqui: { "deck": "...", "cards": [...] }' value={pasted} onChange={(e) => setPasted(e.target.value)} />
       {pasted.trim() && <button type="button" className="chip" onClick={() => parse(pasted)}>Pré-visualizar conteúdo colado</button>}
+      <details className="rounded border border-border p-3">
+        <summary className="cursor-pointer text-sm font-medium">Prompt para gerar flashcards com IA externa</summary>
+        <div className="mt-3 space-y-2">
+          <p className="text-sm text-muted-foreground">1. Copie o prompt. 2. Cole numa IA (ChatGPT, Gemini, Claude) junto com seu material. 3. Salve a resposta como .json ou cole acima. Até 30 cartões por vez.</p>
+          <button type="button" className="chip" onClick={() => navigator.clipboard.writeText(PROMPT).then(() => toast.success("Prompt copiado"), () => toast.error("Não foi possível copiar"))}>Copiar prompt</button>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-xs text-muted-foreground">{PROMPT}</pre>
+        </div>
+      </details>
       {preview && (
         <div className="space-y-3 rounded border border-border p-3">
           <p className="text-sm">
