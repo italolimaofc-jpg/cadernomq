@@ -7,6 +7,7 @@ import { usePublicBank } from "@/lib/public-bank";
 import { isDue } from "@/lib/srs";
 import { DeckImporter } from "@/components/DeckImporter";
 import { AiCardPreview } from "@/components/AiCardPreview";
+import { FlashcardStats } from "@/components/FlashcardStats";
 import { generateFlashcardsFromErrors, type GeneratedCard } from "@/lib/flashcards.functions";
 
 export const Route = createFileRoute("/flashcards/")({
@@ -36,6 +37,25 @@ function FlashcardsHome() {
   const due = cards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null, now));
   const dominados = cards.filter((c) => c.mastery === "dominado");
   const novos = cards.filter((c) => c.mastery === "novo");
+  const [q, setQ] = useState("");
+  const [diff, setDiff] = useState("Todas");
+  const [sort, setSort] = useState("recentes");
+  const shown = useMemo(() => {
+    const score: Record<string, number> = { "Fácil": 1, "Média": 2, "Difícil": 3 };
+    const info = new Map(decks.map((d) => {
+      const dc = cards.filter((c) => c.deck_id === d.id && c.difficulty);
+      const avg = dc.length ? dc.reduce((s, c) => s + (score[c.difficulty!] ?? 2), 0) / dc.length : 0;
+      const label = !avg ? "" : avg < 1.67 ? "Fácil" : avg < 2.34 ? "Média" : "Difícil";
+      return [d.id, { avg, label }] as const;
+    }));
+    const t = q.trim().toLowerCase();
+    return decks
+      .filter((d) => !t || `${d.name} ${d.area} ${d.subject}`.toLowerCase().includes(t))
+      .filter((d) => diff === "Todas" || info.get(d.id)?.label === diff)
+      .sort((a, b) => sort === "az" ? a.name.localeCompare(b.name) : sort === "za" ? b.name.localeCompare(a.name)
+        : sort === "antigos" ? a.created_at.localeCompare(b.created_at) : sort === "dificil" ? info.get(b.id)!.avg - info.get(a.id)!.avg
+        : b.created_at.localeCompare(a.created_at));
+  }, [decks, cards, q, diff, sort]);
 
   /** Wrong-answer ranking across private + public banks (min. 3 answered per subject). */
   const ranking = useMemo(() => {
@@ -128,12 +148,27 @@ function FlashcardsHome() {
       )}
 
       <section className="space-y-3">
-        <p className="font-display text-2xl">Baralhos recentes</p>
+        <p className="font-display text-2xl">Baralhos</p>
+        {decks.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            <input className="flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm" placeholder="Buscar baralho…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <select className="rounded border border-border bg-card px-2 py-1.5 text-sm" value={diff} onChange={(e) => setDiff(e.target.value)}>
+              {["Todas", "Fácil", "Média", "Difícil"].map((o) => <option key={o}>{o}</option>)}
+            </select>
+            <select className="rounded border border-border bg-card px-2 py-1.5 text-sm" value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option>
+              <option value="az">Nome A–Z</option><option value="za">Nome Z–A</option>
+              <option value="dificil">Mais difíceis</option>
+            </select>
+          </div>
+        )}
         {decks.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhum baralho ainda. Crie o primeiro, gere com IA ou importe um JSON.</p>
+        ) : shown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nenhum baralho encontrado.</p>
         ) : (
           <ul className="space-y-2">
-            {decks.slice(0, 6).map((d) => {
+            {shown.map((d) => {
               const dc = cards.filter((c) => c.deck_id === d.id);
               const done = dc.filter((c) => c.mastery === "dominado").length;
               const dueN = dc.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null, now)).length;
@@ -154,6 +189,11 @@ function FlashcardsHome() {
             })}
           </ul>
         )}
+      </section>
+
+      <section className="space-y-3">
+        <p className="font-display text-2xl">Estatísticas</p>
+        <FlashcardStats cards={cards} />
       </section>
 
       <section className="space-y-3">
