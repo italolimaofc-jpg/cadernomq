@@ -3,6 +3,7 @@ import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, typ
 import { cn } from "@/lib/utils";
 import { Eraser, Pencil, Search } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
+import { QuestionToCard } from "./QuestionToCard";
 
 export function QuestionCard({
   q,
@@ -36,6 +37,7 @@ export function QuestionCard({
   onHighlights?: (h: string[]) => void;
 }) {
   const hl = highlights ?? [];
+  const [card, setCard] = useState(false);
   const [local, setLocal] = useState<string | null>(null);
   const selected = fresh ? local : (local ?? attempt?.selected ?? null);
   const done = selected !== null;
@@ -124,6 +126,8 @@ export function QuestionCard({
           )}
         </div>
       )}
+      {card ? <div className="mt-4"><QuestionToCard src={{ area: q.area, subject: q.subject, statement: q.statement, options: q.options ?? [], answer: q.answer ?? "", explanation: q.explanation ?? "" }} onClose={() => setCard(false)} /></div>
+        : <button className="mt-4 mr-4 text-sm text-muted-foreground hover:text-primary" onClick={() => setCard(true)}>+ Gerar flashcard</button>}
       {onTags && <TagEditor tags={tags ?? []} onTags={onTags} />}
       {onNote && <NoteBox note={note ?? ""} onNote={onNote} />}
     </article>
