@@ -11,6 +11,7 @@ import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
+import { QuestionToCard } from "@/components/QuestionToCard";
 
 export const Route = createFileRoute("/banco-publico")({
   head: () => ({
@@ -151,6 +152,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
   const [answer, setAnswer] = useState(q?.answer ?? blankFor(initType).answer);
   const [images, setImages] = useState<string[]>(q?.images ?? []);
   const [busy, setBusy] = useState(false);
+  const [card, setCard] = useState(false);
   const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
   async function submit() {
     const built = buildOptions(tipo, texts, answer);
@@ -183,7 +185,9 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
       <div className="flex gap-2">
         <button className="btn-primary" disabled={busy} onClick={submit}>{busy ? "Salvando…" : "Salvar"}</button>
         <button className="chip" onClick={onClose}>Cancelar</button>
+        <button className="chip" onClick={() => setCard((v) => !v)}>Gerar flashcard</button>
       </div>
+      {card && <QuestionToCard src={{ area: f.area, subject: f.subject, statement: f.statement, explanation: f.explanation, ...(() => { const b = buildOptions(tipo, texts, answer); return { options: b.options, answer: b.answer ?? "" }; })() }} onClose={() => setCard(false)} />}
     </div>
   );
 }
