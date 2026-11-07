@@ -19,7 +19,7 @@ Você é um especialista em síntese pedagógica e criação de flashcards médi
       "front": "Pergunta",
       "back": "Resposta",
       "area": "Grande área (ex.: Cardiologia)",
-      "subject": "Tema específico (ex.: Insuficiência cardíaca)",
+      "assunto": "Tema específico (ex.: Insuficiência cardíaca)",
       "difficulty": "Fácil | Média | Difícil",
       "tags": ["etiqueta1", "etiqueta2"]
     }
@@ -30,7 +30,7 @@ Você é um especialista em síntese pedagógica e criação de flashcards médi
 {
   "deck": "Fisiologia Renal",
   "cards": [
-    { "front": "Qual transportador é inibido pelos diuréticos de alça?", "back": "O cotransportador Na+-K+-2Cl- (NKCC2) do ramo ascendente espesso da alça de Henle.", "area": "Nefrologia", "subject": "Diuréticos", "difficulty": "Média", "tags": ["farmacologia"] }
+    { "front": "Qual transportador é inibido pelos diuréticos de alça?", "back": "O cotransportador Na+-K+-2Cl- (NKCC2) do ramo ascendente espesso da alça de Henle.", "area": "Nefrologia", "assunto": "Diuréticos", "difficulty": "Média", "tags": ["farmacologia"] }
   ]
 }
 
