@@ -16,7 +16,7 @@ export function QuestionToCard({ src, onClose }: { src: Src; onClose: () => void
   const [busy, setBusy] = useState(false);
   const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
   async function save() {
-    if (!front.trim() || !back.trim()) return toast.error("Preencha frente e verso.");
+    if (!front.trim() || !back.trim()) { toast.error("Preencha frente e verso."); return; }
     setBusy(true);
     try {
       const id = deck === "new" ? (await createDeck({ name, area: src.area, subject: src.subject })).id : deck;
