@@ -27,6 +27,18 @@ export const Route = createFileRoute("/banco-publico")({
   component: BancoPublico,
 });
 
+const PSORTS = {
+  padrao: "Padrão",
+  "ano-desc": "Ano (recente → antigo)",
+  "ano-asc": "Ano (antigo → recente)",
+  resp: "Não respondidas primeiro",
+  instituicao: "Instituição (A → Z)",
+  area: "Área (A → Z)",
+  assunto: "Assunto (A → Z)",
+  "dif-asc": "Dificuldade (Fácil → Difícil)",
+  "dif-desc": "Dificuldade (Difícil → Fácil)",
+} as const;
+
 const STATUS = ["Todas", "Não respondidas", "Respondidas", "Acertadas", "Erradas"] as const;
 
 function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
@@ -69,6 +81,22 @@ function BancoPublico() {
     if (search && !q.statement.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   }), [questions, attempts, area, subject, banca, tipo, ano, status, search]);
+  const [sort, setSort] = useState<keyof typeof PSORTS>("padrao");
+  const sorted = useMemo(() => {
+    if (sort === "padrao") return list;
+    const dr = (q: PublicQuestion) => { const i = ["Fácil", "Média", "Difícil"].indexOf(q.difficulty ?? ""); return i < 0 ? 99 : i; };
+    const key: (q: PublicQuestion) => number | string = {
+      "ano-desc": (q: PublicQuestion) => (q.ano ? -q.ano : 1),
+      "ano-asc": (q: PublicQuestion) => q.ano ?? 99999,
+      resp: (q: PublicQuestion) => (attempts[q.id] ? 1 : 0),
+      instituicao: (q: PublicQuestion) => q.instituicao ?? "\uffff",
+      area: (q: PublicQuestion) => q.area,
+      assunto: (q: PublicQuestion) => q.subject,
+      "dif-asc": dr,
+      "dif-desc": (q: PublicQuestion) => (dr(q) === 99 ? 99 : -dr(q)),
+    }[sort];
+    return [...list].sort((a, b) => { const x = key(a), y = key(b); return typeof x === "string" ? x.localeCompare(y as string) : x - (y as number); });
+  }, [list, sort, attempts]);
 
   const right = Object.values(attempts).filter((a) => a.correct).length;
   const done = Object.keys(attempts).length;
@@ -110,13 +138,19 @@ function BancoPublico() {
         <div className="flex flex-wrap gap-2">
           {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => setStatus(s)}>{s}</button>)}
         </div>
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Ordenar:</span>
+          <select className="chip bg-background" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof PSORTS)}>
+            {Object.entries(PSORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
       </div>
 
       {isAdmin && sel.size > 0 && <PublicBulkBar ids={[...sel]} total={list.length} onAll={() => setSel(new Set(list.map((q) => q.id)))} onDone={() => setSel(new Set())} update={bank.updateMany} remove={bank.removeMany} />}
 
       {!bank.ready ? <p className="text-center text-muted-foreground">Carregando…</p> : list.length === 0 ? (
         <p className="py-10 text-center text-muted-foreground">Nenhuma questão encontrada.</p>
-      ) : list.map((q, i) => {
+      ) : sorted.map((q, i) => {
         const a = attempts[q.id];
         return (
           <div key={q.id + round} className="space-y-2">
