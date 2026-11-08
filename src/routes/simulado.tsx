@@ -4,6 +4,7 @@ import { isCorrect, useStore, type Question } from "@/lib/store";
 import { buildSimulado } from "@/lib/simulado";
 import { usePublicBank } from "@/lib/public-bank";
 import { cn } from "@/lib/utils";
+import { SimuladoCards } from "@/components/SimuladoCards";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
 export const Route = createFileRoute("/simulado")({
@@ -55,6 +56,7 @@ function Simulado() {
         {exam.map((q, i) => (
           <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => { answer(q, l, ms, resp); setRes((r) => ({ ...r, [q.id]: isCorrect(q, l) })); }} />
         ))}
+        {done === exam.length && <SimuladoCards exam={exam} res={res} />}
       </div>
     );
   }
