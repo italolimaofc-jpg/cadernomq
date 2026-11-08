@@ -153,6 +153,14 @@ function BancoPublico() {
         <div className="flex flex-wrap gap-2">
           {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => setStatus(s)}>{s}</button>)}
         </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Agrupar:</span>
+          {(["nenhum", "area", "assunto", "instituicao", "ano"] as const).map((g) => (
+            <button key={g} onClick={() => setGroupBy(g)} className={cn("chip", groupBy === g && "chip-active")}>
+              {g === "nenhum" ? "Sem grupos" : g === "area" ? "Por área" : g === "assunto" ? "Por assunto" : g === "instituicao" ? "Por instituição" : "Por ano"}
+            </button>
+          ))}
+        </div>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Ordenar:</span>
           <select className="chip bg-background" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof PSORTS)}>
