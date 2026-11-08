@@ -28,7 +28,7 @@ export function SimuladoCards({ exam, res }: { exam: Question[]; res: Record<str
     if (!list.length) { toast.info("Nenhuma questão para gerar."); return; }
     setBusy(true);
     try {
-      const id = deck === "novo" ? (await createDeck({ name, area: exam[0]?.area, subject: exam[0]?.subject })).id : deck;
+      const id = deck === "novo" ? (await createDeck({ name, area: exam[0]?.area ?? "Geral", subject: exam[0]?.subject ?? "Geral" })).id : deck;
       await addCards(id, list.map(toCard), "simulado");
       setDone(id);
       toast.success(`${list.length} flashcards criados.`);
