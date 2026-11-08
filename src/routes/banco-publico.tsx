@@ -67,8 +67,13 @@ function BancoPublico() {
   const [sel, setSel] = useState<Set<string>>(new Set());
 
   const uniq = (f: (q: PublicQuestion) => string | null) => [...new Set(questions.map(f).filter(Boolean) as string[])].sort();
+  // Snapshot de tentativas: só atualiza quando filtros/ordem mudam, para a questão respondida não sumir/pular.
+  const [snap, setSnap] = useState(attempts);
+  const [sort, setSort] = useState<keyof typeof PSORTS>("padrao");
+  useEffect(() => { setSnap(attempts); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [area, subject, banca, tipo, ano, status, search, sort, round, bank.ready]);
   const list = useMemo(() => questions.filter((q) => {
-    const a = attempts[q.id];
+    const a = snap[q.id];
     if (area !== "Todos" && q.area !== area) return false;
     if (subject !== "Todos" && q.subject !== subject) return false;
     if (banca !== "Todos" && q.instituicao !== banca) return false;
@@ -80,15 +85,14 @@ function BancoPublico() {
     if (status === "Erradas" && (!a || a.correct)) return false;
     if (search && !q.statement.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
-  }), [questions, attempts, area, subject, banca, tipo, ano, status, search]);
-  const [sort, setSort] = useState<keyof typeof PSORTS>("padrao");
+  }), [questions, snap, area, subject, banca, tipo, ano, status, search]);
   const sorted = useMemo(() => {
     if (sort === "padrao") return list;
     const dr = (q: PublicQuestion) => { const i = ["Fácil", "Média", "Difícil"].indexOf(q.difficulty ?? ""); return i < 0 ? 99 : i; };
     const key: (q: PublicQuestion) => number | string = {
       "ano-desc": (q: PublicQuestion) => (q.ano ? -q.ano : 1),
       "ano-asc": (q: PublicQuestion) => q.ano ?? 99999,
-      resp: (q: PublicQuestion) => (attempts[q.id] ? 1 : 0),
+      resp: (q: PublicQuestion) => (snap[q.id] ? 1 : 0),
       instituicao: (q: PublicQuestion) => q.instituicao ?? "\uffff",
       area: (q: PublicQuestion) => q.area,
       assunto: (q: PublicQuestion) => q.subject,
@@ -96,7 +100,7 @@ function BancoPublico() {
       "dif-desc": (q: PublicQuestion) => (dr(q) === 99 ? 99 : -dr(q)),
     }[sort];
     return [...list].sort((a, b) => { const x = key(a), y = key(b); return typeof x === "string" ? x.localeCompare(y as string) : x - (y as number); });
-  }, [list, sort, attempts]);
+  }, [list, sort, snap]);
 
   const right = Object.values(attempts).filter((a) => a.correct).length;
   const done = Object.keys(attempts).length;
