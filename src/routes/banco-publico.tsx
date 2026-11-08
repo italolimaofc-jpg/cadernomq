@@ -62,6 +62,7 @@ function BancoPublico() {
   const [ano, setAno] = useState("Todos");
   const [status, setStatus] = useState<(typeof STATUS)[number]>("Todas");
   const [search, setSearch] = useState("");
+  const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "instituicao" | "ano">("nenhum");
   const [editing, setEditing] = useState<PublicQuestion | "new" | null>(null);
   const [round, setRound] = useState(0);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -101,6 +102,16 @@ function BancoPublico() {
     }[sort];
     return [...list].sort((a, b) => { const x = key(a), y = key(b); return typeof x === "string" ? x.localeCompare(y as string) : x - (y as number); });
   }, [list, sort, snap]);
+
+  const groups = useMemo(() => {
+    if (groupBy === "nenhum") return [["Todas", sorted]] as [string, typeof sorted][];
+    const m = new Map<string, typeof sorted>();
+    sorted.forEach((q) => {
+      const k = groupBy === "area" ? q.area : groupBy === "assunto" ? q.subject : groupBy === "instituicao" ? (q.instituicao ?? "Sem instituição") : (q.ano ? String(q.ano) : "Sem ano");
+      m.set(k, [...(m.get(k) ?? []), q]);
+    });
+    return [...m.entries()].sort((a, b) => groupBy === "ano" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0]));
+  }, [sorted, groupBy]);
 
   const right = Object.values(attempts).filter((a) => a.correct).length;
   const done = Object.keys(attempts).length;
@@ -142,6 +153,14 @@ function BancoPublico() {
         <div className="flex flex-wrap gap-2">
           {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => setStatus(s)}>{s}</button>)}
         </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Agrupar:</span>
+          {(["nenhum", "area", "assunto", "instituicao", "ano"] as const).map((g) => (
+            <button key={g} onClick={() => setGroupBy(g)} className={cn("chip", groupBy === g && "chip-active")}>
+              {g === "nenhum" ? "Sem grupos" : g === "area" ? "Por área" : g === "assunto" ? "Por assunto" : g === "instituicao" ? "Por instituição" : "Por ano"}
+            </button>
+          ))}
+        </div>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Ordenar:</span>
           <select className="chip bg-background" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof PSORTS)}>
@@ -154,7 +173,28 @@ function BancoPublico() {
 
       {!bank.ready ? <p className="text-center text-muted-foreground">Carregando…</p> : list.length === 0 ? (
         <p className="py-10 text-center text-muted-foreground">Nenhuma questão encontrada.</p>
-      ) : sorted.map((q, i) => {
+      ) : (() => {
+        let n = 0;
+        return groups.map(([name, qs]) => (
+          <details key={name} open className="group-section">
+            {groupBy !== "nenhum" && (
+              <summary className="group-summary">
+                <span className="font-display text-2xl">{name}</span>
+                <span className="text-sm text-muted-foreground">
+                  {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
+                </span>
+              </summary>
+            )}
+            <div className="mt-4 space-y-6">
+              {qs.map((q) => renderQuestion(q, ++n))}
+            </div>
+          </details>
+        ));
+      })()}
+    </div>
+  );
+
+  function renderQuestion(q: PublicQuestion, i: number) {
         const a = attempts[q.id];
         return (
           <div key={q.id + round} className="space-y-2">
@@ -171,12 +211,10 @@ function BancoPublico() {
                 </span>
               )}
             </div>
-            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i + 1} attempt={a} onAnswer={(l, _ms, resp) => void bank.answer(q, l, resp)} />}
+            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i} attempt={a} onAnswer={(l, _ms, resp) => void bank.answer(q, l, resp)} />}
           </div>
         );
-      })}
-    </div>
-  );
+  }
 }
 
 function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose: () => void; onSave: ReturnType<typeof usePublicBank>["save"] }) {
