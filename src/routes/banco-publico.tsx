@@ -62,6 +62,7 @@ function BancoPublico() {
   const [ano, setAno] = useState("Todos");
   const [status, setStatus] = useState<(typeof STATUS)[number]>("Todas");
   const [search, setSearch] = useState("");
+  const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "instituicao" | "ano">("nenhum");
   const [editing, setEditing] = useState<PublicQuestion | "new" | null>(null);
   const [round, setRound] = useState(0);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -101,6 +102,16 @@ function BancoPublico() {
     }[sort];
     return [...list].sort((a, b) => { const x = key(a), y = key(b); return typeof x === "string" ? x.localeCompare(y as string) : x - (y as number); });
   }, [list, sort, snap]);
+
+  const groups = useMemo(() => {
+    if (groupBy === "nenhum") return [["Todas", sorted]] as [string, typeof sorted][];
+    const m = new Map<string, typeof sorted>();
+    sorted.forEach((q) => {
+      const k = groupBy === "area" ? q.area : groupBy === "assunto" ? q.subject : groupBy === "instituicao" ? (q.instituicao ?? "Sem instituição") : (q.ano ? String(q.ano) : "Sem ano");
+      m.set(k, [...(m.get(k) ?? []), q]);
+    });
+    return [...m.entries()].sort((a, b) => groupBy === "ano" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0]));
+  }, [sorted, groupBy]);
 
   const right = Object.values(attempts).filter((a) => a.correct).length;
   const done = Object.keys(attempts).length;
