@@ -173,7 +173,28 @@ function BancoPublico() {
 
       {!bank.ready ? <p className="text-center text-muted-foreground">Carregando…</p> : list.length === 0 ? (
         <p className="py-10 text-center text-muted-foreground">Nenhuma questão encontrada.</p>
-      ) : sorted.map((q, i) => {
+      ) : (() => {
+        let n = 0;
+        return groups.map(([name, qs]) => (
+          <details key={name} open className="group-section">
+            {groupBy !== "nenhum" && (
+              <summary className="group-summary">
+                <span className="font-display text-2xl">{name}</span>
+                <span className="text-sm text-muted-foreground">
+                  {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
+                </span>
+              </summary>
+            )}
+            <div className="mt-4 space-y-6">
+              {qs.map((q) => renderQuestion(q, ++n))}
+            </div>
+          </details>
+        ));
+      })()}
+    </div>
+  );
+
+  function renderQuestion(q: PublicQuestion, i: number) {
         const a = attempts[q.id];
         return (
           <div key={q.id + round} className="space-y-2">
