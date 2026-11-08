@@ -1,6 +1,6 @@
 import { QTYPES, questionType } from "@/lib/store";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Trash2 } from "lucide-react";
 import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
