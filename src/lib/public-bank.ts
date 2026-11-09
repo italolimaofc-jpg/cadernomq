@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getReviewCfg, nextStreak } from "./review";
 import { supabase } from "@/integrations/supabase/client";
 import { grade, questionType, TIPO_DB, type Attempt, type Question } from "./store";
 
@@ -10,6 +11,8 @@ type S = { ready: boolean; isAdmin: boolean; questions: PublicQuestion[]; attemp
 /** Public bank: everyone signed in reads; only admins write (enforced by RLS). Progress lives in user_answers. */
 export function usePublicBank() {
   const [s, setS] = useState<S>({ ready: false, isAdmin: false, questions: [], attempts: {} });
+  const attemptsRef = useRef(s.attempts);
+  attemptsRef.current = s.attempts;
 
   const load = useCallback(async () => {
     const { data: u } = await supabase.auth.getUser();
