@@ -3,12 +3,13 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { NewQuestion as ExtractedQuestion } from "./extract.functions";
 import { resolveImage } from "./images";
+import { getReviewCfg, nextStreak } from "./review";
 
 export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[]; difficulty?: string | null };
 export const DIFFICULTIES = ["Fácil", "Média", "Difícil"] as const;
 /** ms = total time spent on the question across attempts (each attempt capped at 15 min). */
 /** selected: letter (fechada/C-E), V/F sequence, or self-assessment (discursiva). response: typed answer for discursivas. */
-export type Attempt = { selected: string; correct: boolean; at: number; ms?: number; response?: string; result?: "acertou" | "parcial" | "errou"; hits?: number; total?: number };
+export type Attempt = { selected: string; correct: boolean; at: number; ms?: number; response?: string; result?: "acertou" | "parcial" | "errou"; hits?: number; total?: number; streak?: number; streakAt?: number };
 export const MAX_MS = 15 * 60_000;
 type State = {
   ready: boolean;
@@ -134,7 +135,8 @@ export function useStore() {
   const answer = useCallback((q: Question, selected: string, ms?: number, response?: string) => {
     const g = grade(q, selected);
     const prevMs = state.attempts[q.id]?.ms;
-    const a: Attempt = { selected, correct: g.correct, result: g.result, at: Date.now(), ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}) };
+    const st = nextStreak(state.attempts[q.id], g.correct, getReviewCfg().gapH);
+    const a: Attempt = { selected, correct: g.correct, result: g.result, at: Date.now(), ...st, ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}) };
     set({ attempts: { ...state.attempts, [q.id]: a } });
     void patch(q.id, { attempt: a });
     void supabase.from("user_answers").upsert({ question_id: q.id, bank: "private", selected, correct: a.correct, result: g.result, response: response ?? null, detail: g.total ? { hits: g.hits, total: g.total } : null, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });

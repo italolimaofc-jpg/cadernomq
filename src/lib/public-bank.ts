@@ -45,7 +45,9 @@ export function usePublicBank() {
 
   const answer = useCallback(async (q: PublicQuestion, selected: string, response?: string) => {
     const g = grade(q, selected);
-    const detail = g.total ? { hits: g.hits, total: g.total } : null;
+    const st = nextStreak(attemptsRef.current[q.id], g.correct, getReviewCfg().gapH);
+    const d = { ...(g.total ? { hits: g.hits, total: g.total } : {}), ...st };
+    const detail = Object.keys(d).length ? d : null;
     setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: { selected, correct: g.correct, result: g.result, at: Date.now(), ...(detail ?? {}), ...(response ? { response } : {}) } } }));
     await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct: g.correct, result: g.result, response: response ?? null, detail, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
   }, []);
