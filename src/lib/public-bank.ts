@@ -14,9 +14,18 @@ export function usePublicBank() {
   const load = useCallback(async () => {
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) return;
-    const [{ data: qs }, { data: ans }, { data: roles }] = await Promise.all([
-      supabase.from("public_questions").select("*").order("created_at"),
-      supabase.from("user_answers").select("question_id, selected, correct, answered_at, response, result, detail").eq("bank", "public"),
+    // Busca em lotes de 1000 (limite por requisição do banco) até trazer tudo.
+    const all = async <T,>(mk: (from: number, to: number) => PromiseLike<{ data: T[] | null }>) => {
+      const out: T[] = [];
+      for (let i = 0; ; i += 1000) {
+        const { data } = await mk(i, i + 999);
+        out.push(...(data ?? []));
+        if (!data || data.length < 1000) return out;
+      }
+    };
+    const [qs, ans, { data: roles }] = await Promise.all([
+      all((a, b) => supabase.from("public_questions").select("*").order("created_at").order("id").range(a, b)),
+      all((a, b) => supabase.from("user_answers").select("question_id, selected, correct, answered_at, response, result, detail").eq("bank", "public").order("question_id").range(a, b)),
       supabase.from("user_roles").select("role").eq("user_id", u.user.id),
     ]);
     const attempts: Record<string, Attempt> = {};

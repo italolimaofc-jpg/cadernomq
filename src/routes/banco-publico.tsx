@@ -103,15 +103,33 @@ function BancoPublico() {
     return [...list].sort((a, b) => { const x = key(a), y = key(b); return typeof x === "string" ? x.localeCompare(y as string) : x - (y as number); });
   }, [list, sort, snap]);
 
+  const PAGE = 50;
+  const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [area, subject, banca, tipo, ano, status, search, sort, groupBy]);
+  const pages = Math.max(1, Math.ceil(sorted.length / PAGE));
+  const cur = Math.min(page, pages - 1);
+  const paged = useMemo(() => sorted.slice(cur * PAGE, cur * PAGE + PAGE), [sorted, cur]);
+  const go = (p: number) => { setPage(p); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const pager = pages > 1 && (
+    <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+      <button className="chip" disabled={cur === 0} onClick={() => go(cur - 1)}>← Anterior</button>
+      <select className="rounded border border-border bg-card px-2 py-1" value={cur} onChange={(e) => go(Number(e.target.value))}>
+        {Array.from({ length: pages }, (_, i) => <option key={i} value={i}>Página {i + 1} de {pages}</option>)}
+      </select>
+      <button className="chip" disabled={cur >= pages - 1} onClick={() => go(cur + 1)}>Próxima →</button>
+      <span className="text-muted-foreground">{sorted.length} questões</span>
+    </div>
+  );
+
   const groups = useMemo(() => {
-    if (groupBy === "nenhum") return [["Todas", sorted]] as [string, typeof sorted][];
-    const m = new Map<string, typeof sorted>();
-    sorted.forEach((q) => {
+    if (groupBy === "nenhum") return [["Todas", paged]] as [string, typeof paged][];
+    const m = new Map<string, typeof paged>();
+    paged.forEach((q) => {
       const k = groupBy === "area" ? q.area : groupBy === "assunto" ? q.subject : groupBy === "instituicao" ? (q.instituicao ?? "Sem instituição") : (q.ano ? String(q.ano) : "Sem ano");
       m.set(k, [...(m.get(k) ?? []), q]);
     });
     return [...m.entries()].sort((a, b) => groupBy === "ano" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0]));
-  }, [sorted, groupBy]);
+  }, [paged, groupBy]);
 
   const right = Object.values(attempts).filter((a) => a.correct).length;
   const done = Object.keys(attempts).length;
@@ -174,8 +192,8 @@ function BancoPublico() {
       {!bank.ready ? <p className="text-center text-muted-foreground">Carregando…</p> : list.length === 0 ? (
         <p className="py-10 text-center text-muted-foreground">Nenhuma questão encontrada.</p>
       ) : (() => {
-        let n = 0;
-        return groups.map(([name, qs]) => (
+        let n = cur * PAGE;
+        return <>{pager}{groups.map(([name, qs]) => (
           <details key={name} open className="group-section">
             {groupBy !== "nenhum" && (
               <summary className="group-summary">
@@ -189,7 +207,7 @@ function BancoPublico() {
               {qs.map((q) => renderQuestion(q, ++n))}
             </div>
           </details>
-        ));
+        ))}{pager}</>;
       })()}
     </div>
   );
