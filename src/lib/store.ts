@@ -1,3 +1,4 @@
+import { splitNew } from "@/lib/duplicates";
 import { useEffect, useState, useCallback } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
