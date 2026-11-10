@@ -44,10 +44,11 @@ function Adicionar() {
     const { options } = built;
     setSaving(true);
     try {
-      await addQuestions(
+      const r = await addQuestions(
         [{ area: area.trim() || "Geral", subject: subject.trim() || area.trim() || "Geral", statement: statement.trim(), options, answer: built.answer, explanation: explanation.trim() || null, images }],
         "Adicionadas manualmente",
       );
+      if (!r.added) { toast.error("Essa questão já existe no seu banco."); return; }
       toast.success("Questão adicionada");
       setStatement(""); setExplanation(""); setImages([]); const b = blankFor(tipo); setOpts(b.texts); setAnswer(b.answer);
     } catch (err) {
@@ -60,7 +61,7 @@ function Adicionar() {
   return (
     <form onSubmit={save} className="mx-auto max-w-2xl space-y-6">
       <h1 className="font-display text-5xl">Adicionar questão</h1>
-      <JsonImporter onImport={(items, name) => addQuestions(items, name)} />
+      <JsonImporter existing={questions} onImport={(items, name) => addQuestions(items, name)} />
       <div className="paper-card space-y-3 p-6">
         <div className="flex items-center justify-between gap-3">
           <p className="font-display text-2xl">Prompt para gerar o JSON com IA</p>

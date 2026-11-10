@@ -2,13 +2,14 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { JSON_TEMPLATE, parseQuestionsJson, parseQuestionsMeta } from "@/lib/json-import";
 import { questionType } from "@/lib/store";
+import { splitNew } from "@/lib/duplicates";
 import type { NewQuestion } from "@/lib/extract.functions";
 
 export type ImportItem = NewQuestion & { instituicao: string | null; ano: number | null };
 
-export function JsonImporter({ onImport, title = "Importar arquivo JSON" }: { onImport: (items: ImportItem[], fileName: string) => Promise<void>; title?: string }) {
+export function JsonImporter({ onImport, existing = [], title = "Importar arquivo JSON" }: { onImport: (items: ImportItem[], fileName: string) => Promise<unknown>; existing?: { statement: string; options?: unknown; answer?: string | null }[]; title?: string }) {
   const input = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<{ name: string; items: ImportItem[] } | null>(null);
+  const [preview, setPreview] = useState<{ name: string; items: ImportItem[]; repeated: ImportItem[] } | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function onFile(file: File) {
@@ -16,7 +17,8 @@ export function JsonImporter({ onImport, title = "Importar arquivo JSON" }: { on
       const raw = await file.text();
       const qs = parseQuestionsJson(raw);
       const meta = parseQuestionsMeta(raw);
-      setPreview({ name: file.name, items: qs.map((q, i) => ({ ...q, ...(meta[i] ?? { instituicao: null, ano: null }) })) });
+      const { fresh, repeated } = splitNew(qs.map((q, i) => ({ ...q, ...(meta[i] ?? { instituicao: null, ano: null }) })), existing);
+      setPreview({ name: file.name, items: fresh, repeated });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao ler o arquivo");
     } finally {
@@ -28,8 +30,8 @@ export function JsonImporter({ onImport, title = "Importar arquivo JSON" }: { on
     if (!preview) return;
     setSaving(true);
     try {
-      await onImport(preview.items, preview.name);
-      toast.success(`${preview.items.length} questões adicionadas`);
+      if (preview.items.length) await onImport(preview.items, preview.name);
+      toast.success(`${preview.items.length} questões adicionadas${preview.repeated.length ? `; ${preview.repeated.length} repetidas ignoradas` : ""}`);
       setPreview(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao importar");
@@ -56,7 +58,17 @@ export function JsonImporter({ onImport, title = "Importar arquivo JSON" }: { on
       </div>
       {preview && (
         <div className="space-y-3 rounded border border-border p-3">
-          <p className="text-sm"><strong>{preview.items.length}</strong> questões encontradas em <em>{preview.name}</em></p>
+          <p className="text-sm"><strong>{preview.items.length}</strong> questões novas em <em>{preview.name}</em>{preview.repeated.length > 0 && <> · <strong className="text-primary">{preview.repeated.length}</strong> repetidas serão ignoradas</>}</p>
+          {preview.repeated.length > 0 && (
+            <ul className="max-h-48 space-y-2 overflow-auto text-sm">
+              {preview.repeated.map((q, i) => (
+                <li key={i} className="rounded border border-primary/50 p-2">
+                  <p className="text-xs text-primary">Repetida — já existe no banco</p>
+                  <p className="line-clamp-2">{q.statement}</p>
+                </li>
+              ))}
+            </ul>
+          )}
           <ul className="max-h-72 space-y-2 overflow-auto text-sm">
             {preview.items.map((q, i) => (
               <li key={i} className="rounded bg-muted p-2">
