@@ -55,11 +55,13 @@ function Select({ label, value, options, onChange }: { label: string; value: str
 function BancoPublico() {
   const bank = usePublicBank();
   const { questions, attempts, isAdmin } = bank;
-  const [area, setArea] = useState("Todos");
-  const [subject, setSubject] = useState("Todos");
-  const [banca, setBanca] = useState("Todos");
-  const [tipo, setTipo] = useState("Todos");
-  const [ano, setAno] = useState("Todos");
+  const [area, setArea] = useState<string[]>([]);
+  const [subject, setSubject] = useState<string[]>([]);
+  const [banca, setBanca] = useState<string[]>([]);
+  const [tipo, setTipo] = useState<string[]>([]);
+  const [ano, setAno] = useState<string[]>([]);
+  const toggle = (set: (f: (p: string[]) => string[]) => void) => (v: string) =>
+    set((p) => (v === "Todos" ? [] : p.includes(v) ? p.filter((x) => x !== v) : [...p, v]));
   const [status, setStatus] = useState<(typeof STATUS)[number]>("Todas");
   const [search, setSearch] = useState("");
   const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "instituicao" | "ano">("nenhum");
@@ -75,11 +77,11 @@ function BancoPublico() {
   }, [area, subject, banca, tipo, ano, status, search, sort, round, bank.ready]);
   const list = useMemo(() => questions.filter((q) => {
     const a = snap[q.id];
-    if (area !== "Todos" && q.area !== area) return false;
-    if (subject !== "Todos" && q.subject !== subject) return false;
-    if (banca !== "Todos" && q.instituicao !== banca) return false;
-    if (ano !== "Todos" && String(q.ano) !== ano) return false;
-    if (tipo !== "Todos" && questionType(q) !== tipo) return false;
+    if (area.length && !area.includes(q.area)) return false;
+    if (subject.length && !subject.includes(q.subject)) return false;
+    if (banca.length && !banca.includes(q.instituicao ?? "")) return false;
+    if (ano.length && !ano.includes(String(q.ano))) return false;
+    if (tipo.length && !tipo.includes(questionType(q))) return false;
     if (status === "Não respondidas" && a) return false;
     if (status === "Respondidas" && !a) return false;
     if (status === "Acertadas" && !a?.correct) return false;
@@ -153,20 +155,26 @@ function BancoPublico() {
       <div className="paper-card grid gap-3 p-4">
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Área</p>
-          <SubjectFilter subjects={uniq((q) => q.area)} value={area} onChange={(v) => { setArea(v); setSubject("Todos"); }} />
+          <SubjectFilter subjects={uniq((q) => q.area)} multi={area} onChange={(v) => { toggle(setArea)(v); setSubject([]); }} />
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Tipo</p>
-          <SubjectFilter subjects={QTYPES} value={tipo} onChange={setTipo} />
+          <SubjectFilter subjects={QTYPES} multi={tipo} onChange={toggle(setTipo)} />
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
-          <SubjectFilter subjects={[...new Set(questions.filter((q) => area === "Todos" || q.area === area).map((q) => q.subject))].sort()} value={subject} onChange={setSubject} />
+          <SubjectFilter subjects={[...new Set(questions.filter((q) => !area.length || area.includes(q.area)).map((q) => q.subject))].sort()} multi={subject} onChange={toggle(setSubject)} />
         </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Select label="Instituição" value={banca} options={uniq((q) => q.instituicao)} onChange={setBanca} />
-          <Select label="Ano" value={ano} options={uniq((q) => (q.ano ? String(q.ano) : null))} onChange={setAno} />
-          <input className="col-span-2 rounded border border-border bg-card px-2 py-1.5 text-sm md:col-span-2 md:self-end" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div>
+          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Instituição</p>
+          <SubjectFilter subjects={uniq((q) => q.instituicao)} multi={banca} onChange={toggle(setBanca)} />
+        </div>
+        <div>
+          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Ano</p>
+          <SubjectFilter subjects={uniq((q) => (q.ano ? String(q.ano) : null)).reverse()} multi={ano} onChange={toggle(setAno)} />
+        </div>
+        <div>
+          <input className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <div className="flex flex-wrap gap-2">
           {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => setStatus(s)}>{s}</button>)}
