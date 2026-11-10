@@ -12,6 +12,7 @@ import { BulkBar } from "@/components/BulkBar";
 import type { Question } from "@/lib/store";
 import { QTYPES, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { DuplicateCleaner } from "@/components/DuplicateCleaner";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
 export const Route = createFileRoute("/")({
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, answer, clearAll } = useStore();
+  const { questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, deleteQuestions, answer, clearAll } = useStore();
   const [withImages, setWithImages] = useState(true);
   const [editing, setEditing] = useState<Question | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -86,8 +87,8 @@ function Index() {
           for (const [n, b] of blobs) pageUrls.set(n, await uploadImage(b));
         }
       }
-      await addQuestions(qs.map(({ page, hasImage, ...q }) => ({ ...q, images: hasImage && page && pageUrls.has(page) ? [pageUrls.get(page)!] : [] })), file.name);
-      toast.success(`${qs.length} questões adicionadas`);
+      const r = await addQuestions(qs.map(({ page, hasImage, ...q }) => ({ ...q, images: hasImage && page && pageUrls.has(page) ? [pageUrls.get(page)!] : [] })), file.name);
+      toast.success(`${r.added} questões adicionadas${r.skipped ? `; ${r.skipped} repetidas ignoradas` : ""}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao processar");
     } finally {
@@ -127,6 +128,9 @@ function Index() {
             <button className="self-start text-xs text-muted-foreground underline" onClick={() => downloadJson(questions, tags)}>
               Exportar banco (JSON)
             </button>
+          )}
+          {questions.length > 0 && !busy && (
+            <DuplicateCleaner questions={questions} keepScore={(q) => (attempts[q.id] ? 2 : 0) + (notes[q.id] || tags[q.id]?.length || highlights[q.id]?.length ? 1 : 0)} remove={deleteQuestions} />
           )}
           {questions.length > 0 && !busy && (
             <button className="self-start text-xs text-muted-foreground underline" onClick={() => confirm("Apagar todas as questões?") && clearAll()}>

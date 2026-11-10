@@ -1,3 +1,4 @@
+import { splitNew } from "@/lib/duplicates";
 import { useEffect, useState, useCallback } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -120,7 +121,9 @@ export function useStore() {
     return () => void listeners.delete(sync);
   }, []);
 
-  const addQuestions = useCallback(async (qs: ExtractedQuestion[], source: string) => {
+  const addQuestions = useCallback(async (all: ExtractedQuestion[], source: string) => {
+    const { fresh: qs, repeated } = splitNew(all, state.questions);
+    if (!qs.length) return { added: 0, skipped: repeated.length };
     const imgs = await Promise.all(qs.map((q) => Promise.all((q.images ?? []).map(resolveImage))));
     const { data, error } = await supabase
       .from("questions")
@@ -131,6 +134,7 @@ export function useStore() {
     const t = { ...state.tags };
     added.forEach((q, i) => { if (qs[i]?.tags?.length) t[q.id] = qs[i]!.tags!; });
     set({ questions: [...state.questions, ...added], tags: t });
+    return { added: added.length, skipped: repeated.length };
   }, []);
   const answer = useCallback((q: Question, selected: string, ms?: number, response?: string) => {
     const g = grade(q, selected);
