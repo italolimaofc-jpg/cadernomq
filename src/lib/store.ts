@@ -65,6 +65,14 @@ function start() {
     if (event === "TOKEN_REFRESHED") return set({ session });
     if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") void load(session);
   });
+  // Long-lived login: refresh the token whenever the app/tab comes back, and hourly.
+  if (typeof window !== "undefined") {
+    const keep = () => { if (document.visibilityState === "visible") void supabase.auth.getSession(); };
+    document.addEventListener("visibilitychange", keep);
+    window.addEventListener("focus", keep);
+    window.addEventListener("online", keep);
+    setInterval(keep, 50 * 60_000);
+  }
 }
 
 async function patch(id: string, values: Record<string, unknown>) {

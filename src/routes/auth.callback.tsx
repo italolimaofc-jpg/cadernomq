@@ -42,7 +42,7 @@ function AuthCallback() {
     supabase.auth.getSession().then(async ({ data }) => {
       if (data.session) return finish(data.session);
       if (start) {
-        const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: `${window.location.origin}/auth/callback` });
+        const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: `${window.location.origin}/auth/callback`, extraParams: { prompt: "select_account" } });
         if (r.error) setErr("Não foi possível entrar com o Google. Tente novamente.");
       } else {
         setTimeout(() => { if (!done) setErr("Não recebemos a confirmação do Google. Volte ao app e tente de novo."); }, 8000);
