@@ -5,6 +5,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -126,6 +127,7 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const { ready, session, displayName } = useStore();
+  const isCallback = useRouterState({ select: (r) => r.location.pathname }) === "/auth/callback";
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -152,7 +154,7 @@ function RootComponent() {
             </div>
           )}
         </nav>
-        {!ready ? <p className="py-16 text-center text-muted-foreground">Carregando…</p> : session ? <Outlet /> : <AuthForm />}
+        {isCallback ? <Outlet /> : !ready ? <p className="py-16 text-center text-muted-foreground">Carregando…</p> : session ? <Outlet /> : <AuthForm />}
       </div>
       <Toaster richColors position="top-center" />
     </QueryClientProvider>

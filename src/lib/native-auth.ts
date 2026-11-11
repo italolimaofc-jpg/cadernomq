@@ -1,38 +1,36 @@
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 
 export const NATIVE_SCHEME = "cadernomq://auth-callback";
 export const PUBLISHED_URL = "https://cadernomq.lovable.app";
-const FLAG = "native_auth_pending";
+export const NATIVE_FLAG = "native_auth_pending";
 
 /** In the native app: open Google sign-in in the system browser. */
 export async function startNativeGoogle() {
   const { Browser } = await import("@capacitor/browser");
-  await Browser.open({ url: `${PUBLISHED_URL}/?native_auth=1` });
+  await Browser.open({ url: `${PUBLISHED_URL}/auth/callback?native_auth=1` });
 }
 
-/** In the system browser: finish sign-in and hand tokens back to the app. */
-export async function runBrowserBridge() {
-  const url = new URL(window.location.href);
-  if (url.searchParams.get("native_auth") === "1") localStorage.setItem(FLAG, "1");
-  if (localStorage.getItem(FLAG) !== "1") return;
-  const { data } = await supabase.auth.getSession();
-  const s = data.session;
-  if (s) {
-    localStorage.removeItem(FLAG);
-    const h = new URLSearchParams({ access_token: s.access_token, refresh_token: s.refresh_token });
-    window.location.href = `${NATIVE_SCHEME}#${h}`;
-  } else if (url.searchParams.get("native_auth") === "1") {
-    await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+export function buildDeepLink(access_token: string, refresh_token: string) {
+  return `${NATIVE_SCHEME}#${new URLSearchParams({ access_token, refresh_token })}`;
+}
+
+/** Reads tokens from a deep link, in the hash or the query string. */
+export function parseDeepLink(link: string): { access_token: string; refresh_token: string } | null {
+  if (!link || !link.startsWith(NATIVE_SCHEME)) return null;
+  const rest = link.slice(NATIVE_SCHEME.length);
+  for (const part of [rest.split("#")[1], rest.split("?")[1]?.split("#")[0]]) {
+    if (!part) continue;
+    const p = new URLSearchParams(part);
+    const a = p.get("access_token"), r = p.get("refresh_token");
+    if (a && r) return { access_token: a, refresh_token: r };
   }
+  return null;
 }
 
 /** In the native app: apply tokens received through the deep link. */
 export async function applyDeepLink(link: string) {
-  if (!link.startsWith(NATIVE_SCHEME)) return false;
-  const p = new URLSearchParams(link.split("#")[1] ?? "");
-  const access_token = p.get("access_token"), refresh_token = p.get("refresh_token");
-  if (!access_token || !refresh_token) return false;
-  await supabase.auth.setSession({ access_token, refresh_token });
-  return true;
+  const t = parseDeepLink(link);
+  if (!t) return false;
+  const { error } = await supabase.auth.setSession(t);
+  return !error;
 }

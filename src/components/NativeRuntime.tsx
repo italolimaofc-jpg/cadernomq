@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import { handleNativeBack } from '@/lib/native-back';
-import { applyDeepLink, runBrowserBridge } from '@/lib/native-auth';
+import { applyDeepLink } from '@/lib/native-auth';
 
 export function NativeRuntime() {
   const router = useRouter();
@@ -10,7 +10,7 @@ export function NativeRuntime() {
     let removeBack: (() => Promise<void>) | undefined;
     async function initialize() {
       const { Capacitor } = await import('@capacitor/core');
-      if (!Capacitor.isNativePlatform()) { void runBrowserBridge().catch(() => {}); return; }
+      if (!Capacitor.isNativePlatform()) return;
       if (disposed) return;
       document.documentElement.classList.add('native-app');
       const [{ App }, { StatusBar, Style }, { SplashScreen }] = await Promise.all([
@@ -25,6 +25,11 @@ export function NativeRuntime() {
         }
       });
       const removeUrl = () => urlL.remove();
+      const launch = await App.getLaunchUrl().catch(() => undefined);
+      if (launch?.url && (await applyDeepLink(launch.url))) {
+        const { Browser } = await import('@capacitor/browser');
+        void Browser.close().catch(() => {});
+      }
       if (Capacitor.getPlatform() !== 'android' || disposed) { if (disposed) await removeUrl(); return; }
       const listener = await App.addListener('backButton', ({ canGoBack }) => {
         if (handleNativeBack()) return;
