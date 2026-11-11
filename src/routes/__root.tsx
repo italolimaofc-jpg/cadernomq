@@ -131,7 +131,7 @@ function RootComponent() {
   const isCallback = useRouterState({ select: (r) => r.location.pathname }) === "/auth/callback";
 
   async function signOut() {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   }
 
   return (
