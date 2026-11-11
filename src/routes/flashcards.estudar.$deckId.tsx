@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
+import { nativeFeedback } from "@/lib/native";
 
 export const Route = createFileRoute("/flashcards/estudar/$deckId")({
   head: () => ({
@@ -22,7 +23,8 @@ function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j]!, a[i]!];
+    const current = a[i], other = a[j];
+    if (current !== undefined && other !== undefined) [a[i], a[j]] = [other, current];
   }
   return a;
 }
@@ -62,6 +64,7 @@ function Estudar() {
     if (!card) return;
     try {
       await reviewCard(card, r);
+      void nativeFeedback(r === "sei" ? "success" : r === "nao_sei" ? "error" : "warning");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao registrar");
     }
@@ -70,7 +73,7 @@ function Estudar() {
     setDone((n) => n + 1);
     setFlipped(false);
     // "Não sei" requeues the card at the end of the session.
-    if (r === "nao_sei") setSession((s) => { const q = [...(s ?? base)]; q.push(q.splice(idx, 1)[0]!); return q; });
+    if (r === "nao_sei") setSession((s) => { const q = [...(s ?? base)]; const removed = q.splice(idx, 1)[0]; if (removed) q.push(removed); return q; });
     else if (idx >= queue.length - 1) setIdx(queue.length); // end of session
   }
 

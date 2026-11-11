@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { registerNativeBack } from "@/lib/native-back";
 import { toast } from "sonner";
 import { findDuplicateGroups } from "@/lib/duplicates";
 
@@ -7,6 +8,10 @@ type Q = { id: string; statement: string; options?: unknown; answer?: string | n
 export function DuplicateCleaner<T extends Q>({ questions, keepScore, remove, className = "self-start text-xs text-muted-foreground underline" }: { questions: T[]; keepScore?: (q: T) => number; remove: (ids: string[]) => Promise<void>; className?: string }) {
   const [groups, setGroups] = useState<ReturnType<typeof findDuplicateGroups<T>> | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!groups) return;
+    return registerNativeBack(() => { if (!busy) setGroups(null); });
+  }, [groups, busy]);
   const count = groups?.reduce((n, g) => n + g.remove.length, 0) ?? 0;
 
   function check() {

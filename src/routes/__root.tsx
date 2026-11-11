@@ -15,6 +15,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthForm } from "@/components/AuthForm";
+import { NativeRuntime } from "@/components/NativeRuntime";
 import { useStore } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -82,7 +83,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Caderno de Questões" },
       { name: "theme-color", content: "#0a0a0a" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
@@ -132,7 +133,8 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="mx-auto max-w-3xl px-5 pb-24">
+      <NativeRuntime />
+      <div className="app-container mx-auto max-w-3xl px-5 pb-24">
         <nav className="flex flex-wrap items-center justify-between gap-3 py-6">
           <Link to="/" className="font-display text-xl">Caderno<span className="text-primary">.</span></Link>
           {session && (
