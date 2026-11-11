@@ -163,3 +163,11 @@
 .diff-media { color: oklch(0.8 0.15 85); }
 .diff-dificil { color: var(--primary); }
 .option .select-text { user-select: text; }
+
+.native-app .app-container {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: max(1.25rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1.25rem, env(safe-area-inset-right, 0px));
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+.native-app body { overscroll-behavior-y: contain; }

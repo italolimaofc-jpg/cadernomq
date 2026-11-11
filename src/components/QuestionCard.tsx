@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { Eraser, Pencil, Search } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 import { QuestionToCard } from "./QuestionToCard";
+import { nativeFeedback } from "@/lib/native";
 
 export function QuestionCard({
   q,
@@ -59,7 +60,12 @@ export function QuestionCard({
     seenAt.current = null;
     return ms;
   };
-  const submit = (sel: string, response?: string) => { setLocal(sel); onAnswer(sel, elapsed(), response); };
+  const submit = (sel: string, response?: string) => {
+    setLocal(sel);
+    onAnswer(sel, elapsed(), response);
+    const result = grade(q, sel).result;
+    void nativeFeedback(result === "acertou" ? "success" : result === "parcial" ? "warning" : "error");
+  };
   const g = done ? grade(q, selected) : null;
 
   return (
@@ -114,8 +120,8 @@ export function QuestionCard({
       {done && (
         <div className="mt-5 border-t border-border pt-4 text-sm">
           <p className={cn("font-semibold", g?.result === "acertou" ? "text-success" : g?.result === "parcial" ? "text-warning" : "text-destructive")}>
-            {type === "Discursivas" ? `Autoavaliação: ${RESULT_LABEL[g!.result]}`
-              : type === "V/F" ? `${g!.hits} de ${g!.total} afirmações corretas${g!.correct ? " — você acertou!" : ""}`
+            {type === "Discursivas" && g ? `Autoavaliação: ${RESULT_LABEL[g.result]}`
+              : type === "V/F" && g ? `${g.hits} de ${g.total} afirmações corretas${g.correct ? " — você acertou!" : ""}`
               : g?.correct ? "Você acertou!" : `Resposta correta: ${q.answer ?? "não informada"}`}
           </p>
           {q.explanation && type !== "Discursivas" && <p className="mt-1 text-muted-foreground">{q.explanation}</p>}

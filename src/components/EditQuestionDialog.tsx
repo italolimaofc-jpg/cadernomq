@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { registerNativeBack } from "@/lib/native-back";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DIFFICULTIES, questionType, useStore, type Question } from "@/lib/store";
@@ -19,6 +20,7 @@ export function EditQuestionDialog({ q, onClose }: { q: Question; onClose: () =>
   const [difficulty, setDifficulty] = useState(q.difficulty ?? "");
   const [images, setImages] = useState(q.images);
   const [saving, setSaving] = useState(false);
+  useEffect(() => registerNativeBack(() => { if (!saving) onClose(); }), [onClose, saving]);
 
   async function save() {
     const built = buildOptions(tipo, texts, answer);
