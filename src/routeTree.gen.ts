@@ -16,6 +16,7 @@ import { Route as BancoPublicoRouteImport } from './routes/banco-publico'
 import { Route as ErrosRouteImport } from './routes/erros'
 import { Route as PainelRouteImport } from './routes/painel'
 import { Route as SimuladoRouteImport } from './routes/simulado'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as FlashcardsIndexRouteImport } from './routes/flashcards.index'
 import { Route as FlashcardsDeckIdRouteImport } from './routes/flashcards.$deckId'
 import { Route as FlashcardsIaRouteImport } from './routes/flashcards.ia'
@@ -57,6 +58,11 @@ const SimuladoRoute = SimuladoRouteImport.update({
   path: '/simulado',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FlashcardsIndexRoute = FlashcardsIndexRouteImport.update({
   id: '/flashcards/',
   path: '/flashcards/',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
   '/simulado': typeof SimuladoRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
   '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
   '/simulado': typeof SimuladoRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
   '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
   '/simulado': typeof SimuladoRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
   '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/erros'
     | '/painel'
     | '/simulado'
+    | '/auth/callback'
     | '/flashcards/$deckId'
     | '/flashcards/ia'
     | '/flashcards/novo'
@@ -150,6 +160,7 @@ export interface FileRouteTypes {
     | '/erros'
     | '/painel'
     | '/simulado'
+    | '/auth/callback'
     | '/flashcards/$deckId'
     | '/flashcards/ia'
     | '/flashcards/novo'
@@ -164,6 +175,7 @@ export interface FileRouteTypes {
     | '/erros'
     | '/painel'
     | '/simulado'
+    | '/auth/callback'
     | '/flashcards/$deckId'
     | '/flashcards/ia'
     | '/flashcards/novo'
@@ -179,6 +191,7 @@ export interface RootRouteChildren {
   ErrosRoute: typeof ErrosRoute
   PainelRoute: typeof PainelRoute
   SimuladoRoute: typeof SimuladoRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
   FlashcardsDeckIdRoute: typeof FlashcardsDeckIdRoute
   FlashcardsIaRoute: typeof FlashcardsIaRoute
   FlashcardsNovoRoute: typeof FlashcardsNovoRoute
@@ -237,6 +250,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SimuladoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/flashcards/': {
       id: '/flashcards/'
       path: '/flashcards'
@@ -283,6 +303,7 @@ const rootRouteChildren: RootRouteChildren = {
   ErrosRoute: ErrosRoute,
   PainelRoute: PainelRoute,
   SimuladoRoute: SimuladoRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
   FlashcardsDeckIdRoute: FlashcardsDeckIdRoute,
   FlashcardsIaRoute: FlashcardsIaRoute,
   FlashcardsNovoRoute: FlashcardsNovoRoute,
