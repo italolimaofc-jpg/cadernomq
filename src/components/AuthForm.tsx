@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import { startNativeGoogle } from "@/lib/native-auth";
 
 export function AuthForm() {
   const [mode, setMode] = useState<"entrar" | "criar">("entrar");
@@ -33,6 +34,8 @@ export function AuthForm() {
   }
 
   async function google() {
+    const { Capacitor } = await import("@capacitor/core");
+    if (Capacitor.isNativePlatform()) { await startNativeGoogle(); return; }
     const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
     if (r.error) toast.error("Não foi possível entrar com o Google.");
   }
