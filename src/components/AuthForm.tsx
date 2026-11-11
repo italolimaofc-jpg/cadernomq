@@ -68,7 +68,7 @@ export function AuthForm() {
         setGBusy(false);
         return;
       }
-      const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+      const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin, extraParams: { prompt: "select_account" } });
       if (r.error) throw r.error;
       if (!r.redirected) setGBusy(false);
     } catch (e) {

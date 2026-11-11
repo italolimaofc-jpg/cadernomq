@@ -151,6 +151,7 @@ function RootComponent() {
               <Link to="/adicionar" className="nav-link">Adicionar</Link>
               {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="nav-link">Admins</Link>}
               <span className="text-muted-foreground">{displayName ?? session.user.email}</span>
+              <button onClick={() => { localStorage.setItem("pick_account", "1"); void signOut(); }} className="nav-link">Trocar conta</button>
               <button onClick={signOut} className="nav-link">Sair</button>
             </div>
           )}
