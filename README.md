@@ -1,14 +1,18 @@
-# Welcome to your Lovable project
+# Cadernomq
+
+Gostaria de criar um app que é uma interface de resolução de questões no qual seja enviado um PDF com questões e ele acrescente no app as questões no pdf. Gostaria também que houvesse uma área dedicada a resolução de questões que você errou e umm filtro que adicione somente as questões de um único assunto do PDF
 
 This project was built with [Lovable](https://lovable.dev).
 
+**Live app**: https://cadernomq.lovable.app
+
 ## Build with Lovable
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Continue developing this project in the [Lovable editor](https://lovable.dev/projects/f47d6958-a163-43c9-a1f7-7b03874da753).
 
 - **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Stay in sync**: every change made in Lovable is committed straight to this repository.
+- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
 ## Development
 
@@ -20,10 +24,3 @@ cd <repository-name>
 npm i
 npm run dev
 ```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
