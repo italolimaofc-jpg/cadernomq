@@ -130,6 +130,18 @@ function RootComponent() {
   const { ready, session, displayName } = useStore();
   const isCallback = useRouterState({ select: (r) => r.location.pathname }) === "/auth/callback";
 
+  async function switchAccount() {
+    await supabase.auth.signOut({ scope: "local" });
+    const { Capacitor } = await import("@capacitor/core");
+    if (Capacitor.isNativePlatform()) {
+      const { startNativeGoogle } = await import("@/lib/native-auth");
+      await startNativeGoogle();
+      return;
+    }
+    const { lovable } = await import("@/integrations/lovable/index");
+    await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin, extraParams: { prompt: "select_account" } });
+  }
+
   async function signOut() {
     await supabase.auth.signOut({ scope: "local" });
   }
@@ -151,7 +163,7 @@ function RootComponent() {
               <Link to="/adicionar" className="nav-link">Adicionar</Link>
               {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="nav-link">Admins</Link>}
               <span className="text-muted-foreground">{displayName ?? session.user.email}</span>
-              <button onClick={() => { localStorage.setItem("pick_account", "1"); void signOut(); }} className="nav-link">Trocar conta</button>
+              <button onClick={() => void switchAccount()} className="nav-link">Trocar conta</button>
               <button onClick={signOut} className="nav-link">Sair</button>
             </div>
           )}
