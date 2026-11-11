@@ -15,3 +15,4 @@
 - Capacitor Android/iOS shells load the published HTTPS app with a local connection-error page; do not package TanStack server output as static mobile assets, because server functions must remain hosted.
 - Native plugins load only after hydration or user events, with a no-op web fallback, because SSR and the website must work without a native bridge.
 - Android Back uses a mounting-order overlay registry before router navigation, because closing an editor must not unexpectedly leave the page.
+- The Android debug APK is built by GitHub Actions (.github/workflows/build-apk.yml), because the Lovable sandbox has no Android SDK.
