@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { startNativeGoogle } from "@/lib/native-auth";
@@ -16,12 +17,22 @@ function GoogleLogo() {
   );
 }
 
+function googleMsg(e: unknown): string {
+  const m = (e instanceof Error ? e.message : String(e ?? "")).toLowerCase();
+  if (!navigator.onLine || m.includes("network") || m.includes("fetch")) return "Sem conexão com a internet. Verifique sua rede e tente novamente.";
+  if (m.includes("cancel") || m.includes("closed") || m.includes("denied")) return "Login com o Google cancelado.";
+  if (m.includes("popup") || m.includes("blocked")) return "O navegador bloqueou a janela do Google. Permita pop-ups e tente novamente.";
+  return "Não foi possível entrar com o Google. Tente novamente ou use e-mail e senha.";
+}
+
 export function AuthForm() {
   const [mode, setMode] = useState<"entrar" | "criar">("entrar");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [gBusy, setGBusy] = useState(false);
+  const [gErr, setGErr] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -46,10 +57,26 @@ export function AuthForm() {
   }
 
   async function google() {
-    const { Capacitor } = await import("@capacitor/core");
-    if (Capacitor.isNativePlatform()) { await startNativeGoogle(); return; }
-    const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
-    if (r.error) toast.error("Não foi possível entrar com o Google.");
+    if (gBusy) return;
+    setGErr(null);
+    setGBusy(true);
+    try {
+      const { Capacitor } = await import("@capacitor/core");
+      if (Capacitor.isNativePlatform()) {
+        try { await startNativeGoogle(); }
+        catch { throw new Error("Não foi possível abrir o navegador para entrar com o Google."); }
+        setGBusy(false);
+        return;
+      }
+      const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+      if (r.error) throw r.error;
+      if (!r.redirected) setGBusy(false);
+    } catch (e) {
+      const msg = e instanceof Error && e.message.startsWith("Não foi") ? e.message : googleMsg(e);
+      setGErr(msg);
+      toast.error(msg);
+      setGBusy(false);
+    }
   }
 
   return (
@@ -64,10 +91,13 @@ export function AuthForm() {
           variant="google"
           className="h-12 w-full gap-2.5 rounded-lg px-3 text-sm font-medium leading-5 transition-all hover:-translate-y-0.5 active:translate-y-0 [&_svg]:size-[18px]"
           onClick={google}
+          disabled={gBusy || busy}
+          aria-busy={gBusy}
         >
-          <GoogleLogo />
-          <span>Continuar com o Google</span>
+          {gBusy ? <Loader2 className="animate-spin" /> : <GoogleLogo />}
+          <span>{gBusy ? "Conectando ao Google…" : "Continuar com o Google"}</span>
         </Button>
+        {gErr && <p role="alert" className="text-center text-xs text-destructive">{gErr}</p>}
         <p className="text-center text-xs text-muted-foreground">ou</p>
         <form onSubmit={submit} className="space-y-3">
           {mode === "criar" && (
