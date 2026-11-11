@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import { handleNativeBack } from '@/lib/native-back';
+import { applyDeepLink, runBrowserBridge } from '@/lib/native-auth';
 
 export function NativeRuntime() {
   const router = useRouter();
@@ -9,14 +10,22 @@ export function NativeRuntime() {
     let removeBack: (() => Promise<void>) | undefined;
     async function initialize() {
       const { Capacitor } = await import('@capacitor/core');
-      if (!Capacitor.isNativePlatform() || disposed) return;
+      if (!Capacitor.isNativePlatform()) { void runBrowserBridge().catch(() => {}); return; }
+      if (disposed) return;
       document.documentElement.classList.add('native-app');
       const [{ App }, { StatusBar, Style }, { SplashScreen }] = await Promise.all([
         import('@capacitor/app'), import('@capacitor/status-bar'), import('@capacitor/splash-screen'),
       ]);
       if (disposed) return;
       await Promise.allSettled([StatusBar.setStyle({ style: Style.Dark }), SplashScreen.hide()]);
-      if (Capacitor.getPlatform() !== 'android' || disposed) return;
+      const urlL = await App.addListener('appUrlOpen', async ({ url }) => {
+        if (await applyDeepLink(url)) {
+          const { Browser } = await import('@capacitor/browser');
+          void Browser.close().catch(() => {});
+        }
+      });
+      const removeUrl = () => urlL.remove();
+      if (Capacitor.getPlatform() !== 'android' || disposed) { if (disposed) await removeUrl(); return; }
       const listener = await App.addListener('backButton', ({ canGoBack }) => {
         if (handleNativeBack()) return;
         if (canGoBack && router.history.canGoBack()) router.history.back();
@@ -24,7 +33,7 @@ export function NativeRuntime() {
         else void App.minimizeApp();
       });
       if (disposed) await listener.remove();
-      else removeBack = () => listener.remove();
+      else removeBack = async () => { await listener.remove(); await removeUrl(); };
     }
     void initialize().catch(() => { /* Keep the site available if a plugin is unavailable. */ });
     return () => {

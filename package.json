@@ -23,6 +23,7 @@
     "@ai-sdk/openai": "^4.0.96",
     "@capacitor/android": "^8",
     "@capacitor/app": "^8",
+    "@capacitor/browser": "^8",
     "@capacitor/core": "^8",
     "@capacitor/haptics": "^8",
     "@capacitor/ios": "^8",
