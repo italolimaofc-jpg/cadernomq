@@ -19,7 +19,12 @@ export function NativeRuntime() {
       if (disposed) return;
       await Promise.allSettled([StatusBar.setStyle({ style: Style.Dark }), SplashScreen.hide()]);
       const urlL = await App.addListener('appUrlOpen', async ({ url }) => {
-        if (await applyDeepLink(url)) {
+        const ok = await applyDeepLink(url);
+        if (!ok && url.startsWith('cadernomq://')) {
+          const { toast } = await import('sonner');
+          toast.error('Não foi possível concluir o login. Toque em "Continuar com o Google" novamente.');
+        }
+        if (ok) {
           const { Browser } = await import('@capacitor/browser');
           void Browser.close().catch(() => {});
         }

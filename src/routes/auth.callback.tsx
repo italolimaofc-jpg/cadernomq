@@ -38,17 +38,21 @@ function AuthCallback() {
       setLink(l);
       window.location.href = l;
     };
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => finish(s));
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (data.session) return finish(data.session);
+    let sub: { subscription: { unsubscribe: () => void } } | null = null;
+    (async () => {
+      // A new sign-in from the app: drop any old browser session so Google issues fresh tokens.
+      if (start) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      sub = supabase.auth.onAuthStateChange((e, s) => { if (e !== "SIGNED_OUT") finish(s); }).data;
+      const { data } = await supabase.auth.getSession();
+      if (data.session && !start) return finish(data.session);
       if (start) {
         const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: `${window.location.origin}/auth/callback`, extraParams: { prompt: "select_account" } });
         if (r.error) setErr("Não foi possível entrar com o Google. Tente novamente.");
       } else {
         setTimeout(() => { if (!done) setErr("Não recebemos a confirmação do Google. Volte ao app e tente de novo."); }, 8000);
       }
-    });
-    return () => sub.subscription.unsubscribe();
+    })();
+    return () => sub?.subscription.unsubscribe();
   }, []);
 
   return (
