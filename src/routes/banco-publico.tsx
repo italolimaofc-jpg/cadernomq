@@ -53,7 +53,16 @@ function Select({ label, value, options, onChange }: { label: string; value: str
   );
 }
 
+const HL_KEY = "public-highlights";
+function usePublicHighlights() {
+  const [hls, setHls] = useState<Record<string, string[]>>({});
+  useEffect(() => { try { setHls(JSON.parse(localStorage.getItem(HL_KEY) || "{}")); } catch { /* ignore */ } }, []);
+  const saveHl = (id: string, h: string[]) => setHls((p) => { const n = { ...p, [id]: h }; if (!h.length) delete n[id]; localStorage.setItem(HL_KEY, JSON.stringify(n)); return n; });
+  return { hls, saveHl };
+}
+
 function BancoPublico() {
+  const { hls, saveHl } = usePublicHighlights();
   const bank = usePublicBank();
   const { questions, attempts, isAdmin } = bank;
   const [area, setArea] = useState<string[]>([]);
@@ -239,7 +248,7 @@ function BancoPublico() {
                 </span>
               )}
             </div>
-            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i} attempt={a} onAnswer={(l, _ms, resp) => void bank.answer(q, l, resp)} />}
+            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i} attempt={a} onAnswer={(l, _ms, resp) => void bank.answer(q, l, resp)} highlights={hls[q.id] ?? []} onHighlights={(h) => saveHl(q.id, h)} />}
           </div>
         );
   }

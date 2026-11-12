@@ -48,12 +48,31 @@ export function HighlightZone({ hl, onChange, children }: { hl: string[]; onChan
   const [menu, setMenu] = useState<Menu | null>(null);
   useEffect(() => {
     if (!menu) return;
-    const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.(".hl-menu")) setMenu(null); };
-    const t = setTimeout(() => document.addEventListener("mousedown", close), 0);
-    return () => { clearTimeout(t); document.removeEventListener("mousedown", close); };
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".hl-menu")) setMenu(null); };
+    const t = setTimeout(() => { document.addEventListener("mousedown", close); document.addEventListener("touchstart", close); }, 0);
+    return () => { clearTimeout(t); document.removeEventListener("mousedown", close); document.removeEventListener("touchstart", close); };
   }, [menu]);
 
-  const onUp = (e: React.MouseEvent) => {
+  // Touch: selection handles change the selection without touchend, so watch selectionchange too.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const onSel = () => {
+      if (!window.matchMedia?.("(pointer: coarse)").matches) return;
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const sel = window.getSelection();
+        if (sel && sel.toString().trim().length >= 2 && ref.current?.contains(sel.anchorNode)) check(null);
+      }, 350);
+    };
+    document.addEventListener("selectionchange", onSel);
+    return () => { clearTimeout(t); document.removeEventListener("selectionchange", onSel); };
+  });
+
+  const onUp = (e: React.MouseEvent | React.TouchEvent) => {
+    const target = e.target as HTMLElement;
+    setTimeout(() => check(target), 10);
+  };
+  const check = (target: HTMLElement | null) => {
     const sel = window.getSelection();
     if (sel && sel.rangeCount && sel.toString().trim().length >= 2 && ref.current?.contains(sel.anchorNode)) {
       const range = sel.getRangeAt(0);
@@ -69,7 +88,7 @@ export function HighlightZone({ hl, onChange, children }: { hl: string[]; onChan
         }
       }
     }
-    const mark = (e.target as HTMLElement).closest?.("mark[data-hl]");
+    const mark = target?.closest?.("mark[data-hl]");
     if (mark) {
       const r = mark.getBoundingClientRect();
       setMenu({ x: r.left + r.width / 2, y: r.top, key: mark.getAttribute("data-hl")!, remove: true });
@@ -84,10 +103,10 @@ export function HighlightZone({ hl, onChange, children }: { hl: string[]; onChan
   };
 
   return (
-    <div ref={ref} onMouseUp={onUp}>
+    <div ref={ref} onMouseUp={onUp} onTouchEnd={onUp}>
       {children}
       {menu && (
-        <button className="hl-menu" style={{ left: menu.x, top: menu.y }} onClick={apply}>
+        <button className="hl-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.preventDefault()} onTouchStart={(e) => e.stopPropagation()} onClick={apply}>
           {menu.remove ? <><X className="h-3.5 w-3.5" /> Remover destaque</> : <><HlIcon className="h-3.5 w-3.5" /> Destacar</>}
         </button>
       )}
