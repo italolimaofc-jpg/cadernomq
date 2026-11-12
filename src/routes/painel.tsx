@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useStore, type Question, type Attempt } from "@/lib/store";
 import { usePublicBank } from "@/lib/public-bank";
 import { cn } from "@/lib/utils";
+import { PainelInsights } from "@/components/PainelInsights";
 
 export const Route = createFileRoute("/painel")({
   head: () => ({
@@ -82,6 +83,8 @@ function Painel() {
           </div>
         ))}
       </div>
+      <PainelInsights questions={questions} attempts={attempts} />
+      <h2 className="font-display text-2xl">Detalhado</h2>
       <div className="flex gap-2">
         {(["area", "assunto", "etiqueta"] as const).map((b) => (
           <button key={b} onClick={() => setBy(b)} className={cn("chip", by === b && "chip-active")}>
@@ -102,6 +105,7 @@ function Painel() {
                   <span className="text-sm text-muted-foreground">
                     <span className="text-success">{r.right} ✓</span> · <span className="text-primary">{r.wrong} ✗</span> · {done}/{r.total} respondidas
                     {done > 0 && ` · ${Math.round((r.right / done) * 100)}%`}
+                    {r.ms > 0 && done > 0 && ` · ${Math.round(r.ms / done / 1000)}s/questão`}
                   </span>
                 </div>
                 <div className="stat-bar">
