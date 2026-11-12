@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getReviewCfg, nextStreak } from "./review";
 import { supabase } from "@/integrations/supabase/client";
-import { grade, questionType, TIPO_DB, type Attempt, type Question } from "./store";
+import { pushHist, grade, questionType, TIPO_DB, type Attempt, type Question } from "./store";
 
 export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string };
 export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo">;
@@ -49,7 +49,7 @@ export function usePublicBank() {
   const answer = useCallback(async (q: PublicQuestion, selected: string, response?: string) => {
     const g = grade(q, selected);
     const st = nextStreak(attemptsRef.current[q.id], g.correct, getReviewCfg().gapH);
-    const d = { ...(g.total ? { hits: g.hits, total: g.total } : {}), ...st };
+    const d = { ...(g.total ? { hits: g.hits, total: g.total } : {}), ...st, hist: pushHist(attemptsRef.current[q.id], { at: Date.now(), c: g.correct, s: selected }) };
     const detail = Object.keys(d).length ? d : null;
     setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: { selected, correct: g.correct, result: g.result, at: Date.now(), ...(detail ?? {}), ...(response ? { response } : {}) } } }));
     await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct: g.correct, result: g.result, response: response ?? null, detail, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });

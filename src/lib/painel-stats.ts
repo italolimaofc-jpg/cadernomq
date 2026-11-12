@@ -7,7 +7,11 @@ export type Item = { q: Question; a: Attempt };
 
 export function items(qs: Question[], at: Record<string, Attempt>, win: Win, now = Date.now()): Item[] {
   const min = win ? now - win * 86_400_000 : 0;
-  return qs.flatMap((q) => { const a = at[q.id]; return a && a.at >= min ? [{ q, a }] : []; });
+  return qs.flatMap((q) => {
+    const a = at[q.id]; if (!a) return [];
+    const h = a.hist?.length ? a.hist : [{ at: a.at, c: a.correct, s: a.selected, ms: a.ms }];
+    return h.filter((x) => x.at >= min).map((x) => ({ q, a: { ...a, at: x.at, correct: x.c, selected: x.s, ms: x.ms } }));
+  });
 }
 
 export function summary(list: Item[]) {
