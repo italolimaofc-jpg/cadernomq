@@ -60,3 +60,9 @@ export function fmtPace(ms: number) {
   const s = Math.round(ms / 1000);
   return s >= 60 ? `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, "0")}s` : `${s}s`;
 }
+
+export function fmtTime(ms: number) {
+  const min = Math.round(ms / 60_000);
+  if (ms > 0 && min === 0) return "<1 min";
+  return min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}min` : `${min} min`;
+}

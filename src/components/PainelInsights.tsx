@@ -2,8 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Area, AreaChart, Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from "recharts";
 import type { Question, Attempt } from "@/lib/store";
-import { items, summary, timeline, diagnose, fmtPace, TARGET_MS, type Win, type Diag } from "@/lib/painel-stats";
-import { fmtTime } from "@/routes/painel";
+import { items, summary, timeline, diagnose, fmtPace, fmtTime, TARGET_MS, type Win, type Diag } from "@/lib/painel-stats";
 import { cn } from "@/lib/utils";
 
 const tip = { contentStyle: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8 } };
