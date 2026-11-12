@@ -222,7 +222,7 @@ function BancoPublico() {
                 </span>
               </summary>
             )}
-            <SwipeList className="mt-4 space-y-6">
+            <SwipeList className="mt-4 space-y-6" resetKey={`${cur}-${groupBy}-${sort}`} {...(groupBy === "nenhum" ? { page: cur, totalPages: pages, onNextPage: () => go(cur + 1), onPrevPage: () => go(cur - 1) } : {})}>
               {qs.map((q) => renderQuestion(q, ++n))}
             </SwipeList>
           </details>
