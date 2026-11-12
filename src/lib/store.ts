@@ -10,7 +10,10 @@ export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source:
 export const DIFFICULTIES = ["Fácil", "Média", "Difícil"] as const;
 /** ms = total time spent on the question across attempts (each attempt capped at 15 min). */
 /** selected: letter (fechada/C-E), V/F sequence, or self-assessment (discursiva). response: typed answer for discursivas. */
-export type Attempt = { selected: string; correct: boolean; at: number; ms?: number; response?: string; result?: "acertou" | "parcial" | "errou"; hits?: number; total?: number; streak?: number; streakAt?: number };
+export type Attempt = { selected: string; correct: boolean; at: number; ms?: number; response?: string; result?: "acertou" | "parcial" | "errou"; hits?: number; total?: number; streak?: number; streakAt?: number; hist?: Hist[] };
+/** One entry per answer: at, c=correct, s=selected, ms=time on that try. */
+export type Hist = { at: number; c: boolean; s: string; ms?: number };
+export const pushHist = (prev: Attempt | undefined, h: Hist): Hist[] => [...(prev?.hist ?? (prev ? [{ at: prev.at, c: prev.correct, s: prev.selected }] : [])), h].slice(-50);
 export const MAX_MS = 15 * 60_000;
 type State = {
   ready: boolean;
@@ -148,7 +151,7 @@ export function useStore() {
     const g = grade(q, selected);
     const prevMs = state.attempts[q.id]?.ms;
     const st = nextStreak(state.attempts[q.id], g.correct, getReviewCfg().gapH);
-    const a: Attempt = { selected, correct: g.correct, result: g.result, at: Date.now(), ...st, ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}) };
+    const a: Attempt = { selected, correct: g.correct, result: g.result, at: Date.now(), ...st, ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}), hist: pushHist(state.attempts[q.id], { at: Date.now(), c: g.correct, s: selected, ...(ms ? { ms } : {}) }) };
     set({ attempts: { ...state.attempts, [q.id]: a } });
     void patch(q.id, { attempt: a });
     void supabase.from("user_answers").upsert({ question_id: q.id, bank: "private", selected, correct: a.correct, result: g.result, response: response ?? null, detail: g.total ? { hits: g.hits, total: g.total } : null, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });

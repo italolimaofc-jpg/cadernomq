@@ -132,6 +132,7 @@ export function QuestionCard({
           )}
         </div>
       )}
+      {attempt?.hist?.length ? <History h={attempt.hist} /> : null}
       {card ? <div className="mt-4"><QuestionToCard src={{ area: q.area, subject: q.subject, statement: q.statement, options: q.options ?? [], answer: q.answer ?? "", explanation: q.explanation ?? "" }} onClose={() => setCard(false)} /></div>
         : <button className="mt-4 mr-4 text-sm text-muted-foreground hover:text-primary" onClick={() => setCard(true)}>+ Gerar flashcard</button>}
       {onTags && <TagEditor tags={tags ?? []} onTags={onTags} />}
@@ -279,6 +280,28 @@ function Discursive({ q, done, attempt, onSubmit }: { q: Question; done: boolean
             <button key={r} type="button" className="chip" onClick={() => onSubmit(r, text.trim())}>{RESULT_LABEL[r]}</button>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+function History({ h }: { h: NonNullable<Attempt["hist"]> }) {
+  const [open, setOpen] = useState(false);
+  const ok = h.filter((x) => x.c).length;
+  return (
+    <div className="mt-4 text-sm">
+      <button className="text-muted-foreground hover:text-primary" onClick={() => setOpen((o) => !o)}>
+        Histórico: {h.length} {h.length === 1 ? "tentativa" : "tentativas"} · {ok}✓ · {h.length - ok}✗ {open ? "▲" : "▼"}
+      </button>
+      {open && (
+        <ul className="mt-2 space-y-1 border-l border-border pl-3">
+          {[...h].reverse().map((x, i) => (
+            <li key={i} className={x.c ? "text-primary" : "text-destructive"}>
+              {x.c ? "✓ Acertou" : "✗ Errou"} · {new Date(x.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" })}
+              {x.s && x.s.length <= 3 ? ` · alt. ${x.s}` : ""}{x.ms ? ` · ${Math.round(x.ms / 1000)}s` : ""}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
