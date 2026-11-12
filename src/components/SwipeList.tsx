@@ -11,10 +11,12 @@ type Props = {
   totalPages?: number;
   onNextPage?: () => void;
   onPrevPage?: () => void;
+  /** Number of questions before this list (for absolute numbering). */
+  offset?: number;
 };
 
 /** Question list; on phones it is a one-per-screen pager with swipe and a counter bar. */
-export function SwipeList({ className, children, resetKey, page, totalPages, onNextPage, onPrevPage }: Props) {
+export function SwipeList({ className, children, resetKey, page, totalPages, onNextPage, onPrevPage, offset = 0 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mobile = useIsMobile();
   const [i, setI] = useState(0);
@@ -57,7 +59,7 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
         <div className="pager-bar" role="navigation" aria-label="Navegar entre questões">
           <button aria-label={atStart && hasPrev ? "Página anterior" : "Questão anterior"} disabled={atStart && !hasPrev} onClick={() => go(-1)}><ChevronLeft /></button>
           <span className="flex flex-col items-center text-sm tabular-nums leading-tight">
-            <span>Questão {Math.min(i + 1, n)} de {n}</span>
+            <span>Questão {offset + Math.min(i + 1, n)} de {offset + n}</span>
             {multi && <span className="text-xs text-muted-foreground">{atEnd && hasNext ? "Toque → para a próxima página" : `Página ${page! + 1} de ${totalPages}`}</span>}
           </span>
           <button aria-label={atEnd && hasNext ? "Próxima página" : "Próxima questão"} disabled={atEnd && !hasNext} onClick={() => go(1)}><ChevronRight /></button>
