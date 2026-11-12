@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { SwipeList } from "@/components/SwipeList";
 import { isCorrect, useStore, type Question } from "@/lib/store";
 import { buildSimulado } from "@/lib/simulado";
 import { usePublicBank } from "@/lib/public-bank";
@@ -53,11 +54,11 @@ function Simulado() {
           <span className="text-muted-foreground">{done}/{exam.length} respondidas · {right} acertos{done === exam.length ? ` · ${Math.round((right / exam.length) * 100)}%` : ""}</span>
           <button className="ml-auto chip" onClick={() => { setExam(null); setRes({}); }}>Novo simulado</button>
         </div>
-        <div className="swipe-list space-y-6">
+        <SwipeList className="space-y-6">
           {exam.map((q, i) => (
             <div key={q.id}><QuestionCard fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => { answer(q, l, ms, resp); setRes((r) => ({ ...r, [q.id]: isCorrect(q, l) })); }} /></div>
           ))}
-        </div>
+        </SwipeList>
         {done === exam.length && <SimuladoCards exam={exam} res={res} />}
       </div>
     );
