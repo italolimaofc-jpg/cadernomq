@@ -28,8 +28,8 @@ export const Route = createFileRoute("/banco-publico")({
     ],
   }),
   validateSearch: (s: Record<string, unknown>): { assunto?: string; status?: string } => ({
-    ...(typeof s.assunto === "string" ? { assunto: s.assunto } : {}),
-    ...(typeof s.status === "string" ? { status: s.status } : {}),
+    ...(typeof s["assunto"] === "string" ? { assunto: s["assunto"] } : {}),
+    ...(typeof s["status"] === "string" ? { status: s["status"] } : {}),
   }),
   component: BancoPublico,
 });
