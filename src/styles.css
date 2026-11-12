@@ -190,7 +190,7 @@
 /* ---- Mobile layout ---- */
 .bottom-nav, .mobile-only { display: none; }
 @media (max-width: 767px) {
-  .topbar-tabs, .topbar .pill-cta + * { display: none; }
+  .topbar-tabs { display: none; }
   .topbar { padding: .9rem 0; flex-wrap: nowrap; }
   .mobile-only { display: block; }
   .app-container { padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); }
