@@ -1,7 +1,11 @@
 import type { Question, Attempt } from "@/lib/store";
 
 export type Win = 7 | 30 | 90 | 0;
-export const TARGET_MS = 150_000; // 2min30s por questão
+export type Thr = { pace: number; crit: number; att: number; strong: number };
+export const DEFAULT_THR: Thr = { pace: 150, crit: 50, att: 70, strong: 85 };
+const THR_KEY = "painel-thresholds";
+export function getThr(): Thr { try { return { ...DEFAULT_THR, ...JSON.parse(localStorage.getItem(THR_KEY) || "{}") }; } catch { return DEFAULT_THR; } }
+export function setThr(t: Thr) { localStorage.setItem(THR_KEY, JSON.stringify(t)); }
 
 export type Item = { q: Question; a: Attempt };
 
@@ -39,7 +43,7 @@ export function timeline(list: Item[], weekly: boolean) {
 
 export type Diag = { name: string; total: number; pct: number; avg: number; recent?: number | undefined; old?: number | undefined };
 
-export function diagnose(list: Item[], now = Date.now()) {
+export function diagnose(list: Item[], t: Thr = DEFAULT_THR, now = Date.now()) {
   const m = new Map<string, Item[]>();
   for (const i of list) { const k = i.q.subject || "Sem assunto"; m.set(k, [...(m.get(k) ?? []), i]); }
   const gAvg = summary(list).avg;
@@ -51,11 +55,11 @@ export function diagnose(list: Item[], now = Date.now()) {
   });
   const ok = rows.filter((r) => r.total >= 3);
   return {
-    critical: ok.filter((r) => r.pct < 50).sort((a, b) => a.pct - b.pct),
-    attention: ok.filter((r) => r.pct >= 50 && r.pct < 70).sort((a, b) => a.pct - b.pct),
+    critical: ok.filter((r) => r.pct < t.crit).sort((a, b) => a.pct - b.pct),
+    attention: ok.filter((r) => r.pct >= t.crit && r.pct < t.att).sort((a, b) => a.pct - b.pct),
     slow: ok.filter((r) => r.pct >= 60 && gAvg > 0 && r.avg > gAvg * 1.5).sort((a, b) => b.avg - a.avg),
     falling: ok.filter((r) => r.recent != null && r.old != null && r.old - r.recent >= 15),
-    strong: ok.filter((r) => r.pct >= 85).sort((a, b) => b.pct - a.pct),
+    strong: ok.filter((r) => r.pct >= t.strong).sort((a, b) => b.pct - a.pct),
   };
 }
 
