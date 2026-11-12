@@ -150,8 +150,8 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <NativeRuntime />
-      <div className="app-container mx-auto max-w-3xl px-5 pb-24">
-        <nav className="topbar">
+      <header className="topbar-shell">
+        <nav className="topbar mx-auto max-w-7xl px-5">
           <Link to="/" className="flex items-center gap-2 font-display text-xl shrink-0">
             <BookOpen className="h-6 w-6 text-primary" />
             <span>Caderno<span className="text-primary">.</span></span>
@@ -164,8 +164,8 @@ function RootComponent() {
                 <Link to="/erros" className="nav-link">Revisar erros</Link>
                 <Link to="/simulado" className="nav-link">Simulado</Link>
                 <Link to="/flashcards" className="nav-link">Flashcards</Link>
-                <Link to="/painel" className="nav-link">Painel</Link>
-                {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="nav-link">Admins</Link>}
+                <Link to="/painel" className="nav-link tab-extra">Painel</Link>
+                {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="nav-link tab-extra">Admins</Link>}
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 <details className="relative">
@@ -174,8 +174,8 @@ function RootComponent() {
                     <span className="max-w-[9rem] truncate">{displayName ?? session.user.email}</span>
                   </summary>
                   <div className="absolute right-0 z-50 mt-2 flex w-44 flex-col rounded-xl border border-border bg-card p-1 text-sm shadow-lg">
-                    <Link to="/painel" className="mobile-only rounded-lg px-3 py-2 hover:bg-muted">Painel</Link>
-                    {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="mobile-only rounded-lg px-3 py-2 hover:bg-muted">Admins</Link>}
+                    <Link to="/painel" className="menu-extra rounded-lg px-3 py-2 hover:bg-muted">Painel</Link>
+                    {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="menu-extra rounded-lg px-3 py-2 hover:bg-muted">Admins</Link>}
                     <button onClick={() => void switchAccount()} className="rounded-lg px-3 py-2 text-left hover:bg-muted">Trocar conta</button>
                     <button onClick={signOut} className="rounded-lg px-3 py-2 text-left hover:bg-muted">Sair</button>
                   </div>
@@ -185,6 +185,8 @@ function RootComponent() {
             </>
           )}
         </nav>
+      </header>
+      <div className="app-container mx-auto max-w-3xl px-5 pb-24">
         {session && (
           <nav className="bottom-nav" aria-label="Navegação principal">
             <Link to="/banco-publico" className="bn-item"><Globe /><span>Público</span></Link>
