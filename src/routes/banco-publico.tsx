@@ -213,7 +213,7 @@ function BancoPublico() {
                 </span>
               </summary>
             )}
-            <div className="mt-4 space-y-6">
+            <div className="swipe-list mt-4 space-y-6">
               {qs.map((q) => renderQuestion(q, ++n))}
             </div>
           </details>

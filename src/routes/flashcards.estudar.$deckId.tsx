@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
@@ -46,6 +46,8 @@ function Estudar() {
   const [acertos, setAcertos] = useState(0);
   const [dificuldades, setDificuldades] = useState(0);
 
+  const touch = useRef<number | null>(null);
+  const [drag, setDrag] = useState(0);
   const deck = decks.find((d) => d.id === deckId);
   const queue = session ?? base;
   const card = queue[idx];
@@ -114,10 +116,13 @@ function Estudar() {
           <button
             type="button"
             onClick={() => setFlipped((v) => !v)}
-            className="paper-card block min-h-64 w-full p-8 text-center transition-transform"
-            style={{ perspective: "1000px" }}
+            onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
+            onTouchMove={(e) => { if (touch.current !== null && flipped) setDrag((e.touches[0]?.clientX ?? 0) - touch.current); }}
+            onTouchEnd={() => { const d = drag; touch.current = null; setDrag(0); if (flipped && Math.abs(d) > 90) void rate(d > 0 ? "sei" : "nao_sei"); }}
+            className={`fc-card paper-card block min-h-64 w-full p-8 text-center ${flipped ? "is-flipped" : ""}`}
+            style={{ transform: drag ? `translateX(${drag}px) rotate(${drag / 20}deg)` : undefined, borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}
           >
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">{flipped ? "Verso" : "Frente"} · toque para virar</p>
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">{flipped ? "Verso · deslize → sei / ← não sei" : "Frente · toque para virar"}</p>
             <p className="mt-6 text-xl leading-relaxed">{flipped ? card.back : card.front}</p>
             {flipped && card.image && <img src={card.image} alt="" className="mx-auto mt-4 max-h-56 rounded" />}
             <p className="mt-6 text-xs text-muted-foreground">{card.area} · {card.subject}</p>
@@ -130,7 +135,7 @@ function Estudar() {
           </div>
 
           {flipped && (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="fc-rate grid grid-cols-3 gap-2">
               {RATINGS.map((r) => (
                 <button
                   key={r.id}

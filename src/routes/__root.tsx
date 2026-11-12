@@ -1,4 +1,4 @@
-import { BookOpen, CircleUser } from "lucide-react";
+import { BookOpen, CircleUser, Globe, Library, TriangleAlert, Layers, Target } from "lucide-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OWNER_EMAIL } from "@/lib/owner";
 import {
@@ -174,6 +174,8 @@ function RootComponent() {
                     <span className="max-w-[9rem] truncate">{displayName ?? session.user.email}</span>
                   </summary>
                   <div className="absolute right-0 z-50 mt-2 flex w-44 flex-col rounded-xl border border-border bg-card p-1 text-sm shadow-lg">
+                    <Link to="/painel" className="mobile-only rounded-lg px-3 py-2 hover:bg-muted">Painel</Link>
+                    {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="mobile-only rounded-lg px-3 py-2 hover:bg-muted">Admins</Link>}
                     <button onClick={() => void switchAccount()} className="rounded-lg px-3 py-2 text-left hover:bg-muted">Trocar conta</button>
                     <button onClick={signOut} className="rounded-lg px-3 py-2 text-left hover:bg-muted">Sair</button>
                   </div>
@@ -183,6 +185,15 @@ function RootComponent() {
             </>
           )}
         </nav>
+        {session && (
+          <nav className="bottom-nav" aria-label="Navegação principal">
+            <Link to="/banco-publico" className="bn-item"><Globe /><span>Público</span></Link>
+            <Link to="/" className="bn-item" activeOptions={{ exact: true }}><Library /><span>Meu Banco</span></Link>
+            <Link to="/erros" className="bn-item"><TriangleAlert /><span>Erros</span></Link>
+            <Link to="/flashcards" className="bn-item"><Layers /><span>Flashcards</span></Link>
+            <Link to="/simulado" className="bn-item"><Target /><span>Simulado</span></Link>
+          </nav>
+        )}
         {isCallback ? <Outlet /> : !ready ? <p className="py-16 text-center text-muted-foreground">Carregando…</p> : session ? <><ReturnToApp /><Outlet /></> : <AuthForm />}
       </div>
       <Toaster richColors position="top-center" />

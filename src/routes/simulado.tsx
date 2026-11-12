@@ -53,9 +53,11 @@ function Simulado() {
           <span className="text-muted-foreground">{done}/{exam.length} respondidas · {right} acertos{done === exam.length ? ` · ${Math.round((right / exam.length) * 100)}%` : ""}</span>
           <button className="ml-auto chip" onClick={() => { setExam(null); setRes({}); }}>Novo simulado</button>
         </div>
-        {exam.map((q, i) => (
-          <QuestionCard key={q.id} fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => { answer(q, l, ms, resp); setRes((r) => ({ ...r, [q.id]: isCorrect(q, l) })); }} />
-        ))}
+        <div className="swipe-list space-y-6">
+          {exam.map((q, i) => (
+            <div key={q.id}><QuestionCard fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => { answer(q, l, ms, resp); setRes((r) => ({ ...r, [q.id]: isCorrect(q, l) })); }} /></div>
+          ))}
+        </div>
         {done === exam.length && <SimuladoCards exam={exam} res={res} />}
       </div>
     );
