@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { SwipeList } from "@/components/SwipeList";
 import { DEFAULT_CFG, getReviewCfg, inReview, setReviewCfg, waitMs, type ReviewCfg } from "@/lib/review";
 import { useStore, type Question } from "@/lib/store";
 import { usePublicBank } from "@/lib/public-bank";
@@ -70,7 +71,7 @@ function Erros() {
       ) : (
         <>
           <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
-          <div className="swipe-list space-y-6">
+          <SwipeList className="space-y-6">
             {list.map((q, i) => {
               const a = attempts[q.id]; const w = waitMs(a, cfg.gapH); const s = a?.streak ?? 0;
               return <div key={bank + q.id} className="space-y-2">
@@ -80,7 +81,7 @@ function Erros() {
               <QuestionCard key={bank + q.id} fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => answer(q, l, ms, resp)} {...(bank === "privado" ? { note: notes[q.id], onNote: (t: string) => setNote(q.id, t), tags: tags[q.id] ?? [], onTags: (t: string[]) => setTags(q.id, t), highlights: highlights[q.id] ?? [], onHighlights: (h: string[]) => setHighlights(q.id, h) } : {})} />
               </div>;
             })}
-          </div>
+          </SwipeList>
         </>
       )}
     </div>

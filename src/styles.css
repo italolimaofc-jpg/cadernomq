@@ -210,6 +210,9 @@
   .swipe-list > * { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; margin-top: 0 !important; }
   .swipe-list::-webkit-scrollbar { display: none; }
   .swipe-list::after { content: ""; flex: 0 0 1px; }
+  .pager-bar { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 30; margin-top: 1rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .25rem .5rem; border: 1px solid var(--border); border-radius: 9999px; background: color-mix(in oklch, var(--card) 92%, transparent); backdrop-filter: blur(12px); }
+  .pager-bar button { display: grid; place-items: center; width: 44px; border-radius: 9999px; color: var(--foreground); }
+  .pager-bar button:disabled { opacity: .3; }
 
   .fc-card { min-height: 60vh; display: flex; flex-direction: column; justify-content: center; border-radius: 1.5rem; transition: transform .2s, border-color .2s; }
   .fc-card.is-flipped { animation: fc-flip .35s ease; }

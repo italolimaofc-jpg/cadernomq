@@ -1,5 +1,6 @@
 import { QTYPES, questionType } from "@/lib/store";
 import { createFileRoute } from "@tanstack/react-router";
+import { SwipeList } from "@/components/SwipeList";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Trash2 } from "lucide-react";
@@ -221,9 +222,9 @@ function BancoPublico() {
                 </span>
               </summary>
             )}
-            <div className="swipe-list mt-4 space-y-6">
+            <SwipeList className="mt-4 space-y-6">
               {qs.map((q) => renderQuestion(q, ++n))}
-            </div>
+            </SwipeList>
           </details>
         ))}{pager}</>;
       })()}
