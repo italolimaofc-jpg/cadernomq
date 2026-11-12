@@ -70,7 +70,7 @@ function Erros() {
       ) : (
         <>
           <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
-          <div className="space-y-6">
+          <div className="swipe-list space-y-6">
             {list.map((q, i) => {
               const a = attempts[q.id]; const w = waitMs(a, cfg.gapH); const s = a?.streak ?? 0;
               return <div key={bank + q.id} className="space-y-2">

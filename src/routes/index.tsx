@@ -189,7 +189,7 @@ function Index() {
                     </span>
                   </summary>
                 )}
-                <div className="mt-4 space-y-6">
+                <div className="swipe-list mt-4 space-y-6">
                   {qs.map((q, i) => (
                     <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l, ms, resp) => answer(q, l, ms, resp)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} selected={sel.has(q.id)} onSelect={(v) => toggle(q.id, v)} onEdit={() => setEditing(q)} highlights={highlights[q.id] ?? []} onHighlights={(h) => setHighlights(q.id, h)} />
                   ))}

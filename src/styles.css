@@ -186,3 +186,28 @@
   padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
 .native-app body { overscroll-behavior-y: contain; }
+
+/* ---- Mobile layout ---- */
+.bottom-nav, .mobile-only { display: none; }
+@media (max-width: 767px) {
+  .topbar-tabs, .topbar .pill-cta + * { display: none; }
+  .topbar { padding: .9rem 0; flex-wrap: nowrap; }
+  .mobile-only { display: block; }
+  .app-container { padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); }
+  .bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; inset: auto 0 0 0; z-index: 40; background: color-mix(in oklch, var(--card) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .bn-item { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: .55rem 0 .5rem; font-size: .68rem; color: var(--muted-foreground); min-height: 56px; }
+  .bn-item svg { width: 1.35rem; height: 1.35rem; }
+  .bn-item[data-status="active"] { color: var(--primary); }
+  button, .chip, .option { min-height: 44px; }
+
+  .swipe-list { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: -1.25rem; padding-inline: 1.25rem; overscroll-behavior-x: contain; }
+  .swipe-list > * { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; margin-top: 0 !important; }
+  .swipe-list::-webkit-scrollbar { display: none; }
+  .swipe-list::after { content: ""; flex: 0 0 1px; }
+
+  .fc-card { min-height: 60vh; display: flex; flex-direction: column; justify-content: center; border-radius: 1.5rem; transition: transform .2s, border-color .2s; }
+  .fc-card.is-flipped { animation: fc-flip .35s ease; }
+  .fc-rate { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 30; background: var(--background); padding: .5rem 0; }
+  .fc-rate button { min-height: 56px; font-size: 1rem; }
+}
+@keyframes fc-flip { from { transform: rotateY(90deg); } to { transform: rotateY(0); } }
