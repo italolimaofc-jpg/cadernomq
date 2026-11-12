@@ -221,3 +221,13 @@
 }
 @keyframes fc-flip { from { transform: rotateY(90deg); } to { transform: rotateY(0); } }
 .native-app .topbar-shell { padding-top: env(safe-area-inset-top, 0px); }
+
+/* ---- Native feel (Etapa 4) ---- */
+@media (max-width: 767px), (pointer: coarse) {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { overscroll-behavior-y: contain; }
+  button, .chip, .nav-link, .bn-item, .pill-cta, .tag, summary, label, .pager-bar { user-select: none; -webkit-touch-callout: none; }
+  button, .chip, .option, .pill-cta, .bn-item { transition: transform .12s ease, opacity .12s ease; }
+  button:active:not(:disabled), .chip:active, .option:active, .pill-cta:active, .bn-item:active { transform: scale(0.97); }
+  .paper-card { transition: transform .15s ease; }
+}
