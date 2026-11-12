@@ -161,7 +161,14 @@
   .stat-bar { display: flex; height: .55rem; border-radius: 999px; overflow: hidden; background: var(--muted); }
   .stat-right { background: var(--success); }
   .stat-wrong { background: var(--primary); }
-  .nav-link { color: var(--muted-foreground); }
+  .nav-link { color: var(--muted-foreground); white-space: nowrap; transition: color .15s; }
+  .nav-link:hover { color: var(--foreground); }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.5rem 0; }
+  .topbar-tabs { order: 3; width: 100%; display: flex; gap: 1.25rem; overflow-x: auto; scrollbar-width: none; font-size: .9rem; padding-bottom: .25rem; }
+  .topbar-tabs::-webkit-scrollbar { display: none; }
+  @media (min-width: 900px) { .topbar-tabs { order: 0; width: auto; flex: 1; justify-content: center; } }
+  .pill-cta { border-radius: 9999px; background: var(--primary); color: var(--primary-foreground); padding: .55rem 1.1rem; font-size: .875rem; font-weight: 600; white-space: nowrap; transition: opacity .15s; }
+  .pill-cta:hover { opacity: .9; }
   .nav-link[data-status="active"] { color: var(--foreground); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--primary); }
 }
 
