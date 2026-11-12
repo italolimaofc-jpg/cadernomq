@@ -27,6 +27,10 @@ export const Route = createFileRoute("/banco-publico")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: (s: Record<string, unknown>): { assunto?: string; status?: string } => ({
+    ...(typeof s["assunto"] === "string" ? { assunto: s["assunto"] } : {}),
+    ...(typeof s["status"] === "string" ? { status: s["status"] } : {}),
+  }),
   component: BancoPublico,
 });
 
@@ -68,13 +72,14 @@ function BancoPublico() {
   const bank = usePublicBank();
   const { questions, attempts, isAdmin } = bank;
   const [area, setArea] = useState<string[]>([]);
-  const [subject, setSubject] = useState<string[]>([]);
+  const sp = Route.useSearch();
+  const [subject, setSubject] = useState<string[]>(sp.assunto ? [sp.assunto] : []);
   const [banca, setBanca] = useState<string[]>([]);
   const [tipo, setTipo] = useState<string[]>([]);
   const [ano, setAno] = useState<string[]>([]);
   const toggle = (set: (f: (p: string[]) => string[]) => void) => (v: string) =>
     set((p) => (v === "Todos" ? [] : p.includes(v) ? p.filter((x) => x !== v) : [...p, v]));
-  const [status, setStatus] = useState<(typeof STATUS)[number]>("Todas");
+  const [status, setStatus] = useState<(typeof STATUS)[number]>((STATUS as readonly string[]).includes(sp.status ?? "") ? (sp.status as (typeof STATUS)[number]) : "Todas");
   const [search, setSearch] = useState("");
   const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "instituicao" | "ano">("nenhum");
   const [editing, setEditing] = useState<PublicQuestion | "new" | null>(null);
@@ -248,7 +253,7 @@ function BancoPublico() {
                 </span>
               )}
             </div>
-            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i} attempt={a} onAnswer={(l, _ms, resp) => void bank.answer(q, l, resp)} highlights={hls[q.id] ?? []} onHighlights={(h) => saveHl(q.id, h)} />}
+            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i} attempt={a} onAnswer={(l, ms, resp) => void bank.answer(q, l, resp, ms)} highlights={hls[q.id] ?? []} onHighlights={(h) => saveHl(q.id, h)} />}
           </div>
         );
   }

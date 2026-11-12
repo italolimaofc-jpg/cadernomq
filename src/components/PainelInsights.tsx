@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Area, AreaChart, Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from "recharts";
 import type { Question, Attempt } from "@/lib/store";
-import { items, summary, timeline, diagnose, fmtPace, fmtTime, TARGET_MS, type Win, type Diag } from "@/lib/painel-stats";
+import { items, summary, timeline, diagnose, fmtPace, fmtTime, getThr, setThr, DEFAULT_THR, type Thr, type Win, type Diag } from "@/lib/painel-stats";
 import { cn } from "@/lib/utils";
 
 const tip = { contentStyle: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8 } };
@@ -16,18 +16,34 @@ export function PainelInsights({ questions, attempts }: { questions: Question[];
   const s = useMemo(() => summary(all), [all]);
   const subjects = useMemo(() => [...new Set(all.map((i) => i.q.subject).filter(Boolean))].sort(), [all]);
   const tl = useMemo(() => timeline(subj ? all.filter((i) => i.q.subject === subj) : all, weekly), [all, subj, weekly]);
-  const d = useMemo(() => diagnose(all), [all]);
+  const [thr, setT] = useState<Thr>(DEFAULT_THR);
+  const [cfgOpen, setCfgOpen] = useState(false);
+  useEffect(() => setT(getThr()), []);
+  const upd = (k: keyof Thr, v: number) => { const n = { ...thr, [k]: v }; setT(n); setThr(n); };
+  const TARGET_MS = thr.pace * 1000;
+  const d = useMemo(() => diagnose(all, thr), [all, thr]);
   const pace = !s.avg ? "" : s.avg < TARGET_MS * 0.6 ? "Rápido" : s.avg <= TARGET_MS ? "No ritmo" : "Lento";
 
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap gap-2">
         {WINS.map(([w, l]) => <button key={w} className={cn("chip", win === w && "chip-active")} onClick={() => setWin(w)}>{l}</button>)}
+        <button className={cn("chip", cfgOpen && "chip-active")} onClick={() => setCfgOpen((o) => !o)}>⚙ Limiares</button>
       </div>
+      {cfgOpen && (
+        <div className="paper-card grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
+          {([["pace", "Ritmo ideal (segundos/questão)"], ["crit", "Crítico abaixo de (%)"], ["att", "Em atenção abaixo de (%)"], ["strong", "Forte a partir de (%)"]] as [keyof Thr, string][]).map(([k, l]) => (
+            <label key={k} className="flex flex-col gap-1 text-xs text-muted-foreground">{l}
+              <input type="number" min={1} className="rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground" value={thr[k]} onChange={(e) => upd(k, Math.max(1, Number(e.target.value) || 1))} />
+            </label>
+          ))}
+          <button className="chip col-span-2 md:col-span-4 justify-self-start" onClick={() => { setT(DEFAULT_THR); setThr(DEFAULT_THR); }}>Restaurar padrão</button>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {[
           ["Tempo de estudo", fmtTime(s.ms)],
-          ["Ritmo médio", fmtPace(s.avg), pace && `${pace} · meta 2min30s`],
+          ["Ritmo médio", fmtPace(s.avg), pace && `${pace} · meta ${fmtPace(TARGET_MS)}`],
           ["Dias ativos", String(s.days)],
           ["Precisão no período", `${s.pct}%`, `${s.total} questões`],
         ].map(([l, v, sub]) => (
@@ -71,11 +87,11 @@ export function PainelInsights({ questions, attempts }: { questions: Question[];
         <h2 className="font-display text-2xl">Pontos a melhorar</h2>
         {all.length < 3 ? <p className="text-sm text-muted-foreground">Responda mais questões para gerar o diagnóstico (mínimo 3 por assunto).</p> : (
           <div className="grid gap-4 md:grid-cols-2">
-            <DiagCard title="Assuntos críticos" hint="Menos de 50% de acerto" rows={d.critical} tone="text-primary" fmt={(r) => `${r.pct}%`} action />
-            <DiagCard title="Em atenção" hint="Entre 50% e 70%" rows={d.attention} tone="text-primary" fmt={(r) => `${r.pct}%`} action />
+            <DiagCard title="Assuntos críticos" hint={`Menos de ${thr.crit}% de acerto`} rows={d.critical} tone="text-primary" fmt={(r) => `${r.pct}%`} action />
+            <DiagCard title="Em atenção" hint={`Entre ${thr.crit}% e ${thr.att}%`} rows={d.attention} tone="text-primary" fmt={(r) => `${r.pct}%`} action />
             <DiagCard title="Queda recente" hint="Caiu 15+ pontos nos últimos 15 dias" rows={d.falling} tone="text-primary" fmt={(r) => `${r.old}% → ${r.recent}%`} action />
             <DiagCard title="Gargalos de tempo" hint="Acerta, mas demora 50% acima da sua média" rows={d.slow} tone="text-foreground" fmt={(r) => fmtPace(r.avg)} />
-            <DiagCard title="Pontos fortes" hint="85% ou mais de acerto" rows={d.strong} tone="text-success" fmt={(r) => `${r.pct}%`} />
+            <DiagCard title="Pontos fortes" hint={`${thr.strong}% ou mais de acerto`} rows={d.strong} tone="text-success" fmt={(r) => `${r.pct}%`} />
           </div>
         )}
       </div>
@@ -91,11 +107,10 @@ function DiagCard({ title, hint, rows, tone, fmt, action }: { title: string; hin
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum assunto aqui.</p> : (
         <ul className="space-y-1 text-sm">
           {rows.slice(0, 5).map((r) => (
-            <li key={r.name} className="flex justify-between gap-2"><span className="truncate">{r.name} <span className="text-muted-foreground">({r.total})</span></span><span className={tone}>{fmt(r)}</span></li>
+            <li key={r.name} className="flex justify-between gap-2"><span className="truncate">{r.name} <span className="text-muted-foreground">({r.total})</span></span><span className="flex shrink-0 items-center gap-2"><span className={tone}>{fmt(r)}</span>{action && <Link to="/banco-publico" search={{ assunto: r.name, status: "Erradas" }} className="text-xs text-primary underline">Revisar →</Link>}</span></li>
           ))}
         </ul>
       )}
-      {action && rows.length > 0 && <Link to="/erros" className="mt-3 inline-block text-xs text-primary underline">Revisar erros →</Link>}
     </div>
   );
 }
