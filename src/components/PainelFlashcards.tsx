@@ -1,0 +1,78 @@
+import { useEffect, useMemo, useState } from "react";
+import type { Question, Attempt } from "@/lib/store";
+import { useFlashcards } from "@/lib/flashcards";
+import { getThr, DEFAULT_THR } from "@/lib/painel-stats";
+import { cn } from "@/lib/utils";
+
+type Card = { front: string; back: string };
+
+function answerText(q: Question) {
+  const opts = Array.isArray(q.options) ? (q.options as { letter: string; text: string }[]) : [];
+  const o = opts.find((x) => x.letter === q.answer);
+  const a = q.answer === "C" && !o ? "Certo" : q.answer === "E" && !o ? "Errado" : q.answer ?? "";
+  return [o ? `${o.letter}) ${o.text}` : a, q.explanation].filter(Boolean).join("\n\n");
+}
+
+export function PainelFlashcards({ questions, attempts }: { questions: Question[]; attempts: Record<string, Attempt> }) {
+  const { cards } = useFlashcards();
+  const [thr, setT] = useState(DEFAULT_THR);
+  useEffect(() => setT(getThr()), []);
+  const subjects = useMemo(() => {
+    const m = new Map<string, { r: number; w: number; wrongQs: Question[] }>();
+    for (const q of questions) {
+      const a = attempts[q.id];
+      if (!a || !q.subject) continue;
+      const h = a.hist ?? [{ c: a.correct }];
+      const s = m.get(q.subject) ?? { r: 0, w: 0, wrongQs: [] };
+      for (const x of h) x.c ? s.r++ : s.w++;
+      if (h.some((x) => !x.c)) s.wrongQs.push(q);
+      m.set(q.subject, s);
+    }
+    return [...m.entries()]
+      .map(([name, s]) => ({ name, pct: Math.round((s.r / (s.r + s.w)) * 100), wrongQs: s.wrongQs }))
+      .filter((s) => s.pct < thr.att)
+      .sort((a, b) => a.pct - b.pct);
+  }, [questions, attempts, thr]);
+
+  const [sel, setSel] = useState("");
+  const cur = subjects.find((s) => s.name === sel) ?? subjects[0];
+  const deck: Card[] = useMemo(() => {
+    if (!cur) return [];
+    const fromQ = cur.wrongQs.map((q) => ({ front: q.statement, back: answerText(q) }));
+    const own = cards.filter((c) => c.subject.toLowerCase() === cur.name.toLowerCase()).map((c) => ({ front: c.front, back: c.back }));
+    return [...own, ...fromQ];
+  }, [cur, cards]);
+  const [i, setI] = useState(0);
+  const [flip, setFlip] = useState(false);
+  useEffect(() => { setI(0); setFlip(false); }, [cur?.name]);
+
+  if (!subjects.length) return <p className="py-10 text-center text-muted-foreground">Nenhum assunto crítico ou em atenção. Continue respondendo questões!</p>;
+  const c = deck[i];
+  const go = (d: number) => { setFlip(false); setI((v) => (v + d + deck.length) % deck.length); };
+
+  return (
+    <section className="space-y-4">
+      <p className="text-sm text-muted-foreground">Assuntos abaixo de {thr.att}% de acerto. Cartões gerados das questões que você errou e dos seus flashcards do mesmo assunto.</p>
+      <div className="flex flex-wrap gap-2">
+        {subjects.map((s) => (
+          <button key={s.name} className={cn("chip", cur?.name === s.name && "chip-active")} onClick={() => setSel(s.name)}>
+            {s.name} · <span className={s.pct < thr.crit ? "text-primary" : ""}>{s.pct}%</span>
+          </button>
+        ))}
+      </div>
+      {c && (
+        <>
+          <button onClick={() => setFlip((f) => !f)} className="paper-card block min-h-56 w-full whitespace-pre-wrap p-6 text-left">
+            <p className="mb-3 text-xs uppercase tracking-widest text-muted-foreground">{flip ? "Resposta" : "Pergunta"} · {i + 1}/{deck.length}</p>
+            <p className={cn("text-base leading-relaxed", flip && "text-success")}>{flip ? c.back || "Sem gabarito." : c.front}</p>
+            {!flip && <p className="mt-4 text-xs text-muted-foreground">Toque para ver a resposta</p>}
+          </button>
+          <div className="flex justify-between gap-2">
+            <button className="chip" onClick={() => go(-1)}>← Anterior</button>
+            <button className="chip" onClick={() => go(1)}>Próximo →</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

@@ -4,6 +4,7 @@ import { useStore, type Question, type Attempt } from "@/lib/store";
 import { usePublicBank } from "@/lib/public-bank";
 import { cn } from "@/lib/utils";
 import { PainelInsights } from "@/components/PainelInsights";
+import { PainelFlashcards } from "@/components/PainelFlashcards";
 
 export const Route = createFileRoute("/painel")({
   head: () => ({
@@ -55,6 +56,7 @@ function Painel() {
   const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
   const attempts = bank === "privado" ? priv.attempts : pub.attempts;
   const tags = bank === "privado" ? priv.tags : {};
+  const [tab, setTab] = useState<"stats" | "cards">("stats");
   const [by, setBy] = useState<"area" | "assunto" | "etiqueta">("area");
   const rows = buildStats(questions, attempts, (q) =>
     by === "area" ? [q.area] : by === "assunto" ? [q.subject] : tags[q.id]?.length ? tags[q.id]! : ["Sem etiqueta"],
@@ -70,6 +72,11 @@ function Painel() {
         <button className={cn("chip", bank === "privado" && "chip-active")} onClick={() => setBank("privado")}>Meu Banco</button>
         <button className={cn("chip", bank === "publico" && "chip-active")} onClick={() => setBank("publico")}>Banco Público</button>
       </div>
+      <div className="flex gap-2">
+        <button className={cn("chip", tab === "stats" && "chip-active")} onClick={() => setTab("stats")}>Estatísticas</button>
+        <button className={cn("chip", tab === "cards" && "chip-active")} onClick={() => setTab("cards")}>Flashcards</button>
+      </div>
+      {tab === "cards" ? <PainelFlashcards questions={questions} attempts={attempts} /> : <>
       <p className="text-sm text-muted-foreground">{right + wrong} respondidas</p>
       <div className="grid grid-cols-3 gap-4">
         {[
@@ -117,6 +124,7 @@ function Painel() {
           })}
         </div>
       )}
+      </>}
     </div>
   );
 }
