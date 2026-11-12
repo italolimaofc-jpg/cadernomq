@@ -14,6 +14,7 @@ import { QTYPES, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { DuplicateCleaner } from "@/components/DuplicateCleaner";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
+import { FilterPanel } from "@/components/FilterPanel";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -142,7 +143,7 @@ function Index() {
 
       {questions.length > 0 ? (
         <>
-          <div className="space-y-2">
+          <FilterPanel className="space-y-2" active={(area !== "Todos" ? 1 : 0) + types.length + picked.length + (status !== "Todas" ? 1 : 0)}>
             <p className="text-xs uppercase tracking-widest text-muted-foreground">Área</p>
             <SubjectFilter subjects={areas} value={area} onChange={(a) => { setArea(a); setPicked([]); }} />
             <p className="text-xs uppercase tracking-widest text-muted-foreground">Tipo</p>
@@ -155,7 +156,7 @@ function Index() {
                 <button key={s} onClick={() => setStatus(s)} className={cn("chip", status === s && "chip-active")}>{s}</button>
               ))}
             </div>
-          </div>
+          </FilterPanel>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted-foreground">Agrupar:</span>
             {(["nenhum", "area", "assunto", "pdf", "etiqueta"] as const).map((g) => (

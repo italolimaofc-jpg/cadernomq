@@ -8,6 +8,7 @@ import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
+import { FilterPanel } from "@/components/FilterPanel";
 import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
@@ -163,7 +164,8 @@ function BancoPublico() {
       {isAdmin && <JsonImporter title="Importar JSON no Banco Público" existing={questions} onImport={async (items) => { for (const q of items) await bank.save({ ...q, images: q.images ?? [] } as never); }} />}
       {editing === "new" && <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />}
 
-      <div className="paper-card grid gap-3 p-4">
+      <FilterPanel className="paper-card grid gap-3 p-4" active={area.length + tipo.length + subject.length + banca.length + ano.length + (status !== STATUS[0] ? 1 : 0)}
+        top={<input className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />}>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Área</p>
           <SubjectFilter subjects={uniq((q) => q.area)} multi={area} onChange={(v) => { toggle(setArea)(v); setSubject([]); }} />
@@ -184,9 +186,6 @@ function BancoPublico() {
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Ano</p>
           <SubjectFilter subjects={uniq((q) => (q.ano ? String(q.ano) : null)).reverse()} multi={ano} onChange={toggle(setAno)} />
         </div>
-        <div>
-          <input className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
         <div className="flex flex-wrap gap-2">
           {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => setStatus(s)}>{s}</button>)}
         </div>
@@ -204,7 +203,7 @@ function BancoPublico() {
             {Object.entries(PSORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
-      </div>
+      </FilterPanel>
 
       {isAdmin && sel.size > 0 && <PublicBulkBar ids={[...sel]} total={list.length} onAll={() => setSel(new Set(list.map((q) => q.id)))} onDone={() => setSel(new Set())} update={bank.updateMany} remove={bank.removeMany} />}
 
