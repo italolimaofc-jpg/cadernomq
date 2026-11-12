@@ -33,7 +33,7 @@ export function timeline(list: Item[], weekly: boolean) {
   }));
 }
 
-export type Diag = { name: string; total: number; pct: number; avg: number; recent?: number; old?: number };
+export type Diag = { name: string; total: number; pct: number; avg: number; recent?: number | undefined; old?: number | undefined };
 
 export function diagnose(list: Item[], now = Date.now()) {
   const m = new Map<string, Item[]>();
