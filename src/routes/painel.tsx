@@ -68,7 +68,7 @@ function Painel() {
 
   return (
     <div className="space-y-8">
-      <h1 className="font-display text-5xl">Painel</h1>
+      <h1 className="font-display text-4xl sm:text-5xl">Painel</h1>
       <PainelHome questions={[...priv.questions, ...pub.questions]} attempts={{ ...priv.attempts, ...pub.attempts }} />
       <div className="flex gap-2">
         <button className={cn("chip", bank === "privado" && "chip-active")} onClick={() => setBank("privado")}>Meu Banco</button>
@@ -80,15 +80,15 @@ function Painel() {
       </div>
       {tab === "cards" ? <PainelFlashcards questions={questions} attempts={attempts} /> : <>
       <p className="text-sm text-muted-foreground">{right + wrong} respondidas</p>
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         {[
           ["Acertos", right, "text-success"],
           ["Erros", wrong, "text-primary"],
           ["Aproveitamento", `${pct}%`, "text-foreground"],
         ].map(([l, v, c]) => (
-          <div key={l as string} className="paper-card p-5">
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">{l}</p>
-            <p className={cn("mt-1 font-display text-4xl", c as string)}>{v}</p>
+          <div key={l as string} className="paper-card min-w-0 p-3 sm:p-5">
+            <p className="truncate text-[10px] uppercase tracking-widest text-muted-foreground sm:text-xs">{l}</p>
+            <p className={cn("mt-1 font-display text-2xl sm:text-4xl", c as string)}>{v}</p>
           </div>
         ))}
       </div>
