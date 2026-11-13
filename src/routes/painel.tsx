@@ -4,6 +4,7 @@ import { useStore, type Question, type Attempt } from "@/lib/store";
 import { usePublicBank } from "@/lib/public-bank";
 import { cn } from "@/lib/utils";
 import { PainelInsights } from "@/components/PainelInsights";
+import { PainelHome } from "@/components/PainelHome";
 import { PainelFlashcards } from "@/components/PainelFlashcards";
 
 export const Route = createFileRoute("/painel")({
@@ -68,6 +69,7 @@ function Painel() {
   return (
     <div className="space-y-8">
       <h1 className="font-display text-5xl">Painel</h1>
+      <PainelHome questions={[...priv.questions, ...pub.questions]} attempts={{ ...priv.attempts, ...pub.attempts }} />
       <div className="flex gap-2">
         <button className={cn("chip", bank === "privado" && "chip-active")} onClick={() => setBank("privado")}>Meu Banco</button>
         <button className={cn("chip", bank === "publico" && "chip-active")} onClick={() => setBank("publico")}>Banco Público</button>

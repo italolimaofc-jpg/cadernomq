@@ -231,3 +231,11 @@
   button:active:not(:disabled), .chip:active, .option:active, .pill-cta:active, .bn-item:active { transform: scale(0.97); }
   .paper-card { transition: transform .15s ease; }
 }
+
+.heat-0 { background: var(--muted); opacity: .5; }
+.heat-1 { background: color-mix(in oklab, var(--primary) 30%, var(--muted)); }
+.heat-2 { background: color-mix(in oklab, var(--primary) 55%, var(--muted)); }
+.heat-3 { background: color-mix(in oklab, var(--primary) 80%, var(--muted)); }
+.heat-4 { background: var(--primary); }
+.heat-plan { background: transparent; opacity: 1; border: 1.5px dashed var(--primary) !important; }
+.heat-exam { background: var(--foreground) !important; opacity: 1; }
