@@ -33,8 +33,8 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
   useEffect(() => { try { setCfg({ ...DEF, ...JSON.parse(localStorage.getItem(KEY) || "{}") }); } catch { /* */ } }, []);
   useEffect(() => {
     const since = new Date(Date.now() - 400 * 864e5).toISOString();
-    supabase.from("flashcard_reviews").select("created_at").gte("created_at", since).limit(5000)
-      .then(({ data }) => setReviews((data ?? []).map((r: { created_at: string }) => r.created_at)));
+    supabase.from("flashcard_reviews").select("reviewed_at").gte("reviewed_at", since).limit(5000)
+      .then(({ data }) => setReviews((data ?? []).map((r) => r.reviewed_at)));
   }, []);
   const save = (p: Partial<Cfg>) => { const n = { ...cfg, ...p }; setCfg(n); localStorage.setItem(KEY, JSON.stringify(n)); };
 
@@ -119,7 +119,7 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
               <div className="mr-1 grid grid-rows-7 gap-[3px] pt-4 text-[10px] text-muted-foreground">{["", "seg", "", "qua", "", "sex", ""].map((d, i) => <span key={i} className="h-3 leading-3">{d}</span>)}</div>
               {weeks.map((w, wi) => (
                 <div key={wi} className="flex flex-col gap-[3px]">
-                  <span className="h-4 text-[10px] text-muted-foreground">{w[0].getDate() <= 7 ? w[0].toLocaleDateString("pt-BR", { month: "short" }).replace(".", "") : ""}</span>
+                  <span className="h-4 text-[10px] text-muted-foreground">{w[0]!.getDate() <= 7 ? w[0]!.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "") : ""}</span>
                   {w.map((d) => {
                     const k = dk(d), p = pts(days.get(k)), fut = k > today, plan = cfg.planned.includes(k), isExam = k === cfg.exam;
                     const info = days.get(k);
