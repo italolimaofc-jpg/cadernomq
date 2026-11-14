@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { Eraser, Pencil, Search } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 import { QuestionToCard } from "./QuestionToCard";
+import { DeepenSheet } from "./DeepenSheet";
 import { nativeFeedback } from "@/lib/native";
 
 export function QuestionCard({
@@ -39,6 +40,7 @@ export function QuestionCard({
 }) {
   const hl = highlights ?? [];
   const [card, setCard] = useState(false);
+  const [deep, setDeep] = useState(false);
   const [local, setLocal] = useState<string | null>(null);
   const selected = fresh ? local : (local ?? attempt?.selected ?? null);
   const done = selected !== null;
@@ -135,6 +137,8 @@ export function QuestionCard({
       {attempt?.hist?.length ? <History h={attempt.hist} /> : null}
       {card ? <div className="mt-4"><QuestionToCard src={{ area: q.area, subject: q.subject, statement: q.statement, options: q.options ?? [], answer: q.answer ?? "", explanation: q.explanation ?? "" }} onClose={() => setCard(false)} /></div>
         : <button className="mt-4 mr-4 text-sm text-muted-foreground hover:text-primary" onClick={() => setCard(true)}>+ Gerar flashcard</button>}
+      <button className="mt-4 text-sm text-muted-foreground hover:text-primary" onClick={() => setDeep(true)}>✨ Aprofundar</button>
+      {deep && <DeepenSheet q={q} open={deep} onOpenChange={setDeep} />}
       {onTags && <TagEditor tags={tags ?? []} onTags={onTags} />}
       {onNote && <NoteBox note={note ?? ""} onNote={onNote} />}
     </article>
