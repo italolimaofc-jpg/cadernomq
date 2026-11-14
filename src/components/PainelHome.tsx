@@ -14,7 +14,7 @@ function Ring({ v, max, label, size = 104 }: { v: number; max: number; label: st
   const r = size / 2 - 8, c = 2 * Math.PI * r, p = Math.min(1, max ? v / max : 0);
   return (
     <div className="flex flex-col items-center gap-2">
-      <svg viewBox={`0 0 ${size} ${size}`} className="h-[76px] w-[76px] -rotate-90 sm:h-[104px] sm:w-[104px]">
+      <svg viewBox={`0 0 ${size} ${size}`} className="h-16 w-16 -rotate-90 sm:h-[104px] sm:w-[104px]">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--muted)" strokeWidth={8} />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--primary)" strokeWidth={8} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - p)} />
         <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="rotate-90 fill-foreground text-xl font-bold" style={{ transformOrigin: "center" }}>{v}</text>
