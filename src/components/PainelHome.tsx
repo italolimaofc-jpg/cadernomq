@@ -14,7 +14,7 @@ function Ring({ v, max, label, size = 104 }: { v: number; max: number; label: st
   const r = size / 2 - 8, c = 2 * Math.PI * r, p = Math.min(1, max ? v / max : 0);
   return (
     <div className="flex flex-col items-center gap-2">
-      <svg viewBox={`0 0 ${size} ${size}`} className="h-[76px] w-[76px] -rotate-90 sm:h-[104px] sm:w-[104px]">
+      <svg viewBox={`0 0 ${size} ${size}`} className="h-16 w-16 -rotate-90 sm:h-[104px] sm:w-[104px]">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--muted)" strokeWidth={8} />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--primary)" strokeWidth={8} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - p)} />
         <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="rotate-90 fill-foreground text-xl font-bold" style={{ transformOrigin: "center" }}>{v}</text>
@@ -74,9 +74,9 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
           <button aria-label="Configurar metas" onClick={() => setEdit(!edit)} className="text-muted-foreground hover:text-foreground"><Settings2 className="h-4 w-4" /></button>
         </div>
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 px-5 pb-5 md:flex md:flex-col md:gap-3 md:pb-6">
-          <div className="relative grid h-20 w-20 shrink-0 place-items-center md:h-32 md:w-32">
+          <div className="relative grid h-16 w-16 shrink-0 place-items-center md:h-32 md:w-32">
             <svg className="absolute inset-0 -rotate-90" viewBox="0 0 128 128"><circle cx="64" cy="64" r="60" fill="none" stroke="var(--muted)" strokeWidth="6" /><circle cx="64" cy="64" r="60" fill="none" stroke="var(--primary)" strokeWidth="6" strokeLinecap="round" strokeDasharray={377} strokeDashoffset={377 * (1 - goalPct)} /></svg>
-            <div className="grid h-24 w-24 place-items-center rounded-full bg-primary font-display text-3xl md:text-5xl text-primary-foreground">{name[0]?.toUpperCase()}</div>
+            <div className="grid h-[52px] w-[52px] md:h-24 md:w-24 place-items-center rounded-full bg-primary font-display text-2xl md:text-5xl text-primary-foreground">{name[0]?.toUpperCase()}</div>
           </div>
           <div className="min-w-0 md:text-center"><p className="font-display text-4xl md:text-5xl">{pts(t)}</p>
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Pontos hoje</p></div>
