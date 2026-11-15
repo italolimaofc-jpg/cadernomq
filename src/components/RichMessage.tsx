@@ -36,7 +36,7 @@ export function RichMessage({ text }: { text: string }) {
     <div className="rich-md">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, schema]]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, schema] as const]}
         urlTransform={(u) => u}
         components={{
           table: ({ children }) => <div className="overflow-x-auto"><table>{children}</table></div>,
