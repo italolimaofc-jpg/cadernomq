@@ -49,6 +49,8 @@ function Estudar() {
   const touch = useRef<number | null>(null);
   const [drag, setDrag] = useState(0);
   const deck = decks.find((d) => d.id === deckId);
+  // Freeze the queue once cards load so DB updates don't reshuffle the session.
+  if (session === null && ready && base.length) setSession(base);
   const queue = session ?? base;
   const card = queue[idx];
 
@@ -75,8 +77,12 @@ function Estudar() {
     setDone((n) => n + 1);
     setFlipped(false);
     // "Não sei" requeues the card at the end of the session.
-    if (r === "nao_sei") setSession((s) => { const q = [...(s ?? base)]; const removed = q.splice(idx, 1)[0]; if (removed) q.push(removed); return q; });
-    else if (idx >= queue.length - 1) setIdx(queue.length); // end of session
+    // "Não sei" re-adds the card once at the end; every rating advances.
+    if (r === "nao_sei") {
+      const rest = queue.slice(idx + 1);
+      if (!rest.some((c) => c.id === card.id)) setSession([...queue, card]);
+    }
+    setIdx((i) => i + 1);
   }
 
   const finished = idx >= queue.length;
@@ -90,7 +96,7 @@ function Estudar() {
         </div>
         <div className="flex gap-2">
           <button type="button" className="chip" onClick={() => { setSession(shuffle(queue)); setIdx(0); setFlipped(false); }}>Embaralhar</button>
-          <button type="button" className="chip" onClick={() => { setSession(null); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Reiniciar</button>
+          <button type="button" className="chip" onClick={() => { setSession(base); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Reiniciar</button>
         </div>
       </div>
 
@@ -107,7 +113,7 @@ function Estudar() {
           <p className="font-display text-3xl">Sessão concluída!</p>
           <p className="text-sm text-muted-foreground">{acertos} dominados · {dificuldades} com dificuldade nesta sessão.</p>
           <div className="flex justify-center gap-2">
-            <button type="button" className="chip" onClick={() => { setSession(null); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Estudar novamente</button>
+            <button type="button" className="chip" onClick={() => { setSession(base); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Estudar novamente</button>
             <Link to="/flashcards" className="btn-primary">Voltar</Link>
           </div>
         </div>
