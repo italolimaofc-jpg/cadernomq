@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { deepenChat } from "@/lib/deepen.functions";
 import type { Question } from "@/lib/store";
+import { RichMessage } from "@/components/RichMessage";
 
 type Prov = "caderno" | "gemini" | "openai" | "claude" | "groq" | "openrouter";
 const PROVS: { id: Prov; label: string; ph?: string }[] = [
@@ -100,7 +101,9 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
             <button className="btn-primary w-full" onClick={() => void send(prompt)}>Explicar esta questão</button>
           )}
           {msgs.map((m, i) => (i === 0 && m.role === "user" ? null : (
-            <div key={i} className={m.role === "user" ? "ml-8 rounded bg-primary/15 p-3 text-sm" : "whitespace-pre-wrap rounded bg-muted/40 p-3 text-sm"}>{m.content}</div>
+            m.role === "user"
+              ? <div key={i} className="ml-8 whitespace-pre-wrap rounded bg-primary/15 p-3 text-sm">{m.content}</div>
+              : <div key={i} className="rounded bg-muted/40 p-3 text-sm"><RichMessage text={m.content} /></div>
           )))}
           {busy && <p className="text-sm text-muted-foreground">Pensando…</p>}
           {err && <p className="text-sm text-destructive">{err}</p>}
