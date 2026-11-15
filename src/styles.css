@@ -238,7 +238,7 @@
 .heat-3 { background: color-mix(in oklab, var(--primary) 80%, var(--muted)); }
 .heat-4 { background: var(--primary); }
 .heat-plan { background: transparent; opacity: 1; border: 1.5px dashed var(--primary) !important; }
-.heat-exam { background: var(--foreground) !important; opacity: 1; }
+.heat-exam { background: color-mix(in oklab, var(--warning) 22%, var(--card)) !important; border: 1.5px solid var(--warning) !important; color: var(--warning); font-weight: 600; opacity: 1; }
 
 .rich-md { line-height: 1.6; }
 .rich-md h1, .rich-md h2, .rich-md h3 { font-weight: 700; margin: 0.8em 0 0.3em; }
@@ -251,7 +251,8 @@
 .rich-md a { color: var(--primary); text-decoration: underline; }
 .rich-md table { border-collapse: collapse; width: 100%; margin: 0.5em 0; font-size: 0.85em; }
 .rich-md th, .rich-md td { border: 1px solid var(--border); padding: 0.4em 0.6em; text-align: left; vertical-align: top; }
-.rich-md th { background: var(--muted); }
+.rich-md th { background: var(--muted); color: var(--foreground); }
+.rich-md td { background: var(--card); color: var(--card-foreground); }
 .rich-md blockquote { border-left: 3px solid var(--primary); padding-left: 0.7em; color: var(--muted-foreground); }
 .rich-md code { background: var(--muted); padding: 0 0.3em; border-radius: 4px; }
 .rich-md .c-ok { color: oklch(0.75 0.17 150); }

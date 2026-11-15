@@ -119,7 +119,7 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
                 const k = dk(d), p = pts(days.get(k)), plan = cfg.planned.includes(k), isExam = examOn(k).length > 0;
                 return (
                   <button key={k} onClick={() => setSel(k)}
-                    className={cn("aspect-square min-w-0 rounded-md border border-border text-[11px]", `heat-${lvl(p)}`, sel === k && "ring-2 ring-primary", k === today && "ring-1 ring-foreground", plan && "heat-plan", isExam && "heat-exam")}>{d.getDate()}</button>
+                    className={cn("aspect-square min-w-0 rounded-md border border-border text-[11px]", `heat-${lvl(p)}`, sel === k && "ring-2 ring-primary", k === today && "ring-1 ring-primary/80", plan && "heat-plan", isExam && "heat-exam")}>{d.getDate()}</button>
                 );
               })}
             </div>
