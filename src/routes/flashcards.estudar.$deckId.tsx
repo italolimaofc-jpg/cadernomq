@@ -55,7 +55,7 @@ function Estudar() {
   const card = queue[idx];
 
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
-  if (!base.length) {
+  if (!queue.length) {
     return (
       <div className="py-16 text-center">
         <p className="text-muted-foreground">{reviewAll ? "Nenhum cartão para revisar hoje. 🎉" : "Este baralho não tem cartões."}</p>
