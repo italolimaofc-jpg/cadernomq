@@ -5,9 +5,10 @@ import { useStore, type Question, type Attempt } from "@/lib/store";
 import { useFlashcards } from "@/lib/flashcards";
 import { cn } from "@/lib/utils";
 
-type Cfg = { q: number; made: number; studied: number; target: string; exam: string; planned: string[] };
+type Cfg = { q: number; made: number; studied: number; target: string; exam: string; planned: string[]; exams: Exam[] };
+type Exam = { id: string; name: string; date: string };
 const KEY = "painel-plan";
-const DEF: Cfg = { q: 30, made: 10, studied: 20, target: "", exam: "", planned: [] };
+const DEF: Cfg = { q: 30, made: 10, studied: 20, target: "", exam: "", planned: [], exams: [] };
 const dk = (t: number | Date) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 export function PainelHome({ questions, attempts }: { questions: Question[]; attempts: Record<string, Attempt> }) {
@@ -17,7 +18,7 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
   const [edit, setEdit] = useState(false);
   const [reviews, setReviews] = useState<string[]>([]);
   const [sel, setSel] = useState<string | null>(null);
-  useEffect(() => { try { setCfg({ ...DEF, ...JSON.parse(localStorage.getItem(KEY) || "{}") }); } catch { /* */ } }, []);
+  useEffect(() => { try { const c: Cfg = { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; if (!c.exams.length && c.exam) c.exams = [{ id: "e0", name: c.target || "Prova", date: c.exam }]; setCfg(c); } catch { /* */ } }, []);
   useEffect(() => {
     const since = new Date(Date.now() - 400 * 864e5).toISOString();
     supabase.from("flashcard_reviews").select("reviewed_at").gte("reviewed_at", since).limit(5000)
@@ -38,8 +39,13 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
   const t = days.get(today) ?? { q: 0, ok: 0, made: 0, st: 0 };
   let total = 0, best = 0; days.forEach((d) => { const p = pts(d); total += p; best = Math.max(best, p); });
 
-  const end = cfg.exam ? new Date(cfg.exam + "T00:00") : new Date(Date.now() + 44 * 7 * 864e5);
-  const left = cfg.exam ? Math.ceil((end.getTime() - Date.now()) / 864e5) : null;
+  const exams = [...cfg.exams].filter((e) => e.date).sort((a, b) => a.date.localeCompare(b.date));
+  const nextEx = exams.find((e) => e.date >= dk(Date.now()));
+  const left = nextEx ? Math.ceil((new Date(nextEx.date + "T00:00").getTime() - Date.now()) / 864e5) : null;
+  const examOn = (k: string) => exams.filter((e) => e.date === k);
+  const [nm, setNm] = useState(""); const [dt, setDt] = useState("");
+  const addExam = () => { if (!nm.trim() || !dt) return; save({ exams: [...cfg.exams, { id: crypto.randomUUID(), name: nm.trim(), date: dt }], exam: "", target: "" }); setNm(""); setDt(""); };
+  const delExam = (id: string) => save({ exams: cfg.exams.filter((e) => e.id !== id), exam: "", target: "" });
   const lvl = (p: number) => (p === 0 ? 0 : p < 10 ? 1 : p < 30 ? 2 : p < 60 ? 3 : 4);
   const togglePlan = (k: string) => save({ planned: cfg.planned.includes(k) ? cfg.planned.filter((x) => x !== k) : [...cfg.planned, k] });
   const name = displayName || "Estudante";
@@ -75,10 +81,21 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
               <label key={k} className="space-y-1"><span className="text-xs text-muted-foreground">{l}</span>
                 <input type="number" min={1} value={cfg[k]} onChange={(e) => save({ [k]: Math.max(1, +e.target.value) })} className="w-full rounded-md border border-input bg-background px-2 py-2 sm:py-1" /></label>
             ))}
-            <label className="space-y-1 sm:col-span-2"><span className="text-xs text-muted-foreground">Prova-alvo (instituição · especialidade)</span>
-              <input value={cfg.target} onChange={(e) => save({ target: e.target.value })} placeholder="Ex.: UFPE - Recife/PE · Clínica Médica" className="w-full rounded-md border border-input bg-background px-2 py-2 sm:py-1" /></label>
-            <label className="space-y-1"><span className="text-xs text-muted-foreground">Data da prova</span>
-              <input type="date" value={cfg.exam} onChange={(e) => save({ exam: e.target.value })} className="w-full rounded-md border border-input bg-background px-2 py-2 sm:py-1" /></label>
+            <div className="space-y-2 sm:col-span-3">
+              <span className="text-xs text-muted-foreground">Minhas provas e avaliações</span>
+              {exams.map((e) => (
+                <div key={e.id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
+                  <span className="min-w-0 flex-1 truncate">{e.name}</span>
+                  <span className="text-xs text-muted-foreground">{new Date(e.date + "T00:00").toLocaleDateString("pt-BR")}</span>
+                  <button aria-label="Remover prova" onClick={() => delExam(e.id)} className="px-1 text-muted-foreground hover:text-primary">✕</button>
+                </div>
+              ))}
+              <div className="flex flex-wrap gap-2">
+                <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Ex.: P1 de Farmacologia, ENEM, Concurso…" className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-2 sm:py-1" />
+                <input type="date" value={dt} onChange={(e) => setDt(e.target.value)} className="rounded-md border border-input bg-background px-2 py-2 sm:py-1" />
+                <button className="chip chip-active" onClick={addExam} disabled={!nm.trim() || !dt}>+ Adicionar</button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -86,7 +103,7 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
       <div className="paper-card">
         <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-2 p-4 text-left">
           <span className="font-medium">📅 Rumo à prova</span>
-          <span className="truncate text-xs text-muted-foreground">{left !== null ? (left >= 0 ? `Faltam ${left} dias` : "Prova realizada") : cfg.target || "Calendário e planejamento"} {open ? "▲" : "▼"}</span>
+          <span className="truncate text-xs text-muted-foreground">{nextEx ? `${nextEx.name}: ${left === 0 ? "hoje" : `faltam ${left} dias`}${exams.length > 1 ? ` · ${exams.length} provas` : ""}` : "Calendário e planejamento"} {open ? "▲" : "▼"}</span>
         </button>
         {open && (
           <div className="px-4 pb-4">
@@ -99,7 +116,7 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
             <div className="mt-1 grid grid-cols-7 gap-1">
               {cells.map((d, i) => {
                 if (!d) return <span key={i} />;
-                const k = dk(d), p = pts(days.get(k)), plan = cfg.planned.includes(k), isExam = k === cfg.exam;
+                const k = dk(d), p = pts(days.get(k)), plan = cfg.planned.includes(k), isExam = examOn(k).length > 0;
                 return (
                   <button key={k} onClick={() => setSel(k)}
                     className={cn("aspect-square min-w-0 rounded-md border border-border text-[11px]", `heat-${lvl(p)}`, sel === k && "ring-2 ring-primary", k === today && "ring-1 ring-foreground", plan && "heat-plan", isExam && "heat-exam")}>{d.getDate()}</button>
@@ -108,10 +125,21 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
             </div>
             {sel && (() => { const i = days.get(sel), fut = sel > today, d = new Date(sel + "T00:00"); return (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-sm">
-                <div className="min-w-0"><p className="font-medium capitalize">{d.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}{sel === cfg.exam && " · Prova"}</p>
+                <div className="min-w-0"><p className="font-medium capitalize">{d.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}{examOn(sel).map((e) => ` · ${e.name}`).join("")}</p>
                   <p className="text-xs text-muted-foreground">{i ? `${i.q} questões (${i.ok} certas) · ${i.st} revisões · ${i.made} cards` : "Sem atividade"}</p></div>
                 {fut && <button className={cn("chip", cfg.planned.includes(sel) && "chip-active")} onClick={() => togglePlan(sel)}>{cfg.planned.includes(sel) ? "Planejado ✓" : "Planejar estudo"}</button>}
               </div>); })()}
+            {exams.some((e) => e.date >= today) && (
+              <div className="mt-3 space-y-1 text-sm">
+                <p className="text-xs text-muted-foreground">Próximas provas</p>
+                {exams.filter((e) => e.date >= today).map((e) => (
+                  <button key={e.id} onClick={() => { const d = new Date(e.date + "T00:00"); setMo(new Date(d.getFullYear(), d.getMonth(), 1)); setSel(e.date); }} className="flex w-full justify-between gap-2 rounded-md border border-border px-2 py-1.5 text-left">
+                    <span className="truncate">{e.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{Math.ceil((new Date(e.date + "T00:00").getTime() - Date.now()) / 864e5)} dias</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
               Menos {[0, 1, 2, 3, 4].map((l) => <span key={l} className={cn("h-3 w-3 rounded-[3px] border border-border", `heat-${l}`)} />)} Mais
               <span className="ml-2 h-3 w-3 rounded-[3px] border border-border heat-plan" /> Planejado
