@@ -5,7 +5,7 @@ import type { Question, Attempt } from "@/lib/store";
 import { items, summary, timeline, diagnose, fmtPace, fmtTime, getThr, setThr, DEFAULT_THR, type Thr, type Win, type Diag } from "@/lib/painel-stats";
 import { cn } from "@/lib/utils";
 
-const tip = { contentStyle: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8 } };
+const tip = { contentStyle: { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--card-foreground)" }, labelStyle: { color: "var(--muted-foreground)" }, itemStyle: { color: "var(--card-foreground)" }, cursor: { fill: "var(--muted)", fillOpacity: 0.4 } };
 const WINS: [Win, string][] = [[7, "7 dias"], [30, "30 dias"], [90, "3 meses"], [0, "Tudo"]];
 
 export function PainelInsights({ questions, attempts }: { questions: Question[]; attempts: Record<string, Attempt> }) {
@@ -59,7 +59,7 @@ export function PainelInsights({ questions, attempts }: { questions: Question[];
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-2xl">Evolução da precisão</h2>
           <div className="flex flex-wrap gap-2">
-            <select className="chip bg-transparent" value={subj} onChange={(e) => setSubj(e.target.value)}>
+            <select className="chip bg-card text-foreground [color-scheme:dark]" value={subj} onChange={(e) => setSubj(e.target.value)}>
               <option value="">Todos os assuntos</option>
               {subjects.map((x) => <option key={x} value={x}>{x}</option>)}
             </select>
