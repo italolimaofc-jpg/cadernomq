@@ -222,6 +222,42 @@ export type Database = {
         }
         Relationships: []
       }
+      question_reports: {
+        Row: {
+          category: string
+          created_at: string
+          description: string | null
+          id: string
+          question_id: string
+          resolved_at: string | null
+          status: string
+          user_email: string | null
+          user_id: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          question_id: string
+          resolved_at?: string | null
+          status?: string
+          user_email?: string | null
+          user_id?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          question_id?: string
+          resolved_at?: string | null
+          status?: string
+          user_email?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       questions: {
         Row: {
           ano: number | null
