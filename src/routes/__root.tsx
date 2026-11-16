@@ -1,3 +1,4 @@
+import { useIsAdmin } from "@/lib/reports";
 import { BookOpen, CircleUser, Globe, Library, TriangleAlert, Layers, Target } from "lucide-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OWNER_EMAIL } from "@/lib/owner";
@@ -129,6 +130,7 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const { ready, session, displayName } = useStore();
+  const isAdmin = useIsAdmin(session?.user.id);
   const isCallback = useRouterState({ select: (r) => r.location.pathname }) === "/auth/callback";
 
   async function switchAccount() {
@@ -176,6 +178,7 @@ function RootComponent() {
                   <div className="absolute right-0 z-50 mt-2 flex w-44 flex-col rounded-xl border border-border bg-card p-1 text-sm shadow-lg">
                     <Link to="/painel" className="menu-extra rounded-lg px-3 py-2 hover:bg-muted">Painel</Link>
                     {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="menu-extra rounded-lg px-3 py-2 hover:bg-muted">Admins</Link>}
+                    {isAdmin && <Link to="/relatos" className="rounded-lg px-3 py-2 hover:bg-muted">Erros reportados</Link>}
                     <button onClick={() => void switchAccount()} className="rounded-lg px-3 py-2 text-left hover:bg-muted">Trocar conta</button>
                     <button onClick={signOut} className="rounded-lg px-3 py-2 text-left hover:bg-muted">Sair</button>
                   </div>

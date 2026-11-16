@@ -27,7 +27,8 @@ export const Route = createFileRoute("/banco-publico")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { assunto?: string; status?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { assunto?: string; status?: string; q?: string } => ({
+    ...(typeof s["q"] === "string" ? { q: s["q"] } : {}),
     ...(typeof s["assunto"] === "string" ? { assunto: s["assunto"] } : {}),
     ...(typeof s["status"] === "string" ? { status: s["status"] } : {}),
   }),
@@ -95,6 +96,7 @@ function BancoPublico() {
   const list = useMemo(() => questions.filter((q) => {
     const a = snap[q.id];
     if (area.length && !area.includes(q.area)) return false;
+    if (sp.q && q.id !== sp.q) return false;
     if (subject.length && !subject.includes(q.subject)) return false;
     if (banca.length && !banca.includes(q.instituicao ?? "")) return false;
     if (ano.length && !ano.includes(String(q.ano))) return false;
@@ -105,7 +107,7 @@ function BancoPublico() {
     if (status === "Erradas" && (!a || a.correct)) return false;
     if (search && !q.statement.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
-  }), [questions, snap, area, subject, banca, tipo, ano, status, search]);
+  }), [questions, snap, area, subject, banca, tipo, ano, status, search, sp.q]);
   const sorted = useMemo(() => {
     if (sort === "padrao") return list;
     const dr = (q: PublicQuestion) => { const i = ["Fácil", "Média", "Difícil"].indexOf(q.difficulty ?? ""); return i < 0 ? 99 : i; };
@@ -253,7 +255,7 @@ function BancoPublico() {
                 </span>
               )}
             </div>
-            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i} attempt={a} onAnswer={(l, ms, resp) => void bank.answer(q, l, resp, ms)} highlights={hls[q.id] ?? []} onHighlights={(h) => saveHl(q.id, h)} />}
+            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i} attempt={a} onAnswer={(l, ms, resp) => void bank.answer(q, l, resp, ms)} highlights={hls[q.id] ?? []} onHighlights={(h) => saveHl(q.id, h)} reportable />}
           </div>
         );
   }
