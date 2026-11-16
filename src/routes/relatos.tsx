@@ -31,7 +31,7 @@ function Relatos() {
   const [qs, setQs] = useState<Record<string, Q>>({});
   const load = useCallback(async () => {
     const { data, error } = await supabase.from("question_reports").select("*").eq("status", st).order("created_at", { ascending: false });
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     setList(data as R[]);
     const ids = [...new Set(data.map((r) => r.question_id))];
     if (ids.length) {
@@ -43,7 +43,7 @@ function Relatos() {
 
   async function setStatus(id: string, status: string) {
     const { error } = await supabase.from("question_reports").update({ status, resolved_at: new Date().toISOString() }).eq("id", id);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success(status === "resolvido" ? "Marcado como resolvido" : "Relato descartado");
     void load();
   }
