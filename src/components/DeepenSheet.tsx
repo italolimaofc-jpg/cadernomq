@@ -32,6 +32,7 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const lastAi = useRef<HTMLDivElement>(null);
   const prompt = buildPrompt(q);
 
   useEffect(() => {
@@ -44,7 +45,11 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
   }, []);
   const save = (p: Prov, k: Record<string, string>, m: Record<string, string>) =>
     localStorage.setItem("deepen-cfg", JSON.stringify({ prov: p, keys: k, models: m }));
-  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
+  useEffect(() => {
+    const last = msgs[msgs.length - 1];
+    if (busy) { end.current?.scrollIntoView({ behavior: "smooth" }); return; }
+    if (last?.role === "assistant") lastAi.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [msgs, busy]);
 
   const send = async (text: string) => {
     if (!text.trim() || busy) return;
@@ -103,7 +108,7 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
           {msgs.map((m, i) => (i === 0 && m.role === "user" ? null : (
             m.role === "user"
               ? <div key={i} className="ml-8 whitespace-pre-wrap rounded bg-primary/15 p-3 text-sm">{m.content}</div>
-              : <div key={i} className="rounded bg-muted/40 p-3 text-sm"><RichMessage text={m.content} /></div>
+              : <div key={i} ref={i === msgs.length - 1 ? lastAi : undefined} className="rounded bg-muted/40 p-3 text-sm"><RichMessage text={m.content} /></div>
           )))}
           {busy && <p className="text-sm text-muted-foreground">Pensando…</p>}
           {err && <p className="text-sm text-destructive">{err}</p>}
