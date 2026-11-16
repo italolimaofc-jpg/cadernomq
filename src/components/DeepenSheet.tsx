@@ -32,6 +32,7 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const lastAi = useRef<HTMLDivElement>(null);
   const prompt = buildPrompt(q);
 
   useEffect(() => {
@@ -44,7 +45,11 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
   }, []);
   const save = (p: Prov, k: Record<string, string>, m: Record<string, string>) =>
     localStorage.setItem("deepen-cfg", JSON.stringify({ prov: p, keys: k, models: m }));
-  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
+  useEffect(() => {
+    const last = msgs[msgs.length - 1];
+    if (busy) { end.current?.scrollIntoView({ behavior: "smooth" }); return; }
+    if (last?.role === "assistant") lastAi.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [msgs, busy]);
 
   const send = async (text: string) => {
     if (!text.trim() || busy) return;
