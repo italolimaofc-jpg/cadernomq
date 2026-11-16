@@ -119,14 +119,15 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
                 const k = dk(d), p = pts(days.get(k)), plan = cfg.planned.includes(k), isExam = examOn(k).length > 0;
                 return (
                   <button key={k} onClick={() => setSel(k)}
-                    className={cn("aspect-square min-w-0 rounded-md border border-border text-[11px]", `heat-${lvl(p)}`, sel === k && "ring-2 ring-primary", k === today && "ring-1 ring-primary/80", plan && "heat-plan", isExam && "heat-exam")}>{d.getDate()}</button>
+                    className={cn("aspect-square min-w-0 rounded-md border border-border text-[11px]", `heat-${lvl(p)}`, sel === k && "ring-2 ring-primary", k === today && "ring-1 ring-primary/80", plan && "heat-plan", isExam && "heat-exam", "relative")}>{d.getDate()}{p > 0 && !isExam && <span className="absolute bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-success" />}</button>
                 );
               })}
             </div>
             {sel && (() => { const i = days.get(sel), fut = sel > today, d = new Date(sel + "T00:00"); return (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-sm">
                 <div className="min-w-0"><p className="font-medium capitalize">{d.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}{examOn(sel).map((e) => ` · ${e.name}`).join("")}</p>
-                  <p className="text-xs text-muted-foreground">{i ? `${i.q} questões (${i.ok} certas) · ${i.st} revisões · ${i.made} cards` : "Sem atividade"}</p></div>
+                  <p className="text-xs text-muted-foreground">{i ? `${i.q} questões (${i.ok} certas) · ${i.st} revisões · ${i.made} cards` : "Sem atividade"}</p>
+                  {(() => { const nx = exams.find((e) => e.date > sel); if (!nx || (!i && !fut)) return null; const n = Math.round((new Date(nx.date + "T00:00").getTime() - d.getTime()) / 864e5); return <p className="text-xs text-success">{i ? "✓ Estudado · " : ""}{fut ? "faltarão" : "faltavam"} {n} {n === 1 ? "dia" : "dias"} para {nx.name}</p>; })()}</div>
                 {fut && <button className={cn("chip", cfg.planned.includes(sel) && "chip-active")} onClick={() => togglePlan(sel)}>{cfg.planned.includes(sel) ? "Planejado ✓" : "Planejar estudo"}</button>}
               </div>); })()}
             {exams.some((e) => e.date >= today) && (
@@ -144,6 +145,7 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
               Menos {[0, 1, 2, 3, 4].map((l) => <span key={l} className={cn("h-3 w-3 rounded-[3px] border border-border", `heat-${l}`)} />)} Mais
               <span className="ml-2 h-3 w-3 rounded-[3px] border border-border heat-plan" /> Planejado
               <span className="ml-2 h-3 w-3 rounded-[3px] heat-exam" /> Prova
+              <span className="ml-2 h-1.5 w-1.5 rounded-full bg-success" /> Estudado
             </div>
           </div>
         )}
