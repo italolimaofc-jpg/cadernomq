@@ -108,7 +108,7 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
           {msgs.map((m, i) => (i === 0 && m.role === "user" ? null : (
             m.role === "user"
               ? <div key={i} className="ml-8 whitespace-pre-wrap rounded bg-primary/15 p-3 text-sm">{m.content}</div>
-              : <div key={i} className="rounded bg-muted/40 p-3 text-sm"><RichMessage text={m.content} /></div>
+              : <div key={i} ref={i === msgs.length - 1 ? lastAi : undefined} className="rounded bg-muted/40 p-3 text-sm"><RichMessage text={m.content} /></div>
           )))}
           {busy && <p className="text-sm text-muted-foreground">Pensando…</p>}
           {err && <p className="text-sm text-destructive">{err}</p>}
