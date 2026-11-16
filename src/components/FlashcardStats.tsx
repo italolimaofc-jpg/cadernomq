@@ -6,9 +6,9 @@ const MASTERY = [
   { k: "dominado", l: "Dominados", c: "var(--success)" },
   { k: "aprendendo", l: "Aprendendo", c: "var(--muted-foreground)" },
   { k: "dificil", l: "Difíceis", c: "var(--primary)" },
-  { k: "novo", l: "Novos", c: "var(--border)" },
+  { k: "novo", l: "Novos", c: "var(--warning)" },
 ];
-const tip = { contentStyle: { background: "var(--card)", border: "1px solid var(--border)", color: "var(--foreground)" } };
+const tip = { contentStyle: { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--popover-foreground)" }, labelStyle: { color: "var(--muted-foreground)" }, itemStyle: { color: "var(--popover-foreground)" }, cursor: { fill: "var(--muted)", fillOpacity: 0.4 } };
 
 export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
   const { pie, days, areas } = useMemo(() => {
@@ -36,7 +36,7 @@ export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
         <p className="mb-2 text-xs uppercase tracking-widest text-muted-foreground">Domínio dos cartões</p>
         <ResponsiveContainer width="100%" height={220}>
           <PieChart>
-            <Pie data={pie} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80}>{pie.map((p) => <Cell key={p.name} fill={p.c} />)}</Pie>
+            <Pie data={pie} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80} stroke="var(--card)" strokeWidth={2}>{pie.map((p) => <Cell key={p.name} fill={p.c} />)}</Pie>
             <Tooltip {...tip} /><Legend />
           </PieChart>
         </ResponsiveContainer>
