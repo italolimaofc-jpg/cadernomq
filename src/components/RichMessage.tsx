@@ -31,6 +31,13 @@ function WikiImage({ term, alt }: { term: string; alt: string }) {
   );
 }
 
+// A IA escreve ![legenda](wiki:termo com espaços); o markdown não aceita
+// espaços na URL, então codificamos o termo antes de renderizar.
+function fixWikiImages(text: string) {
+  return text.replace(/!\[([^\]]*)\]\(\s*wiki:([^)]+?)\s*\)/g, (_m, alt: string, term: string) =>
+    `![${alt}](wiki:${encodeURIComponent(term.trim())})`);
+}
+
 export function RichMessage({ text }: { text: string }) {
   return (
     <div className="rich-md">
@@ -48,7 +55,7 @@ export function RichMessage({ text }: { text: string }) {
             return <img src={s} alt={alt ?? ""} loading="lazy" className="max-h-72 rounded border border-border" />;
           },
         }}
-      >{text}</ReactMarkdown>
+      >{fixWikiImages(text)}</ReactMarkdown>
     </div>
   );
 }
