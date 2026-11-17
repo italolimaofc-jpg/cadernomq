@@ -8,6 +8,7 @@ import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
+import { InsertTableButton } from "@/components/RichText";
 import { QuestionCard, SubjectFilter, normKey } from "@/components/QuestionCard";
 import { FilterPanel } from "@/components/FilterPanel";
 import { ImagePicker } from "@/components/ImagePicker";
@@ -299,9 +300,11 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
         <input className={inp} placeholder="Ano" inputMode="numeric" value={f.ano} onChange={(e) => setF({ ...f, ano: e.target.value })} />
       </div>
       <textarea className={inp} rows={4} placeholder="Enunciado *" value={f.statement} onChange={(e) => setF({ ...f, statement: e.target.value })} />
+      <InsertTableButton onInsert={(t) => setF((x) => ({ ...x, statement: x.statement + t }))} />
       <div><p className="mb-1 text-xs text-muted-foreground">Imagens</p><ImagePicker images={images} onChange={setImages} /></div>
       <TypeFields tipo={tipo} onTipo={setTipo} texts={texts} onTexts={setTexts} answer={answer} onAnswer={setAnswer} />
       <textarea className={inp} rows={3} placeholder={tipo === "Discursivas" ? "Resposta modelo" : "Comentário/explicação (opcional)"} value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
+      <InsertTableButton onInsert={(t) => setF((x) => ({ ...x, explanation: x.explanation + t }))} />
       <div className="flex gap-2">
         <button className="btn-primary" disabled={busy} onClick={submit}>{busy ? "Salvando…" : "Salvar"}</button>
         <button className="chip" onClick={onClose}>Cancelar</button>

@@ -3,6 +3,7 @@ import { registerNativeBack } from "@/lib/native-back";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DIFFICULTIES, questionType, useStore, type Question } from "@/lib/store";
+import { InsertTableButton } from "@/components/RichText";
 import { ImagePicker } from "@/components/ImagePicker";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { validateQuestion, type DraftType } from "@/lib/validate";
@@ -54,12 +55,12 @@ export function EditQuestionDialog({ q, onClose }: { q: Question; onClose: () =>
               {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </Field>
-          <Field label="Enunciado"><textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} /></Field>
+          <Field label="Enunciado"><textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} /><InsertTableButton onInsert={(t) => setStatement((v) => v + t)} /></Field>
           <Field label="Imagens"><ImagePicker images={images} onChange={setImages} /></Field>
           <Field label="Tipo e resposta">
             <TypeFields tipo={tipo} onTipo={setTipo} texts={texts} onTexts={setTexts} answer={answer} onAnswer={setAnswer} />
           </Field>
-          <Field label={tipo === "Discursivas" ? "Resposta modelo" : "Explicação"}><textarea className="note-box" rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} /></Field>
+          <Field label={tipo === "Discursivas" ? "Resposta modelo" : "Explicação"}><textarea className="note-box" rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} /><InsertTableButton onInsert={(t) => setExplanation((v) => v + t)} /></Field>
           <div className="flex justify-end gap-2">
             <button className="chip" onClick={onClose}>Cancelar</button>
             <button className="btn-primary" disabled={saving} onClick={save}>{saving ? "Salvando…" : "Salvar"}</button>

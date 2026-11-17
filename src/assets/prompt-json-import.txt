@@ -23,6 +23,7 @@ Antes de processar, envie UMA mensagem curta com as perguntas abaixo e aguarde a
 - "ano": ano da prova como número (ex.: 2024). Use null se não constar.
 - "dificuldade": "Fácil", "Média" ou "Difícil".
 - "enunciado": texto completo, fiel ao original, sem a numeração da questão. Corrija apenas quebras de linha e hifenização do PDF. Não reescreva nem resuma. Remova cabeçalhos, rodapés, datas de atualização, tags de prova/turma e anotações internas (ex.: "(Alternativa Correta...)", "[Nota: ...]").
+- Tabelas: se o enunciado ou a explicação contiver tabela (exames laboratoriais, quadros comparativos, dados clínicos), reproduza-a fielmente como tabela Markdown dentro do texto, em linhas próprias separadas por "\n", ex.: "Exames:\n| Exame | Resultado |\n| --- | --- |\n| Hb | 10 g/dL |". Nunca transforme tabela em texto corrido nem a omita.
 - "explicacao": comentário breve e objetivo (1 a 3 frases) justificando a resposta. Se o documento já trouxer comentário, aproveite-o de forma limpa e resumida.
 - "imagens": lista de URLs de imagens, somente se o usuário fornecer as URLs; caso contrário, omita. Nunca invente URLs.
 
