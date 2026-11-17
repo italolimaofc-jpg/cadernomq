@@ -3,6 +3,8 @@ import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, typ
 import { cn } from "@/lib/utils";
 import { Eraser, Pencil, Search } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
+import { TextWithTables, hasTable } from "./RichText";
+import { RichMessage } from "./RichMessage";
 import { QuestionToCard } from "./QuestionToCard";
 import { DeepenSheet } from "./DeepenSheet";
 import { ReportButton } from "./ReportButton";
@@ -86,7 +88,7 @@ export function QuestionCard({
         {onEdit && <button className={cn("text-muted-foreground hover:text-primary", !(hl.length && onHighlights) && "ml-auto")} aria-label="Editar questão" onClick={onEdit}><Pencil className="h-4 w-4" /></button>}
       </header>
       <HighlightZone hl={hl} onChange={(h) => onHighlights?.(h)}>
-      <p className="whitespace-pre-line text-[1.05rem] leading-relaxed"><Marked text={q.statement} hl={hl} field="s" /></p>
+      <div className="whitespace-pre-line text-[1.05rem] leading-relaxed"><TextWithTables text={q.statement} hl={hl} field="s" /></div>
       {q.images?.length > 0 && (
         <div className="mt-4 space-y-3">
           {q.images.map((src, i) => (
@@ -129,7 +131,7 @@ export function QuestionCard({
               : type === "V/F" && g ? `${g.hits} de ${g.total} afirmações corretas${g.correct ? " — você acertou!" : ""}`
               : g?.correct ? "Você acertou!" : `Resposta correta: ${q.answer ?? "não informada"}`}
           </p>
-          {q.explanation && type !== "Discursivas" && <p className="mt-1 text-muted-foreground">{q.explanation}</p>}
+          {q.explanation && type !== "Discursivas" && (hasTable(q.explanation) ? <div className="mt-1 text-muted-foreground"><RichMessage text={q.explanation} /></div> : <p className="mt-1 text-muted-foreground">{q.explanation}</p>)}
           {fresh && (
             <button className="mt-3 text-primary underline underline-offset-4" onClick={() => setLocal(null)}>
               Tentar de novo
