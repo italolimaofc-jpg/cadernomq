@@ -5,6 +5,7 @@ import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
+import { InsertTableButton } from "@/components/RichText";
 import { ImagePicker } from "@/components/ImagePicker";
 import PROMPT from "@/assets/prompt-json-import.txt?raw";
 
@@ -85,6 +86,7 @@ function Adicionar() {
         <label className="block">
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Enunciado</span>
           <textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} />
+          <InsertTableButton onInsert={(t) => setStatement((v) => v + t)} />
         </label>
         <div>
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Imagens (opcional)</span>
@@ -94,6 +96,7 @@ function Adicionar() {
         <label className="block">
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">{tipo === "Discursivas" ? "Resposta modelo" : "Explicação (opcional)"}</span>
           <textarea className="note-box" rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
+          <InsertTableButton onInsert={(t) => setExplanation((v) => v + t)} />
         </label>
         <button className="btn-primary" disabled={saving}>{saving ? "Salvando…" : "Salvar questão"}</button>
       </div>
