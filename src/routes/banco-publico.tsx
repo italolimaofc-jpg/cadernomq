@@ -8,7 +8,7 @@ import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
-import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
+import { QuestionCard, SubjectFilter, normKey } from "@/components/QuestionCard";
 import { FilterPanel } from "@/components/FilterPanel";
 import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
@@ -79,7 +79,7 @@ function BancoPublico() {
   const [tipo, setTipo] = useState<string[]>([]);
   const [ano, setAno] = useState<string[]>([]);
   const toggle = (set: (f: (p: string[]) => string[]) => void) => (v: string) =>
-    set((p) => (v === "Todos" ? [] : p.includes(v) ? p.filter((x) => x !== v) : [...p, v]));
+    set((p) => (v === "Todos" ? [] : p.some((x) => normKey(x) === normKey(v)) ? p.filter((x) => normKey(x) !== normKey(v)) : [...p, v]));
   const [status, setStatus] = useState<(typeof STATUS)[number]>((STATUS as readonly string[]).includes(sp.status ?? "") ? (sp.status as (typeof STATUS)[number]) : "Todas");
   const [search, setSearch] = useState("");
   const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "instituicao" | "ano">("nenhum");
@@ -97,7 +97,7 @@ function BancoPublico() {
     const a = snap[q.id];
     if (area.length && !area.includes(q.area)) return false;
     if (sp.q && q.id !== sp.q) return false;
-    if (subject.length && !subject.includes(q.subject)) return false;
+    if (subject.length && !subject.some((x) => normKey(x) === normKey(q.subject))) return false;
     if (banca.length && !banca.includes(q.instituicao ?? "")) return false;
     if (ano.length && !ano.includes(String(q.ano))) return false;
     if (tipo.length && !tipo.includes(questionType(q))) return false;

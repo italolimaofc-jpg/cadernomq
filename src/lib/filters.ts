@@ -10,7 +10,7 @@ export function filterQuestions(qs: Question[], attempts: Record<string, Attempt
   return qs.filter((q) =>
     (f.area === "Todos" || q.area === f.area) &&
     (!f.types.length || f.types.includes(questionType(q))) &&
-    (!f.subjects.length || f.subjects.includes(q.subject)) &&
+    (!f.subjects.length || f.subjects.some((x) => nk(x) === nk(q.subject))) &&
     (f.status === "Todas" || (f.status === "Respondidas") === !!attempts[q.id]),
   );
 }
@@ -49,3 +49,5 @@ export function taxonomy(qs: Question[]) {
   Object.values(byArea).forEach((l) => l.sort());
   return { areas: Object.keys(byArea).sort(), assuntos: [...new Set(qs.map((q) => q.subject))].sort(), assuntosPorArea: byArea };
 }
+
+const nk = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
