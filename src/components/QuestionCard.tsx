@@ -149,6 +149,9 @@ export function QuestionCard({
   );
 }
 
+/** Case- and accent-insensitive key for comparing subjects. */
+export const normKey = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
 export function SubjectFilter({
   subjects,
   value = "Todos",
@@ -161,19 +164,24 @@ export function SubjectFilter({
   onChange: (s: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const LIMIT = 6;
-  const q = query.trim().toLowerCase();
-  const matches = q ? subjects.filter((s) => s.toLowerCase().includes(q)) : subjects.slice(0, LIMIT);
-  // Keep the active choice visible even when it falls outside the first 6.
+  const LIMIT = 6, MAX = 15;
+  // Dedupe subjects that differ only by case/accents (keep first spelling).
+  const seen = new Set<string>();
+  const uniq = subjects.filter((s) => { const k = normKey(s); if (seen.has(k)) return false; seen.add(k); return true; });
+  const q = normKey(query);
+  const found = q ? uniq.filter((s) => normKey(s).includes(q)) : uniq;
+  const matches = found.slice(0, q ? MAX : LIMIT);
   const active = multi ?? (value === "Todos" ? [] : [value]);
-  const shown = [...matches, ...active.filter((a) => !matches.includes(a))];
+  const isOn = (s: string) => active.some((a) => normKey(a) === normKey(s));
+  const shown = [...matches, ...active.filter((a) => !matches.some((m) => normKey(m) === normKey(a)))];
+  const extra = found.length - matches.length;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {["Todos", ...shown].map((s) => (
         <button
           key={s}
           onClick={() => onChange(s)}
-          className={cn("chip", (s === "Todos" ? !active.length : active.includes(s)) && "chip-active")}
+          className={cn("chip", (s === "Todos" ? !active.length : isOn(s)) && "chip-active")}
         >
           {s}
         </button>
@@ -181,9 +189,10 @@ export function SubjectFilter({
       {subjects.length > LIMIT && (
         <label className="flex items-center gap-1 rounded-full border border-border px-3 py-1 text-sm">
           <Search className="h-4 w-4 text-muted-foreground" />
-          <input className="w-32 bg-transparent outline-none" placeholder={`Buscar (+${subjects.length - LIMIT})`} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="w-32 bg-transparent outline-none" placeholder={`Buscar (+${uniq.length - LIMIT})`} value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
       )}
+      {extra > 0 && <span className="text-xs text-muted-foreground">+{extra} — refine a busca</span>}
     </div>
   );
 }
