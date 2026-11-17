@@ -169,7 +169,7 @@ function BancoPublico() {
       </div>
 
       {isAdmin && <DuplicateCleaner className="chip" questions={questions} keepScore={(q) => (attempts[q.id] ? 1 : 0)} remove={bank.removeMany} />}
-      {isAdmin && <JsonImporter title="Importar JSON no Banco Público" existing={questions} onImport={async (items) => { for (const q of items) await bank.save({ ...q, images: q.images ?? [] } as never); }} />}
+      {isAdmin && <JsonImporter title="Importar JSON no Banco Público" existing={questions} onImport={async (items) => { await bank.saveMany(items.map((q) => ({ ...q, images: q.images ?? [] })) as never); }} />}
       {editing === "new" && <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />}
 
       <FilterPanel className="paper-card grid gap-3 p-4" active={area.length + tipo.length + subject.length + banca.length + ano.length + (status !== STATUS[0] ? 1 : 0)}

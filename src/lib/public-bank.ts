@@ -71,6 +71,14 @@ export function usePublicBank() {
     if (error) throw new Error("Não foi possível salvar (apenas administradores podem alterar o banco público).");
     await load();
   }, [load]);
+  const saveMany = useCallback(async (inputs: PublicInput[]) => {
+    const rows = inputs.map((input) => ({ area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images ?? [], tipo: TIPO_DB[questionType(input)] }));
+    for (let i = 0; i < rows.length; i += 100) {
+      const { error } = await supabase.from("public_questions").insert(rows.slice(i, i + 100));
+      if (error) { await load(); throw new Error("Não foi possível importar (apenas administradores podem alterar o banco público)."); }
+    }
+    await load();
+  }, [load]);
   const remove = useCallback(async (id: string) => {
     const { error } = await supabase.from("public_questions").delete().eq("id", id);
     if (error) throw new Error("Não foi possível excluir.");
@@ -89,5 +97,5 @@ export function usePublicBank() {
     await load();
   }, [load]);
 
-  return { ...s, answer, reset, save, remove, updateMany, removeMany };
+  return { ...s, answer, reset, save, saveMany, remove, updateMany, removeMany };
 }
