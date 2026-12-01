@@ -119,6 +119,7 @@
   img, video, svg, canvas { max-width: 100%; }
   .app-container { min-width: 0; overflow-wrap: anywhere; }
   .app-container input, .app-container select, .app-container textarea { min-width: 0; max-width: 100%; }
+  select, [role='combobox'], .recharts-responsive-container { box-sizing: border-box; max-width: 100%; min-width: 0; }
   .rich-md { min-width: 0; overflow-wrap: anywhere; }
   .rich-md pre { max-width: 100%; overflow-x: auto; }
   * {
