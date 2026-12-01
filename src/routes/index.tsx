@@ -16,6 +16,9 @@ import { cn } from "@/lib/utils";
 import { DuplicateCleaner } from "@/components/DuplicateCleaner";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 import { FilterPanel } from "@/components/FilterPanel";
+import { Shuffle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { orderByIds, shuffle } from "@/lib/shuffle";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -50,11 +53,21 @@ function Index() {
   const [types, setTypes] = useState<string[]>([]);
   const [status, setStatus] = useState<Status>("Todas");
   const [sort, setSort] = useState<Sort>("padrao");
-  const list = useMemo(
+  const [randomOrder, setRandomOrder] = useState<{ key: string; ids: string[] } | null>(null);
+  const [shuffleRound, setShuffleRound] = useState(0);
+  const filtersKey = JSON.stringify([area, types, picked, status]);
+  const shuffledIds = randomOrder?.key === filtersKey ? randomOrder.ids : null;
+  const baseSorted = useMemo(
     () => sortQuestions(filterQuestions(questions, attempts, { area, types, subjects: picked, status }), attempts, sort),
     [questions, attempts, area, types, picked, status, sort],
   );
+  const list = useMemo(() => shuffledIds ? orderByIds(baseSorted, shuffledIds) : baseSorted, [baseSorted, shuffledIds]);
   const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "pdf" | "etiqueta">("area");
+  const handleShuffle = () => {
+    setRandomOrder({ key: filtersKey, ids: shuffle(baseSorted.map((q) => q.id)) });
+    setGroupBy("nenhum");
+    setShuffleRound((r) => r + 1);
+  };
   const groups = useMemo(() => {
     if (groupBy === "nenhum") return [["Todas", list]] as [string, typeof list][];
     const m = new Map<string, typeof list>();
@@ -169,10 +182,12 @@ function Index() {
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <label className="flex items-center gap-2">
               <span className="text-muted-foreground">Ordenar:</span>
-              <select className="chip bg-background" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+              <select className="chip bg-background" value={shuffledIds ? "random" : sort} onChange={(e) => { if (e.target.value === "random") handleShuffle(); else { setRandomOrder(null); setSort(e.target.value as Sort); setShuffleRound((r) => r + 1); } }}>
                 {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                <option value="random">Aleatória</option>
               </select>
             </label>
+            <Button variant="outline" size="sm" onClick={handleShuffle} disabled={list.length < 2} aria-label="Embaralhar questões" title="Embaralhar questões"><Shuffle /><span>Embaralhar</span></Button>
             <button className="chip" onClick={() => setSel(new Set(list.map((q) => q.id)))}>Selecionar todas ({list.length})</button>
             {list.length > 0 && <button className="chip" onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}>Exportar filtradas</button>}
             <button className="chip" onClick={() => downloadTaxonomy(questions)}>Exportar assuntos/áreas</button>
@@ -191,7 +206,7 @@ function Index() {
                     </span>
                   </summary>
                 )}
-                <SwipeList className="mt-4 space-y-6">
+                <SwipeList className="mt-4 space-y-6" resetKey={`${filtersKey}-${sort}-${shuffleRound}`}>
                   {qs.map((q, i) => (
                     <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l, ms, resp) => answer(q, l, ms, resp)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} selected={sel.has(q.id)} onSelect={(v) => toggle(q.id, v)} onEdit={() => setEditing(q)} highlights={highlights[q.id] ?? []} onHighlights={(h) => setHighlights(q.id, h)} />
                   ))}

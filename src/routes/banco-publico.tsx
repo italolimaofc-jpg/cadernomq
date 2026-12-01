@@ -3,7 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SwipeList } from "@/components/SwipeList";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Shuffle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { orderByIds, shuffle } from "@/lib/shuffle";
 import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
@@ -92,6 +94,10 @@ function BancoPublico() {
   // Snapshot de tentativas: só atualiza quando filtros/ordem mudam, para a questão respondida não sumir/pular.
   const [snap, setSnap] = useState(attempts);
   const [sort, setSort] = useState<keyof typeof PSORTS>("padrao");
+  const filtersKey = JSON.stringify([area, subject, banca, tipo, ano, status, search, sp.q]);
+  const [randomOrder, setRandomOrder] = useState<{ key: string; ids: string[] } | null>(null);
+  const [shuffleRound, setShuffleRound] = useState(0);
+  const shuffledIds = randomOrder?.key === filtersKey ? randomOrder.ids : null;
   useEffect(() => { setSnap(attempts); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [area, subject, banca, tipo, ano, status, search, sort, round, bank.ready]);
   const list = useMemo(() => questions.filter((q) => {
@@ -109,7 +115,7 @@ function BancoPublico() {
     if (search && !q.statement.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   }), [questions, snap, area, subject, banca, tipo, ano, status, search, sp.q]);
-  const sorted = useMemo(() => {
+  const baseSorted = useMemo(() => {
     if (sort === "padrao") return list;
     const dr = (q: PublicQuestion) => { const i = ["Fácil", "Média", "Difícil"].indexOf(q.difficulty ?? ""); return i < 0 ? 99 : i; };
     const key: (q: PublicQuestion) => number | string = {
@@ -124,9 +130,16 @@ function BancoPublico() {
     }[sort];
     return [...list].sort((a, b) => { const x = key(a), y = key(b); return typeof x === "string" ? x.localeCompare(y as string) : x - (y as number); });
   }, [list, sort, snap]);
+  const sorted = useMemo(() => shuffledIds ? orderByIds(baseSorted, shuffledIds) : baseSorted, [baseSorted, shuffledIds]);
 
   const PAGE = 50;
   const [page, setPage] = useState(0);
+  const handleShuffle = () => {
+    setRandomOrder({ key: filtersKey, ids: shuffle(baseSorted.map((q) => q.id)) });
+    setGroupBy("nenhum");
+    setPage(0);
+    setShuffleRound((r) => r + 1);
+  };
   useEffect(() => setPage(0), [area, subject, banca, tipo, ano, status, search, sort, groupBy]);
   const pages = Math.max(1, Math.ceil(sorted.length / PAGE));
   const cur = Math.min(page, pages - 1);
@@ -208,11 +221,13 @@ function BancoPublico() {
         </div>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Ordenar:</span>
-          <select className="chip bg-background" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof PSORTS)}>
+          <select className="chip bg-background" value={shuffledIds ? "random" : sort} onChange={(e) => { if (e.target.value === "random") handleShuffle(); else { setRandomOrder(null); setSort(e.target.value as keyof typeof PSORTS); setPage(0); setShuffleRound((r) => r + 1); } }}>
             {Object.entries(PSORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <option value="random">Aleatória</option>
           </select>
         </label>
       </FilterPanel>
+      <Button variant="outline" size="sm" onClick={handleShuffle} disabled={list.length < 2} aria-label="Embaralhar questões" title="Embaralhar questões"><Shuffle /><span>Embaralhar</span></Button>
 
       {isAdmin && sel.size > 0 && <PublicBulkBar ids={[...sel]} total={list.length} onAll={() => setSel(new Set(list.map((q) => q.id)))} onDone={() => setSel(new Set())} update={bank.updateMany} remove={bank.removeMany} />}
 
@@ -230,7 +245,7 @@ function BancoPublico() {
                 </span>
               </summary>
             )}
-            <SwipeList className="mt-4 space-y-6" offset={n} resetKey={`${cur}-${groupBy}-${sort}`} {...(groupBy === "nenhum" ? { page: cur, totalPages: pages, onNextPage: () => go(cur + 1), onPrevPage: () => go(cur - 1) } : {})}>
+            <SwipeList className="mt-4 space-y-6" offset={n} resetKey={`${cur}-${groupBy}-${sort}-${filtersKey}-${shuffleRound}`} {...(groupBy === "nenhum" ? { page: cur, totalPages: pages, onNextPage: () => go(cur + 1), onPrevPage: () => go(cur - 1) } : {})}>
               {qs.map((q) => renderQuestion(q, ++n))}
             </SwipeList>
           </details>

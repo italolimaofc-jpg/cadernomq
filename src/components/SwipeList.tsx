@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -21,10 +23,34 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
   const mobile = useIsMobile();
   const [i, setI] = useState(0);
   const [n, setN] = useState(0);
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    if (!mobile) return;
+    const update = () => {
+      const anchor = (document.querySelector(".topbar-shell")?.getBoundingClientRect().bottom ?? 0) + 24;
+      const lists = [...document.querySelectorAll<HTMLElement>(".swipe-list")].filter((el) => el.getClientRects().length > 0 && el.children.length > 0);
+      const owner = lists.find((el) => { const r = el.getBoundingClientRect(); return r.top <= anchor && r.bottom > anchor; })
+        ?? lists.filter((el) => el.getBoundingClientRect().bottom > anchor).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+      setActive(owner === ref.current);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    document.addEventListener("toggle", update, true);
+    const observer = new MutationObserver(update);
+    if (ref.current) observer.observe(ref.current, { childList: true });
+    return () => { window.removeEventListener("scroll", update); window.removeEventListener("resize", update); document.removeEventListener("toggle", update, true); observer.disconnect(); };
+  }, [mobile, resetKey]);
   useEffect(() => {
     const el = ref.current;
     if (!el || !mobile) return;
-    const upd = () => { setN(el.children.length); setI(Math.min(el.children.length - 1, Math.round(el.scrollLeft / Math.max(1, el.clientWidth)))); };
+    const upd = () => {
+      setN(el.children.length);
+      const positions = [...el.children].map((child) => child.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft);
+      let nearest = 0;
+      positions.forEach((left, index) => { if (Math.abs(left - el.scrollLeft) < Math.abs((positions[nearest] ?? 0) - el.scrollLeft)) nearest = index; });
+      setI(nearest);
+    };
     upd();
     el.addEventListener("scroll", upd, { passive: true });
     const mo = new MutationObserver(upd); mo.observe(el, { childList: true });
@@ -41,29 +67,31 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
     window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 80), behavior: "smooth" });
   };
   const multi = (totalPages ?? 1) > 1 && page !== undefined;
-  const hasNext = multi && page! < totalPages! - 1 && !!onNextPage;
-  const hasPrev = multi && page! > 0 && !!onPrevPage;
+  const hasNext = multi && page !== undefined && totalPages !== undefined && page < totalPages - 1 && !!onNextPage;
+  const hasPrev = multi && page !== undefined && page > 0 && !!onPrevPage;
   const go = (d: number) => {
     const el = ref.current; if (!el) return;
-    if (d > 0 && i >= n - 1) { if (hasNext) onNextPage!(); return; }
-    if (d < 0 && i <= 0) { if (hasPrev) onPrevPage!(); return; }
+    if (d > 0 && i >= n - 1) { if (hasNext) onNextPage?.(); return; }
+    if (d < 0 && i <= 0) { if (hasPrev) onPrevPage?.(); return; }
     const t = Math.min(n - 1, Math.max(0, i + d));
-    el.scrollTo({ left: t * el.clientWidth, behavior: "smooth" });
+    const child = el.children[t];
+    if (!child) return;
+    el.scrollTo({ left: child.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     top();
   };
   const atEnd = i >= n - 1, atStart = i <= 0;
   return (
     <>
-      <div ref={ref} className={`swipe-list ${className ?? ""}`}>{children}</div>
-      {mobile && (n > 1 || multi) && (
-        <div className="pager-bar" role="navigation" aria-label="Navegar entre questões">
-          <button aria-label={atStart && hasPrev ? "Página anterior" : "Questão anterior"} disabled={atStart && !hasPrev} onClick={() => go(-1)}><ChevronLeft /></button>
+      <div ref={ref} className={`swipe-list ${mobile && n > 0 ? "has-pager" : ""} ${className ?? ""}`}>{children}</div>
+      {mobile && active && n > 0 && createPortal(
+        <nav className="pager-bar" aria-label="Navegar entre questões">
+          <Button variant="ghost" size="icon" title="Questão anterior" aria-label={atStart && hasPrev ? "Página anterior" : "Questão anterior"} disabled={atStart && !hasPrev} onClick={() => go(-1)}><ChevronLeft /></Button>
           <span className="flex flex-col items-center text-sm tabular-nums leading-tight">
             <span>Questão {offset + Math.min(i + 1, n)} de {offset + n}</span>
-            {multi && <span className="text-xs text-muted-foreground">{atEnd && hasNext ? "Toque → para a próxima página" : `Página ${page! + 1} de ${totalPages}`}</span>}
+            {multi && <span className="text-xs text-muted-foreground">{`Página ${(page ?? 0) + 1} de ${totalPages}`}</span>}
           </span>
-          <button aria-label={atEnd && hasNext ? "Próxima página" : "Próxima questão"} disabled={atEnd && !hasNext} onClick={() => go(1)}><ChevronRight /></button>
-        </div>
+          <Button variant="ghost" size="icon" title="Próxima questão" aria-label={atEnd && hasNext ? "Próxima página" : "Próxima questão"} disabled={atEnd && !hasNext} onClick={() => go(1)}><ChevronRight /></Button>
+        </nav>, document.body,
       )}
     </>
   );

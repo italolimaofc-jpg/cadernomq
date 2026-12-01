@@ -1,4 +1,5 @@
 # Versão para celular
+- [x] Lote 1: largura mobile, cabeçalho compacto, navegação fixa e embaralhamento nos dois bancos; seis testes passaram e navegação autenticada validada em 360px. Áreas seguras físicas dependem de aparelho.
 - [x] Preparar configuração conectada ao site publicado e ao mesmo Lovable Cloud.
 - [x] Gerar projetos Android e iOS com ícones e tela de abertura.
 - [x] Integrar vibração, áreas seguras e botão Voltar; 8 testes passaram, validação nativa depende de aparelhos.

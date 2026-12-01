@@ -1,5 +1,6 @@
 import { useIsAdmin } from "@/lib/reports";
-import { BookOpen, CircleUser, Globe, Library, TriangleAlert, Layers, Target } from "lucide-react";
+import { BookOpen, CircleUser, Globe, Library, TriangleAlert, Layers, Target, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OWNER_EMAIL } from "@/lib/owner";
 import {
@@ -154,7 +155,7 @@ function RootComponent() {
       <NativeRuntime />
       <header className="topbar-shell">
         <nav className="topbar mx-auto max-w-7xl px-5">
-          <Link to="/" className="flex items-center gap-2 font-display text-xl shrink-0">
+          <Link to="/" className="flex min-w-0 items-center gap-2 font-display text-xl">
             <BookOpen className="h-6 w-6 text-primary" />
             <span>Caderno<span className="text-primary">.</span></span>
           </Link>
@@ -169,11 +170,11 @@ function RootComponent() {
                 <Link to="/painel" className="nav-link tab-extra">Painel</Link>
                 {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="nav-link tab-extra">Admins</Link>}
               </div>
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 sm:gap-3">
                 <details className="relative">
-                  <summary className="flex cursor-pointer list-none items-center gap-2 text-sm">
-                    <CircleUser className="h-7 w-7" />
-                    <span className="max-w-[9rem] truncate">{displayName ?? session.user.email}</span>
+                  <summary aria-label="Menu da conta" className="flex cursor-pointer list-none items-center gap-2 text-sm">
+                    <CircleUser className="h-7 w-7 shrink-0" />
+                    <span className="hidden max-w-[9rem] truncate sm:inline">{displayName ?? session.user.email}</span>
                   </summary>
                   <div className="absolute right-0 z-50 mt-2 flex w-44 flex-col rounded-xl border border-border bg-card p-1 text-sm shadow-lg">
                     <Link to="/painel" className="menu-extra rounded-lg px-3 py-2 hover:bg-muted">Painel</Link>
@@ -183,7 +184,9 @@ function RootComponent() {
                     <button onClick={signOut} className="rounded-lg px-3 py-2 text-left hover:bg-muted">Sair</button>
                   </div>
                 </details>
-                <Link to="/adicionar" className="pill-cta">+ Adicionar</Link>
+                <Button asChild size="sm" className="shrink-0 px-2.5 min-[400px]:px-4">
+                  <Link to="/adicionar" aria-label="Adicionar questão"><Plus /><span className="hidden min-[400px]:inline">Adicionar</span></Link>
+                </Button>
               </div>
             </>
           )}

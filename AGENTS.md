@@ -16,3 +16,5 @@
 - Native plugins load only after hydration or user events, with a no-op web fallback, because SSR and the website must work without a native bridge.
 - Android Back uses a mounting-order overlay registry before router navigation, because closing an editor must not unexpectedly leave the page.
 - The Android debug APK is built by GitHub Actions (.github/workflows/build-apk.yml), because the Lovable sandbox has no Android SDK.
+- Question shuffling stores an ID order separately from answers and resets navigation; this keeps progress intact and the order stable during grading.
+- Mobile question pagers render in a body portal with a single visible-list owner; this avoids transformed ancestors and overlapping grouped-list controls.
