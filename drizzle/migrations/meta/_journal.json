@@ -85,6 +85,27 @@
       "when": 1796172550905,
       "tag": "0011_ai_usage_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796173074674,
+      "tag": "0012_question_bank_scale",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796173092619,
+      "tag": "0013_public_bank_aggregated_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796173213095,
+      "tag": "0014_indexed_bank_filter_path",
+      "breakpoints": true
     }
   ]
 }

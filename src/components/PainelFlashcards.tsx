@@ -13,7 +13,7 @@ function answerText(q: Question) {
   return [o ? `${o.letter}) ${o.text}` : a, q.explanation].filter(Boolean).join("\n\n");
 }
 
-export function PainelFlashcards({ questions, attempts }: { questions: Question[]; attempts: Record<string, Attempt> }) {
+export function PainelFlashcards({ questions, attempts, topicStats }: { questions: Question[]; attempts: Record<string, Attempt>; topicStats?: { subject: string; total: number; right: number }[] }) {
   const { cards } = useFlashcards();
   const [thr, setT] = useState(DEFAULT_THR);
   useEffect(() => setT(getThr()), []);
@@ -28,11 +28,16 @@ export function PainelFlashcards({ questions, attempts }: { questions: Question[
       if (h.some((x) => !x.c)) s.wrongQs.push(q);
       m.set(q.subject, s);
     }
+    if (topicStats) {
+      const aggregate = new Map<string, { total: number; right: number }>();
+      for (const t of topicStats) { const r = aggregate.get(t.subject) ?? { total: 0, right: 0 }; r.total += Number(t.total); r.right += Number(t.right); aggregate.set(t.subject, r); }
+      for (const [subject, t] of aggregate) { const r = m.get(subject) ?? { r: 0, w: 0, wrongQs: [] }; r.r = t.right; r.w = t.total - t.right; m.set(subject, r); }
+    }
     return [...m.entries()]
       .map(([name, s]) => ({ name, pct: Math.round((s.r / (s.r + s.w)) * 100), wrongQs: s.wrongQs }))
       .filter((s) => s.pct < thr.att)
       .sort((a, b) => a.pct - b.pct);
-  }, [questions, attempts, thr]);
+  }, [questions, attempts, thr, topicStats]);
 
   const [sel, setSel] = useState("");
   const cur = subjects.find((s) => s.name === sel) ?? subjects[0];

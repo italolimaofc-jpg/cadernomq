@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useStore, type Question, type Attempt } from "@/lib/store";
-import { usePublicBank } from "@/lib/public-bank";
+import { PublicPerformance } from "@/components/PublicPerformance";
 import { cn } from "@/lib/utils";
 import { PainelInsights } from "@/components/PainelInsights";
 import { PainelHome } from "@/components/PainelHome";
@@ -52,10 +52,9 @@ export function fmtTime(ms: number) {
 
 function Painel() {
   const priv = useStore();
-  const pub = usePublicBank();
   const [bank, setBank] = useState<"privado" | "publico">("privado");
-  const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
-  const attempts = bank === "privado" ? priv.attempts : pub.attempts;
+  const questions: Question[] = priv.questions;
+  const attempts = priv.attempts;
   const tags = bank === "privado" ? priv.tags : {};
   const [tab, setTab] = useState<"stats" | "cards">("stats");
   const [by, setBy] = useState<"area" | "assunto" | "etiqueta">("area");
@@ -69,11 +68,12 @@ function Painel() {
   return (
     <div className="space-y-8">
       <h1 className="font-display text-4xl sm:text-5xl">Painel</h1>
-      <PainelHome questions={[...priv.questions, ...pub.questions]} attempts={{ ...priv.attempts, ...pub.attempts }} />
+      <PainelHome questions={priv.questions} attempts={priv.attempts} />
       <div className="flex gap-2">
         <button className={cn("chip", bank === "privado" && "chip-active")} onClick={() => setBank("privado")}>Meu Banco</button>
         <button className={cn("chip", bank === "publico" && "chip-active")} onClick={() => setBank("publico")}>Banco Público</button>
       </div>
+      {bank === "publico" ? <PublicPerformance /> : <>
       <div className="flex gap-2">
         <button className={cn("chip", tab === "stats" && "chip-active")} onClick={() => setTab("stats")}>Estatísticas</button>
         <button className={cn("chip", tab === "cards" && "chip-active")} onClick={() => setTab("cards")}>Flashcards</button>
@@ -126,6 +126,7 @@ function Painel() {
           })}
         </div>
       )}
+      </>}
       </>}
     </div>
   );

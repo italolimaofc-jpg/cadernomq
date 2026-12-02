@@ -15,14 +15,16 @@ type Props = {
   onPrevPage?: () => void;
   /** Number of questions before this list (for absolute numbering). */
   offset?: number;
+  grandTotal?: number;
 };
 
 /** Question list; on phones it is a one-per-screen pager with swipe and a counter bar. */
-export function SwipeList({ className, children, resetKey, page, totalPages, onNextPage, onPrevPage, offset = 0 }: Props) {
+export function SwipeList({ className, children, resetKey, page, totalPages, onNextPage, onPrevPage, offset = 0, grandTotal }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mobile = useIsMobile();
   const [i, setI] = useState(0);
   const [n, setN] = useState(0);
+  const previousPage = useRef(page);
   const [active, setActive] = useState(false);
   useEffect(() => {
     if (!mobile) return;
@@ -59,9 +61,14 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
   useEffect(() => {
     const el = ref.current;
     if (!el || !mobile) return;
-    el.scrollTo({ left: 0, behavior: "instant" as ScrollBehavior });
-    setI(0);
-  }, [resetKey, mobile]);
+    const backwards = page !== undefined && previousPage.current !== undefined && page < previousPage.current;
+    previousPage.current = page;
+    const index = backwards ? Math.max(0, el.children.length - 1) : 0;
+    const child = el.children[index];
+    const left = child ? child.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft : 0;
+    el.scrollTo({ left, behavior: "instant" as ScrollBehavior });
+    setI(index);
+  }, [resetKey, mobile, page]);
   const top = () => {
     const el = ref.current; if (!el) return;
     window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 80), behavior: "smooth" });
@@ -87,7 +94,7 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
         <nav className="pager-bar" aria-label="Navegar entre questões">
           <Button variant="ghost" size="icon" title="Questão anterior" aria-label={atStart && hasPrev ? "Página anterior" : "Questão anterior"} disabled={atStart && !hasPrev} onClick={() => go(-1)}><ChevronLeft /></Button>
           <span className="flex flex-col items-center text-sm tabular-nums leading-tight">
-            <span>Questão {offset + Math.min(i + 1, n)} de {offset + n}</span>
+            <span>Questão {offset + Math.min(i + 1, n)} de {grandTotal ?? offset + n}</span>
             {multi && <span className="text-xs text-muted-foreground">{`Página ${(page ?? 0) + 1} de ${totalPages}`}</span>}
           </span>
           <Button variant="ghost" size="icon" title="Próxima questão" aria-label={atEnd && hasNext ? "Próxima página" : "Próxima questão"} disabled={atEnd && !hasNext} onClick={() => go(1)}><ChevronRight /></Button>

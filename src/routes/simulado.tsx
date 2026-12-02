@@ -3,7 +3,10 @@ import { useMemo, useState } from "react";
 import { SwipeList } from "@/components/SwipeList";
 import { isCorrect, useStore, type Question } from "@/lib/store";
 import { buildSimulado } from "@/lib/simulado";
-import { usePublicBank } from "@/lib/public-bank";
+import { usePublicBank, pickSimulado } from "@/lib/public-bank";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { parsePublicSearch } from "@/lib/public-query";
 import { cn } from "@/lib/utils";
 import { SimuladoCards } from "@/components/SimuladoCards";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
@@ -27,22 +30,32 @@ const toggle = (set: (f: (p: string[]) => string[]) => void) => (s: string) =>
 
 function Simulado() {
   const priv = useStore();
-  const pub = usePublicBank();
+  const pub = usePublicBank({}, false);
+  const [busy, setBusy] = useState(false);
+  const [unanswered, setUnanswered] = useState(false);
   const [bank, setBank] = useState<"privado" | "publico">("privado");
   const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
-  const answer = (q: Question, l: string, ms = 0, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp));
+  const answer = (q: Question, l: string, ms = 0, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp, ms).catch(e => toast.error(e.message)));
   const [areas, setAreas] = useState<string[]>([]);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [count, setCount] = useState(10);
   const [exam, setExam] = useState<Question[] | null>(null);
   const [res, setRes] = useState<Record<string, boolean>>({});
 
-  const allAreas = useMemo(() => [...new Set(questions.map((q) => q.area))].sort(), [questions]);
+  const allAreas = useMemo(() => bank === "publico" ? pub.meta.filter(m => m.kind === "area").map(m => m.value).sort() : [...new Set(questions.map((q) => q.area))].sort(), [questions, bank, pub.meta]);
   const allSubjects = useMemo(
-    () => [...new Set(questions.filter((q) => !areas.length || areas.includes(q.area)).map((q) => q.subject))].sort(),
-    [questions, areas],
+    () => bank === "publico" ? [...new Set(pub.meta.filter(m => m.kind === "subject" && (!areas.length || areas.includes(m.parent))).map(m => m.value))].sort() : [...new Set(questions.filter((q) => !areas.length || areas.includes(q.area)).map((q) => q.subject))].sort(),
+    [questions, areas, bank, pub.meta],
   );
-  const available = buildSimulado(questions, areas, subjects, Infinity).length;
+  const available = bank === 'publico' ? pub.meta.filter(m => m.kind === 'subject' && (!areas.length || areas.includes(m.parent)) && (!subjects.length || subjects.includes(m.value))).reduce((n, m) => n + Number(m.n), 0) : buildSimulado(questions, areas, subjects, Infinity).length;
+  async function generate() {
+    setBusy(true);
+    try {
+      const rows = bank === 'publico' ? await pickSimulado(parsePublicSearch({ area: areas, subject: subjects }), count, unanswered) : buildSimulado(questions, areas, subjects, count);
+      if (!rows.length) { toast.info('Nenhuma questão disponível para este simulado.'); return; }
+      setExam(rows); setRes({}); window.scrollTo(0, 0);
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível gerar o simulado.'); } finally { setBusy(false); }
+  }
 
   if (exam) {
     const done = Object.keys(res).length;
@@ -78,12 +91,11 @@ function Simulado() {
         <SubjectFilter subjects={allSubjects} multi={subjects} onChange={toggle(setSubjects)} />
         <label className="flex items-center gap-3 text-sm">
           Número de questões
-          <input type="number" min={1} max={Math.max(1, available)} className="tag-input w-20" value={count} onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))} />
+          <input type="number" min={1} max={Math.max(1, bank === "publico" ? Math.min(200, available) : available)} className="tag-input w-20" value={count} onChange={(e) => setCount(Math.min(bank === "publico" ? 200 : available, Math.max(1, Number(e.target.value) || 1)))} />
           <span className="text-muted-foreground">({available} disponíveis)</span>
         </label>
-        <button className="btn-primary" disabled={!available} onClick={() => { setExam(buildSimulado(questions, areas, subjects, count)); setRes({}); window.scrollTo(0, 0); }}>
-          Gerar simulado
-        </button>
+        {bank === 'publico' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unanswered} onChange={e => setUnanswered(e.target.checked)} />Somente não respondidas</label>}
+        <Button disabled={!available || busy} onClick={() => void generate()}>{busy ? 'Sorteando…' : 'Gerar simulado'}</Button>
       </div>
     </div>
   );

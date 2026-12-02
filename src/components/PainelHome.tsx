@@ -3,6 +3,7 @@ import { Settings2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore, type Question, type Attempt } from "@/lib/store";
 import { useFlashcards } from "@/lib/flashcards";
+import { usePublicStats } from "@/lib/public-bank";
 import { cn } from "@/lib/utils";
 
 type Cfg = { q: number; made: number; studied: number; target: string; exam: string; planned: string[]; exams: Exam[] };
@@ -13,6 +14,7 @@ const dk = (t: number | Date) => { const d = new Date(t); return `${d.getFullYea
 
 export function PainelHome({ questions, attempts }: { questions: Question[]; attempts: Record<string, Attempt> }) {
   const { displayName } = useStore();
+  const publicStats = usePublicStats();
   const { cards } = useFlashcards();
   const [cfg, setCfg] = useState<Cfg>(DEF);
   const [edit, setEdit] = useState(false);
@@ -30,10 +32,11 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
     const m = new Map<string, { q: number; ok: number; made: number; st: number }>();
     const g = (k: string) => m.get(k) ?? (m.set(k, { q: 0, ok: 0, made: 0, st: 0 }), m.get(k)!);
     for (const q of questions) for (const h of attempts[q.id]?.hist ?? (attempts[q.id] ? [{ at: attempts[q.id]!.at, c: attempts[q.id]!.correct }] : [])) { const d = g(dk(h.at)); d.q++; if (h.c) d.ok++; }
+    for (const day of publicStats.data?.activity ?? []) { const d = g(day.date); d.q += day.total; d.ok += day.right; }
     for (const c of cards) g(dk(new Date(c.created_at))).made++;
     for (const r of reviews) g(dk(new Date(r))).st++;
     return m;
-  }, [questions, attempts, cards, reviews]);
+  }, [questions, attempts, cards, reviews, publicStats.data]);
   const pts = (d?: { q: number; ok: number; made: number; st: number }) => d ? d.q + d.ok + d.made + d.st : 0;
   const today = dk(Date.now());
   const t = days.get(today) ?? { q: 0, ok: 0, made: 0, st: 0 };

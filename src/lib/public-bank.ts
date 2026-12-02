@@ -1,63 +1,137 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Database } from '@/integrations/supabase/types';
+import { PAGE_SIZE, parsePublicSearch, cleanSearch, type PublicFilters, type BankStats } from './public-query';
 import { getReviewCfg, nextStreak } from "./review";
 import { supabase } from "@/integrations/supabase/client";
-import { pushHist, grade, questionType, TIPO_DB, type Attempt, type Question } from "./store";
+import { pushHist, grade, questionType, TIPO_DB, useStore, type Attempt, type Question } from "./store";
 
 export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string };
 export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo">;
 
-type S = { ready: boolean; isAdmin: boolean; questions: PublicQuestion[]; attempts: Record<string, Attempt> };
-
-/** Public bank: everyone signed in reads; only admins write (enforced by RLS). Progress lives in user_answers. */
-export function usePublicBank() {
-  const [s, setS] = useState<S>({ ready: false, isAdmin: false, questions: [], attempts: {} });
-  const attemptsRef = useRef(s.attempts);
-  attemptsRef.current = s.attempts;
-
-  const load = useCallback(async () => {
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) return;
-    // Busca em lotes de 1000 (limite por requisição do banco) até trazer tudo.
-    const all = async <T,>(mk: (from: number, to: number) => PromiseLike<{ data: T[] | null }>) => {
-      const out: T[] = [];
-      for (let i = 0; ; i += 1000) {
-        const { data } = await mk(i, i + 999);
-        out.push(...(data ?? []));
-        if (!data || data.length < 1000) return out;
-      }
-    };
-    const [qs, ans, { data: roles }] = await Promise.all([
-      all((a, b) => supabase.from("public_questions").select("*").order("created_at").order("id").range(a, b)),
-      all((a, b) => supabase.from("user_answers").select("question_id, selected, correct, answered_at, response, result, detail").eq("bank", "public").order("question_id").range(a, b)),
-      supabase.from("user_roles").select("role").eq("user_id", u.user.id),
-    ]);
+type Meta = { kind: string; value: string; parent: string; n: number };
+type DbRow = Database['public']['Tables']['public_questions']['Row'];
+type AnswerRow = Database['public']['Tables']['user_answers']['Row'];
+export function mapPublicQuestion(r: DbRow): PublicQuestion {
+  return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation, images: r.images ?? [], instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo };
+}
+function mapAttempt(a: AnswerRow): Attempt {
+  return { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as NonNullable<Attempt['result']> } : {}), ...((a.detail as object | null) ?? {}) };
+}
+export type PublicPage = { questions: PublicQuestion[]; attempts: Record<string, Attempt>; total: number };
+export async function fetchPublicPage(filters: PublicFilters): Promise<PublicPage> {
+  if (filters.status === 'Todas' && filters.sort !== 'random' && filters.sort !== 'resp') {
+    const columns: string = 'id,created_by,area,subject,statement,options,answer,explanation,banca,ano,images,created_at,instituicao,tipo,institution_filter';
+    let query = supabase.from('public_questions').select(columns, { count: 'exact' });
+    if (filters.area.length) query = query.in('area', filters.area);
+    if (filters.subject.length) query = query.in('subject', filters.subject);
+    if (filters.banca.length) query = query.in('institution_filter', filters.banca);
+    if (filters.ano.length) query = query.in('ano', filters.ano.map(Number));
+    if (filters.tipo.length) query = query.in('tipo', filters.tipo);
+    if (filters.q) query = query.eq('id', filters.q);
+    const term = cleanSearch(filters.search);
+    if (term.length >= 3) query = query.ilike('statement', `%${term}%`);
+    const column = filters.sort.startsWith('ano-') ? 'ano' : filters.sort === 'area' ? 'area' : filters.sort === 'assunto' ? 'subject' : filters.sort === 'instituicao' ? 'institution_filter' : 'created_at';
+    query = query.order(column, { ascending: !['padrao', 'ano-desc'].includes(filters.sort), nullsFirst: false }).order('created_at', { ascending: false }).order('id');
+    const { data, error, count } = await query.range(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE - 1).returns<DbRow[]>();
+    if (error && error.code !== 'PGRST103') throw new Error('Não foi possível carregar as questões. Tente novamente.');
+    const rows = data ?? [];
     const attempts: Record<string, Attempt> = {};
-    (ans ?? []).forEach((a) => (attempts[a.question_id] = { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as NonNullable<Attempt["result"]> } : {}), ...((a.detail as object | null) ?? {}) }));
-    setS({
-      ready: true,
-      isAdmin: !!roles?.some((r) => r.role === "admin"),
-      attempts,
-      questions: (qs ?? []).map((r) => ({
-        id: r.id, source: r.instituicao ?? r.banca ?? "Banco Público", area: r.area, subject: r.subject, statement: r.statement,
-        options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [],
-        instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo,
-      })),
-    });
-  }, []);
-  useEffect(() => void load(), [load]);
-
+    if (rows.length) {
+      const answers = await supabase.from('user_answers').select('*').eq('bank', 'public').in('question_id', rows.map(r => r.id)).limit(PAGE_SIZE);
+      if (answers.error) throw new Error('Não foi possível carregar suas respostas.');
+      for (const a of answers.data ?? []) attempts[a.question_id] = mapAttempt(a);
+    }
+    let total = count ?? 0;
+    if (error?.code === 'PGRST103') {
+      const first = await fetchPublicPage({ ...filters, page: 0 });
+      total = first.total;
+    }
+    return { questions: rows.map(mapPublicQuestion), attempts, total };
+  }
+  // Advanced order/status runs in PostgreSQL. Data API never receives an unbounded bank read.
+  const { data, error } = await supabase.rpc('public_questions_page', { p_filters: filters, p_offset: filters.page * PAGE_SIZE, p_limit: PAGE_SIZE });
+  if (error) throw new Error('Não foi possível carregar as questões. Tente novamente.');
+  const result = data as unknown as { rows: (DbRow & { saved_attempt: AnswerRow | null })[]; total: number };
+  const attempts: Record<string, Attempt> = {};
+  for (const r of result.rows) if (r.saved_attempt) attempts[r.id] = mapAttempt(r.saved_attempt);
+  return { questions: result.rows.map(mapPublicQuestion), attempts, total: Number(result.total) };
+}
+export async function fetchQuestionsByIds(ids: string[]): Promise<PublicQuestion[]> {
+  if (!ids.length) return [];
+  if (ids.length > 200) throw new Error('Selecione até 200 questões.');
+  const { data, error } = await supabase.from('public_questions').select('*').in('id', ids).limit(200);
+  if (error) throw new Error('Não foi possível carregar o simulado.');
+  const byId = new Map((data ?? []).map(r => [r.id, mapPublicQuestion(r)]));
+  return ids.flatMap(id => { const q = byId.get(id); return q ? [q] : []; });
+}
+export async function pickSimulado(filters: PublicFilters, n: number, unanswered = false) {
+  const { data, error } = await supabase.rpc('simulado_pick_ids', { p_filters: filters, p_n: Math.min(200, Math.max(1, n)), p_unanswered: unanswered });
+  if (error) throw new Error('Não foi possível sortear as questões.');
+  return fetchQuestionsByIds(data ?? []);
+}
+export function usePublicStats() {
+  const { session } = useStore();
+  return useQuery({ queryKey: ['public-stats', session?.user.id], enabled: !!session, queryFn: async () => {
+    const { data, error } = await supabase.rpc('public_bank_stats');
+    if (error) throw new Error('Não foi possível carregar o desempenho.');
+    return data as unknown as BankStats;
+  }, staleTime: 60_000 });
+}
+/** Reads only one page; mutations preserve the active question until navigation. */
+export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true) {
+  const { session } = useStore();
+  const uid = session?.user.id;
+  const filters = parsePublicSearch(input);
+  const qc = useQueryClient();
+  const query = useQuery({ queryKey: ['public-page', uid, filters], queryFn: () => fetchPublicPage(filters), enabled: !!uid && enabled, placeholderData: keepPreviousData, staleTime: 60_000, refetchOnWindowFocus: false });
+  const meta = useQuery({ queryKey: ['public-meta', uid], enabled: !!uid, queryFn: async () => {
+    const { data, error } = await supabase.rpc('get_public_filter_meta');
+    if (error) throw new Error('Não foi possível carregar os filtros.');
+    return (data ?? []) as unknown as Meta[];
+  }, staleTime: 10 * 60_000 });
+  const roles = useQuery({ queryKey: ['public-admin', uid], enabled: !!uid, queryFn: async () => {
+    const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', uid ?? '');
+    if (error) throw error;
+    return !!data?.some(r => r.role === 'admin');
+  }, staleTime: 60_000 });
+  const stats = usePublicStats();
+  const [local, setLocal] = useState<Record<string, Attempt | null>>({});
+  useEffect(() => setLocal({}), [uid]);
+  const attempts: Record<string, Attempt> = { ...(query.data?.attempts ?? {}) };
+  for (const [id, a] of Object.entries(local)) { if (a) attempts[id] = a; else delete attempts[id]; }
+  const attemptsRef = useRef(attempts);
+  attemptsRef.current = attempts;
+  const setS = (update: (s: { attempts: Record<string, Attempt> }) => { attempts: Record<string, Attempt> }) => {
+    const next = update({ attempts: attemptsRef.current });
+    setLocal(prev => { const out = { ...prev }; for (const id of new Set([...Object.keys(attemptsRef.current), ...Object.keys(next.attempts)])) out[id] = next.attempts[id] ?? null; return out; });
+    attemptsRef.current = next.attempts;
+  };
+  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] })]); }, [qc, uid]);
+  useEffect(() => {
+    if (!enabled || !uid || !query.data || (filters.page + 1) * PAGE_SIZE >= query.data.total || query.isPlaceholderData) return;
+    const next = { ...filters, page: filters.page + 1 };
+    void qc.prefetchQuery({ queryKey: ['public-page', uid, next], queryFn: () => fetchPublicPage(next), staleTime: 60_000 });
+  }, [enabled, uid, query.data, query.isPlaceholderData, JSON.stringify(filters), qc]);
   const answer = useCallback(async (q: PublicQuestion, selected: string, response?: string, ms?: number) => {
     const g = grade(q, selected);
     const st = nextStreak(attemptsRef.current[q.id], g.correct, getReviewCfg().gapH);
     const d = { ...(g.total ? { hits: g.hits, total: g.total } : {}), ...st, ...(ms ? { ms } : {}), hist: pushHist(attemptsRef.current[q.id], { at: Date.now(), c: g.correct, s: selected, ...(ms ? { ms } : {}) }) };
     const detail = Object.keys(d).length ? d : null;
     setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: { selected, correct: g.correct, result: g.result, at: Date.now(), ...(detail ?? {}), ...(response ? { response } : {}) } } }));
-    await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct: g.correct, result: g.result, response: response ?? null, detail, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
-  }, []);
+    const { error } = await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct: g.correct, result: g.result, response: response ?? null, detail, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
+    if (error) throw new Error('Não foi possível salvar a resposta.');
+    qc.invalidateQueries({ queryKey: ['public-stats', uid] });
+    // Mark pages stale without refetching: answered questions stay in place.
+    qc.invalidateQueries({ queryKey: ['public-page', uid], refetchType: 'none' });
+  }, [qc, uid]);
   const reset = useCallback(async (ids?: string[]) => {
     let qy = supabase.from("user_answers").delete().eq("bank", "public");
     if (ids) qy = qy.in("question_id", ids);
-    await qy;
+    const { error } = await qy;
+    if (error) throw new Error('Não foi possível resetar o progresso.');
+    qc.invalidateQueries({ queryKey: ['public-stats', uid] });
+    qc.invalidateQueries({ queryKey: ['public-page', uid], refetchType: 'none' });
     setS((p) => {
       if (!ids) return { ...p, attempts: {} };
       const a = { ...p.attempts };
@@ -97,5 +171,5 @@ export function usePublicBank() {
     await load();
   }, [load]);
 
-  return { ...s, answer, reset, save, saveMany, remove, updateMany, removeMany };
+  return { ready: !enabled || !!query.data, isAdmin: roles.data ?? false, questions: query.data?.questions ?? [], attempts, total: query.data?.total ?? 0, meta: meta.data ?? [], stats: stats.data, isFetching: query.isFetching, error: query.error ?? meta.error, retry: query.refetch, answer, reset, save, saveMany, remove, updateMany, removeMany };
 }

@@ -1,4 +1,5 @@
 # Versão para celular
+- [ ] Lote 4: índices, filtros e paginação remotos de 25 questões; sorteio de simulados no banco; revisão paginada e estatísticas agregadas sem carregar o banco inteiro; testes e validação autenticada.
 - [x] Lote 3: chaves próprias na extração, geração e Aprofundar; proteção de créditos para administradores, registro de uso e limite atômico de 300 chamadas por administrador em 24 horas. Geração real como administrador e configurações mobile verificadas; testes de permissões, limite e isolamento de chaves passaram.
 - [ ] Lote 3, validação externa: extração real com chave própria depende de uma chave válida do usuário; não foi solicitada nem substituída por chave compartilhada. Validação da conta comum no navegador não realizada porque a criação da conta de teste foi recusada; regras verificadas em testes PostgreSQL.
 - [x] Lote 1: largura mobile, cabeçalho compacto, navegação fixa e embaralhamento nos dois bancos; seis testes passaram e navegação autenticada validada em 360px. Áreas seguras físicas dependem de aparelho.

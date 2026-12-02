@@ -4,6 +4,9 @@ import { SwipeList } from "@/components/SwipeList";
 import { DEFAULT_CFG, getReviewCfg, inReview, setReviewCfg, waitMs, type ReviewCfg } from "@/lib/review";
 import { useStore, type Question } from "@/lib/store";
 import { usePublicBank } from "@/lib/public-bank";
+import { PAGE_SIZE } from "@/lib/public-query";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 
@@ -23,30 +26,35 @@ export const Route = createFileRoute("/erros")({
 
 function Erros() {
   const priv = useStore();
-  const pub = usePublicBank();
+
   const [bank, setBank] = useState<"privado" | "publico">("privado");
   const { notes, setNote, tags, setTags, highlights, setHighlights } = priv;
+  const [page, setPage] = useState(0);
+  const [cfg, setCfg] = useState<ReviewCfg>(DEFAULT_CFG);
+  const [subject, setSubject] = useState('Todos');
+  const pub = usePublicBank({ page, status: 'review', goal: cfg.goal, area: subject === 'Todos' ? [] : [subject] }, bank === 'publico');
   const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
   const attempts = bank === "privado" ? priv.attempts : pub.attempts;
-  const answer = (q: Question, l: string, ms = 0, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp));
-  const [subject, setSubject] = useState("Todos");
-  const [cfg, setCfg] = useState<ReviewCfg>(DEFAULT_CFG);
+  const answer = (q: Question, l: string, ms = 0, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp, ms).catch(e => toast.error(e.message)));
   useEffect(() => setCfg(getReviewCfg()), []);
-  const upd = (c: ReviewCfg) => { setCfg(c); setReviewCfg(c); };
+  const upd = (c: ReviewCfg) => { setCfg(c); setReviewCfg(c); setPage(0); };
   const wrong = useMemo(() => questions.filter((q) => inReview(attempts[q.id], cfg.goal)), [questions, attempts, cfg.goal]);
   // Keep the snapshot so a question answered correctly here stays visible until leaving.
   const [ids] = useState<Set<string>>(() => new Set());
   wrong.forEach((q) => ids.add(q.id));
   const all = questions.filter((q) => ids.has(q.id));
-  const subjects = [...new Set(all.map((q) => q.area))].sort();
-  const list = subject === "Todos" ? all : all.filter((q) => q.area === subject);
+  const subjects = bank === "publico" ? pub.meta.filter(m => m.kind === "area").map(m => m.value).sort() : [...new Set(all.map((q) => q.area))].sort();
+  const list = bank === 'publico' ? pub.questions : subject === "Todos" ? all : all.filter((q) => q.area === subject);
+  const total = bank === 'publico' ? pub.total : wrong.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  useEffect(() => { if (bank === 'publico' && pub.ready && !pub.isFetching && page >= pages) setPage(pages - 1); }, [bank, pub.ready, pub.isFetching, page, pages]);
 
   return (
     <div className="space-y-8">
       <div>
         <h1 className="font-display text-5xl">Revisão de erros</h1>
         <p className="mt-2 text-muted-foreground">
-          {wrong.length} {wrong.length === 1 ? "questão errada" : "questões erradas"}. Ela sai da lista após {cfg.goal} {cfg.goal === 1 ? "acerto" : "acertos"}{cfg.gapH ? `, com ${cfg.gapH}h entre eles` : ""}.
+          {total} {total === 1 ? "questão errada" : "questões erradas"}. Ela sai da lista após {cfg.goal} {cfg.goal === 1 ? "acerto" : "acertos"}{cfg.gapH ? `, com ${cfg.gapH}h entre eles` : ""}.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -62,23 +70,25 @@ function Erros() {
         </label>
       </div>
       <div className="flex gap-2">
-        {(["privado", "publico"] as const).map((b) => <button key={b} className={cn("chip", bank === b && "chip-active")} onClick={() => { setBank(b); ids.clear(); setSubject("Todos"); }}>{b === "privado" ? "Meu Banco" : "Banco Público"}</button>)}
+        {(["privado", "publico"] as const).map((b) => <button key={b} className={cn("chip", bank === b && "chip-active")} onClick={() => { setBank(b); ids.clear(); setSubject("Todos"); setPage(0); }}>{b === "privado" ? "Meu Banco" : "Banco Público"}</button>)}
       </div>
-      {all.length === 0 ? (
+      {pub.error && bank === 'publico' && <div role="alert">{pub.error.message}<Button variant="outline" onClick={() => void pub.retry()}>Tentar novamente</Button></div>}
+      {bank === 'publico' && !pub.ready ? <p>Carregando…</p> : list.length === 0 ? (
         <p className="py-16 text-center font-display text-2xl text-muted-foreground">
           Nada para revisar. <Link to="/" className="text-primary underline">Resolver questões</Link>
         </p>
       ) : (
         <>
-          <SubjectFilter subjects={subjects} value={subject} onChange={setSubject} />
-          <SwipeList className="space-y-6">
+          <SubjectFilter subjects={subjects} value={subject} onChange={v => { setSubject(v); setPage(0); }} />
+          {bank === 'publico' && pages > 1 && <div className="flex items-center justify-center gap-3"><Button variant="outline" disabled={page === 0 || pub.isFetching} onClick={() => setPage(p => p - 1)}>Anterior</Button><span>{page + 1} / {pages}</span><Button variant="outline" disabled={page + 1 >= pages || pub.isFetching} onClick={() => setPage(p => p + 1)}>Próxima</Button></div>}
+          <SwipeList className="space-y-6" resetKey={`${bank}-${page}-${subject}`} {...(bank === 'publico' ? { page, totalPages: pages, grandTotal: total, offset: page * PAGE_SIZE, onNextPage: () => setPage(p => Math.min(p + 1, pages - 1)), onPrevPage: () => setPage(p => Math.max(0, p - 1)) } : {})}>
             {list.map((q, i) => {
               const a = attempts[q.id]; const w = waitMs(a, cfg.gapH); const s = a?.streak ?? 0;
               return <div key={bank + q.id} className="space-y-2">
               <p className="text-xs text-muted-foreground">
                 Acertos: {Math.min(s, cfg.goal)}/{cfg.goal} · {s >= cfg.goal ? "Concluída!" : w ? `Aguardando intervalo (${Math.ceil(w / 3_600_000)}h restantes para contar)` : "Pronta para revisar"}
               </p>
-              <QuestionCard key={bank + q.id} fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => answer(q, l, ms, resp)} {...(bank === "privado" ? { note: notes[q.id], onNote: (t: string) => setNote(q.id, t), tags: tags[q.id] ?? [], onTags: (t: string[]) => setTags(q.id, t), highlights: highlights[q.id] ?? [], onHighlights: (h: string[]) => setHighlights(q.id, h) } : {})} />
+              <QuestionCard key={bank + q.id} fresh q={q} index={(bank === "publico" ? page * PAGE_SIZE : 0) + i + 1} onAnswer={(l, ms, resp) => answer(q, l, ms, resp)} {...(bank === "privado" ? { note: notes[q.id], onNote: (t: string) => setNote(q.id, t), tags: tags[q.id] ?? [], onTags: (t: string[]) => setTags(q.id, t), highlights: highlights[q.id] ?? [], onHighlights: (h: string[]) => setHighlights(q.id, h) } : {})} />
               </div>;
             })}
           </SwipeList>

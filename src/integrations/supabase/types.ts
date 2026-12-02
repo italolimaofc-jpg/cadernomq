@@ -215,6 +215,7 @@ export type Database = {
           id: string
           images: string[]
           instituicao: string | null
+          institution_filter: string | null
           options: NonNullable<Json>
           statement: string
           subject: string
@@ -232,6 +233,7 @@ export type Database = {
           id?: string
           images?: string[]
           instituicao?: string | null
+          institution_filter?: never
           options?: NonNullable<Json>
           statement: string
           subject: string
@@ -248,10 +250,33 @@ export type Database = {
           id?: string
           images?: string[]
           instituicao?: string | null
+          institution_filter?: never
           options?: NonNullable<Json>
           statement?: string
           subject?: string
           tipo?: string
+        }
+        Relationships: []
+      }
+      question_filter_meta: {
+        Row: {
+          kind: string
+          n: number
+          parent: string
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          kind: string
+          n?: number
+          parent?: string
+          value: string
+        }
+        Update: {
+          kind?: string
+          n?: number
+          parent?: string
+          value?: string
         }
         Relationships: []
       }
@@ -420,6 +445,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_public_filter_meta: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -427,9 +456,28 @@ export type Database = {
         }
         Returns: boolean
       }
+      public_bank_stats: { Args: Record<PropertyKey, never>; Returns: Json }
+      public_questions_page: {
+        Args: { p_filters?: Json; p_limit?: number; p_offset?: number }
+        Returns: Json
+      }
       reserve_ai_usage: {
         Args: { _fn: string; _source: string }
         Returns: string
+      }
+      scale_question_matches: {
+        Args: {
+          f: Json
+          q: Omit<
+            Database["public"]["Tables"]["public_questions"]["Row"],
+            Database["public"]["Tables"]["public_questions"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
+      simulado_pick_ids: {
+        Args: { p_filters?: Json; p_n?: number; p_unanswered?: boolean }
+        Returns: string[]
       }
     }
     Enums: {

@@ -1,23 +1,23 @@
-import { QTYPES, questionType } from "@/lib/store";
-import { createFileRoute } from "@tanstack/react-router";
+import { QTYPES, TIPO_DB, questionType } from "@/lib/store";
+import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { SwipeList } from "@/components/SwipeList";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Trash2, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { orderByIds, shuffle } from "@/lib/shuffle";
+import { PAGE_SIZE, parsePublicSearch, type PublicFilters } from "@/lib/public-query";
 import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
-import { QuestionCard, SubjectFilter, normKey } from "@/components/QuestionCard";
+import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 import { FilterPanel } from "@/components/FilterPanel";
 import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
 import { QuestionToCard } from "@/components/QuestionToCard";
-import { DuplicateCleaner } from "@/components/DuplicateCleaner";
+
 
 export const Route = createFileRoute("/banco-publico")({
   head: () => ({
@@ -30,11 +30,7 @@ export const Route = createFileRoute("/banco-publico")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { assunto?: string; status?: string; q?: string } => ({
-    ...(typeof s["q"] === "string" ? { q: s["q"] } : {}),
-    ...(typeof s["assunto"] === "string" ? { assunto: s["assunto"] } : {}),
-    ...(typeof s["status"] === "string" ? { status: s["status"] } : {}),
-  }),
+  validateSearch: (input: Partial<PublicFilters> & { assunto?: string } & SearchSchemaInput) => parsePublicSearch(input),
   component: BancoPublico,
 });
 
@@ -46,8 +42,6 @@ const PSORTS = {
   instituicao: "Instituição (A → Z)",
   area: "Área (A → Z)",
   assunto: "Assunto (A → Z)",
-  "dif-asc": "Dificuldade (Fácil → Difícil)",
-  "dif-desc": "Dificuldade (Difícil → Fácil)",
 } as const;
 
 const STATUS = ["Todas", "Não respondidas", "Respondidas", "Acertadas", "Erradas"] as const;
@@ -73,88 +67,40 @@ function usePublicHighlights() {
 
 function BancoPublico() {
   const { hls, saveHl } = usePublicHighlights();
-  const bank = usePublicBank();
-  const { questions, attempts, isAdmin } = bank;
-  const [area, setArea] = useState<string[]>([]);
   const sp = Route.useSearch();
-  const [subject, setSubject] = useState<string[]>(sp.assunto ? [sp.assunto] : []);
-  const [banca, setBanca] = useState<string[]>([]);
-  const [tipo, setTipo] = useState<string[]>([]);
-  const [ano, setAno] = useState<string[]>([]);
-  const toggle = (set: (f: (p: string[]) => string[]) => void) => (v: string) =>
-    set((p) => (v === "Todos" ? [] : p.some((x) => normKey(x) === normKey(v)) ? p.filter((x) => normKey(x) !== normKey(v)) : [...p, v]));
-  const [status, setStatus] = useState<(typeof STATUS)[number]>((STATUS as readonly string[]).includes(sp.status ?? "") ? (sp.status as (typeof STATUS)[number]) : "Todas");
-  const [search, setSearch] = useState("");
-  const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "instituicao" | "ano">("nenhum");
-  const [editing, setEditing] = useState<PublicQuestion | "new" | null>(null);
+  const navigate = Route.useNavigate();
+  const bank = usePublicBank(sp);
+  const { questions, attempts, isAdmin } = bank;
+  const { area, subject, banca, tipo, ano, status, sort, page } = sp;
+  const update = (patch: Partial<typeof sp>) => { setSel(new Set()); void navigate({ search: prev => ({ ...prev, ...patch, page: patch.page ?? 0 }) }); };
+  const toggleField = (field: 'area' | 'subject' | 'banca' | 'tipo' | 'ano', value: string) => {
+    const values = sp[field];
+    const next = value === 'Todos' ? [] : values.includes(value) ? values.filter(x => x !== value) : [...values, value];
+    update({ [field]: next, ...(field === 'area' ? { subject: [] } : {}) });
+  };
+  const [search, setSearch] = useState(sp.search);
+  useEffect(() => setSearch(sp.search), [sp.search]);
+  useEffect(() => { const timer = setTimeout(() => { if (search !== sp.search) void navigate({ search: prev => ({ ...prev, search, page: 0 }), replace: true }); }, 350); return () => clearTimeout(timer); }, [search, sp.search, navigate]);
+  const [groupBy, setGroupBy] = useState<'nenhum' | 'area' | 'assunto' | 'instituicao' | 'ano'>('nenhum');
+  const [editing, setEditing] = useState<PublicQuestion | 'new' | null>(null);
   const [round, setRound] = useState(0);
   const [sel, setSel] = useState<Set<string>>(new Set());
-
-  const uniq = (f: (q: PublicQuestion) => string | null) => [...new Set(questions.map(f).filter(Boolean) as string[])].sort();
-  // Snapshot de tentativas: só atualiza quando filtros/ordem mudam, para a questão respondida não sumir/pular.
-  const [snap, setSnap] = useState(attempts);
-  const [sort, setSort] = useState<keyof typeof PSORTS>("padrao");
-  const filtersKey = JSON.stringify([area, subject, banca, tipo, ano, status, search, sp.q]);
-  const [randomOrder, setRandomOrder] = useState<{ key: string; ids: string[] } | null>(null);
-  const [shuffleRound, setShuffleRound] = useState(0);
-  const shuffledIds = randomOrder?.key === filtersKey ? randomOrder.ids : null;
-  useEffect(() => { setSnap(attempts); // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [area, subject, banca, tipo, ano, status, search, sort, round, bank.ready]);
-  const list = useMemo(() => questions.filter((q) => {
-    const a = snap[q.id];
-    if (area.length && !area.includes(q.area)) return false;
-    if (sp.q && q.id !== sp.q) return false;
-    if (subject.length && !subject.some((x) => normKey(x) === normKey(q.subject))) return false;
-    if (banca.length && !banca.includes(q.instituicao ?? "")) return false;
-    if (ano.length && !ano.includes(String(q.ano))) return false;
-    if (tipo.length && !tipo.includes(questionType(q))) return false;
-    if (status === "Não respondidas" && a) return false;
-    if (status === "Respondidas" && !a) return false;
-    if (status === "Acertadas" && !a?.correct) return false;
-    if (status === "Erradas" && (!a || a.correct)) return false;
-    if (search && !q.statement.toLowerCase().includes(search.toLowerCase())) return false;
-    return true;
-  }), [questions, snap, area, subject, banca, tipo, ano, status, search, sp.q]);
-  const baseSorted = useMemo(() => {
-    if (sort === "padrao") return list;
-    const dr = (q: PublicQuestion) => { const i = ["Fácil", "Média", "Difícil"].indexOf(q.difficulty ?? ""); return i < 0 ? 99 : i; };
-    const key: (q: PublicQuestion) => number | string = {
-      "ano-desc": (q: PublicQuestion) => (q.ano ? -q.ano : 1),
-      "ano-asc": (q: PublicQuestion) => q.ano ?? 99999,
-      resp: (q: PublicQuestion) => (snap[q.id] ? 1 : 0),
-      instituicao: (q: PublicQuestion) => q.instituicao ?? "\uffff",
-      area: (q: PublicQuestion) => q.area,
-      assunto: (q: PublicQuestion) => q.subject,
-      "dif-asc": dr,
-      "dif-desc": (q: PublicQuestion) => (dr(q) === 99 ? 99 : -dr(q)),
-    }[sort];
-    return [...list].sort((a, b) => { const x = key(a), y = key(b); return typeof x === "string" ? x.localeCompare(y as string) : x - (y as number); });
-  }, [list, sort, snap]);
-  const sorted = useMemo(() => shuffledIds ? orderByIds(baseSorted, shuffledIds) : baseSorted, [baseSorted, shuffledIds]);
-
-  const PAGE = 50;
-  const [page, setPage] = useState(0);
-  const handleShuffle = () => {
-    setRandomOrder({ key: filtersKey, ids: shuffle(baseSorted.map((q) => q.id)) });
-    setGroupBy("nenhum");
-    setPage(0);
-    setShuffleRound((r) => r + 1);
-  };
-  useEffect(() => setPage(0), [area, subject, banca, tipo, ano, status, search, sort, groupBy]);
-  const pages = Math.max(1, Math.ceil(sorted.length / PAGE));
+  const filtersKey = JSON.stringify(sp);
+  const list = questions;
+    const PAGE = PAGE_SIZE;
+  const pages = Math.max(1, Math.ceil(bank.total / PAGE));
   const cur = Math.min(page, pages - 1);
-  const paged = useMemo(() => sorted.slice(cur * PAGE, cur * PAGE + PAGE), [sorted, cur]);
-  const go = (p: number) => { setPage(p); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const pager = pages > 1 && (
-    <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-      <button className="chip" disabled={cur === 0} onClick={() => go(cur - 1)}>← Anterior</button>
-      <select className="rounded border border-border bg-card px-2 py-1" value={cur} onChange={(e) => go(Number(e.target.value))}>
-        {Array.from({ length: pages }, (_, i) => <option key={i} value={i}>Página {i + 1} de {pages}</option>)}
-      </select>
-      <button className="chip" disabled={cur >= pages - 1} onClick={() => go(cur + 1)}>Próxima →</button>
-      <span className="text-muted-foreground">{sorted.length} questões</span>
-    </div>
-  );
+  const paged = questions;
+  useEffect(() => { if (bank.ready && !bank.isFetching && page >= pages) void navigate({ search: prev => ({ ...prev, page: pages - 1 }), replace: true }); }, [bank.ready, bank.isFetching, page, pages, navigate]);
+  const handleShuffle = () => { setGroupBy('nenhum'); update({ sort: 'random', seed: crypto.randomUUID() }); };
+  const go = (p: number) => { update({ page: Math.min(Math.max(p, 0), pages - 1) }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const metaValues = (kind: string) => [...new Set(bank.meta.filter(m => m.kind === kind && (kind !== 'subject' || !area.length || area.includes(m.parent))).map(m => m.value))].sort();
+  const pager = pages > 1 && <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+    <Button variant="outline" size="sm" disabled={cur === 0 || bank.isFetching} onClick={() => go(cur - 1)}>← Anterior</Button>
+    <label className="flex items-center gap-2">Página <input aria-label="Página" type="number" min={1} max={pages} value={cur + 1} className="tag-input w-20" onChange={e => go(Number(e.target.value) - 1)} /> de {pages}</label>
+    <Button variant="outline" size="sm" disabled={cur >= pages - 1 || bank.isFetching} onClick={() => go(cur + 1)}>Próxima →</Button>
+    <span className="text-muted-foreground">{bank.total.toLocaleString('pt-BR')} questões</span>
+  </div>;
 
   const groups = useMemo(() => {
     if (groupBy === "nenhum") return [["Todas", paged]] as [string, typeof paged][];
@@ -166,15 +112,15 @@ function BancoPublico() {
     return [...m.entries()].sort((a, b) => groupBy === "ano" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0]));
   }, [paged, groupBy]);
 
-  const right = Object.values(attempts).filter((a) => a.correct).length;
-  const done = Object.keys(attempts).length;
+  const right = bank.stats?.right ?? 0;
+  const done = bank.stats?.done ?? 0;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-5xl">Banco Público</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{questions.length} questões · {done} respondidas · {right} acertos</p>
+          <p className="mt-2 text-sm text-muted-foreground">{bank.stats?.total ?? bank.total} questões · {done} respondidas · {right} acertos</p>
         </div>
         <div className="flex gap-2">
           {isAdmin && <button className="btn-primary" onClick={() => setEditing("new")}>Adicionar questão</button>}
@@ -182,7 +128,6 @@ function BancoPublico() {
         </div>
       </div>
 
-      {isAdmin && <DuplicateCleaner className="chip" questions={questions} keepScore={(q) => (attempts[q.id] ? 1 : 0)} remove={bank.removeMany} />}
       {isAdmin && <JsonImporter title="Importar JSON no Banco Público" existing={questions} onImport={async (items) => { await bank.saveMany(items.map((q) => ({ ...q, images: q.images ?? [] })) as never); }} />}
       {editing === "new" && <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />}
 
@@ -190,26 +135,26 @@ function BancoPublico() {
         top={<input className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />}>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Área</p>
-          <SubjectFilter subjects={uniq((q) => q.area)} multi={area} onChange={(v) => { toggle(setArea)(v); setSubject([]); }} />
+          <SubjectFilter subjects={metaValues("area")} multi={area} onChange={(v) => { toggleField("area", v); }} />
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Tipo</p>
-          <SubjectFilter subjects={QTYPES} multi={tipo} onChange={toggle(setTipo)} />
+          <SubjectFilter subjects={QTYPES} multi={tipo.map(t => Object.entries(TIPO_DB).find(([, v]) => v === t)?.[0] ?? t)} onChange={v => toggleField("tipo", TIPO_DB[v as keyof typeof TIPO_DB] ?? v)} />
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
-          <SubjectFilter subjects={[...new Set(questions.filter((q) => !area.length || area.includes(q.area)).map((q) => q.subject))].sort()} multi={subject} onChange={toggle(setSubject)} />
+          <SubjectFilter subjects={metaValues("subject")} multi={subject} onChange={v => toggleField("subject", v)} />
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Instituição</p>
-          <SubjectFilter subjects={uniq((q) => q.instituicao)} multi={banca} onChange={toggle(setBanca)} />
+          <SubjectFilter subjects={metaValues("institution")} multi={banca} onChange={v => toggleField("banca", v)} />
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Ano</p>
-          <SubjectFilter subjects={uniq((q) => (q.ano ? String(q.ano) : null)).reverse()} multi={ano} onChange={toggle(setAno)} />
+          <SubjectFilter subjects={metaValues("ano").reverse()} multi={ano} onChange={v => toggleField("ano", v)} />
         </div>
         <div className="flex flex-wrap gap-2">
-          {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => setStatus(s)}>{s}</button>)}
+          {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => update({ status: s })}>{s}</button>)}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">Agrupar:</span>
@@ -221,7 +166,7 @@ function BancoPublico() {
         </div>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Ordenar:</span>
-          <select className="chip bg-background" value={shuffledIds ? "random" : sort} onChange={(e) => { if (e.target.value === "random") handleShuffle(); else { setRandomOrder(null); setSort(e.target.value as keyof typeof PSORTS); setPage(0); setShuffleRound((r) => r + 1); } }}>
+          <select className="chip bg-background" value={sort} onChange={(e) => { if (e.target.value === 'random') handleShuffle(); else update({ sort: e.target.value as keyof typeof PSORTS }); }}>
             {Object.entries(PSORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             <option value="random">Aleatória</option>
           </select>
@@ -231,6 +176,8 @@ function BancoPublico() {
 
       {isAdmin && sel.size > 0 && <PublicBulkBar ids={[...sel]} total={list.length} onAll={() => setSel(new Set(list.map((q) => q.id)))} onDone={() => setSel(new Set())} update={bank.updateMany} remove={bank.removeMany} />}
 
+      {bank.error && <div role="alert" className="flex items-center gap-3 text-primary"><span>{bank.error.message}</span><Button variant="outline" onClick={() => void bank.retry()}>Tentar novamente</Button></div>}
+      {bank.isFetching && bank.ready && <p role="status" className="text-sm text-muted-foreground">Atualizando…</p>}
       {!bank.ready ? <p className="text-center text-muted-foreground">Carregando…</p> : list.length === 0 ? (
         <p className="py-10 text-center text-muted-foreground">Nenhuma questão encontrada.</p>
       ) : (() => {
@@ -245,7 +192,7 @@ function BancoPublico() {
                 </span>
               </summary>
             )}
-            <SwipeList className="mt-4 space-y-6" offset={n} resetKey={`${cur}-${groupBy}-${sort}-${filtersKey}-${shuffleRound}`} {...(groupBy === "nenhum" ? { page: cur, totalPages: pages, onNextPage: () => go(cur + 1), onPrevPage: () => go(cur - 1) } : {})}>
+            <SwipeList className="mt-4 space-y-6" offset={n} grandTotal={bank.total} resetKey={`${cur}-${groupBy}-${sort}-${filtersKey}`} {...(groupBy === "nenhum" ? { page: cur, totalPages: pages, onNextPage: () => go(cur + 1), onPrevPage: () => go(cur - 1) } : {})}>
               {qs.map((q) => renderQuestion(q, ++n))}
             </SwipeList>
           </details>

@@ -6,7 +6,8 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { useStore } from "@/lib/store";
-import { usePublicBank } from "@/lib/public-bank";
+import { usePublicStats, fetchPublicPage } from "@/lib/public-bank";
+import { parsePublicSearch } from "@/lib/public-query";
 import { isDue } from "@/lib/srs";
 import { DeckImporter } from "@/components/DeckImporter";
 import { AiCardPreview } from "@/components/AiCardPreview";
@@ -32,7 +33,7 @@ function FlashcardsHome() {
   const generateErrors = useServerFn(generateFlashcardsFromErrors);
   const { ready, decks, cards, createDeck, addCards } = useFlashcards();
   const store = useStore();
-  const pub = usePublicBank();
+  const pub = usePublicStats();
   const [showImport, setShowImport] = useState(false);
   const [aiSubject, setAiSubject] = useState<string | null>(null);
   const [aiCards, setAiCards] = useState<GeneratedCard[] | null>(null);
@@ -79,13 +80,17 @@ function FlashcardsHome() {
       }
     };
     feed(store.questions, store.attempts);
-    feed(pub.questions, pub.attempts);
+    for (const t of pub.data?.topics ?? []) {
+      const key = `${t.area}::${t.subject}`;
+      const agg = bySubject.get(key) ?? { area: t.area, subject: t.subject, total: 0, correct: 0, wrong: [] };
+      agg.total += Number(t.total); agg.correct += Number(t.right); bySubject.set(key, agg);
+    }
     return [...bySubject.values()]
       .filter((a) => a.total >= 3 && a.correct < a.total)
       .map((a) => ({ ...a, pct: Math.round((a.correct / a.total) * 100) }))
       .sort((a, b) => a.pct - b.pct)
       .slice(0, 6);
-  }, [store.questions, store.attempts, pub.questions, pub.attempts]);
+  }, [store.questions, store.attempts, pub.data]);
 
   async function saveToDeck(deckId: string | null, deckName: string, drafts: Parameters<typeof addCards>[1], origin = "ia") {
     const id = deckId ?? (await createDeck({ name: deckName })).id;
@@ -99,7 +104,9 @@ function FlashcardsHome() {
     setAiSubject(key);
     setAiCards(null);
     try {
-      const cards = await generateErrors({ data: { area: agg.area, subject: agg.subject, count: Math.min(10, Math.max(3, agg.wrong.length)), questions: agg.wrong, byok: ai.byok } });
+      const publicErrors = await fetchPublicPage(parsePublicSearch({ area: [agg.area], subject: [agg.subject], status: 'Erradas' }));
+      const questions = [...agg.wrong, ...publicErrors.questions.map(q => ({ statement: q.statement, explanation: q.explanation }))].slice(0, 40);
+      const cards = await generateErrors({ data: { area: agg.area, subject: agg.subject, count: Math.min(10, Math.max(3, questions.length)), questions, byok: ai.byok } });
       if (!cards.length) throw new Error("A IA não retornou cartões.");
       setAiCards(cards);
     } catch (err) {
