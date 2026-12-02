@@ -18,3 +18,4 @@
 - The Android debug APK is built by GitHub Actions (.github/workflows/build-apk.yml), because the Lovable sandbox has no Android SDK.
 - Question shuffling stores an ID order separately from answers and resets navigation; this keeps progress intact and the order stable during grading.
 - Mobile question pagers render in a body portal with a single visible-list owner; this avoids transformed ancestors and overlapping grouped-list controls.
+- Flashcard reviews update local state first and persist in the background with retries, because study must never wait for the network.

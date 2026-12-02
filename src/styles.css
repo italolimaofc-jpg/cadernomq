@@ -226,12 +226,18 @@
   .pager-bar button { display: grid; place-items: center; width: 44px; border-radius: 9999px; color: var(--foreground); }
   .pager-bar button:disabled { opacity: .3; }
 
-  .fc-card { min-height: 60vh; display: flex; flex-direction: column; justify-content: center; border-radius: 1.5rem; transition: transform .2s, border-color .2s; }
-  .fc-card.is-flipped { animation: fc-flip .35s ease; }
   .fc-rate { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 30; background: var(--background); padding: .5rem 0; }
   .fc-rate button { min-height: 56px; font-size: 1rem; }
 }
 @keyframes fc-flip { from { transform: rotateY(90deg); } to { transform: rotateY(0); } }
+.fc-scene { perspective: 1200px; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.fc-card3d { display: grid; width: 100%; min-height: clamp(18rem, 52dvh, 34rem); transform-style: preserve-3d; transition: transform .45s cubic-bezier(.4,.2,.2,1); will-change: transform; }
+.fc-card3d[data-flipped='true'] { transform: rotateY(180deg); }
+.fc-card3d[data-instant='true'] { transition: none; }
+.fc-face { grid-area: 1 / 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1rem; padding: 1.5rem; overflow: auto; border: 1px solid var(--border); border-radius: 1.5rem; background: var(--card); backface-visibility: hidden; text-align: center; }
+.fc-back { transform: rotateY(180deg); }
+.fc-drag { transition: transform .2s; }
+@media (prefers-reduced-motion: reduce) { .fc-card3d { transition: none; } }
 .native-app .topbar-shell { padding-top: env(safe-area-inset-top, 0px); }
 
 /* ---- Native feel (Etapa 4) ---- */

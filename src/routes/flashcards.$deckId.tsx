@@ -112,7 +112,7 @@ function DeckPage() {
           <li key={c.id} className="paper-card p-4">
             {editingCard === c.id ? (
               <FlashcardEditor
-                initial={{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty }}
+                initial={{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: c.image, image_side: c.image_side }}
                 onSave={async (nc) => { await updateCard(c.id, nc); toast.success("Cartão salvo"); setEditingCard(null); }}
                 onCancel={() => setEditingCard(null)}
               />

@@ -7,6 +7,8 @@ export type CardDraft = {
   subject: string;
   tags: string[];
   difficulty: string | null;
+  image?: string | null;
+  image_side?: "front" | "back";
 };
 
 export type ParsedDeck = { deck: string; cards: CardDraft[]; duplicates: number };

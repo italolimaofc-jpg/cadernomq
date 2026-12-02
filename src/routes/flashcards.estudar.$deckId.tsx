@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
@@ -46,7 +45,37 @@ function Estudar() {
   const [acertos, setAcertos] = useState(0);
   const [dificuldades, setDificuldades] = useState(0);
 
+  const [instant, setInstant] = useState(false);
+  const [pre, setPre] = useState<Rating | null>(null);
   const touch = useRef<number | null>(null);
+  const keys = useRef<{ rate: (r: Rating) => void; go: (n: number) => void; idx: number; len: number; flipped: boolean; pre: Rating | null; finished: boolean; flip: () => void; setPre: (r: Rating | null) => void; setFlipped: (v: boolean) => void } | null>(null);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const k = keys.current;
+      const t = e.target as HTMLElement | null;
+      if (!k || k.finished || e.ctrlKey || e.metaKey || e.altKey || t?.closest("input, textarea, select, [contenteditable='true']")) return;
+      const map: Record<string, Rating> = { "1": "nao_sei", "2": "dificil", "3": "sei" };
+      const r = map[e.key];
+      if (r) {
+        e.preventDefault();
+        if (k.flipped) k.rate(r);
+        else { k.setPre(r); k.setFlipped(true); }
+      } else if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        if (k.flipped && k.pre) k.rate(k.pre);
+        else k.flip();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (k.idx < k.len) k.go(k.idx + 1);
+      } else if (e.key === "ArrowLeft" || e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        if (k.idx > 0) k.go(k.idx - 1);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const [drag, setDrag] = useState(0);
   const deck = decks.find((d) => d.id === deckId);
   // Freeze the queue once cards load so DB updates don't reshuffle the session.
@@ -64,29 +93,32 @@ function Estudar() {
     );
   }
 
-  async function rate(r: Rating) {
-    if (!card) return;
-    try {
-      await reviewCard(card, r);
-      void nativeFeedback(r === "sei" ? "success" : r === "nao_sei" ? "error" : "warning");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao registrar");
-    }
-    if (r === "sei") setAcertos((n) => n + 1);
-    if (r !== "sei") setDificuldades((n) => n + 1);
-    setDone((n) => n + 1);
+  function go(next: number) {
+    // Disable the flip transition while swapping cards so the next back face never shows.
+    setInstant(true);
     setFlipped(false);
-    // "Não sei" requeues the card at the end of the session.
+    setPre(null);
+    setIdx(next);
+    requestAnimationFrame(() => requestAnimationFrame(() => setInstant(false)));
+  }
+
+  function rate(r: Rating) {
+    if (!card) return;
+    void reviewCard(card, r);
+    void nativeFeedback(r === "sei" ? "success" : r === "nao_sei" ? "error" : "warning");
+    if (r === "sei") setAcertos((n) => n + 1);
+    else setDificuldades((n) => n + 1);
+    setDone((n) => n + 1);
     // "Não sei" re-adds the card once at the end; every rating advances.
-    if (r === "nao_sei") {
-      const rest = queue.slice(idx + 1);
-      if (!rest.some((c) => c.id === card.id)) setSession([...queue, card]);
-    }
-    setIdx((i) => i + 1);
+    if (r === "nao_sei" && !queue.slice(idx + 1).some((c) => c.id === card.id)) setSession([...queue, card]);
+    go(idx + 1);
   }
 
   const finished = idx >= queue.length;
+  keys.current = { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
 
+  const img = card?.image;
+  const imgSide = card?.image_side ?? "back";
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -119,41 +151,58 @@ function Estudar() {
         </div>
       ) : card && (
         <>
-          <button
-            type="button"
-            onClick={() => setFlipped((v) => !v)}
+          <div
+            className="fc-scene"
             onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
             onTouchMove={(e) => { if (touch.current !== null && flipped) setDrag((e.touches[0]?.clientX ?? 0) - touch.current); }}
-            onTouchEnd={() => { const d = drag; touch.current = null; setDrag(0); if (flipped && Math.abs(d) > 90) void rate(d > 0 ? "sei" : "nao_sei"); }}
-            className={`fc-card paper-card block min-h-64 w-full p-8 text-center ${flipped ? "is-flipped" : ""}`}
-            style={{ transform: drag ? `translateX(${drag}px) rotate(${drag / 20}deg)` : undefined, borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}
+            onTouchEnd={() => { const d = drag; touch.current = null; setDrag(0); if (flipped && Math.abs(d) > 90) rate(d > 0 ? "sei" : "nao_sei"); }}
           >
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">{flipped ? "Verso · deslize → sei / ← não sei" : "Frente · toque para virar"}</p>
-            <p className="mt-6 text-xl leading-relaxed">{flipped ? card.back : card.front}</p>
-            {flipped && card.image && <img src={card.image} alt="" className="mx-auto mt-4 max-h-56 rounded" />}
-            <p className="mt-6 text-xs text-muted-foreground">{card.area} · {card.subject}</p>
-          </button>
+            <div className={drag ? "" : "fc-drag"} style={{ transform: drag ? `translateX(${drag}px) rotate(${drag / 20}deg)` : undefined }}>
+              <button
+                type="button"
+                aria-label={flipped ? "Mostrar frente" : "Virar cartão"}
+                onClick={() => setFlipped((v) => !v)}
+                className="fc-card3d"
+                data-flipped={flipped}
+                data-instant={instant}
+              >
+                <div className="fc-face" aria-hidden={flipped}>
+                  <p className="text-xs uppercase tracking-widest text-muted-foreground">Frente · toque ou Espaço para virar</p>
+                  <p className="whitespace-pre-wrap text-xl leading-relaxed">{card.front}</p>
+                  {img && imgSide === "front" && <img src={img} alt="" className="max-h-56 rounded" />}
+                  <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
+                </div>
+                <div className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
+                  <p className="text-xs uppercase tracking-widest text-muted-foreground">Verso · deslize → sei / ← não sei</p>
+                  <p className="whitespace-pre-wrap text-xl leading-relaxed">{card.back}</p>
+                  {img && imgSide === "back" && <img src={img} alt="" className="max-h-56 rounded" />}
+                  <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
+                </div>
+              </button>
+            </div>
+          </div>
 
           <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" className="chip" disabled={idx === 0} onClick={() => { setIdx(idx - 1); setFlipped(false); }}>← Anterior</button>
+            <button type="button" className="chip" disabled={idx === 0} onClick={() => go(idx - 1)}>← Anterior</button>
             {!flipped && <button type="button" className="btn-primary" onClick={() => setFlipped(true)}>Revelar resposta</button>}
-            <button type="button" className="chip" disabled={idx >= queue.length - 1} onClick={() => { setIdx(idx + 1); setFlipped(false); }}>Próximo →</button>
+            <button type="button" className="chip" onClick={() => go(idx + 1)}>Pular →</button>
           </div>
 
           {flipped && (
             <div className="fc-rate grid grid-cols-3 gap-2">
-              {RATINGS.map((r) => (
+              {RATINGS.map((r, i) => (
                 <button
                   key={r.id}
                   type="button"
-                  className={r.id === "sei" ? "btn-primary" : "chip"}
+                  className={`${r.id === "sei" ? "btn-primary" : "chip"} ${pre === r.id ? "ring-3 ring-ring" : ""}`}
                   onClick={() => rate(r.id)}
                 >
-                  {r.label}
+                  <span className="mr-1 hidden text-xs opacity-60 sm:inline">{i + 1}</span>{r.label}
                 </button>
               ))}
             </div>
           )}
+          <p className="hidden text-center text-xs text-muted-foreground sm:block">Atalhos: Espaço/Enter virar · 1 Não sei · 2 Dificuldade · 3 Sei · → pular · ← ou P voltar</p>
         </>
       )}
     </div>

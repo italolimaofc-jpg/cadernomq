@@ -71,6 +71,13 @@
       "when": 1794789557001,
       "tag": "0009_question_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796170421734,
+      "tag": "0010_flashcard_image_side",
+      "breakpoints": true
     }
   ]
 }

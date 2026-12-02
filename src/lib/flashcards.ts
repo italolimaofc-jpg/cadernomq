@@ -24,6 +24,7 @@ export type Flashcard = {
   difficulty: string | null;
   origin: string;
   image: string | null;
+  image_side: "front" | "back";
   next_due: string | null;
   interval_days: number;
   ease: number;
@@ -59,6 +60,16 @@ function start() {
     if (event === "TOKEN_REFRESHED") return;
     if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") void load(session);
   });
+}
+
+async function persistReview(id: string, values: { interval_days: number; ease: number; reps: number; mastery: Mastery; last_rating: Rating; next_due: string }, log: { card_id: string; rating: Rating; interval_days: number; mastery: Mastery }) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const { error } = await supabase.from("flashcards").update(values).eq("id", id);
+    if (!error) { await supabase.from("flashcard_reviews").insert(log); return; }
+    if (error.code === "42501") return;
+    await new Promise((r) => setTimeout(r, Math.min(30_000, 1000 * 2 ** attempt)));
+  }
+  console.warn("[flashcards] revisão não salva após várias tentativas", id);
 }
 
 export function useFlashcards() {
@@ -106,13 +117,13 @@ export function useFlashcards() {
     if (!drafts.length) return;
     const { data, error } = await supabase
       .from("flashcards")
-      .insert(drafts.map((c) => ({ deck_id: deckId, front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, origin })))
+      .insert(drafts.map((c) => ({ deck_id: deckId, front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: c.image ?? null, image_side: c.image_side ?? "back", origin })))
       .select();
     if (error) throw new Error("Não foi possível salvar os cartões.");
     set({ cards: [...state.cards, ...((data ?? []) as Flashcard[])] });
   }, []);
 
-  const updateCard = useCallback(async (id: string, values: Partial<Pick<Flashcard, "front" | "back" | "area" | "subject" | "tags" | "difficulty" | "image">>) => {
+  const updateCard = useCallback(async (id: string, values: Partial<Pick<Flashcard, "front" | "back" | "area" | "subject" | "tags" | "difficulty" | "image" | "image_side">>) => {
     const { error } = await supabase.from("flashcards").update(values).eq("id", id);
     if (error) throw new Error("Não foi possível salvar o cartão.");
     set({ cards: state.cards.map((c) => (c.id === id ? { ...c, ...values } : c)) });
@@ -127,7 +138,7 @@ export function useFlashcards() {
   const duplicateCard = useCallback(async (id: string) => {
     const c = state.cards.find((x) => x.id === id);
     if (!c) return;
-    await addCards(c.deck_id, [{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty }], c.origin);
+    await addCards(c.deck_id, [{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: c.image, image_side: c.image_side }], c.origin);
   }, []);
 
   /** Records a review: updates the card's SRS state and logs the review. */
@@ -142,10 +153,9 @@ export function useFlashcards() {
       last_rating: rating,
       next_due: new Date(next.nextDue).toISOString(),
     };
-    const { error } = await supabase.from("flashcards").update(values).eq("id", card.id);
-    if (error) throw new Error("Não foi possível registrar a revisão.");
-    void supabase.from("flashcard_reviews").insert({ card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery });
+    // Optimistic: update local state now, persist in the background with retries.
     set({ cards: state.cards.map((c) => (c.id === card.id ? { ...c, ...values } : c)) });
+    void persistReview(card.id, values, { card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery });
   }, []);
 
   return { ...s, createDeck, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };

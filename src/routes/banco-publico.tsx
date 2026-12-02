@@ -325,7 +325,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
         <button className="chip" onClick={onClose}>Cancelar</button>
         <button className="chip" onClick={() => setCard((v) => !v)}>Gerar flashcard</button>
       </div>
-      {card && <QuestionToCard src={{ area: f.area, subject: f.subject, statement: f.statement, explanation: f.explanation, ...(() => { const b = buildOptions(tipo, texts, answer); return { options: b.options, answer: b.answer ?? "" }; })() }} onClose={() => setCard(false)} />}
+      {card && <QuestionToCard src={{ images, area: f.area, subject: f.subject, statement: f.statement, explanation: f.explanation, ...(() => { const b = buildOptions(tipo, texts, answer); return { options: b.options, answer: b.answer ?? "" }; })() }} onClose={() => setCard(false)} />}
     </div>
   );
 }

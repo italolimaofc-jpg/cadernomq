@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DIFFICULTIES } from "@/lib/store";
 import type { CardDraft } from "@/lib/flashcard-json";
+import { CardImageField } from "./CardImageField";
 
 /** Editor for a single flashcard (front/back + metadata). Used for manual creation, editing and AI preview. */
 export function FlashcardEditor({ initial, onSave, onCancel, saving }: { initial: CardDraft; onSave: (c: CardDraft) => void | Promise<void>; onCancel?: () => void; saving?: boolean }) {
@@ -10,6 +11,8 @@ export function FlashcardEditor({ initial, onSave, onCancel, saving }: { initial
   const [subject, setSubject] = useState(initial.subject);
   const [tags, setTags] = useState(initial.tags.join(", "));
   const [difficulty, setDifficulty] = useState(initial.difficulty ?? "");
+  const [image, setImage] = useState<string | null>(initial.image ?? null);
+  const [side, setSide] = useState<"front" | "back">(initial.image_side ?? "back");
 
   function save() {
     if (!front.trim() || !back.trim()) return;
@@ -20,6 +23,8 @@ export function FlashcardEditor({ initial, onSave, onCancel, saving }: { initial
       subject: subject.trim() || area.trim() || "Geral",
       tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
       difficulty: difficulty || null,
+      image,
+      image_side: side,
     });
   }
 
@@ -33,6 +38,7 @@ export function FlashcardEditor({ initial, onSave, onCancel, saving }: { initial
         <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Verso (resposta ou explicação)</span>
         <textarea className="note-box" rows={4} value={back} onChange={(e) => setBack(e.target.value)} />
       </label>
+      <CardImageField image={image} side={side} onChange={(i, sd) => { setImage(i); setSide(sd); }} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Disciplina</span>

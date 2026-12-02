@@ -24,6 +24,7 @@ export type Database = {
           subject: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           area?: string
           created_at?: string
@@ -54,6 +55,7 @@ export type Database = {
           reviewed_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           card_id: string
           id?: string
@@ -93,6 +95,7 @@ export type Database = {
           front: string
           id: string
           image: string | null
+          image_side: string
           interval_days: number
           last_rating: string | null
           mastery: string
@@ -103,6 +106,7 @@ export type Database = {
           tags: string[]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           area?: string
           back: string
@@ -113,6 +117,7 @@ export type Database = {
           front: string
           id?: string
           image?: string | null
+          image_side?: string
           interval_days?: number
           last_rating?: string | null
           mastery?: string
@@ -133,6 +138,7 @@ export type Database = {
           front?: string
           id?: string
           image?: string | null
+          image_side?: string
           interval_days?: number
           last_rating?: string | null
           mastery?: string
@@ -159,6 +165,7 @@ export type Database = {
           display_name: string | null
           id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -183,11 +190,12 @@ export type Database = {
           id: string
           images: string[]
           instituicao: string | null
-          options: Json
+          options: NonNullable<Json>
           statement: string
           subject: string
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           ano?: number | null
           answer: string
@@ -199,7 +207,7 @@ export type Database = {
           id?: string
           images?: string[]
           instituicao?: string | null
-          options?: Json
+          options?: NonNullable<Json>
           statement: string
           subject: string
           tipo?: string
@@ -215,7 +223,7 @@ export type Database = {
           id?: string
           images?: string[]
           instituicao?: string | null
-          options?: Json
+          options?: NonNullable<Json>
           statement?: string
           subject?: string
           tipo?: string
@@ -234,6 +242,7 @@ export type Database = {
           user_email: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           created_at?: string
@@ -272,13 +281,14 @@ export type Database = {
           id: string
           images: string[]
           note: string | null
-          options: Json
+          options: NonNullable<Json>
           source: string
           statement: string
           subject: string
           tags: string[]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ano?: number | null
           answer?: string | null
@@ -292,7 +302,7 @@ export type Database = {
           id?: string
           images?: string[]
           note?: string | null
-          options?: Json
+          options?: NonNullable<Json>
           source: string
           statement: string
           subject: string
@@ -312,7 +322,7 @@ export type Database = {
           id?: string
           images?: string[]
           note?: string | null
-          options?: Json
+          options?: NonNullable<Json>
           source?: string
           statement?: string
           subject?: string
@@ -334,6 +344,7 @@ export type Database = {
           selected: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           answered_at?: string
           bank: string
@@ -366,6 +377,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]

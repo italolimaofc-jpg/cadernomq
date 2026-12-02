@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useFlashcards } from "@/lib/flashcards";
+import { resolveImage } from "@/lib/images";
+import { CardImageField } from "./CardImageField";
 
-type Src = { area: string; subject: string; statement: string; options: { letter: string; text: string }[]; answer: string; explanation: string };
+type Src = { area: string; subject: string; statement: string; options: { letter: string; text: string }[]; answer: string; explanation: string; images?: string[] };
 
 /** Builds a flashcard from question text locally (no AI cost) and saves it to a chosen deck. */
 export function QuestionToCard({ src, onClose }: { src: Src; onClose: () => void }) {
@@ -14,13 +16,15 @@ export function QuestionToCard({ src, onClose }: { src: Src; onClose: () => void
   const [deck, setDeck] = useState(decks[0]?.id ?? "new");
   const [name, setName] = useState(src.subject || "Banco Público");
   const [busy, setBusy] = useState(false);
+  const [image, setImage] = useState<string | null>(src.images?.[0] ?? null);
+  const [side, setSide] = useState<"front" | "back">("front");
   const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
   async function save(): Promise<void> {
     if (!front.trim() || !back.trim()) { toast.error("Preencha frente e verso."); return undefined; }
     setBusy(true);
     try {
       const id = deck === "new" ? (await createDeck({ name, area: src.area, subject: src.subject })).id : deck;
-      await addCards(id, [{ front: front.trim(), back: back.trim(), area: src.area || "Geral", subject: src.subject || "Geral", tags: [], difficulty: null }], "questao");
+      await addCards(id, [{ front: front.trim(), back: back.trim(), area: src.area || "Geral", subject: src.subject || "Geral", tags: [], difficulty: null, image: image ? await resolveImage(image) : null, image_side: side }], "questao");
       toast.success("Flashcard criado");
       onClose();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
@@ -30,6 +34,7 @@ export function QuestionToCard({ src, onClose }: { src: Src; onClose: () => void
       <p className="text-sm font-medium">Novo flashcard desta questão</p>
       <textarea className={inp} rows={3} value={front} onChange={(e) => setFront(e.target.value)} placeholder="Frente" />
       <textarea className={inp} rows={3} value={back} onChange={(e) => setBack(e.target.value)} placeholder="Verso" />
+      <CardImageField image={image} side={side} onChange={(i, sd) => { setImage(i); setSide(sd); }} />
       <select className={inp} value={deck} onChange={(e) => setDeck(e.target.value)}>
         {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         <option value="new">+ Novo baralho</option>
