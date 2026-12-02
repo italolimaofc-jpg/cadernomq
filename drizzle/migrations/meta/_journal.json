@@ -78,6 +78,13 @@
       "when": 1796170421734,
       "tag": "0010_flashcard_image_side",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796172550905,
+      "tag": "0011_ai_usage_guard",
+      "breakpoints": true
     }
   ]
 }

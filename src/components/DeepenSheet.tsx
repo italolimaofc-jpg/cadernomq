@@ -4,16 +4,11 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { deepenChat } from "@/lib/deepen.functions";
 import type { Question } from "@/lib/store";
 import { RichMessage } from "@/components/RichMessage";
+import { useAiSettings } from "@/lib/use-ai-settings";
+import { AiSettings } from "@/components/ByokDialog";
+import { aiErrorMessage } from "@/lib/byok";
+import { Button } from "@/components/ui/button";
 
-type Prov = "caderno" | "gemini" | "openai" | "claude" | "groq" | "openrouter";
-const PROVS: { id: Prov; label: string; ph?: string }[] = [
-  { id: "caderno", label: "IA do Caderno" },
-  { id: "gemini", label: "Google Gemini", ph: "gemini-2.5-flash" },
-  { id: "openai", label: "ChatGPT (OpenAI)", ph: "gpt-4o-mini" },
-  { id: "claude", label: "Claude (Anthropic)", ph: "claude-sonnet-4-5" },
-  { id: "groq", label: "Groq", ph: "llama-3.3-70b-versatile" },
-  { id: "openrouter", label: "OpenRouter", ph: "deepseek/deepseek-chat" },
-];
 type Msg = { role: "user" | "assistant"; content: string };
 
 export function buildPrompt(q: Question) {
@@ -23,9 +18,7 @@ export function buildPrompt(q: Question) {
 
 export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: boolean; onOpenChange: (o: boolean) => void }) {
   const run = useServerFn(deepenChat);
-  const [prov, setProv] = useState<Prov>("caderno");
-  const [keys, setKeys] = useState<Record<string, string>>({});
-  const [models, setModels] = useState<Record<string, string>>({});
+  const ai = useAiSettings();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,16 +29,6 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
   const prompt = buildPrompt(q);
 
   useEffect(() => {
-    try {
-      const s = JSON.parse(localStorage.getItem("deepen-cfg") || "{}");
-      if (s.prov) setProv(s.prov);
-      setKeys(s.keys || {});
-      setModels(s.models || {});
-    } catch { /* ignore */ }
-  }, []);
-  const save = (p: Prov, k: Record<string, string>, m: Record<string, string>) =>
-    localStorage.setItem("deepen-cfg", JSON.stringify({ prov: p, keys: k, models: m }));
-  useEffect(() => {
     const last = msgs[msgs.length - 1];
     if (busy) { end.current?.scrollIntoView({ behavior: "smooth" }); return; }
     if (last?.role === "assistant") lastAi.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -53,21 +36,21 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
 
   const send = async (text: string) => {
     if (!text.trim() || busy) return;
-    if (prov !== "caderno" && !keys[prov]) { setErr("Informe sua chave de API para este provedor."); return; }
+    if (!ai.canUse) { ai.setOpen(true); return; }
     const next: Msg[] = [...msgs, { role: "user", content: text }];
     setMsgs(next); setInput(""); setErr(""); setBusy(true);
     try {
-      const r = await run({ data: { provider: prov, key: keys[prov], model: models[prov] || undefined, messages: next } });
+      const r = await run({ data: { byok: ai.byok, messages: next } });
       setMsgs([...next, { role: "assistant", content: r.text || "(sem resposta)" }]);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Falha ao consultar a IA.");
+      setErr(aiErrorMessage(e));
+      if (e instanceof Error && (e.message.includes("AI_ADMIN_ONLY") || e.message.includes("BYOK_INVALID_KEY"))) ai.setOpen(true);
       setMsgs(msgs);
     } finally { setBusy(false); }
   };
 
   const copy = async () => { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 1500); };
   const enc = encodeURIComponent(prompt);
-  const p = PROVS.find((x) => x.id === prov)!;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -81,29 +64,15 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
           <a className="chip" target="_blank" rel="noreferrer" href={`https://chatgpt.com/?q=${enc}`}>ChatGPT ↗</a>
           <a className="chip" target="_blank" rel="noreferrer" href={`https://claude.ai/new?q=${enc}`}>Claude ↗</a>
           <a className="chip" target="_blank" rel="noreferrer" href="https://gemini.google.com/app" onClick={() => void copy()}>Gemini ↗</a>
-          <button className="chip" onClick={() => void copy()}>{copied ? "Copiado!" : "Copiar prompt"}</button>
+          <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>{copied ? "Copiado!" : "Copiar prompt"}</Button>
         </div>
         <p className="-mt-1 text-xs text-muted-foreground">No Gemini o prompt é copiado: cole na conversa.</p>
 
-        <div className="space-y-2 rounded border border-border p-2">
-          <select className="w-full rounded border border-border bg-background p-2 text-sm" value={prov}
-            onChange={(e) => { const v = e.target.value as Prov; setProv(v); save(v, keys, models); }}>
-            {PROVS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-          </select>
-          {prov !== "caderno" && (
-            <div className="grid grid-cols-2 gap-2">
-              <input type="password" className="rounded border border-border bg-background p-2 text-sm" placeholder="Sua chave de API"
-                value={keys[prov] ?? ""} onChange={(e) => { const k = { ...keys, [prov]: e.target.value }; setKeys(k); save(prov, k, models); }} />
-              <input className="rounded border border-border bg-background p-2 text-sm" placeholder={`Modelo (${p.ph})`}
-                value={models[prov] ?? ""} onChange={(e) => { const m = { ...models, [prov]: e.target.value }; setModels(m); save(prov, keys, m); }} />
-              <p className="col-span-2 text-xs text-muted-foreground">A chave fica salva só neste aparelho.</p>
-            </div>
-          )}
-        </div>
+        <AiSettings settings={ai} />
 
         <div className="flex-1 space-y-3 overflow-y-auto pr-1">
           {msgs.length === 0 && !busy && (
-            <button className="btn-primary w-full" onClick={() => void send(prompt)}>Explicar esta questão</button>
+            <Button className="w-full" disabled={!ai.canUse} onClick={() => void send(prompt)}>Explicar esta questão</Button>
           )}
           {msgs.map((m, i) => (i === 0 && m.role === "user" ? null : (
             m.role === "user"
@@ -119,7 +88,7 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
             <input className="flex-1 rounded border border-border bg-background p-2 text-sm" placeholder="Pergunte algo sobre a questão…"
               value={input} onChange={(e) => setInput(e.target.value)} />
-            <button className="btn-primary" disabled={busy || !input.trim()}>Enviar</button>
+            <Button disabled={busy || !input.trim() || !ai.canUse}>Enviar</Button>
           </form>
         )}
       </SheetContent>

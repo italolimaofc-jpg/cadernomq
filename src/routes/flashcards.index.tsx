@@ -1,3 +1,6 @@
+import { useServerFn } from "@tanstack/react-start";
+import { useAiSettings } from "@/lib/use-ai-settings";
+import { AiSettings } from "@/components/ByokDialog";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -25,6 +28,8 @@ export const Route = createFileRoute("/flashcards/")({
 });
 
 function FlashcardsHome() {
+  const ai = useAiSettings();
+  const generateErrors = useServerFn(generateFlashcardsFromErrors);
   const { ready, decks, cards, createDeck, addCards } = useFlashcards();
   const store = useStore();
   const pub = usePublicBank();
@@ -94,11 +99,11 @@ function FlashcardsHome() {
     setAiSubject(key);
     setAiCards(null);
     try {
-      const cards = await generateFlashcardsFromErrors({ data: { area: agg.area, subject: agg.subject, count: Math.min(10, Math.max(3, agg.wrong.length)), questions: agg.wrong } });
+      const cards = await generateErrors({ data: { area: agg.area, subject: agg.subject, count: Math.min(10, Math.max(3, agg.wrong.length)), questions: agg.wrong, byok: ai.byok } });
       if (!cards.length) throw new Error("A IA não retornou cartões.");
       setAiCards(cards);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao gerar flashcards");
+      ai.reportError(err);
       setAiSubject(null);
     } finally {
       setGenerating(false);
@@ -198,6 +203,7 @@ function FlashcardsHome() {
 
       <section className="space-y-3">
         <p className="font-display text-2xl">Aprenda com seus erros</p>
+        <AiSettings settings={ai} />
         {ranking.length === 0 ? (
           <p className="text-sm text-muted-foreground">Responda questões nos bancos para que eu identifique seus pontos de dificuldade (mínimo de 3 questões por assunto).</p>
         ) : (
@@ -220,7 +226,7 @@ function FlashcardsHome() {
                       <td className="py-2 pr-4">{r.total}</td>
                       <td className="py-2 pr-4"><span className={r.pct < 60 ? "text-primary" : "text-muted-foreground"}>{r.pct}%</span></td>
                       <td className="py-2 text-right">
-                        <button type="button" className="chip" disabled={generating} onClick={() => genFromErrors(key)}>
+                        <button type="button" className="chip" disabled={generating || !ai.canUse} onClick={() => genFromErrors(key)}>
                           {generating && aiSubject === key ? "Gerando…" : "Gerar flashcards sobre minhas dificuldades"}
                         </button>
                       </td>

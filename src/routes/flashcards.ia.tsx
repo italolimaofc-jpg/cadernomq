@@ -1,3 +1,6 @@
+import { useServerFn } from "@tanstack/react-start";
+import { useAiSettings } from "@/lib/use-ai-settings";
+import { AiSettings } from "@/components/ByokDialog";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -40,6 +43,8 @@ async function fileToText(file: File, onProgress: (p: number) => void): Promise<
 }
 
 function GerarIA() {
+  const ai = useAiSettings();
+  const generateCards = useServerFn(generateFlashcards);
   const { decks, createDeck, addCards } = useFlashcards();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState<string | null>(null);
@@ -74,11 +79,11 @@ function GerarIA() {
     if (!area.trim() || !subject.trim()) { toast.error("Informe a disciplina e o assunto."); return; }
     setGenerating(true);
     try {
-      const out = await generateFlashcards({ data: { text, count, level, area: area.trim(), subject: subject.trim() } });
+      const out = await generateCards({ data: { text, count, level, area: area.trim(), subject: subject.trim(), byok: ai.byok } });
       if (!out.length) throw new Error("A IA não retornou cartões.");
       setCards(out);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao gerar");
+      ai.reportError(err);
     } finally {
       setGenerating(false);
     }
@@ -89,6 +94,7 @@ function GerarIA() {
       <h1 className="font-display text-5xl">Gerar com IA</h1>
       <p className="text-muted-foreground">Envie um PDF, DOCX ou TXT e transforme o conteúdo em flashcards.</p>
 
+      <AiSettings settings={ai} />
       <div className="paper-card space-y-4 p-6">
         <input ref={input} type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
         <button type="button" className="btn-primary" onClick={() => input.current?.click()}>Selecionar documento</button>
@@ -127,7 +133,7 @@ function GerarIA() {
                 ))}
               </div>
             </div>
-            <button type="button" className="btn-primary" disabled={generating} onClick={generate}>{generating ? "Gerando…" : "Gerar flashcards"}</button>
+            <button type="button" className="btn-primary" disabled={generating || !ai.canUse} onClick={generate}>{generating ? "Gerando…" : "Gerar flashcards"}</button>
           </>
         )}
       </div>

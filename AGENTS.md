@@ -19,3 +19,7 @@
 - Question shuffling stores an ID order separately from answers and resets navigation; this keeps progress intact and the order stable during grading.
 - Mobile question pagers render in a body portal with a single visible-list owner; this avoids transformed ancestors and overlapping grouped-list controls.
 - Flashcard reviews update local state first and persist in the background with retries, because study must never wait for the network.
+
+- All AI entrypoints use authenticated server functions and a shared server-only runner with an atomic database usage reservation before inference; role checks and quotas must never depend on client flags.
+- BYOK settings are account-scoped browser storage, sent only per invocation to fixed provider endpoints and never persisted or logged server-side; provider errors must be sanitized to avoid leaking credentials.
+- PDF question extraction runs sequential batches of at most 25 pages; Gemini receives PDF bytes for scanned pages while other providers receive client-extracted text, preserving global page numbers.

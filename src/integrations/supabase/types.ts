@@ -14,6 +14,31 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_usage: {
+        Row: {
+          created_at: string
+          fn: string
+          id: string
+          source: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          fn: string
+          id?: string
+          source: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          fn?: string
+          id?: string
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       flashcard_decks: {
         Row: {
           area: string
@@ -401,6 +426,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      reserve_ai_usage: {
+        Args: { _fn: string; _source: string }
+        Returns: string
       }
     }
     Enums: {

@@ -4,7 +4,11 @@ import { SwipeList } from "@/components/SwipeList";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { extractQuestions } from "@/lib/extract.functions";
-import { pdfToText, renderPages } from "@/lib/pdf";
+import { renderPages } from "@/lib/pdf";
+import { questionPdfBatches } from "@/lib/pdf-batches";
+import { AiSettings } from "@/components/ByokDialog";
+import { useAiSettings } from "@/lib/use-ai-settings";
+import type { ExtractedQuestion } from "@/lib/extract.functions";
 import { uploadImage } from "@/lib/images";
 import { downloadJson, downloadTaxonomy } from "@/lib/export";
 import { filterQuestions, sortQuestions, SORTS, STATUSES, type Sort, type Status } from "@/lib/filters";
@@ -41,6 +45,7 @@ function Index() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const toggle = (id: string, v: boolean) => setSel((p) => { const n = new Set(p); v ? n.add(id) : n.delete(id); return n; });
   const extract = useServerFn(extractQuestions);
+  const ai = useAiSettings();
   const [picked, setPicked] = useState<string[]>([]);
   const [area, setArea] = useState("Todos");
   const [busy, setBusy] = useState<string | null>(null);
@@ -73,7 +78,7 @@ function Index() {
     const m = new Map<string, typeof list>();
     list.forEach((q) => {
       const keys =
-        groupBy === "pdf" ? [q.source] : groupBy === "etiqueta" ? (tags[q.id]?.length ? tags[q.id]! : ["Sem etiqueta"]) : groupBy === "area" ? [q.area] : [q.subject];
+        groupBy === "pdf" ? [q.source] : groupBy === "etiqueta" ? (tags[q.id]?.length ? tags[q.id] ?? [] : ["Sem etiqueta"]) : groupBy === "area" ? [q.area] : [q.subject];
       keys.forEach((k) => m.set(k, [...(m.get(k) ?? []), q]));
     });
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -85,27 +90,29 @@ function Index() {
     try {
       setBusy("Lendo o PDF…");
       setProgress(0);
-      const text = await pdfToText(file, (p) => setProgress(p * 25));
-      if (text.length < 20) throw new Error("Não encontramos texto neste PDF (talvez seja escaneado).");
-      setBusy("Identificando as questões… isso pode levar um minuto.");
-      // AI step has no real progress signal: ease toward 95% until it finishes.
-      const timer = setInterval(() => setProgress((p) => p + (95 - p) * 0.04), 500);
-      const qs = await extract({ data: { text: text.slice(0, 200_000) } }).finally(() => clearInterval(timer));
+      const batches = await questionPdfBatches(file, ai.byok?.provider, (p) => setProgress(p * 25));
+      const qs: ExtractedQuestion[] = [];
+      for (const [i, batch] of batches.entries()) {
+        setBusy(`Identificando questões · lote ${i + 1} de ${batches.length}…`);
+        const timer = setInterval(() => setProgress((p) => p + (25 + 70 * (i + 1) / batches.length - p) * 0.04), 500);
+        try { qs.push(...await extract({ data: { ...batch, byok: ai.byok } })); }
+        finally { clearInterval(timer); }
+      }
       setProgress(100);
       if (!qs.length) throw new Error("Nenhuma questão encontrada no PDF.");
       const pageUrls = new Map<number, string>();
       if (withImages) {
-        const pages = [...new Set(qs.filter((q) => q.hasImage && q.page).map((q) => q.page!))];
+        const pages = [...new Set(qs.flatMap((q) => q.hasImage && q.page ? [q.page] : []))];
         if (pages.length) {
           setBusy("Salvando as imagens das páginas…");
           const blobs = await renderPages(file, pages);
           for (const [n, b] of blobs) pageUrls.set(n, await uploadImage(b));
         }
       }
-      const r = await addQuestions(qs.map(({ page, hasImage, ...q }) => ({ ...q, images: hasImage && page && pageUrls.has(page) ? [pageUrls.get(page)!] : [] })), file.name);
+      const r = await addQuestions(qs.map(({ page, hasImage, ...q }) => { const image = page ? pageUrls.get(page) : null; return { ...q, images: hasImage && image ? [image] : [] }; }), file.name);
       toast.success(`${r.added} questões adicionadas${r.skipped ? `; ${r.skipped} repetidas ignoradas` : ""}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Erro ao processar");
+      ai.reportError(e);
     } finally {
       setBusy(null);
       if (input.current) input.current.value = "";
@@ -126,9 +133,10 @@ function Index() {
         </div>
         <div className="paper-card flex flex-col gap-3 p-6">
           <input ref={input} type="file" accept="application/pdf" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
-          <button className="btn-primary" disabled={!!busy} onClick={() => input.current?.click()}>
+          <button className="btn-primary" disabled={!!busy || !ai.canUse} onClick={() => input.current?.click()}>
             {busy ? "Processando…" : "Enviar PDF"}
           </button>
+          <AiSettings settings={ai} />
           <div className="flex flex-wrap gap-2 text-xs">
             <button className={cn("chip", !withImages && "chip-active")} onClick={() => setWithImages(false)}>Só texto</button>
             <button className={cn("chip", withImages && "chip-active")} onClick={() => setWithImages(true)}>Com imagens</button>
