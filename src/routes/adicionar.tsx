@@ -8,6 +8,8 @@ import { useStore } from "@/lib/store";
 import { InsertTableButton } from "@/components/RichText";
 import { ImagePicker } from "@/components/ImagePicker";
 import PROMPT from "@/assets/prompt-json-import.txt?raw";
+import { AiSettings } from "@/components/ByokDialog";
+import { useAiSettings } from "@/lib/use-ai-settings";
 
 export const Route = createFileRoute("/adicionar")({
   head: () => ({
@@ -24,6 +26,7 @@ export const Route = createFileRoute("/adicionar")({
 });
 
 function Adicionar() {
+  const ai = useAiSettings();
   const { addQuestions, questions } = useStore();
   const [subject, setSubject] = useState("");
   const [area, setArea] = useState("");
@@ -62,6 +65,7 @@ function Adicionar() {
   return (
     <form onSubmit={save} className="mx-auto max-w-2xl space-y-6">
       <h1 className="font-display text-5xl">Adicionar questão</h1>
+      <AiSettings settings={ai} />
       <JsonImporter existing={questions} onImport={(items, name) => addQuestions(items, name)} />
       <div className="paper-card space-y-3 p-6">
         <div className="flex items-center justify-between gap-3">
