@@ -106,6 +106,13 @@
       "when": 1796173213095,
       "tag": "0014_indexed_bank_filter_path",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796260015759,
+      "tag": "0015_summaries",
+      "breakpoints": true
     }
   ]
 }

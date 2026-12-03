@@ -381,6 +381,43 @@ export type Database = {
         }
         Relationships: []
       }
+      summaries: {
+        Row: {
+          area: string
+          content: string
+          created_at: string
+          id: string
+          is_public: boolean
+          subject: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          area: string
+          content?: string
+          created_at?: string
+          id?: string
+          is_public?: boolean
+          subject: string
+          title: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          area?: string
+          content?: string
+          created_at?: string
+          id?: string
+          is_public?: boolean
+          subject?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_answers: {
         Row: {
           answered_at: string
@@ -445,6 +482,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      fork_summary: { Args: { p_summary_id: string }; Returns: string }
       get_public_filter_meta: {
         Args: Record<PropertyKey, never>
         Returns: Json

@@ -159,11 +159,13 @@ export function SubjectFilter({
   value = "Todos",
   multi,
   onChange,
+  counts,
 }: {
   subjects: string[];
   value?: string;
   multi?: string[];
   onChange: (s: string) => void;
+  counts?: Record<string, number>;
 }) {
   const [query, setQuery] = useState("");
   const LIMIT = 6, MAX = 15;
@@ -177,6 +179,13 @@ export function SubjectFilter({
   const isOn = (s: string) => active.some((a) => normKey(a) === normKey(s));
   const shown = [...matches, ...active.filter((a) => !matches.some((m) => normKey(m) === normKey(a)))];
   const extra = found.length - matches.length;
+  // Soma contagens de grafias que diferem só por caixa/acento (mesma regra do dedupe).
+  const countByKey = new Map<string, number>();
+  if (counts) for (const [k, n] of Object.entries(counts)) countByKey.set(normKey(k), (countByKey.get(normKey(k)) ?? 0) + n);
+  const label = (s: string) => {
+    const n = counts && s !== "Todos" ? countByKey.get(normKey(s)) : undefined;
+    return n === undefined ? s : `${s} (${n.toLocaleString("pt-BR")})`;
+  };
   return (
     <div className="flex flex-wrap items-center gap-2">
       {["Todos", ...shown].map((s) => (
@@ -185,7 +194,7 @@ export function SubjectFilter({
           onClick={() => onChange(s)}
           className={cn("chip", (s === "Todos" ? !active.length : isOn(s)) && "chip-active")}
         >
-          {s}
+          {label(s)}
         </button>
       ))}
       {subjects.length > LIMIT && (

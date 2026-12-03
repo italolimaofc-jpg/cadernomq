@@ -95,6 +95,15 @@ function BancoPublico() {
   const handleShuffle = () => { setGroupBy('nenhum'); update({ sort: 'random', seed: crypto.randomUUID() }); };
   const go = (p: number) => { update({ page: Math.min(Math.max(p, 0), pages - 1) }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const metaValues = (kind: string) => [...new Set(bank.meta.filter(m => m.kind === kind && (kind !== 'subject' || !area.length || area.includes(m.parent))).map(m => m.value))].sort();
+  const metaCounts = (kind: string): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const m of bank.meta) {
+      if (m.kind !== kind) continue;
+      if (kind === 'subject' && area.length && !area.includes(m.parent)) continue;
+      out[m.value] = (out[m.value] ?? 0) + Number(m.n);
+    }
+    return out;
+  };
   const pager = pages > 1 && <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
     <Button variant="outline" size="sm" disabled={cur === 0 || bank.isFetching} onClick={() => go(cur - 1)}>← Anterior</Button>
     <label className="flex items-center gap-2">Página <input aria-label="Página" type="number" min={1} max={pages} value={cur + 1} className="tag-input w-20" onChange={e => go(Number(e.target.value) - 1)} /> de {pages}</label>
@@ -135,7 +144,7 @@ function BancoPublico() {
         top={<input className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />}>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Área</p>
-          <SubjectFilter subjects={metaValues("area")} multi={area} onChange={(v) => { toggleField("area", v); }} />
+          <SubjectFilter subjects={metaValues("area")} multi={area} counts={metaCounts("area")} onChange={(v) => { toggleField("area", v); }} />
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Tipo</p>
@@ -143,15 +152,15 @@ function BancoPublico() {
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
-          <SubjectFilter subjects={metaValues("subject")} multi={subject} onChange={v => toggleField("subject", v)} />
+          <SubjectFilter subjects={metaValues("subject")} multi={subject} counts={metaCounts("subject")} onChange={v => toggleField("subject", v)} />
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Instituição</p>
-          <SubjectFilter subjects={metaValues("institution")} multi={banca} onChange={v => toggleField("banca", v)} />
+          <SubjectFilter subjects={metaValues("institution")} multi={banca} counts={metaCounts("institution")} onChange={v => toggleField("banca", v)} />
         </div>
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Ano</p>
-          <SubjectFilter subjects={metaValues("ano").reverse()} multi={ano} onChange={v => toggleField("ano", v)} />
+          <SubjectFilter subjects={metaValues("ano").reverse()} multi={ano} counts={metaCounts("ano")} onChange={v => toggleField("ano", v)} />
         </div>
         <div className="flex flex-wrap gap-2">
           {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => update({ status: s })}>{s}</button>)}
