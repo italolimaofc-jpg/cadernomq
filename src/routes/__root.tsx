@@ -28,6 +28,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthForm } from "@/components/AuthForm";
 import { ReturnToApp } from "@/components/ReturnToApp";
 import { NativeRuntime } from "@/components/NativeRuntime";
+import { TutorialDialog, OPEN_TUTORIAL_EVENT } from "@/components/TutorialDialog";
 import { useStore } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -175,6 +176,7 @@ function RootComponent() {
                 <Link to="/simulado" className="nav-link">Simulado</Link>
                 <Link to="/flashcards" className="nav-link">Flashcards</Link>
                 <Link to="/area-estudo" className="nav-link">Área de Estudo</Link>
+                <Link to="/comunidade" className="nav-link">Comunidade</Link>
                 <Link to="/painel" className="nav-link tab-extra">Painel</Link>
                 {session.user.email?.toLowerCase() === OWNER_EMAIL && <Link to="/admins" className="nav-link tab-extra">Admins</Link>}
               </div>
@@ -201,6 +203,12 @@ function RootComponent() {
                         <Link to="/relatos">Erros reportados</Link>
                       </DropdownMenuItem>
                     )}
+                    <DropdownMenuItem asChild className="cursor-pointer rounded-lg px-3 py-2.5">
+                      <Link to="/comunidade">Comunidade</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="cursor-pointer rounded-lg px-3 py-2.5" onSelect={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}>
+                      Guia do Usuário / Tutorial
+                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem className="cursor-pointer rounded-lg px-3 py-2.5" onSelect={() => void switchAccount()}>
                       Trocar conta
@@ -229,7 +237,7 @@ function RootComponent() {
             <Link to="/simulado" className="bn-item"><Target /><span>Simulado</span></Link>
           </nav>
         )}
-        {isCallback ? <Outlet /> : !ready ? <p className="py-16 text-center text-muted-foreground">Carregando…</p> : session ? <><ReturnToApp /><Outlet /></> : <AuthForm />}
+        {isCallback ? <Outlet /> : !ready ? <p className="py-16 text-center text-muted-foreground">Carregando…</p> : session ? <><ReturnToApp /><TutorialDialog /><Outlet /></> : <AuthForm />}
       </div>
       <Toaster richColors position="top-center" />
     </QueryClientProvider>

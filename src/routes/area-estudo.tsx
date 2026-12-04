@@ -51,7 +51,7 @@ function AreaEstudo() {
   const load = useCallback(async () => {
     const [s, d, m] = await Promise.all([
       supabase.from("summaries").select("*").order("title"),
-      supabase.from("flashcard_decks").select("id,name,description,area,subject").order("name"),
+      supabase.from("flashcard_decks").select("id,name,description,area,subject").eq("user_id", userId ?? "").order("name"),
       supabase.rpc("get_public_filter_meta"),
     ]);
     setSummaries((s.data ?? []) as Summary[]);

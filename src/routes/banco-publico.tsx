@@ -17,6 +17,7 @@ import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
 import { QuestionToCard } from "@/components/QuestionToCard";
+import { DuplicateChecker } from "@/components/DuplicateChecker";
 
 
 export const Route = createFileRoute("/banco-publico")({
@@ -131,8 +132,9 @@ function BancoPublico() {
           <h1 className="font-display text-5xl">Banco Público</h1>
           <p className="mt-2 text-sm text-muted-foreground">{bank.stats?.total ?? bank.total} questões · {done} respondidas · {right} acertos</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {isAdmin && <button className="btn-primary" onClick={() => setEditing("new")}>Adicionar questão</button>}
+          {isAdmin && <DuplicateChecker onDone={() => setRound((r) => r + 1)} />}
           {done > 0 && <button className="chip" onClick={() => { if (confirm("Apagar todo o seu progresso no banco público?")) { void bank.reset(); setRound((r) => r + 1); } }}>Resetar progresso</button>}
         </div>
       </div>

@@ -64,6 +64,7 @@ function DeckPage() {
           <Link to="/flashcards/estudar/$deckId" params={{ deckId }} className="btn-primary">Estudar{dueN ? ` (${dueN})` : ""}</Link>
           <button type="button" className="chip" onClick={() => setEditingDeck((v) => !v)}>Editar</button>
           <button type="button" className="chip" onClick={() => duplicateDeck(deck.id).then(() => toast.success("Baralho duplicado"), (e) => toast.error(e.message))}>Duplicar</button>
+          <button type="button" className="chip" onClick={() => updateDeck(deck.id, { is_public: !deck.is_public }).then(() => toast.success(deck.is_public ? "Baralho agora é privado" : "Baralho publicado na Comunidade"), (e) => toast.error(e.message))}>{deck.is_public ? "Tornar privado" : "Publicar na Comunidade"}</button>
           <button type="button" className="chip" onClick={() => downloadDeckJson(deck.name, deckCards)}>Exportar JSON</button>
           <button type="button" className="chip" onClick={removeDeck}>Excluir</button>
         </div>

@@ -8,6 +8,7 @@ export type Deck = {
   id: string;
   name: string;
   description: string | null;
+  is_public?: boolean;
   area: string;
   subject: string;
   created_at: string;
@@ -47,8 +48,8 @@ function set(p: Partial<State>) {
 async function load(session: Session | null) {
   if (!session) return set({ ready: true, decks: [], cards: [] });
   const [{ data: decks }, { data: cards }] = await Promise.all([
-    supabase.from("flashcard_decks").select("*").order("created_at", { ascending: false }),
-    supabase.from("flashcards").select("*").order("created_at"),
+    supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id).order("created_at", { ascending: false }),
+    supabase.from("flashcards").select("*").eq("user_id", session.user.id).order("created_at"),
   ]);
   set({ ready: true, decks: (decks ?? []) as Deck[], cards: (cards ?? []) as Flashcard[] });
 }
@@ -93,7 +94,7 @@ export function useFlashcards() {
     return data as Deck;
   }, []);
 
-  const updateDeck = useCallback(async (id: string, values: Partial<Pick<Deck, "name" | "description" | "area" | "subject">>) => {
+  const updateDeck = useCallback(async (id: string, values: Partial<Pick<Deck, "name" | "description" | "area" | "subject" | "is_public">>) => {
     const { error } = await supabase.from("flashcard_decks").update(values).eq("id", id);
     if (error) throw new Error("Não foi possível salvar o baralho.");
     set({ decks: state.decks.map((d) => (d.id === id ? { ...d, ...values } : d)) });

@@ -42,9 +42,13 @@ export type Database = {
       flashcard_decks: {
         Row: {
           area: string
+          copies_count: number
           created_at: string
           description: string | null
+          forked_from_id: string | null
           id: string
+          is_public: boolean
+          likes_count: number
           name: string
           subject: string
           user_id: string
@@ -52,23 +56,39 @@ export type Database = {
         ComputedFields: never
         Insert: {
           area?: string
+          copies_count?: number
           created_at?: string
           description?: string | null
+          forked_from_id?: string | null
           id?: string
+          is_public?: boolean
+          likes_count?: number
           name: string
           subject?: string
           user_id?: string
         }
         Update: {
           area?: string
+          copies_count?: number
           created_at?: string
           description?: string | null
+          forked_from_id?: string | null
           id?: string
+          is_public?: boolean
+          likes_count?: number
           name?: string
           subject?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "flashcard_decks_forked_from_id_fkey"
+            columns: ["forked_from_id"]
+            isOneToOne: false
+            referencedRelation: "flashcard_decks"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       flashcard_reviews: {
         Row: {
@@ -482,6 +502,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      community_authors: {
+        Args: { p_ids: string[] }
+        Returns: {
+          display_name: string
+          id: string
+        }[]
+      }
+      find_public_duplicate_groups: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          duplicates: number
+          keep_id: string
+          remove_ids: string[]
+          statement: string
+        }[]
+      }
+      fork_deck: { Args: { target_deck_id: string }; Returns: string }
       fork_summary: { Args: { p_summary_id: string }; Returns: string }
       get_public_filter_meta: {
         Args: Record<PropertyKey, never>
