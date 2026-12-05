@@ -2,16 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Database } from '@/integrations/supabase/types';
 import { PAGE_SIZE, parsePublicSearch, cleanSearch, type PublicFilters, type BankStats } from './public-query';
-import { publicTagArrayFilter } from "./public-tags";
+import { isMissingPublicTagSchema, PUBLIC_TAGS_UNAVAILABLE, publicTagArrayFilter } from "./public-tags";
 import { getReviewCfg, nextStreak } from "./review";
 import { supabase } from "@/integrations/supabase/client";
 import { pushHist, grade, questionType, TIPO_DB, useStore, type Attempt, type Question } from "./store";
 
 export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string; tags: string[] };
-export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo">;
+export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo" | "tags"> & { tags?: string[] };
 
 type Meta = { kind: string; value: string; parent: string; n: number };
-type DbRow = Database['public']['Tables']['public_questions']['Row'];
+type DbRow = Omit<Database['public']['Tables']['public_questions']['Row'], 'tags' | 'tag_keys'> & { tags?: string[] };
 type AnswerRow = Database['public']['Tables']['user_answers']['Row'];
 export function mapPublicQuestion(r: DbRow): PublicQuestion {
   return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation, images: r.images ?? [], instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo, tags: r.tags ?? [] };
@@ -22,8 +22,8 @@ function mapAttempt(a: AnswerRow): Attempt {
 export type PublicPage = { questions: PublicQuestion[]; attempts: Record<string, Attempt>; total: number };
 export async function fetchPublicPage(filters: PublicFilters): Promise<PublicPage> {
   if (filters.status === 'Todas' && filters.sort !== 'random' && filters.sort !== 'resp') {
-    const columns: string = 'id,created_by,area,subject,statement,options,answer,explanation,banca,ano,images,created_at,instituicao,tipo,institution_filter,tags';
-    let query = supabase.from('public_questions').select(columns, { count: 'exact' });
+    // Read the available columns while the database and frontend versions are rolling out.
+    let query = supabase.from('public_questions').select('*', { count: 'exact' });
     if (filters.area.length) query = query.in('area', filters.area);
     if (filters.subject.length) query = query.in('subject', filters.subject);
     if (filters.banca.length) query = query.in('institution_filter', filters.banca);
@@ -36,6 +36,7 @@ export async function fetchPublicPage(filters: PublicFilters): Promise<PublicPag
     const column = filters.sort.startsWith('ano-') ? 'ano' : filters.sort === 'area' ? 'area' : filters.sort === 'assunto' ? 'subject' : filters.sort === 'instituicao' ? 'institution_filter' : 'created_at';
     query = query.order(column, { ascending: !['padrao', 'ano-desc'].includes(filters.sort), nullsFirst: false }).order('created_at', { ascending: false }).order('id');
     const { data, error, count } = await query.range(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE - 1).returns<DbRow[]>();
+    if (error && filters.tags.length && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
     if (error && error.code !== 'PGRST103') throw new Error('Não foi possível carregar as questões. Tente novamente.');
     const rows = data ?? [];
     const attempts: Record<string, Attempt> = {};
@@ -52,6 +53,7 @@ export async function fetchPublicPage(filters: PublicFilters): Promise<PublicPag
     return { questions: rows.map(mapPublicQuestion), attempts, total };
   }
   // Advanced order/status runs in PostgreSQL. Data API never receives an unbounded bank read.
+  await requirePublicTagFilters(filters.tags);
   const { data, error } = await supabase.rpc('public_questions_page', { p_filters: filters, p_offset: filters.page * PAGE_SIZE, p_limit: PAGE_SIZE });
   if (error) throw new Error('Não foi possível carregar as questões. Tente novamente.');
   const result = data as unknown as { rows: (DbRow & { saved_attempt: AnswerRow | null })[]; total: number };
@@ -67,7 +69,16 @@ export async function fetchQuestionsByIds(ids: string[]): Promise<PublicQuestion
   const byId = new Map((data ?? []).map(r => [r.id, mapPublicQuestion(r)]));
   return ids.flatMap(id => { const q = byId.get(id); return q ? [q] : []; });
 }
+async function requirePublicTagFilters(tags: string[]) {
+  if (!tags.length) return;
+  // Older RPCs accept the JSON filter object and silently ignore unknown keys.
+  const { error } = await supabase.rpc('search_public_tags', { p_limit: 0 });
+  if (!error) return;
+  if (isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
+  throw new Error('Não foi possível verificar o filtro de tags.');
+}
 export async function pickSimulado(filters: PublicFilters, n: number, unanswered = false) {
+  await requirePublicTagFilters(filters.tags);
   const { data, error } = await supabase.rpc('simulado_pick_ids', { p_filters: filters, p_n: Math.min(200, Math.max(1, n)), p_unanswered: unanswered });
   if (error) throw new Error('Não foi possível sortear as questões.');
   return fetchQuestionsByIds(data ?? []);
@@ -79,6 +90,7 @@ export function usePublicSimuladoTotal(filters: PublicFilters, enabled: boolean)
     enabled: !!session && enabled,
     staleTime: 60_000,
     queryFn: async () => {
+      await requirePublicTagFilters(filters.tags);
       const { data, error } = await supabase.rpc('public_questions_page', { p_filters: filters, p_limit: 1 });
       if (error) throw new Error('Não foi possível contar as questões do simulado.');
       return Number((data as { total: number }).total);
@@ -155,8 +167,9 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     });
   }, []);
   const save = useCallback(async (input: PublicInput, id?: string) => {
-    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, tags: input.tags, tipo: TIPO_DB[questionType(input)] };
+    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, ...(input.tags === undefined ? {} : { tags: input.tags }), tipo: TIPO_DB[questionType(input)] };
     const { error } = id ? await supabase.from("public_questions").update(row).eq("id", id) : await supabase.from("public_questions").insert(row);
+    if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
     if (error?.code === "23514" && error.message.includes("tag")) throw new Error(error.message);
     if (error) throw new Error("Não foi possível salvar (apenas administradores podem alterar o banco público).");
     await load();
