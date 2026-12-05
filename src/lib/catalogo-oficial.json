@@ -1,0 +1,141 @@
+{
+  "versao": 1,
+  "areas": [
+    {
+      "nome": "Dermatologia",
+      "aliases": [],
+      "assuntos": [
+        {
+          "nome": "Tumores cutâneos",
+          "aliases": [
+            "Tumores Cutâneos"
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Ginecologia",
+      "aliases": [],
+      "assuntos": [
+        {
+          "nome": "Câncer de endométrio",
+          "aliases": [
+            "Câncer de Endométrio"
+          ]
+        },
+        {
+          "nome": "Síndrome dos ovários policísticos (SOP)",
+          "aliases": [
+            "Síndrome dos Ovários Policísticos (SOP)"
+          ]
+        },
+        {
+          "nome": "SUA e mioma uterino",
+          "aliases": [
+            "SUA e Mioma uterino"
+          ]
+        },
+        {
+          "nome": "Patologias malignas e benignas da vulva",
+          "aliases": [
+            "Patologias benignas e malignas da vulva"
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Pediatria",
+      "aliases": [],
+      "assuntos": [
+        {
+          "nome": "Atresias intestinais",
+          "aliases": [
+            "Atresias Intestinais"
+          ]
+        },
+        {
+          "nome": "Crises febris e Síndromes epilépticas",
+          "aliases": [
+            "Crises febris e síndromes epilépticas"
+          ]
+        },
+        {
+          "nome": "Doença Reumática",
+          "aliases": [
+            "Doença reumática"
+          ]
+        },
+        {
+          "nome": "Estenose hipertrófica do piloro",
+          "aliases": [
+            "Estenose Hipertrófica do Piloro"
+          ]
+        },
+        {
+          "nome": "Gravidez e Parentalidade na adolescência",
+          "aliases": [
+            "Gravidez e parentalidade na adolescência"
+          ]
+        },
+        {
+          "nome": "Obesidade e síndrome metabólica",
+          "aliases": [
+            "Obesidade e Síndrome metabólica"
+          ]
+        },
+        {
+          "nome": "Transtorno do espectro autista (TEA)",
+          "aliases": [
+            "Transtorno do Espectro Autista (TEA)"
+          ]
+        },
+        {
+          "nome": "Infecções do trato urinário (ITU)",
+          "aliases": [
+            "ITU"
+          ]
+        },
+        {
+          "nome": "Transtorno do Déficit de Atenção e Hiperatividade (TDAH)",
+          "aliases": [
+            "TDAH"
+          ]
+        },
+        {
+          "nome": "Meningoencefalites (MGES)",
+          "aliases": [
+            "Meningoencefalites"
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Obstetrícia",
+      "aliases": [],
+      "assuntos": [
+        {
+          "nome": "Ultrassonografia em obstetrícia",
+          "aliases": [
+            "Ultrassom em obstetrícia"
+          ]
+        }
+      ]
+    }
+  ],
+  "instituicoes": [
+    {
+      "nome": "ENARE",
+      "aliases": [
+        "ENARE - Exame Nacional de Residência Médica",
+        "Exame Nacional de Residência Médica - ENARE",
+        "Exame Nacional de Residência Médica EBSERH - ENARE"
+      ]
+    },
+    {
+      "nome": "UNICAMP",
+      "aliases": [
+        "Unicamp"
+      ]
+    }
+  ]
+}
