@@ -2,18 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Database } from '@/integrations/supabase/types';
 import { PAGE_SIZE, parsePublicSearch, cleanSearch, type PublicFilters, type BankStats } from './public-query';
+import { publicTagArrayFilter } from "./public-tags";
 import { getReviewCfg, nextStreak } from "./review";
 import { supabase } from "@/integrations/supabase/client";
 import { pushHist, grade, questionType, TIPO_DB, useStore, type Attempt, type Question } from "./store";
 
-export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string };
+export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string; tags: string[] };
 export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo">;
 
 type Meta = { kind: string; value: string; parent: string; n: number };
 type DbRow = Database['public']['Tables']['public_questions']['Row'];
 type AnswerRow = Database['public']['Tables']['user_answers']['Row'];
 export function mapPublicQuestion(r: DbRow): PublicQuestion {
-  return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation, images: r.images ?? [], instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo };
+  return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation, images: r.images ?? [], instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo, tags: r.tags ?? [] };
 }
 function mapAttempt(a: AnswerRow): Attempt {
   return { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as NonNullable<Attempt['result']> } : {}), ...((a.detail as object | null) ?? {}) };
@@ -21,13 +22,14 @@ function mapAttempt(a: AnswerRow): Attempt {
 export type PublicPage = { questions: PublicQuestion[]; attempts: Record<string, Attempt>; total: number };
 export async function fetchPublicPage(filters: PublicFilters): Promise<PublicPage> {
   if (filters.status === 'Todas' && filters.sort !== 'random' && filters.sort !== 'resp') {
-    const columns: string = 'id,created_by,area,subject,statement,options,answer,explanation,banca,ano,images,created_at,instituicao,tipo,institution_filter';
+    const columns: string = 'id,created_by,area,subject,statement,options,answer,explanation,banca,ano,images,created_at,instituicao,tipo,institution_filter,tags';
     let query = supabase.from('public_questions').select(columns, { count: 'exact' });
     if (filters.area.length) query = query.in('area', filters.area);
     if (filters.subject.length) query = query.in('subject', filters.subject);
     if (filters.banca.length) query = query.in('institution_filter', filters.banca);
     if (filters.ano.length) query = query.in('ano', filters.ano.map(Number));
     if (filters.tipo.length) query = query.in('tipo', filters.tipo);
+    if (filters.tags.length) query = query.contains('tag_keys', publicTagArrayFilter(filters.tags));
     if (filters.q) query = query.eq('id', filters.q);
     const term = cleanSearch(filters.search);
     if (term.length >= 3) query = query.ilike('statement', `%${term}%`);
@@ -70,6 +72,19 @@ export async function pickSimulado(filters: PublicFilters, n: number, unanswered
   if (error) throw new Error('Não foi possível sortear as questões.');
   return fetchQuestionsByIds(data ?? []);
 }
+export function usePublicSimuladoTotal(filters: PublicFilters, enabled: boolean) {
+  const { session } = useStore();
+  return useQuery({
+    queryKey: ['public-page', session?.user.id, 'simulado-total', filters],
+    enabled: !!session && enabled,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('public_questions_page', { p_filters: filters, p_limit: 1 });
+      if (error) throw new Error('Não foi possível contar as questões do simulado.');
+      return Number((data as { total: number }).total);
+    },
+  });
+}
 export function usePublicStats() {
   const { session } = useStore();
   return useQuery({ queryKey: ['public-stats', session?.user.id], enabled: !!session, queryFn: async () => {
@@ -107,7 +122,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     setLocal(prev => { const out = { ...prev }; for (const id of new Set([...Object.keys(attemptsRef.current), ...Object.keys(next.attempts)])) out[id] = next.attempts[id] ?? null; return out; });
     attemptsRef.current = next.attempts;
   };
-  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] })]); }, [qc, uid]);
+  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] })]); }, [qc, uid]);
   useEffect(() => {
     if (!enabled || !uid || !query.data || (filters.page + 1) * PAGE_SIZE >= query.data.total || query.isPlaceholderData) return;
     const next = { ...filters, page: filters.page + 1 };
@@ -140,12 +155,14 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     });
   }, []);
   const save = useCallback(async (input: PublicInput, id?: string) => {
-    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, tipo: TIPO_DB[questionType(input)] };
+    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, tags: input.tags, tipo: TIPO_DB[questionType(input)] };
     const { error } = id ? await supabase.from("public_questions").update(row).eq("id", id) : await supabase.from("public_questions").insert(row);
+    if (error?.code === "23514" && error.message.includes("tag")) throw new Error(error.message);
     if (error) throw new Error("Não foi possível salvar (apenas administradores podem alterar o banco público).");
     await load();
   }, [load]);
   const saveMany = useCallback(async (inputs: PublicInput[]) => {
+    // The public insert trigger applies the same institution aliases as the migration.
     const rows = inputs.map((input) => ({ area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images ?? [], tipo: TIPO_DB[questionType(input)] }));
     for (let i = 0; i < rows.length; i += 100) {
       const { error } = await supabase.from("public_questions").insert(rows.slice(i, i + 100));

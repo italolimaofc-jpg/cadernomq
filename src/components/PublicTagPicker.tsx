@@ -1,0 +1,171 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useStore } from "@/lib/store";
+import {
+  cleanPublicTag,
+  MAX_PUBLIC_TAG_LENGTH,
+  MAX_PUBLIC_TAGS,
+  publicTagKey,
+} from "@/lib/public-tags";
+
+export function PublicTagPicker({
+  tags,
+  onChange,
+  editable = false,
+  disabled = false,
+}: {
+  tags: string[];
+  onChange: (tags: string[]) => void;
+  editable?: boolean;
+  disabled?: boolean;
+}) {
+  const inputId = useId();
+  const { session } = useStore();
+  const [draft, setDraft] = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [term, setTerm] = useState("");
+  const selected = new Set(tags.map(publicTagKey));
+  const atLimit = selected.size >= MAX_PUBLIC_TAGS;
+  const label = cleanPublicTag(draft);
+  const key = publicTagKey(label);
+  const invalidLength = [...label].length > MAX_PUBLIC_TAG_LENGTH;
+  const canAdd = !!key && !selected.has(key) && !invalidLength && !atLimit && !disabled;
+
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(key), 250);
+    return () => clearTimeout(timer);
+  }, [key]);
+
+  const suggestions = useQuery({
+    queryKey: ["public-tags", session?.user.id, term],
+    enabled: !!session && showSuggestions && !atLimit && !disabled && !invalidLength,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase
+        .rpc("search_public_tags", { p_search: term, p_limit: 12 })
+        .abortSignal(signal);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const options = (suggestions.data ?? []).filter((tag) => !selected.has(tag.key));
+
+  function addTag(value: string) {
+    onChange([...tags, value]);
+    setDraft("");
+    setShowSuggestions(false);
+  }
+
+  function addDraft() {
+    if (!canAdd) return;
+    addTag(options.find((tag) => tag.key === key)?.label ?? label);
+  }
+
+  return (
+    <div
+      className="min-w-0 space-y-2"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setShowSuggestions(false);
+      }}
+    >
+      <label htmlFor={inputId} className="block text-sm text-muted-foreground">
+        {editable ? "Tags oficiais" : "Filtrar por tags"}
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          id={inputId}
+          className="field min-w-0 flex-1 basis-40"
+          placeholder={editable ? "Digite ou reutilize uma tag" : "Buscar tags…"}
+          value={draft}
+          disabled={atLimit || disabled}
+          onFocus={() => setShowSuggestions(true)}
+          onClick={() => setShowSuggestions(true)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setShowSuggestions(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && showSuggestions) {
+              e.stopPropagation();
+              setShowSuggestions(false);
+            }
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (editable) addDraft();
+              else if (showSuggestions && term === key && options[0]) addTag(options[0].label);
+            }
+          }}
+        />
+        {editable && (
+          <button type="button" className="chip" disabled={!canAdd} onClick={addDraft}>
+            Adicionar tag
+          </button>
+        )}
+      </div>
+      {atLimit && (
+        <p className="text-xs text-muted-foreground">Limite de {MAX_PUBLIC_TAGS} tags.</p>
+      )}
+      {invalidLength && (
+        <p role="status" className="text-xs text-destructive">
+          Use até {MAX_PUBLIC_TAG_LENGTH} caracteres por tag.
+        </p>
+      )}
+      {!atLimit && !editable && tags.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          A questão deve conter todas as tags selecionadas.
+        </p>
+      )}
+      {showSuggestions &&
+        !atLimit &&
+        !disabled &&
+        !invalidLength &&
+        (suggestions.isError ? (
+          <button type="button" className="chip" onClick={() => void suggestions.refetch()}>
+            Tentar carregar tags novamente
+          </button>
+        ) : term !== key || suggestions.isFetching ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            Buscando tags…
+          </p>
+        ) : options.length > 0 ? (
+          <ul aria-label="Sugestões de tags" className="flex flex-wrap gap-2">
+            {options.map((tag) => (
+              <li key={tag.key} className="max-w-full">
+                <button
+                  type="button"
+                  className="chip max-w-full break-all text-left"
+                  onClick={() => addTag(tag.label)}
+                >
+                  {tag.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p role="status" className="text-xs text-muted-foreground">
+            Nenhuma tag encontrada.
+          </p>
+        ))}
+      {tags.length > 0 && (
+        <ul aria-label="Tags selecionadas" className="flex flex-wrap gap-2">
+          {tags.map((tag) => (
+            <li key={publicTagKey(tag)} className="max-w-full">
+              <button
+                type="button"
+                className="chip chip-active max-w-full break-all text-left"
+                aria-label={`Remover tag ${tag}`}
+                disabled={disabled}
+                onClick={() =>
+                  onChange(tags.filter((value) => publicTagKey(value) !== publicTagKey(tag)))
+                }
+              >
+                {tag} <span aria-hidden="true">×</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

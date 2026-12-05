@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { parsePublicTags } from './public-tags';
 export const PAGE_SIZE = 25;
 export const publicSearchSchema = z.object({
   page: z.coerce.number().int().min(0).catch(0),
   area: z.array(z.string()).catch([]), subject: z.array(z.string()).catch([]),
   banca: z.array(z.string()).catch([]), ano: z.array(z.string()).catch([]), tipo: z.array(z.string()).catch([]),
+  tags: z.array(z.string()).catch([]).transform(parsePublicTags),
   status: z.enum(['Todas', 'Não respondidas', 'Respondidas', 'Acertadas', 'Erradas', 'review']).catch('Todas'),
   sort: z.enum(['padrao', 'ano-desc', 'ano-asc', 'resp', 'instituicao', 'area', 'assunto', 'random']).catch('padrao'),
   search: z.string().catch(''), q: z.string().catch(''), seed: z.string().catch(''), goal: z.number().int().min(1).max(5).catch(1),
