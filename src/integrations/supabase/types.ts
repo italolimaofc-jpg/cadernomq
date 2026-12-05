@@ -239,6 +239,8 @@ export type Database = {
           options: NonNullable<Json>
           statement: string
           subject: string
+          tag_keys: string[]
+          tags: string[]
           tipo: string
         }
         ComputedFields: never
@@ -257,6 +259,8 @@ export type Database = {
           options?: NonNullable<Json>
           statement: string
           subject: string
+          tag_keys?: never
+          tags?: string[]
           tipo?: string
         }
         Update: {
@@ -274,6 +278,8 @@ export type Database = {
           options?: NonNullable<Json>
           statement?: string
           subject?: string
+          tag_keys?: never
+          tags?: string[]
           tipo?: string
         }
         Relationships: []
@@ -549,6 +555,10 @@ export type Database = {
           >
         }
         Returns: boolean
+      }
+      search_public_tags: {
+        Args: { p_search?: string; p_limit?: number }
+        Returns: { label: string; key: string }[]
       }
       simulado_pick_ids: {
         Args: { p_filters?: Json; p_n?: number; p_unanswered?: boolean }

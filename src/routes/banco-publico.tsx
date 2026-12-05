@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
 import { QuestionToCard } from "@/components/QuestionToCard";
 import { DuplicateChecker } from "@/components/DuplicateChecker";
+import { PublicTagPicker } from "@/components/PublicTagPicker";
+import { MAX_PUBLIC_TAGS, publicTagKey } from "@/lib/public-tags";
 
 
 export const Route = createFileRoute("/banco-publico")({
@@ -72,12 +74,18 @@ function BancoPublico() {
   const navigate = Route.useNavigate();
   const bank = usePublicBank(sp);
   const { questions, attempts, isAdmin } = bank;
-  const { area, subject, banca, tipo, ano, status, sort, page } = sp;
+  const { area, subject, banca, tipo, ano, tags, status, sort, page } = sp;
   const update = (patch: Partial<typeof sp>) => { setSel(new Set()); void navigate({ search: prev => ({ ...prev, ...patch, page: patch.page ?? 0 }) }); };
   const toggleField = (field: 'area' | 'subject' | 'banca' | 'tipo' | 'ano', value: string) => {
     const values = sp[field];
     const next = value === 'Todos' ? [] : values.includes(value) ? values.filter(x => x !== value) : [...values, value];
     update({ [field]: next, ...(field === 'area' ? { subject: [] } : {}) });
+  };
+  const selectedTagKeys = new Set(tags.map(publicTagKey));
+  const toggleTag = (tag: string) => {
+    const key = publicTagKey(tag);
+    if (selectedTagKeys.has(key)) update({ tags: tags.filter((value) => publicTagKey(value) !== key) });
+    else if (tags.length < MAX_PUBLIC_TAGS) update({ tags: [...tags, tag] });
   };
   const [search, setSearch] = useState(sp.search);
   useEffect(() => setSearch(sp.search), [sp.search]);
@@ -156,7 +164,7 @@ function BancoPublico() {
       {isAdmin && <JsonImporter title="Importar JSON no Banco Público" existing={questions} onImport={async (items) => { await bank.saveMany(items.map((q) => ({ ...q, images: q.images ?? [] })) as never); }} />}
       {editing === "new" && <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />}
 
-      <FilterPanel className="paper-card grid gap-3 p-4" active={area.length + tipo.length + subject.length + banca.length + ano.length + (status !== STATUS[0] ? 1 : 0)}
+      <FilterPanel className="paper-card grid gap-3 p-4" active={area.length + tipo.length + subject.length + banca.length + ano.length + tags.length + (status !== STATUS[0] ? 1 : 0)}
         top={
           <label className="block text-sm text-muted-foreground">
             Buscar questões
@@ -189,6 +197,7 @@ function BancoPublico() {
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Ano</p>
           <SubjectFilter subjects={metaValues("ano").reverse()} multi={ano} counts={metaCounts("ano")} onChange={v => toggleField("ano", v)} />
         </div>
+        <PublicTagPicker tags={tags} onChange={(tags) => update({ tags })} />
         <div className="flex flex-wrap gap-2">
           {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => update({ status: s })}>{s}</button>)}
         </div>
@@ -261,6 +270,22 @@ function BancoPublico() {
               {isAdmin && <input type="checkbox" aria-label="Selecionar questão" className="h-4 w-4 accent-primary" checked={sel.has(q.id)} onChange={(e) => setSel((p) => { const n = new Set(p); if (e.target.checked) n.add(q.id); else n.delete(q.id); return n; })} />}
               {q.instituicao && <span className="tag">{q.instituicao}</span>}
               {q.ano && <span className="tag">{q.ano}</span>}
+              {q.tags.map((tag) => {
+                const key = publicTagKey(tag);
+                const active = selectedTagKeys.has(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={cn("chip max-w-full break-all text-left", active && "chip-active")}
+                    aria-pressed={active}
+                    disabled={!active && tags.length >= MAX_PUBLIC_TAGS}
+                    onClick={() => toggleTag(tag)}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
           {a && (
             <span className={cn("tag", a.correct ? "text-success" : "text-destructive")}>
               {a.correct ? "✓ Acertou" : "✗ Errou"}
@@ -300,6 +325,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
   const [texts, setTexts] = useState<string[]>(q && (initType === "Fechadas" || initType === "V/F") ? q.options.map((o) => o.text) : blankFor(initType).texts);
   const [answer, setAnswer] = useState(q?.answer ?? blankFor(initType).answer);
   const [images, setImages] = useState<string[]>(q?.images ?? []);
+  const [tags, setTags] = useState<string[]>(q?.tags ?? []);
   const [busy, setBusy] = useState(false);
   const [card, setCard] = useState(false);
   const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
@@ -312,7 +338,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
       await onSave({
         area: f.area.trim() || "Geral", subject: f.subject.trim(), instituicao: f.instituicao.trim() || null, ano: f.ano ? Number(f.ano) : null,
         statement: f.statement.trim(), answer: built.answer?.toUpperCase() ?? null, explanation: f.explanation.trim() || null,
-        options: built.options, images,
+        options: built.options, images, tags,
       }, q?.id);
       toast.success("Questão salva");
       onClose();
@@ -327,13 +353,14 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
         <input className={inp} placeholder="Instituição" value={f.instituicao} onChange={(e) => setF({ ...f, instituicao: e.target.value })} />
         <input className={inp} placeholder="Ano" inputMode="numeric" value={f.ano} onChange={(e) => setF({ ...f, ano: e.target.value })} />
       </div>
+      <PublicTagPicker tags={tags} onChange={setTags} editable disabled={busy} />
       <textarea className={inp} rows={4} placeholder="Enunciado *" value={f.statement} onChange={(e) => setF({ ...f, statement: e.target.value })} />
       <InsertTableButton onInsert={(t) => setF((x) => ({ ...x, statement: x.statement + t }))} />
       <div><p className="mb-1 text-xs text-muted-foreground">Imagens</p><ImagePicker images={images} onChange={setImages} /></div>
       <TypeFields tipo={tipo} onTipo={setTipo} texts={texts} onTexts={setTexts} answer={answer} onAnswer={setAnswer} />
       <textarea className={inp} rows={3} placeholder={tipo === "Discursivas" ? "Resposta modelo" : "Comentário/explicação (opcional)"} value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
       <InsertTableButton onInsert={(t) => setF((x) => ({ ...x, explanation: x.explanation + t }))} />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button className="btn-primary" disabled={busy} onClick={submit}>{busy ? "Salvando…" : "Salvar"}</button>
         <button className="chip" onClick={onClose}>Cancelar</button>
         <button className="chip" onClick={() => setCard((v) => !v)}>Gerar flashcard</button>
