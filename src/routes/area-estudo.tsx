@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store";
-import { MarkdownView } from "@/components/MarkdownView";
+import { SummaryReader } from "@/components/SummaryReader";
+import { Button } from "@/components/ui/button";
 import { SummaryEditor, type Summary } from "@/components/SummaryEditor";
 import { cn } from "@/lib/utils";
 
@@ -47,18 +48,42 @@ function AreaEstudo() {
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<"new" | "edit" | null>(null);
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const requestId = useRef(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(0); }, 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => { setPage(0); }, [search.area, search.subject]);
 
   const load = useCallback(async () => {
+    if (!userId) return;
+    const request = ++requestId.current;
+    setLoading(true);
+    let summariesQuery = supabase.from("summaries")
+      .select("id,user_id,title,area,subject,content,is_public,created_at,updated_at")
+      .order("title").order("id").range(page * 25, page * 25 + 25);
+    if (search.area) summariesQuery = summariesQuery.eq("area", search.area);
+    if (search.subject) summariesQuery = summariesQuery.eq("subject", search.subject);
+    if (debouncedQuery) summariesQuery = summariesQuery.ilike("title", `%${debouncedQuery.replace(/[%_]/g, "\\$&")}%`);
     const [s, d, m] = await Promise.all([
-      supabase.from("summaries").select("*").order("title"),
+      summariesQuery,
       supabase.from("flashcard_decks").select("id,name,description,area,subject").eq("user_id", userId ?? "").order("name"),
       supabase.rpc("get_public_filter_meta"),
     ]);
-    setSummaries((s.data ?? []) as Summary[]);
+    if (request !== requestId.current) return;
+    if (s.error || d.error || m.error) toast.error("Não foi possível carregar todos os conteúdos. Tente novamente.");
+    setHasMore((s.data?.length ?? 0) > 25);
+    setSummaries((s.data ?? []).slice(0, 25) as Summary[]);
     setDecks((d.data ?? []) as Deck[]);
     setMeta(((m.data ?? []) as MetaRow[]).map((r) => ({ ...r, n: Number(r.n) })));
     setLoading(false);
-  }, []);
+  }, [userId, search.area, search.subject, page, debouncedQuery]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -134,6 +159,8 @@ function AreaEstudo() {
         </label>
       </div>
 
+      {tab === "resumo" && !editing && <input className={sel} aria-label="Buscar resumo por título" placeholder="Buscar resumo por título…" value={query} onChange={(e) => setQuery(e.target.value)} />}
+
       <div className="flex gap-2" role="tablist" aria-label="Tríade do conhecimento">
         {tabs.map((t) => (
           <button
@@ -154,6 +181,7 @@ function AreaEstudo() {
         <div className="min-w-0 space-y-4">
           {editing ? (
             <SummaryEditor
+              key={editing === "edit" ? current?.id : "new"}
               summary={editing === "edit" ? current : null}
               defaultArea={search.area}
               defaultSubject={search.subject}
@@ -171,7 +199,7 @@ function AreaEstudo() {
                     ))}
                   </select>
                 )}
-                <button className="chip min-h-10" onClick={() => setEditing("new")}>+ Novo resumo</button>
+                <Button className="min-h-10" onClick={() => setEditing("new")}>+ Novo resumo</Button>
               </div>
 
               {current ? (
@@ -186,18 +214,23 @@ function AreaEstudo() {
                       </div>
                     </div>
                     {isAuthor ? (
-                      <button className="chip min-h-10" onClick={() => setEditing("edit")}>Editar</button>
+                      <Button variant="outline" className="min-h-10" onClick={() => setEditing("edit")}>Editar</Button>
                     ) : (
-                      <button className="chip min-h-10" onClick={() => void fork()}>Copiar para minha conta</button>
+                      <Button variant="outline" className="min-h-10" onClick={() => void fork()}>Copiar para minha conta</Button>
                     )}
                   </header>
-                  <MarkdownView content={current.content} />
+                  <SummaryReader content={current.content} />
                 </article>
               ) : (
                 <p className="py-8 text-center text-muted-foreground">
                   Nenhum resumo para este filtro ainda. Crie o primeiro em “+ Novo resumo”.
                 </p>
               )}
+              {(page > 0 || hasMore) && <div className="flex items-center justify-between gap-2">
+                <Button variant="outline" className="min-h-10" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
+                <span className="text-sm text-muted-foreground">Página {page + 1}</span>
+                <Button variant="outline" className="min-h-10" disabled={!hasMore} onClick={() => setPage((p) => p + 1)}>Próxima</Button>
+              </div>}
             </>
           )}
         </div>

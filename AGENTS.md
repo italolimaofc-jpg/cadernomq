@@ -23,3 +23,5 @@
 - All AI entrypoints use authenticated server functions and a shared server-only runner with an atomic database usage reservation before inference; role checks and quotas must never depend on client flags.
 - BYOK settings are account-scoped browser storage, sent only per invocation to fixed provider endpoints and never persisted or logged server-side; provider errors must be sanitized to avoid leaking credentials.
 - PDF question extraction runs sequential batches of at most 25 pages; Gemini receives PDF bytes for scanned pages while other providers receive client-extracted text, preserving global page numbers.
+- Summary content uses a shared sanitized HTML/legacy-Markdown pipeline, with Tiptap loaded lazily after hydration; this preserves older content and keeps shared summaries safe during SSR.
+- Summary autosave serializes writes and acknowledges only the saved payload; this prevents slower requests from overwriting or marking newer edits as persisted.

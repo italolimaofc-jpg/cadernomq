@@ -1,4 +1,5 @@
 # Versão para celular
+- [ ] Editor rico de resumos: formatação acadêmica, imagens por upload/colar/arrastar, leitura HTML e Markdown segura e salvamento automático serializado; validação essencial.
 - [x] Lote 4: índices, filtros e paginação remotos de 25 questões; sorteio de simulados no banco; revisão paginada e estatísticas agregadas sem carregar o banco inteiro; contadores de questões nos filtros do Banco Público (Área, Assunto por área, Instituição e Ano); testes e validação autenticada.
 - [ ] Lote 5: Área de Estudo e Comunidade (Tríade Resumo + Flashcards + Questões por assunto, editor de resumos, resumos públicos e cópia para a própria conta).
 - [x] Lote 3: chaves próprias na extração, geração e Aprofundar; proteção de créditos para administradores, registro de uso e limite atômico de 300 chamadas por administrador em 24 horas. Geração real como administrador e configurações mobile verificadas; testes de permissões, limite e isolamento de chaves passaram.

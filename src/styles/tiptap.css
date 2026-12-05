@@ -1,0 +1,32 @@
+.summary-prose, .tiptap-editor .tiptap { color: var(--foreground); line-height: 1.75; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.tiptap-editor .tiptap { min-height: 340px; padding: 1rem; outline: none; }
+.tiptap-editor .tiptap:focus-visible { outline: 1px solid var(--ring); outline-offset: -1px; }
+.summary-prose p, .tiptap p { margin: .75rem 0; }
+.summary-prose h1, .tiptap h1 { font-size: 1.875rem; }
+.summary-prose h2, .tiptap h2 { font-size: 1.5rem; }
+.summary-prose h3, .tiptap h3 { font-size: 1.25rem; }
+.summary-prose h1, .summary-prose h2, .summary-prose h3, .tiptap h1, .tiptap h2, .tiptap h3 { font-weight: 700; line-height: 1.3; margin: 1.5rem 0 .75rem; letter-spacing: 0; }
+.summary-prose ul, .tiptap ul { list-style: disc; padding-left: 1.5rem; }
+.summary-prose ol, .tiptap ol { list-style: decimal; padding-left: 1.5rem; }
+.summary-prose blockquote, .tiptap blockquote { border-left: 3px solid var(--primary); padding-left: 1rem; margin: 1rem 0; color: var(--muted-foreground); }
+.summary-prose hr, .tiptap hr { margin: 1.5rem 0; border-color: var(--border); }
+.summary-prose mark, .tiptap mark { background: color-mix(in oklab, var(--warning) 30%, transparent); color: var(--foreground); }
+.summary-prose pre, .tiptap pre { overflow-x: auto; max-width: 100%; background: var(--muted); border-radius: var(--radius); padding: 1rem; white-space: pre; }
+.summary-prose code, .tiptap code { font-family: monospace; background: var(--muted); }
+.summary-prose a, .tiptap a { color: var(--primary); text-decoration: underline; }
+.summary-prose img, .tiptap img { display: block; max-width: 100%; height: auto; margin: 1rem auto; border-radius: var(--radius); }
+.tiptap img.ProseMirror-selectednode { outline: 2px solid var(--ring); }
+.summary-prose table { display: block; max-width: 100%; overflow-x: auto; }
+.tiptap .tableWrapper { overflow-x: auto; max-width: 100%; }
+.summary-prose table, .tiptap table { border-collapse: collapse; margin: 1rem 0; }
+.tiptap table { width: 100%; table-layout: fixed; }
+.summary-prose th, .summary-prose td, .tiptap th, .tiptap td { border: 1px solid var(--border); padding: .5rem .75rem; min-width: 80px; vertical-align: top; }
+.summary-prose th, .tiptap th { background: var(--muted); font-weight: 600; }
+.tiptap td, .tiptap th { position: relative; }
+.tiptap .selectedCell::after { content: ''; position: absolute; inset: 0; background: color-mix(in oklab, var(--primary) 15%, transparent); pointer-events: none; }
+.tiptap .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: 0; width: 4px; background: var(--primary); pointer-events: none; }
+.summary-prose ul[data-type='taskList'], .tiptap ul[data-type='taskList'] { list-style: none; padding-left: 0; }
+.summary-prose li[data-type='taskItem'], .tiptap li[data-type='taskItem'] { display: flex; gap: .75rem; align-items: baseline; }
+.summary-prose li[data-type='taskItem'] > div, .tiptap li[data-type='taskItem'] > div { flex: 1; min-width: 0; }
+.summary-prose input[type='checkbox'], .tiptap input[type='checkbox'] { accent-color: var(--primary); }
+.tiptap .is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; color: var(--muted-foreground); pointer-events: none; height: 0; }
