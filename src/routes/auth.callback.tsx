@@ -61,7 +61,7 @@ function AuthCallback() {
         <p role="alert" className="text-sm text-destructive">{err}</p>
       ) : link ? (
         <>
-          <h1 className="font-display text-3xl">Login concluído!</h1>
+          <h1 className="page-title">Login concluído!</h1>
           <p className="text-sm text-muted-foreground">Toque no botão abaixo para voltar ao aplicativo.</p>
           <a href={link} className="btn-primary block w-full">Abrir no aplicativo</a>
         </>

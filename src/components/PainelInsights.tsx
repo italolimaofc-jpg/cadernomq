@@ -69,7 +69,18 @@ export function PainelInsights({ questions, attempts }: { questions: Question[];
         </div>
         {tl.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Sem respostas neste período.</p> : (
           <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={tl}><XAxis dataKey="data" stroke="var(--muted-foreground)" /><YAxis domain={[0, 100]} unit="%" stroke="var(--muted-foreground)" /><Tooltip {...tip} /><Area type="monotone" dataKey="precisão" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.2} /></AreaChart>
+            <AreaChart data={tl}>
+              <XAxis dataKey="data" stroke="var(--muted-foreground)" />
+              <YAxis domain={[0, 100]} unit="%" stroke="var(--muted-foreground)" />
+              <Tooltip {...tip} />
+              <Area
+                type="monotone"
+                dataKey="precisão"
+                stroke="var(--primary-text)"
+                fill="var(--coral)"
+                fillOpacity={0.2}
+              />
+            </AreaChart>
           </ResponsiveContainer>
         )}
       </div>
@@ -78,7 +89,15 @@ export function PainelInsights({ questions, attempts }: { questions: Question[];
         <div className="paper-card space-y-3 p-4">
           <h2 className="font-display text-2xl">Volume e tempo de estudo</h2>
           <ResponsiveContainer width="100%" height={220}>
-            <ComposedChart data={tl}><XAxis dataKey="data" stroke="var(--muted-foreground)" /><YAxis yAxisId="l" allowDecimals={false} stroke="var(--muted-foreground)" /><YAxis yAxisId="r" orientation="right" unit="m" stroke="var(--muted-foreground)" /><Tooltip {...tip} /><Legend /><Bar yAxisId="l" dataKey="questões" fill="var(--muted-foreground)" /><Line yAxisId="r" type="monotone" dataKey="minutos" stroke="var(--primary)" /></ComposedChart>
+            <ComposedChart data={tl}>
+              <XAxis dataKey="data" stroke="var(--muted-foreground)" />
+              <YAxis yAxisId="l" allowDecimals={false} stroke="var(--muted-foreground)" />
+              <YAxis yAxisId="r" orientation="right" unit="m" stroke="var(--muted-foreground)" />
+              <Tooltip {...tip} />
+              <Legend />
+              <Bar yAxisId="l" dataKey="questões" fill="var(--info-text)" />
+              <Line yAxisId="r" type="monotone" dataKey="minutos" stroke="var(--primary-text)" />
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
       )}
@@ -87,9 +106,30 @@ export function PainelInsights({ questions, attempts }: { questions: Question[];
         <h2 className="font-display text-2xl">Pontos a melhorar</h2>
         {all.length < 3 ? <p className="text-sm text-muted-foreground">Responda mais questões para gerar o diagnóstico (mínimo 3 por assunto).</p> : (
           <div className="grid gap-4 md:grid-cols-2">
-            <DiagCard title="Assuntos críticos" hint={`Menos de ${thr.crit}% de acerto`} rows={d.critical} tone="text-primary" fmt={(r) => `${r.pct}%`} action />
-            <DiagCard title="Em atenção" hint={`Entre ${thr.crit}% e ${thr.att}%`} rows={d.attention} tone="text-primary" fmt={(r) => `${r.pct}%`} action />
-            <DiagCard title="Queda recente" hint="Caiu 15+ pontos nos últimos 15 dias" rows={d.falling} tone="text-primary" fmt={(r) => `${r.old}% → ${r.recent}%`} action />
+            <DiagCard
+              title="Assuntos críticos"
+              hint={`Menos de ${thr.crit}% de acerto`}
+              rows={d.critical}
+              tone="text-destructive"
+              fmt={(r) => `${r.pct}%`}
+              action
+            />
+            <DiagCard
+              title="Em atenção"
+              hint={`Entre ${thr.crit}% e ${thr.att}%`}
+              rows={d.attention}
+              tone="text-warning"
+              fmt={(r) => `${r.pct}%`}
+              action
+            />
+            <DiagCard
+              title="Queda recente"
+              hint="Caiu 15+ pontos nos últimos 15 dias"
+              rows={d.falling}
+              tone="text-destructive"
+              fmt={(r) => `${r.old}% → ${r.recent}%`}
+              action
+            />
             <DiagCard title="Gargalos de tempo" hint="Acerta, mas demora 50% acima da sua média" rows={d.slow} tone="text-foreground" fmt={(r) => fmtPace(r.avg)} />
             <DiagCard title="Pontos fortes" hint={`${thr.strong}% ou mais de acerto`} rows={d.strong} tone="text-success" fmt={(r) => `${r.pct}%`} />
           </div>
@@ -107,7 +147,23 @@ function DiagCard({ title, hint, rows, tone, fmt, action }: { title: string; hin
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum assunto aqui.</p> : (
         <ul className="space-y-1 text-sm">
           {rows.slice(0, 5).map((r) => (
-            <li key={r.name} className="flex justify-between gap-2"><span className="truncate">{r.name} <span className="text-muted-foreground">({r.total})</span></span><span className="flex shrink-0 items-center gap-2"><span className={tone}>{fmt(r)}</span>{action && <Link to="/banco-publico" search={{ assunto: r.name, status: "Erradas" }} className="text-xs text-primary underline">Revisar →</Link>}</span></li>
+            <li key={r.name} className="flex justify-between gap-2">
+              <span className="truncate">
+                {r.name} <span className="text-muted-foreground">({r.total})</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                <span className={tone}>{fmt(r)}</span>
+                {action && (
+                  <Link
+                    to="/banco-publico"
+                    search={{ assunto: r.name, status: "Erradas" }}
+                    className="text-xs text-primary-text underline"
+                  >
+                    Revisar →
+                  </Link>
+                )}
+              </span>
+            </li>
           ))}
         </ul>
       )}

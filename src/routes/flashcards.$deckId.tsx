@@ -38,7 +38,15 @@ function DeckPage() {
   const dueN = deckCards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)).length;
 
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
-  if (!deck) return <p className="py-16 text-center text-muted-foreground">Baralho não encontrado. <Link to="/flashcards" className="text-primary underline">Voltar</Link></p>;
+  if (!deck)
+    return (
+      <p className="py-16 text-center text-muted-foreground">
+        Baralho não encontrado.{" "}
+        <Link to="/flashcards" className="text-primary-text underline">
+          Voltar
+        </Link>
+      </p>
+    );
 
   async function removeDeck() {
     if (!confirm(`Excluir o baralho "${deck!.name}" e seus ${deckCards.length} cartões?`)) return;
@@ -56,7 +64,7 @@ function DeckPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm"><Link to="/flashcards" className="text-muted-foreground hover:text-foreground">← Flashcards</Link></p>
-          <h1 className="font-display text-4xl">{deck.name}</h1>
+          <h1 className="page-title">{deck.name}</h1>
           {deck.description && <p className="mt-1 text-sm text-muted-foreground">{deck.description}</p>}
           <p className="mt-1 text-xs text-muted-foreground">{deck.area} · {deck.subject} · criado em {new Date(deck.created_at).toLocaleDateString("pt-BR")}</p>
         </div>

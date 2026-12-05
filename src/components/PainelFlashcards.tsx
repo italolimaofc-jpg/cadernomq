@@ -61,7 +61,7 @@ export function PainelFlashcards({ questions, attempts, topicStats }: { question
       <div className="flex flex-wrap gap-2">
         {subjects.map((s) => (
           <button key={s.name} className={cn("chip", cur?.name === s.name && "chip-active")} onClick={() => setSel(s.name)}>
-            {s.name} · <span className={s.pct < thr.crit ? "text-primary" : ""}>{s.pct}%</span>
+            {s.name} · <span className={s.pct < thr.crit ? "text-primary-text" : ""}>{s.pct}%</span>
           </button>
         ))}
       </div>

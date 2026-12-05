@@ -88,7 +88,9 @@ function Estudar() {
     return (
       <div className="py-16 text-center">
         <p className="text-muted-foreground">{reviewAll ? "Nenhum cartão para revisar hoje. 🎉" : "Este baralho não tem cartões."}</p>
-        <Link to="/flashcards" className="mt-4 inline-block text-primary underline">Voltar aos flashcards</Link>
+        <Link to="/flashcards" className="mt-4 inline-block text-primary-text underline">
+          Voltar aos flashcards
+        </Link>
       </div>
     );
   }
@@ -120,11 +122,11 @@ function Estudar() {
   const img = card?.image;
   const imgSide = card?.image_side ?? "back";
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm"><Link to="/flashcards" className="text-muted-foreground hover:text-foreground">← Sair da revisão</Link></p>
-          <h1 className="font-display text-3xl">{reviewAll ? "Revisão de hoje" : deck?.name ?? "Estudo"}</h1>
+          <h1 className="page-title">{reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
         </div>
         <div className="flex gap-2">
           <button type="button" className="chip" onClick={() => { setSession(shuffle(queue)); setIdx(0); setFlipped(false); }}>Embaralhar</button>
@@ -144,7 +146,7 @@ function Estudar() {
         <div className="paper-card space-y-3 p-8 text-center">
           <p className="font-display text-3xl">Sessão concluída!</p>
           <p className="text-sm text-muted-foreground">{acertos} dominados · {dificuldades} com dificuldade nesta sessão.</p>
-          <div className="flex justify-center gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             <button type="button" className="chip" onClick={() => { setSession(base); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Estudar novamente</button>
             <Link to="/flashcards" className="btn-primary">Voltar</Link>
           </div>
@@ -167,14 +169,18 @@ function Estudar() {
                 data-instant={instant}
               >
                 <div className="fc-face" aria-hidden={flipped}>
-                  <p className="text-xs uppercase tracking-widest text-muted-foreground">Frente · toque ou Espaço para virar</p>
-                  <p className="whitespace-pre-wrap text-xl leading-relaxed">{card.front}</p>
+                    <p className="text-xs font-semibold text-muted-foreground">
+                      Frente · toque ou Espaço para virar
+                    </p>
+                    <p className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
                   {img && imgSide === "front" && <img src={img} alt="" className="max-h-56 rounded" />}
                   <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                 </div>
                 <div className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
-                  <p className="text-xs uppercase tracking-widest text-muted-foreground">Verso · deslize → sei / ← não sei</p>
-                  <p className="whitespace-pre-wrap text-xl leading-relaxed">{card.back}</p>
+                    <p className="text-xs font-semibold text-primary-text">
+                      Verso · deslize → sei / ← não sei
+                    </p>
+                    <p className="reading max-w-prose whitespace-pre-wrap">{card.back}</p>
                   {img && imgSide === "back" && <img src={img} alt="" className="max-h-56 rounded" />}
                   <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                 </div>
@@ -194,7 +200,7 @@ function Estudar() {
                 <button
                   key={r.id}
                   type="button"
-                  className={`${r.id === "sei" ? "btn-primary" : "chip"} ${pre === r.id ? "ring-3 ring-ring" : ""}`}
+                    className={`${r.id === "sei" ? "chip border-success bg-success-soft text-success" : r.id === "dificil" ? "chip border-warning bg-warning-soft text-warning" : "chip border-destructive bg-destructive-soft text-destructive"} ${pre === r.id ? "ring-3 ring-ring" : ""}`}
                   onClick={() => rate(r.id)}
                 >
                   <span className="mr-1 hidden text-xs opacity-60 sm:inline">{i + 1}</span>{r.label}

@@ -43,7 +43,10 @@ export function DuplicateCleaner<T extends Q>({ questions, keepScore, remove, cl
               {groups.map((g) => (
                 <li key={g.keep.id} className="rounded bg-muted p-2">
                   <p className="line-clamp-2">{g.keep.statement}</p>
-                  <p className="mt-1 text-xs text-muted-foreground"><span className="text-foreground">Mantida: 1</span> · <span className="text-primary">Apagadas: {g.remove.length}</span></p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    <span className="text-foreground">Mantida: 1</span> ·{" "}
+                    <span className="text-destructive">Apagadas: {g.remove.length}</span>
+                  </p>
                 </li>
               ))}
             </ul>

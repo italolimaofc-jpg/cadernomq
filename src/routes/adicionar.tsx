@@ -64,27 +64,39 @@ function Adicionar() {
 
   return (
     <form onSubmit={save} className="mx-auto max-w-2xl space-y-6">
-      <h1 className="font-display text-5xl">Adicionar questão</h1>
+      <h1 className="page-title">Adicionar questão</h1>
       <AiSettings settings={ai} />
       <JsonImporter existing={questions} onImport={(items, name) => addQuestions(items, name)} />
-      <div className="paper-card space-y-3 p-6">
-        <div className="flex items-center justify-between gap-3">
+      <div className="paper-card space-y-3 p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-display text-2xl">Prompt para gerar o JSON com IA</p>
           <button type="button" className="chip" onClick={() => navigator.clipboard.writeText(PROMPT).then(() => toast.success("Prompt copiado"), () => toast.error("Não foi possível copiar"))}>Copiar prompt</button>
         </div>
         <p className="text-sm text-muted-foreground">1. Copie o prompt. 2. Cole numa IA junto com o PDF. 3. Salve a resposta como arquivo .json. 4. Envie acima. Prefira lotes de até 30 questões.</p>
         <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-xs text-muted-foreground">{PROMPT}</pre>
       </div>
-      <p className="font-display text-2xl">Ou cadastre manualmente</p>
-      <div className="paper-card space-y-5 p-6">
+      <h2 className="font-display text-2xl">Cadastro manual</h2>
+      <div className="paper-card space-y-5 p-4 sm:p-6">
         <label className="block">
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Área</span>
-          <input className="tag-input w-full" list="areas" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Cardiologia" />
+          <input
+            className="field"
+            list="areas"
+            value={area}
+            onChange={(e) => setArea(e.target.value)}
+            placeholder="Ex.: Cardiologia"
+          />
           <datalist id="areas">{areas.map((s) => <option key={s} value={s} />)}</datalist>
         </label>
         <label className="block">
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Assunto</span>
-          <input className="tag-input w-full" list="subjects" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Hipertensão arterial" />
+          <input
+            className="field"
+            list="subjects"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder="Ex.: Hipertensão arterial"
+          />
           <datalist id="subjects">{subjects.map((s) => <option key={s} value={s} />)}</datalist>
         </label>
         <label className="block">

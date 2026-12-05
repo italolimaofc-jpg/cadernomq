@@ -78,41 +78,75 @@ function CommunityPage() {
     } finally { setBusy(null); }
   }
 
-  const sel = "min-h-10 w-full min-w-0 rounded border border-border bg-card px-2 text-sm";
+  const sel = "field text-sm";
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-4xl sm:text-5xl">Comunidade</h1>
+        <h1 className="page-title">Comunidade</h1>
         <p className="mt-2 text-sm text-muted-foreground">Resumos e baralhos compartilhados por outros estudantes.</p>
       </div>
       <div className="grid grid-cols-2 gap-2" role="tablist">
         {(["summary", "deck"] as const).map((k) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`min-h-10 rounded-lg border px-2 text-sm ${tab === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`} onClick={() => { setTab(k); setArea(""); setSubject(""); }}>
+          <button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            className={`min-h-11 border-b-2 px-2 text-sm ${tab === k ? "border-ring font-semibold text-foreground" : "border-border text-muted-foreground"}`}
+            onClick={() => {
+              setTab(k);
+              setArea("");
+              setSubject("");
+            }}
+          >
             {k === "summary" ? "Resumos da Comunidade" : "Baralhos da Comunidade"}
           </button>
         ))}
       </div>
       <div className="paper-card grid gap-2 p-3 sm:grid-cols-3">
-        <input className={sel} placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className={sel} value={area} onChange={(e) => { setArea(e.target.value); setSubject(""); }}>
+        <input
+          className={sel}
+          aria-label="Buscar na comunidade"
+          placeholder="Buscar…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select
+          className={sel}
+          aria-label="Área"
+          value={area}
+          onChange={(e) => {
+            setArea(e.target.value);
+            setSubject("");
+          }}
+        >
           <option value="">Todas as áreas</option>{areas.map((a) => <option key={a}>{a}</option>)}
         </select>
-        <select className={sel} value={subject} onChange={(e) => setSubject(e.target.value)}>
+        <select
+          className={sel}
+          aria-label="Assunto"
+          value={subject}
+          onChange={(e) => setSubject(e.target.value)}
+        >
           <option value="">Todos os assuntos</option>{subjects.map((a) => <option key={a}>{a}</option>)}
         </select>
       </div>
-      {loading ? <p className="py-10 text-center text-muted-foreground">Carregando…</p>
-        : !shown.length ? <p className="py-10 text-center text-muted-foreground">Nada compartilhado por aqui ainda.</p>
-        : (
-          <ul className="grid gap-3">
+      {loading ? (
+        <p className="status-panel">Carregando…</p>
+      ) : !shown.length ? (
+        <p className="status-panel">Nada compartilhado por aqui ainda.</p>
+      ) : (
+        <ul className="paper-card divide-y divide-border">
             {shown.map((i) => (
-              <li key={i.id} className="paper-card grid gap-2 p-4">
+            <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="min-w-0">
-                  <h2 className="truncate font-display text-xl">{i.title}</h2>
+                <h2 className="font-display text-xl">{i.title}</h2>
                   <p className="text-xs text-muted-foreground">{authors[i.user_id] ?? "Estudante"} · {i.area} · {i.subject}{i.copies !== null ? ` · ${i.copies} cópia${i.copies === 1 ? "" : "s"}` : ""}</p>
                   {i.extra && <p className="mt-1 line-clamp-2 break-words text-sm text-muted-foreground">{i.extra}</p>}
                 </div>
-                <Button className="min-h-10 justify-self-start" disabled={busy === i.id} onClick={() => void fork(i)}><Copy />Copiar para meu caderno</Button>
+              <Button className="min-h-11" disabled={busy === i.id} onClick={() => void fork(i)}>
+                <Copy />
+                Copiar para meu caderno
+              </Button>
               </li>
             ))}
           </ul>

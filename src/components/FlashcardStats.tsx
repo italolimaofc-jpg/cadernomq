@@ -5,8 +5,8 @@ import type { Flashcard } from "@/lib/flashcards";
 const MASTERY = [
   { k: "dominado", l: "Dominados", c: "var(--success)" },
   { k: "aprendendo", l: "Aprendendo", c: "var(--muted-foreground)" },
-  { k: "dificil", l: "Difíceis", c: "var(--primary)" },
-  { k: "novo", l: "Novos", c: "var(--warning)" },
+  { k: "dificil", l: "Difíceis", c: "var(--destructive)" },
+  { k: "novo", l: "Novos", c: "var(--info-text)" },
 ];
 const tip = { contentStyle: { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--popover-foreground)" }, labelStyle: { color: "var(--muted-foreground)" }, itemStyle: { color: "var(--popover-foreground)" }, cursor: { fill: "var(--muted)", fillOpacity: 0.4 } };
 
@@ -44,13 +44,25 @@ export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
       <div className="paper-card p-4">
         <p className="mb-2 text-xs uppercase tracking-widest text-muted-foreground">Revisões nos próximos 7 dias</p>
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={days}><XAxis dataKey="name" stroke="var(--muted-foreground)" /><YAxis allowDecimals={false} stroke="var(--muted-foreground)" /><Tooltip {...tip} /><Bar dataKey="cartões" fill="var(--primary)" /></BarChart>
+          <BarChart data={days}>
+            <XAxis dataKey="name" stroke="var(--muted-foreground)" />
+            <YAxis allowDecimals={false} stroke="var(--muted-foreground)" />
+            <Tooltip {...tip} />
+            <Bar dataKey="cartões" fill="var(--info-text)" />
+          </BarChart>
         </ResponsiveContainer>
       </div>
       <div className="paper-card p-4 md:col-span-2">
         <p className="mb-2 text-xs uppercase tracking-widest text-muted-foreground">Evolução por disciplina</p>
         <ResponsiveContainer width="100%" height={Math.max(160, areas.length * 40)}>
-          <BarChart data={areas} layout="vertical"><XAxis type="number" allowDecimals={false} stroke="var(--muted-foreground)" /><YAxis type="category" dataKey="name" width={120} stroke="var(--muted-foreground)" /><Tooltip {...tip} /><Legend /><Bar dataKey="total" name="Total" fill="var(--muted-foreground)" /><Bar dataKey="dominados" name="Dominados" fill="var(--primary)" /></BarChart>
+          <BarChart data={areas} layout="vertical">
+            <XAxis type="number" allowDecimals={false} stroke="var(--muted-foreground)" />
+            <YAxis type="category" dataKey="name" width={120} stroke="var(--muted-foreground)" />
+            <Tooltip {...tip} />
+            <Legend />
+            <Bar dataKey="total" name="Total" fill="var(--muted-foreground)" />
+            <Bar dataKey="dominados" name="Dominados" fill="var(--success)" />
+          </BarChart>
         </ResponsiveContainer>
       </div>
     </div>

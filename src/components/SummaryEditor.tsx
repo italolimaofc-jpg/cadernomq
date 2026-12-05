@@ -17,7 +17,7 @@ export type Summary = {
   content: string; is_public: boolean; created_at: string; updated_at: string;
 };
 type Payload = Pick<Summary, "title" | "area" | "subject" | "content" | "is_public">;
-const inp = "min-h-10 w-full min-w-0 rounded border border-border bg-background px-2 py-1.5 text-sm";
+const inp = "field block text-sm";
 
 export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, onDeleted, onCancel }: {
   summary?: Summary | null;
@@ -215,8 +215,12 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
 
   return (
     <section ref={region} role={focusMode ? "dialog" : undefined} aria-modal={focusMode || undefined} aria-labelledby={titleId} onKeyDown={focusKeys}
-      className={focusMode ? "fixed inset-0 z-50 min-w-0 space-y-3 overflow-y-auto overflow-x-hidden bg-background p-4 md:p-8" : "min-w-0 space-y-3"}>
-
+      className={
+        focusMode
+          ? "fixed inset-0 z-50 min-w-0 space-y-3 overflow-y-auto overflow-x-hidden bg-background p-4 md:p-8"
+          : "mx-auto min-w-0 space-y-3"
+      }
+    >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={titleId} className="font-display text-2xl">{summary ? "Editar resumo" : "Novo resumo"}</h2>
         <span className={`flex items-center gap-1 text-xs ${failed ? "text-destructive" : !dirty && !busy && !uploading ? "text-success" : "text-muted-foreground"}`} role="status" aria-live="polite">
@@ -224,21 +228,87 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
           {uploading ? "Enviando imagem…" : busy ? "Salvando…" : failed ? "Falha ao salvar" : dirty ? "Alterações pendentes…" : "Salvo"}
         </span>
       </header>
-      <input aria-label="Título" className={inp} placeholder="Título *" value={title} onChange={(e) => { setTitle(e.target.value); setFailed(false); }} />
+      <label className="block space-y-1 text-sm text-muted-foreground">
+        <span>Título</span>
+        <input
+          className={inp}
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            setFailed(false);
+          }}
+        />
+      </label>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <input aria-label="Área do resumo" className={inp} placeholder="Área *" value={area} onChange={(e) => { setArea(e.target.value); setFailed(false); }} />
-        <input aria-label="Assunto do resumo" className={inp} placeholder="Assunto *" value={subject} onChange={(e) => { setSubject(e.target.value); setFailed(false); }} />
+        <label className="block space-y-1 text-sm text-muted-foreground">
+          <span>Área do resumo</span>
+          <input
+            className={inp}
+            value={area}
+            onChange={(e) => {
+              setArea(e.target.value);
+              setFailed(false);
+            }}
+          />
+        </label>
+        <label className="block space-y-1 text-sm text-muted-foreground">
+          <span>Assunto do resumo</span>
+          <input
+            className={inp}
+            value={subject}
+            onChange={(e) => {
+              setSubject(e.target.value);
+              setFailed(false);
+            }}
+          />
+        </label>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant={!preview ? "secondary" : "ghost"} className="min-h-10" disabled={uploading || importing} onClick={() => setPreview(false)}><Pencil />Editar</Button>
-        <Button type="button" variant={preview ? "secondary" : "ghost"} className="min-h-10" disabled={uploading || importing} onClick={() => setPreview(true)}><BookOpen />Modo leitura</Button>
-        <Button ref={focusButton} type="button" variant="outline" className="min-h-10" aria-pressed={focusMode} onClick={() => setFocusMode((enabled) => !enabled)}>
+        <Button
+          type="button"
+          variant={!preview ? "secondary" : "ghost"}
+          className="min-h-11"
+          disabled={uploading || importing}
+          onClick={() => setPreview(false)}
+        >
+          <Pencil />
+          Editar
+        </Button>
+        <Button
+          type="button"
+          variant={preview ? "secondary" : "ghost"}
+          className="min-h-11"
+          disabled={uploading || importing}
+          onClick={() => setPreview(true)}
+        >
+          <BookOpen />
+          Modo leitura
+        </Button>
+        <Button
+          ref={focusButton}
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          aria-pressed={focusMode}
+          onClick={() => setFocusMode((enabled) => !enabled)}
+        >
           {focusMode ? <Minimize2 /> : <Maximize2 />}{focusMode ? "Sair da tela cheia" : "Tela cheia"}
         </Button>
-        <Button type="button" variant="outline" className="min-h-10" disabled={preview || uploading || importing} onClick={() => importInput.current?.click()}>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          disabled={preview || uploading || importing}
+          onClick={() => importInput.current?.click()}
+        >
           <FileInput />Importar PDF
         </Button>
-        <Button type="button" variant="outline" className="min-h-10" aria-pressed={!!pdf} onClick={() => {
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          aria-pressed={!!pdf}
+          onClick={() => {
           if (pdf) { setPdf(null); setPane("summary"); }
           else splitInput.current?.click();
         }}><PanelsTopLeft />{pdf ? "Fechar modo dividido" : "Modo dividido com PDF"}</Button>
@@ -265,9 +335,23 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
             (next === "pdf" ? pdfTab : summaryTab).current?.focus();
           }}>
             <Button ref={pdfTab} id={`${titleId}-pdf-tab`} role="tab" aria-controls={`${titleId}-pdf-panel`} aria-selected={pane === "pdf"}
-              tabIndex={pane === "pdf" ? 0 : -1} type="button" className="min-h-10" variant={pane === "pdf" ? "secondary" : "outline"} onClick={() => setPane("pdf")}>PDF</Button>
+              tabIndex={pane === "pdf" ? 0 : -1}
+              type="button"
+              className="min-h-11"
+              variant={pane === "pdf" ? "secondary" : "outline"}
+              onClick={() => setPane("pdf")}
+            >
+              PDF
+            </Button>
             <Button ref={summaryTab} id={`${titleId}-summary-tab`} role="tab" aria-controls={`${titleId}-summary-panel`} aria-selected={pane === "summary"}
-              tabIndex={pane === "summary" ? 0 : -1} type="button" className="min-h-10" variant={pane === "summary" ? "secondary" : "outline"} onClick={() => setPane("summary")}>Resumo</Button>
+              tabIndex={pane === "summary" ? 0 : -1}
+              type="button"
+              className="min-h-11"
+              variant={pane === "summary" ? "secondary" : "outline"}
+              onClick={() => setPane("summary")}
+            >
+              Resumo
+            </Button>
           </div>
           <label className="hidden min-h-10 items-center gap-2 text-sm text-muted-foreground md:flex">
             Largura do leitor
@@ -299,8 +383,22 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
         Tornar público (outros usuários poderão ler e copiar)
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button className="min-h-10" disabled={busy || uploading || importing} onClick={() => void finish()}><Save />Salvar</Button>
-        <Button variant="outline" className="min-h-10" disabled={busy || uploading || importing} onClick={() => void back()}>Voltar à leitura</Button>
+        <Button
+          className="min-h-11"
+          disabled={busy || uploading || importing}
+          onClick={() => void finish()}
+        >
+          <Save />
+          Salvar
+        </Button>
+        <Button
+          variant="outline"
+          className="min-h-11"
+          disabled={busy || uploading || importing}
+          onClick={() => void back()}
+        >
+          Voltar à leitura
+        </Button>
         {summary && <Button variant="ghost" className="min-h-10 text-destructive" disabled={busy || uploading || importing} onClick={() => void remove()}><Trash2 />Excluir</Button>}
       </div>
     </section>

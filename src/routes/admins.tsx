@@ -34,7 +34,7 @@ function Admins() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-5xl">Administradores</h1>
+      <h1 className="page-title">Administradores</h1>
       <form className="paper-card flex flex-wrap gap-2 p-4" onSubmit={async (e) => {
         e.preventDefault(); setBusy(true);
         try { await add({ data: { email } }); toast.success("Administrador adicionado"); setEmail(""); await load(); }
@@ -49,8 +49,10 @@ function Admins() {
           <li key={a.id} className="flex items-center justify-between p-3 text-sm">
             <span>{a.email}</span>
             {a.email.toLowerCase() !== OWNER_EMAIL && (
-              <button className="text-primary underline" onClick={async () => {
-                if (!confirm(`Remover ${a.email} dos administradores?`)) return;
+              <button
+                className="text-primary-text underline"
+                onClick={async () => {
+                  if (!confirm(`Remover ${a.email} dos administradores?`)) return;
                 try { await rm({ data: { id: a.id } }); await load(); } catch (e) { toast.error(e instanceof Error ? e.message : "Erro"); }
               }}>Remover</button>
             )}
