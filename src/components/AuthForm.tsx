@@ -82,7 +82,7 @@ export function AuthForm() {
   return (
     <div className="mx-auto max-w-sm space-y-6 py-10">
       <div>
-        <h1 className="font-display text-4xl">{mode === "entrar" ? "Entrar" : "Criar conta"}</h1>
+        <h1 className="page-title">{mode === "entrar" ? "Entrar" : "Criar conta"}</h1>
         <p className="mt-2 text-sm text-muted-foreground">Suas questões, erros e comentários ficam salvos na sua conta.</p>
       </div>
       <div className="paper-card space-y-4 p-6">

@@ -4,12 +4,17 @@ import remarkGfm from "remark-gfm";
 /** Markdown seguro (HTML cru é ignorado) com tabelas rolando dentro do próprio bloco. */
 export function MarkdownView({ content }: { content: string }) {
   return (
-    <div className="min-w-0 max-w-full space-y-3 break-words text-[0.95rem] leading-relaxed [&_a]:text-primary [&_a]:underline [&_h1]:font-display [&_h1]:text-2xl [&_h2]:font-display [&_h2]:text-xl [&_h3]:font-semibold [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground">
+    <div className="reading max-w-full space-y-3 [&_a]:text-primary-text [&_a]:underline [&_h1]:font-display [&_h1]:text-2xl [&_h2]:font-display [&_h2]:text-xl [&_h3]:font-semibold [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
           table: ({ children }) => (
-            <div className="overflow-x-auto">
+            <div
+              className="max-w-full overflow-x-auto"
+              role="region"
+              aria-label="Tabela"
+              tabIndex={0}
+            >
               <table className="w-full border-collapse text-sm">{children}</table>
             </div>
           ),

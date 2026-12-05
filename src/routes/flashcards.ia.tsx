@@ -91,7 +91,7 @@ function GerarIA() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="font-display text-5xl">Gerar com IA</h1>
+      <h1 className="page-title">Gerar com IA</h1>
       <p className="text-muted-foreground">Envie um PDF, DOCX ou TXT e transforme o conteúdo em flashcards.</p>
 
       <AiSettings settings={ai} />

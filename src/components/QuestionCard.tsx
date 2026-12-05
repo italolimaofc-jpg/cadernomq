@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, type Question, type Result } from "@/lib/store";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Eraser, Pencil, Search } from "lucide-react";
+import { Check, Eraser, Layers, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 import { TextWithTables, hasTable } from "./RichText";
 import { RichMessage } from "./RichMessage";
@@ -46,6 +47,7 @@ export function QuestionCard({
   const hl = highlights ?? [];
   const [card, setCard] = useState(false);
   const [deep, setDeep] = useState(false);
+  const deepenButton = useRef<HTMLButtonElement>(null);
   const [local, setLocal] = useState<string | null>(null);
   const selected = fresh ? local : (local ?? attempt?.selected ?? null);
   const done = selected !== null;
@@ -76,23 +78,74 @@ export function QuestionCard({
   const g = done ? grade(q, selected) : null;
 
   return (
-    <article ref={ref} className="paper-card p-6 md:p-8">
-      <header className="mb-4 flex flex-wrap items-center gap-3">
-        {onSelect && <input type="checkbox" className="h-4 w-4 accent-primary" aria-label="Selecionar questão" checked={!!checked} onChange={(e) => onSelect(e.target.checked)} />}
-        <span className="font-display text-3xl text-primary">{String(index).padStart(2, "0")}</span>
+    <article ref={ref} className="paper-card min-w-0 p-4 sm:p-6">
+      <header className="mb-4 flex flex-wrap items-center gap-2">
+        {onSelect && (
+          <label className="grid size-11 cursor-pointer place-items-center">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              aria-label="Selecionar questão"
+              checked={!!checked}
+              onChange={(e) => onSelect(e.target.checked)}
+            />
+          </label>
+        )}
+        <span className="mr-1 font-display text-xl tabular-nums" aria-label={`Questão ${index}`}>
+          {String(index).padStart(2, "0")}
+        </span>
         <span className="tag">{q.area}</span>
         {q.subject !== q.area && <span className="tag">{q.subject}</span>}
         <span className="tag">{type}</span>
         {q.difficulty && <span className={cn("tag", "diff-" + q.difficulty.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase())}>{q.difficulty}</span>}
-        {hl.length > 0 && onHighlights && <button className="ml-auto text-muted-foreground hover:text-primary" aria-label="Limpar marcações" title="Limpar marcações" onClick={() => onHighlights([])}><Eraser className="h-4 w-4" /></button>}
-        {onEdit && <button className={cn("text-muted-foreground hover:text-primary", !(hl.length && onHighlights) && "ml-auto")} aria-label="Editar questão" onClick={onEdit}><Pencil className="h-4 w-4" /></button>}
+        {((hl.length > 0 && onHighlights) || onEdit) && (
+          <div className="ml-auto flex">
+            {hl.length > 0 && onHighlights && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Limpar marcações"
+                title="Limpar marcações"
+                onClick={() => onHighlights([])}
+              >
+                <Eraser />
+              </Button>
+            )}
+            {onEdit && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Editar questão"
+                title="Editar questão"
+                onClick={onEdit}
+              >
+                <Pencil />
+              </Button>
+            )}
+          </div>
+        )}
       </header>
       <HighlightZone hl={hl} onChange={(h) => onHighlights?.(h)}>
-      <div className="whitespace-pre-line text-[1.05rem] leading-relaxed"><TextWithTables text={q.statement} hl={hl} field="s" /></div>
+        <div className="reading whitespace-pre-line">
+          <TextWithTables text={q.statement} hl={hl} field="s" />
+        </div>
       {q.images?.length > 0 && (
         <div className="mt-4 space-y-3">
           {q.images.map((src, i) => (
-            <a key={src + i} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`Imagem da questão ${index}`} className="max-h-[28rem] w-auto rounded border border-border" loading="lazy" /></a>
+              <a
+                className="inline-block max-w-full"
+                key={src + i}
+                href={src}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <img
+                  src={src}
+                  alt={`Imagem da questão ${index}`}
+                  className="h-auto max-h-[28rem] w-auto rounded-md border border-border object-contain"
+                  loading="lazy"
+                />
+              </a>
           ))}
         </div>
       )}
@@ -116,7 +169,10 @@ export function QuestionCard({
                 )}
               >
                 <span className="option-letter">{o.letter}</span>
-                <span className="select-text"><Marked text={o.text} hl={hl} field={o.letter} /></span>
+                    <span className="min-w-0 flex-1 select-text">
+                      <Marked text={o.text} hl={hl} field={o.letter} />
+                    </span>
+                    {done && (right || picked) && <AnswerIcon correct={right} />}
               </button>
             </li>
           );
@@ -125,29 +181,90 @@ export function QuestionCard({
       </HighlightZone>
       {type === "Discursivas" && <Discursive q={q} done={done} attempt={fresh ? undefined : attempt} onSubmit={(r, text) => submit(r, text)} />}
       {done && (
-        <div className="mt-5 border-t border-border pt-4 text-sm">
-          <p className={cn("font-semibold", g?.result === "acertou" ? "text-success" : g?.result === "parcial" ? "text-warning" : "text-destructive")}>
+        <div className="mt-5 border-t border-border pt-4" role="status">
+          <p
+            className={cn(
+              "flex items-center gap-2 font-semibold",
+              g?.result === "acertou"
+                ? "text-success"
+                : g?.result === "parcial"
+                  ? "text-warning"
+                  : "text-destructive",
+            )}
+          >
+            {g?.result === "parcial" ? (
+              <Minus aria-hidden="true" className="size-[18px] shrink-0" />
+            ) : (
+              <AnswerIcon correct={!!g?.correct} label={false} />
+            )}
             {type === "Discursivas" && g ? `Autoavaliação: ${RESULT_LABEL[g.result]}`
               : type === "V/F" && g ? `${g.hits} de ${g.total} afirmações corretas${g.correct ? " — você acertou!" : ""}`
               : g?.correct ? "Você acertou!" : `Resposta correta: ${q.answer ?? "não informada"}`}
           </p>
-          {q.explanation && type !== "Discursivas" && (hasTable(q.explanation) ? <div className="mt-1 text-muted-foreground"><RichMessage text={q.explanation} /></div> : <p className="mt-1 text-muted-foreground">{q.explanation}</p>)}
+          {q.explanation &&
+            type !== "Discursivas" &&
+            (hasTable(q.explanation) ? (
+              <div className="mt-2 text-muted-foreground">
+                <RichMessage text={q.explanation} />
+              </div>
+            ) : (
+              <p className="reading mt-2 whitespace-pre-line text-muted-foreground">
+                {q.explanation}
+              </p>
+            ))}
           {fresh && (
-            <button className="mt-3 text-primary underline underline-offset-4" onClick={() => setLocal(null)}>
+            <button
+              className="mt-3 text-primary-text underline underline-offset-4"
+              onClick={() => setLocal(null)}
+            >
               Tentar de novo
             </button>
           )}
         </div>
       )}
       {attempt?.hist?.length ? <History h={attempt.hist} /> : null}
-      {card ? <div className="mt-4"><QuestionToCard src={{ area: q.area, subject: q.subject, statement: q.statement, options: q.options ?? [], answer: q.answer ?? "", explanation: q.explanation ?? "" }} onClose={() => setCard(false)} /></div>
-        : <button className="mt-4 mr-4 text-sm text-muted-foreground hover:text-primary" onClick={() => setCard(true)}>+ Gerar flashcard</button>}
-      <button className="mt-4 text-sm text-muted-foreground hover:text-primary" onClick={() => setDeep(true)}>✨ Aprofundar</button>
-      {reportable && <ReportButton questionId={q.id} />}
-      {deep && <DeepenSheet q={q} open={deep} onOpenChange={setDeep} />}
       {onTags && <TagEditor tags={tags ?? []} onTags={onTags} />}
       {onNote && <NoteBox note={note ?? ""} onNote={onNote} />}
+      <div className="mt-4 flex flex-wrap items-center gap-1 border-t border-border pt-2">
+        {!card && (
+          <button className="quiet-action" onClick={() => setCard(true)}>
+            <Layers className="size-[18px]" aria-hidden="true" />
+            Gerar flashcard
+          </button>
+        )}
+        <button ref={deepenButton} className="quiet-action" onClick={() => setDeep(true)}>
+          <Sparkles className="size-[18px]" aria-hidden="true" />
+          Aprofundar
+        </button>
+        {reportable && <ReportButton questionId={q.id} />}
+      </div>
+      {card && (
+        <div className="mt-4">
+          <QuestionToCard
+            src={{
+              area: q.area,
+              subject: q.subject,
+              statement: q.statement,
+              options: q.options ?? [],
+              answer: q.answer ?? "",
+              explanation: q.explanation ?? "",
+            }}
+            onClose={() => setCard(false)}
+          />
+        </div>
+      )}
+      {deep && <DeepenSheet q={q} open={deep} onOpenChange={setDeep} trigger={deepenButton} />}
     </article>
+  );
+}
+
+function AnswerIcon({ correct, label = true }: { correct: boolean; label?: boolean }) {
+  const Icon = correct ? Check : X;
+  return (
+    <span className={cn("relative mt-0.5 shrink-0", correct ? "text-success" : "text-destructive")}>
+      <Icon className="size-[18px]" aria-hidden="true" />
+      {label && <span className="sr-only">{correct ? "Correta" : "Incorreta"}</span>}
+    </span>
   );
 }
 
@@ -198,9 +315,15 @@ export function SubjectFilter({
         </button>
       ))}
       {subjects.length > LIMIT && (
-        <label className="flex items-center gap-1 rounded-full border border-border px-3 py-1 text-sm">
+        <label className="flex min-h-11 max-w-full items-center gap-2 rounded-md border border-input px-3 text-sm focus-within:ring-2 focus-within:ring-ring">
           <Search className="h-4 w-4 text-muted-foreground" />
-          <input className="w-32 bg-transparent outline-none" placeholder={`Buscar (+${uniq.length - LIMIT})`} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input
+            className="w-32 bg-transparent outline-none"
+            aria-label="Buscar opções do filtro"
+            placeholder={`Buscar (+${uniq.length - LIMIT})`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </label>
       )}
       {extra > 0 && <span className="text-xs text-muted-foreground">+{extra} — refine a busca</span>}
@@ -209,18 +332,22 @@ export function SubjectFilter({
 }
 
 function NoteBox({ note, onNote }: { note: string; onNote: (t: string) => void }) {
+  const noteId = useId();
   const [open, setOpen] = useState(!!note);
   const [text, setText] = useState(note);
   if (!open)
     return (
-      <button className="mt-4 text-sm text-muted-foreground hover:text-primary" onClick={() => setOpen(true)}>
+      <button className="quiet-action mt-2" onClick={() => setOpen(true)}>
         + Adicionar comentário
       </button>
     );
   return (
     <div className="mt-5">
-      <label className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Seu comentário</label>
+      <label htmlFor={noteId} className="mb-1 block text-sm text-muted-foreground">
+        Seu comentário
+      </label>
       <textarea
+        id={noteId}
         className="note-box"
         rows={3}
         value={text}
@@ -250,6 +377,7 @@ function TagEditor({ tags, onTags }: { tags: string[]; onTags: (t: string[]) => 
       <input
         className="tag-input"
         value={v}
+        aria-label="Adicionar etiqueta"
         placeholder="+ etiqueta"
         onChange={(e) => setV(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && add()}
@@ -268,15 +396,29 @@ function VFItems({ q, hl, done, selected, onSubmit }: { q: Question; hl: string[
       {q.options.map((o, i) => {
         const right = answer[i];
         return (
-          <div key={o.letter} className={cn("option cursor-default", done && (shown[i] === right ? "option-right" : "option-wrong"))}>
+          <div
+            key={o.letter}
+            className={cn(
+              "option vf-options cursor-default",
+              done && (shown[i] === right ? "option-right" : "option-wrong"),
+            )}
+          >
             <span className="option-letter">{o.letter}</span>
-            <span className="select-text flex-1"><Marked text={o.text} hl={hl} field={o.letter} /></span>
-            <span className="flex shrink-0 gap-1">
+            <span className="min-w-0 flex-1 select-text">
+              <Marked text={o.text} hl={hl} field={o.letter} />
+            </span>
+            <span className="vf-controls flex shrink-0 flex-wrap items-center gap-1">
               {["V", "F"].map((v) => (
-                <button key={v} type="button" disabled={done} aria-label={`Afirmação ${o.letter}: ${v === "V" ? "Verdadeira" : "Falsa"}`}
-                  className={cn("chip px-2 py-0.5", shown[i] === v && "chip-active")}
+                <button
+                  key={v}
+                  type="button"
+                  disabled={done}
+                  aria-pressed={shown[i] === v}
+                  aria-label={`Afirmação ${o.letter}: ${v === "V" ? "Verdadeira" : "Falsa"}`}
+                  className={cn("chip min-w-11 px-2 py-0.5", shown[i] === v && "chip-active")}
                   onClick={() => { if (!hasSelection()) setSeq(seq.map((x, j) => (j === i ? v : x))); }}>{v}</button>
               ))}
+              {done && <AnswerIcon correct={shown[i] === right} />}
               {done && shown[i] !== right && <span className="ml-1 text-xs text-muted-foreground">Gabarito: {right}</span>}
             </span>
           </div>
@@ -293,7 +435,17 @@ function Discursive({ q, done, attempt, onSubmit }: { q: Question; done: boolean
   const show = revealed || done;
   return (
     <div className="mt-5 space-y-3">
-      <textarea className="note-box" rows={5} placeholder="Escreva sua resposta…" value={text} disabled={done} onChange={(e) => setText(e.target.value)} />
+      <label className="block text-sm text-muted-foreground">
+        Sua resposta
+        <textarea
+          className="note-box mt-1 block"
+          rows={5}
+          placeholder="Escreva sua resposta…"
+          value={text}
+          disabled={done}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
       {!show && <button type="button" className="btn-primary" disabled={!text.trim()} onClick={() => setRevealed(true)}>Ver resposta modelo</button>}
       {show && (
         <div className="rounded border border-border bg-muted/40 p-3 text-sm">
@@ -318,13 +470,13 @@ function History({ h }: { h: NonNullable<Attempt["hist"]> }) {
   const ok = h.filter((x) => x.c).length;
   return (
     <div className="mt-4 text-sm">
-      <button className="text-muted-foreground hover:text-primary" onClick={() => setOpen((o) => !o)}>
+      <button className="quiet-action" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         Histórico: {h.length} {h.length === 1 ? "tentativa" : "tentativas"} · {ok}✓ · {h.length - ok}✗ {open ? "▲" : "▼"}
       </button>
       {open && (
         <ul className="mt-2 space-y-1 border-l border-border pl-3">
           {[...h].reverse().map((x, i) => (
-            <li key={i} className={x.c ? "text-primary" : "text-destructive"}>
+            <li key={i} className={x.c ? "text-success" : "text-destructive"}>
               {x.c ? "✓ Acertou" : "✗ Errou"} · {new Date(x.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" })}
               {x.s && x.s.length <= 3 ? ` · alt. ${x.s}` : ""}{x.ms ? ` · ${Math.round(x.ms / 1000)}s` : ""}
             </li>

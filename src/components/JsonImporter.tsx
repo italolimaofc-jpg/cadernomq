@@ -48,8 +48,8 @@ export function JsonImporter({ onImport, existing = [], title = "Importar arquiv
   }
 
   return (
-    <div className="paper-card space-y-3 p-6">
-      <p className="font-display text-2xl">{title}</p>
+    <div className="paper-card min-w-0 space-y-3 p-4 sm:p-6">
+      <h2 className="font-display text-2xl">{title}</h2>
       <p className="text-sm text-muted-foreground">Envie uma lista de questões (múltipla escolha, Certo ou Errado, V/F ou discursiva). Você verá uma prévia antes de salvar.</p>
       <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
       <div className="flex flex-wrap gap-2">
@@ -57,13 +57,22 @@ export function JsonImporter({ onImport, existing = [], title = "Importar arquiv
         <button type="button" className="chip" onClick={downloadTemplate}>Baixar modelo .json</button>
       </div>
       {preview && (
-        <div className="space-y-3 rounded border border-border p-3">
-          <p className="text-sm"><strong>{preview.items.length}</strong> questões novas em <em>{preview.name}</em>{preview.repeated.length > 0 && <> · <strong className="text-primary">{preview.repeated.length}</strong> repetidas serão ignoradas</>}</p>
+        <div className="space-y-3 border-t border-border pt-3">
+          <p className="text-sm">
+            <strong>{preview.items.length}</strong> questões novas em <em>{preview.name}</em>
+            {preview.repeated.length > 0 && (
+              <>
+                {" "}
+                · <strong className="text-primary-text">{preview.repeated.length}</strong> repetidas
+                serão ignoradas
+              </>
+            )}
+          </p>
           {preview.repeated.length > 0 && (
             <ul className="max-h-48 space-y-2 overflow-auto text-sm">
               {preview.repeated.map((q, i) => (
                 <li key={i} className="rounded border border-primary/50 p-2">
-                  <p className="text-xs text-primary">Repetida — já existe no banco</p>
+                  <p className="text-xs text-primary-text">Repetida — já existe no banco</p>
                   <p className="line-clamp-2">{q.statement}</p>
                 </li>
               ))}
@@ -77,7 +86,7 @@ export function JsonImporter({ onImport, existing = [], title = "Importar arquiv
               </li>
             ))}
           </ul>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" disabled={saving} onClick={confirm}>{saving ? "Salvando…" : "Confirmar importação"}</button>
             <button type="button" className="chip" disabled={saving} onClick={() => setPreview(null)}>Cancelar</button>
           </div>

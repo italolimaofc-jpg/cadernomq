@@ -1,13 +1,19 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, FileText, Maximize2, Minimize2 } from "lucide-react";
+import { ArrowLeft, Ellipsis, FileText, Maximize2, Minimize2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store";
 import { SummaryReader } from "@/components/SummaryReader";
 import { Button } from "@/components/ui/button";
 import { SummaryEditor, type Summary } from "@/components/SummaryEditor";
-import { cn } from "@/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { summaryExcerpt } from "@/lib/summary-content";
 
 type Tab = "resumo" | "flashcards" | "questoes";
@@ -34,7 +40,7 @@ export const Route = createFileRoute("/area-estudo")({
   component: AreaEstudo,
 });
 
-const sel = "min-h-10 w-full min-w-0 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground";
+const sel = "field text-sm";
 const byName = (a: string, b: string) => a.localeCompare(b, "pt-BR");
 const summaryColumns = "id,user_id,title,area,subject,content,is_public,created_at,updated_at";
 const dateInPtBr = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
@@ -49,26 +55,35 @@ function SummaryBadges({ summary }: { summary: Summary }) {
   );
 }
 
-function SummaryCard({ summary, onOpen }: { summary: Summary; onOpen: () => void }) {
+function SummaryRow({
+  summary,
+  own,
+  onOpen,
+}: {
+  summary: Summary;
+  own: boolean;
+  onOpen: () => void;
+}) {
   const preview = useMemo(() => summaryExcerpt(summary.content), [summary.content]);
   const lastUpdate = new Date(summary.updated_at);
   return (
     <button
       type="button"
       id={`resumo-card-${summary.id}`}
-      className="flex h-full min-h-10 w-full min-w-0 items-start gap-3 rounded-lg border border-border bg-card p-3 text-left text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-md p-3 text-left transition-colors hover:bg-muted"
       onClick={onOpen}
     >
-      <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <FileText aria-hidden="true" className="mt-0.5 size-[18px] shrink-0 text-info-text" />
       <span className="grid min-w-0 flex-1 gap-1.5">
-        <span className="break-words font-semibold">{summary.title}</span>
+        <span className="break-words font-display text-lg font-semibold">{summary.title}</span>
         <SummaryBadges summary={summary} />
         <span className="line-clamp-2 break-words text-sm text-muted-foreground">{preview || "Sem prévia de texto."}</span>
-        {Number.isFinite(lastUpdate.getTime()) && (
-          <time dateTime={summary.updated_at} className="text-xs text-muted-foreground">
-            Atualizado em {dateInPtBr.format(lastUpdate)}
-          </time>
-        )}
+        <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+          {own && <span>Você</span>}
+          {Number.isFinite(lastUpdate.getTime()) && (
+            <time dateTime={summary.updated_at}>Atualizado em {dateInPtBr.format(lastUpdate)}</time>
+          )}
+        </span>
       </span>
     </button>
   );
@@ -103,7 +118,7 @@ function SelectedSummary({
   }, [focused]);
 
   return (
-    <article className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-4 text-foreground md:p-6">
+    <article className="mx-auto min-w-0 max-w-3xl space-y-4 rounded-lg border border-border bg-card p-4 text-foreground md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-2">
           <h2 ref={headingRef} tabIndex={-1} className="break-words font-display text-2xl">{summary.title}</h2>
@@ -264,11 +279,11 @@ function AreaEstudo() {
     setSelectedSummary(result.data);
   }
 
-  async function fork() {
-    if (!current || copying) return;
+  async function fork(summaryId: string) {
+    if (copying) return;
     setCopying(true);
     try {
-      const { data, error } = await supabase.rpc("fork_summary", { p_summary_id: current.id });
+      const { data, error } = await supabase.rpc("fork_summary", { p_summary_id: summaryId });
       if (error) {
         toast.error("Não foi possível copiar o resumo.");
         return;
@@ -287,9 +302,14 @@ function AreaEstudo() {
   ];
 
   return (
-    <div className="min-w-0 space-y-5 overflow-x-clip">
-      <h1 className="font-display text-4xl">Área de Estudo</h1>
+    <div className="min-w-0 space-y-5">
+      <h1 className="page-title">Área de Estudo</h1>
 
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setSearch({ tab: tabs.find((item) => item.key === value)?.key })}
+        className="min-w-0 space-y-4"
+      >
       {!editing && (
         <>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -309,29 +329,25 @@ function AreaEstudo() {
             </label>
           </div>
 
-          {tab === "resumo" && !current && <input className={sel} aria-label="Buscar resumo por título" placeholder="Buscar resumo por título…" value={query} onChange={(e) => setQuery(e.target.value)} />}
-
-          <div className="flex gap-2" role="tablist" aria-label="Tríade do conhecimento">
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                role="tab"
-                aria-selected={tab === t.key}
-                onClick={() => setSearch({ tab: t.key })}
-                className={cn("chip min-h-10 flex-1 justify-center", tab === t.key && "chip-active")}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+            <TabsList aria-label="Tríade do conhecimento">
+              {tabs.map((item) => (
+                <TabsTrigger key={item.key} value={item.key}>
+                  {item.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
         </>
       )}
 
-      {loading && !editing && <p className="py-8 text-center text-muted-foreground">Carregando…</p>}
+        {loading && !editing && (
+          <p role="status" className="status-panel">
+            Carregando conteúdos…
+          </p>
+        )}
 
       {(!loading || editing) && tab === "resumo" && (
-        <div className="min-w-0 space-y-4">
-          {editing ? (
+          <TabsContent value="resumo" className="min-w-0 space-y-4">
+            {editing ? (
             <SummaryEditor
               key={editing === "edit" ? current?.id : "new"}
               summary={editing === "edit" ? current : null}
@@ -343,7 +359,18 @@ function AreaEstudo() {
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  {!current && (
+                    <label className="block w-full max-w-sm text-sm text-muted-foreground">
+                      Buscar resumo
+                      <input
+                        className={`${sel} mt-1 block`}
+                        placeholder="Buscar resumo por título…"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                      />
+                    </label>
+                  )}
                 {current && (
                   <Button variant="outline" className="min-h-10" onClick={() => {
                     returnFocusId.current = current.id;
@@ -362,21 +389,63 @@ function AreaEstudo() {
                   isAuthor={isAuthor}
                   copying={copying}
                   onEdit={() => setEditing("edit")}
-                  onFork={() => void fork()}
+                    onFork={() => void fork(current.id)}
                 />
               ) : (
                 <>
                   {visibleSummaries.length ? (
-                    <ul className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Resumos encontrados">
-                      {visibleSummaries.map((summary) => (
-                        <li key={summary.id} className="min-w-0">
-                          <SummaryCard summary={summary} onOpen={() => setSelectedSummary(summary)} />
-                        </li>
+                      <ul
+                        className="paper-card divide-y divide-border"
+                        aria-label="Resumos encontrados"
+                      >
+                        {visibleSummaries.map((summary) => (
+                          <li key={summary.id} className="flex min-w-0 items-start gap-1 p-1">
+                            <SummaryRow
+                              summary={summary}
+                              own={summary.user_id === userId}
+                              onOpen={() => setSelectedSummary(summary)}
+                            />
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="shrink-0"
+                                  aria-label={`Ações para ${summary.title}`}
+                                  title="Ações do resumo"
+                                >
+                                  <Ellipsis />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => setSelectedSummary(summary)}>
+                                  Abrir resumo
+                                </DropdownMenuItem>
+                                {summary.user_id === userId ? (
+                                  <DropdownMenuItem
+                                    onSelect={() => {
+                                      setSelectedSummary(summary);
+                                      setEditing("edit");
+                                    }}
+                                  >
+                                    Editar resumo
+                                  </DropdownMenuItem>
+                                ) : (
+                                  <DropdownMenuItem
+                                    disabled={copying}
+                                    onSelect={() => void fork(summary.id)}
+                                  >
+                                    Copiar para minha conta
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="py-8 text-center text-muted-foreground">
-                      Nenhum resumo para este filtro ainda. Crie o primeiro em “+ Novo resumo”.
+                      <p className="status-panel">
+                        Nenhum resumo para este filtro ainda. Crie o primeiro em “+ Novo resumo”.
                     </p>
                   )}
                   {(page > 0 || hasMore) && (
@@ -390,12 +459,12 @@ function AreaEstudo() {
               )}
             </>
           )}
-        </div>
+          </TabsContent>
       )}
 
       {!loading && tab === "flashcards" && (
-        <div className="space-y-3">
-          {visibleDecks.length === 0 ? (
+          <TabsContent value="flashcards" className="space-y-3">
+            {visibleDecks.length === 0 ? (
             <div className="paper-card space-y-3 p-4 text-sm text-muted-foreground">
               <p>Você ainda não tem baralhos {search.subject ? `de ${search.subject}` : search.area ? `de ${search.area}` : ""}.</p>
               <Link to="/flashcards/novo" className="chip inline-flex min-h-10 items-center">Criar baralho</Link>
@@ -415,11 +484,11 @@ function AreaEstudo() {
               </div>
             ))
           )}
-        </div>
-      )}
+          </TabsContent>
+        )}
 
       {!loading && tab === "questoes" && (
-        <div className="paper-card space-y-3 p-4">
+          <TabsContent value="questoes" className="paper-card space-y-3 p-4">
           <p className="text-sm text-muted-foreground">
             {publicCount !== null
               ? `${publicCount.toLocaleString("pt-BR")} questões no Banco Público para este filtro.`
@@ -435,8 +504,9 @@ function AreaEstudo() {
             </Link>
             <Link to="/" className="chip inline-flex min-h-10 items-center">Abrir Meu Banco</Link>
           </div>
-        </div>
-      )}
+          </TabsContent>
+        )}
+      </Tabs>
     </div>
   );
 }

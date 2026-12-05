@@ -63,7 +63,9 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
     <div className="space-y-3">
       <div className="paper-card p-4">
         <div className="flex items-center gap-3">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary font-display text-xl text-primary-foreground">{name[0]?.toUpperCase()}</div>
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-wine font-display text-xl text-primary-foreground">
+            {name[0]?.toUpperCase()}
+          </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{name}</p>
             <p className="truncate text-xs text-muted-foreground">Hoje <b className="text-foreground">{pts(t)}</b> · Total <b className="text-foreground">{total}</b> · Melhor <b className="text-foreground">{best}</b></p>
@@ -90,7 +92,13 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
                 <div key={e.id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
                   <span className="min-w-0 flex-1 truncate">{e.name}</span>
                   <span className="text-xs text-muted-foreground">{new Date(e.date + "T00:00").toLocaleDateString("pt-BR")}</span>
-                  <button aria-label="Remover prova" onClick={() => delExam(e.id)} className="px-1 text-muted-foreground hover:text-primary">✕</button>
+                  <button
+                    aria-label="Remover prova"
+                    onClick={() => delExam(e.id)}
+                    className="px-1 text-muted-foreground hover:text-primary-text"
+                  >
+                    ✕
+                  </button>
                 </div>
               ))}
               <div className="flex flex-wrap gap-2">
@@ -122,7 +130,21 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
                 const k = dk(d), p = pts(days.get(k)), plan = cfg.planned.includes(k), isExam = examOn(k).length > 0;
                 return (
                   <button key={k} onClick={() => setSel(k)}
-                    className={cn("aspect-square min-w-0 rounded-md border border-border text-[11px]", `heat-${lvl(p)}`, sel === k && "ring-2 ring-primary", k === today && "ring-1 ring-primary/80", plan && "heat-plan", isExam && "heat-exam", "relative")}>{d.getDate()}{p > 0 && !isExam && <span className="absolute bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-success" />}</button>
+                    className={cn(
+                      "aspect-square min-w-0 rounded-md border border-border text-[11px]",
+                      `heat-${lvl(p)}`,
+                      sel === k && "ring-2 ring-ring",
+                      k === today && "ring-1 ring-ring",
+                      plan && "heat-plan",
+                      isExam && "heat-exam",
+                      "relative",
+                    )}
+                  >
+                    {d.getDate()}
+                    {p > 0 && !isExam && (
+                      <span className="absolute bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-success" />
+                    )}
+                  </button>
                 );
               })}
             </div>

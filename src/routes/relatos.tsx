@@ -51,7 +51,7 @@ function Relatos() {
   if (!isAdmin) return <p className="py-16 text-center text-muted-foreground">Página disponível apenas para administradores.</p>;
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-4xl sm:text-5xl">Erros reportados</h1>
+      <h1 className="page-title">Erros reportados</h1>
       <div className="flex gap-2">
         {["pendente", "resolvido", "descartado"].map((s) => <button key={s} className={cn("chip capitalize", st === s && "chip-active")} onClick={() => setSt(s)}>{s}</button>)}
       </div>

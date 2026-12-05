@@ -62,9 +62,12 @@ function Simulado() {
     const right = Object.values(res).filter(Boolean).length;
     return (
       <div className="space-y-6">
-        <div className="paper-card sticky top-2 z-20 flex flex-wrap items-center gap-3 p-4 text-sm">
-          <span className="font-display text-2xl">Simulado</span>
-          <span className="text-muted-foreground">{done}/{exam.length} respondidas · {right} acertos{done === exam.length ? ` · ${Math.round((right / exam.length) * 100)}%` : ""}</span>
+        <div className="paper-card flex flex-wrap items-center gap-2 p-3 text-sm">
+          <h1 className="font-display text-xl">Simulado</h1>
+          <span className="tabular-nums text-muted-foreground">
+            {done}/{exam.length} respondidas · {right} acertos
+            {done === exam.length ? ` · ${Math.round((right / exam.length) * 100)}%` : ""}
+          </span>
           <button className="ml-auto chip" onClick={() => { setExam(null); setRes({}); }}>Novo simulado</button>
         </div>
         <SwipeList className="space-y-6">
@@ -79,17 +82,17 @@ function Simulado() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-5xl">Criar simulado</h1>
+      <h1 className="page-title">Criar simulado</h1>
       <p className="text-muted-foreground">Monte uma prova com questões do seu banco ou do Banco Público. Sem escolha = todas.</p>
       <div className="flex gap-2">
         {(["privado", "publico"] as const).map((b) => <button key={b} className={cn("chip", bank === b && "chip-active")} onClick={() => { setBank(b); setAreas([]); setSubjects([]); }}>{b === "privado" ? "Meu Banco" : "Banco Público"}</button>)}
       </div>
-      <div className="paper-card space-y-4 p-6">
+      <div className="paper-card space-y-4 p-4 sm:p-6">
         <p className="text-xs uppercase tracking-widest text-muted-foreground">Área</p>
         <SubjectFilter subjects={allAreas} multi={areas} onChange={(a) => { toggle(setAreas)(a); setSubjects([]); }} />
         <p className="text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
         <SubjectFilter subjects={allSubjects} multi={subjects} onChange={toggle(setSubjects)} />
-        <label className="flex items-center gap-3 text-sm">
+        <label className="flex flex-wrap items-center gap-2 text-sm">
           Número de questões
           <input type="number" min={1} max={Math.max(1, bank === "publico" ? Math.min(200, available) : available)} className="tag-input w-20" value={count} onChange={(e) => setCount(Math.min(bank === "publico" ? 200 : available, Math.max(1, Number(e.target.value) || 1)))} />
           <span className="text-muted-foreground">({available} disponíveis)</span>

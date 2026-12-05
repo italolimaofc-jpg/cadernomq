@@ -20,9 +20,19 @@ export const hasTable = (text?: string | null) => !!text && text.split("\n").som
 /** Plain text with highlights; markdown tables rendered visually. */
 export function TextWithTables({ text, hl, field }: { text: string; hl: string[]; field: string }) {
   if (!hasTable(text)) return <Marked text={text} hl={hl} field={field} />;
-  return <>{splitTables(text).map((p, i) => p.table
-    ? <span key={i} className="block not-italic"><RichMessage text={p.text} /></span>
-    : <Marked key={i} text={p.text.replace(/^\n+|\n+$/g, "")} hl={hl} field={`${field}${i}`} />)}</>;
+  return (
+    <>
+      {splitTables(text).map((part, index) =>
+        part.table ? (
+          <div key={index} className="not-italic">
+            <RichMessage text={part.text} />
+          </div>
+        ) : (
+          <Marked key={index} text={part.text.replace(/^\n+|\n+$/g, "")} hl={hl} field={`${field}${index}`} />
+        ),
+      )}
+    </>
+  );
 }
 
 export const TABLE_TEMPLATE = "\n| Parâmetro | Resultado | Referência |\n| --- | --- | --- |\n| Hb | 10 g/dL | 12–16 g/dL |\n| Leucócitos | 12.000 | 4.000–11.000 |\n";

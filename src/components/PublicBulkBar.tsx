@@ -14,14 +14,24 @@ export function PublicBulkBar({ ids, total, onAll, onDone, update, remove }: {
   };
   const field = (k: keyof typeof v, ph: string, patch: () => Patch, msg: string) => (
     <>
-      <input className="tag-input w-28" placeholder={ph} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
+      <input
+        className="tag-input w-28"
+        aria-label={ph}
+        placeholder={ph}
+        value={v[k]}
+        onChange={(e) => setV({ ...v, [k]: e.target.value })}
+      />
       <button className="chip" disabled={!v[k].trim()} onClick={() => run(() => update(ids, patch()), msg).then(() => setV((p) => ({ ...p, [k]: "" })))}>Aplicar</button>
     </>
   );
   return (
-    <div className="paper-card sticky top-2 z-20 flex flex-wrap items-center gap-2 p-3 text-sm">
+    <div className="paper-card mx-auto flex max-w-3xl flex-wrap items-center gap-2 p-3 text-sm">
       <span className="font-semibold">{ids.length} selecionada(s)</span>
-      {ids.length < total && <button className="text-primary underline" onClick={onAll}>Selecionar todas ({total})</button>}
+      {ids.length < total && (
+        <button className="text-primary-text underline" onClick={onAll}>
+          Selecionar todas ({total})
+        </button>
+      )}
       {field("area", "Nova área", () => ({ area: v.area.trim() }), "Área alterada")}
       {field("subject", "Novo assunto", () => ({ subject: v.subject.trim() }), "Assunto alterado")}
       {field("instituicao", "Instituição", () => ({ instituicao: v.instituicao.trim() }), "Instituição alterada")}

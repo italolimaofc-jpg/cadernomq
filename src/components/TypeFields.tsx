@@ -55,7 +55,15 @@ export function TypeFields({ tipo, onTipo, texts, onTexts, answer, onAnswer }: {
               <input className="tag-input flex-1" value={t} onChange={(e) => onTexts(texts.map((x, j) => (j === i ? e.target.value : x)))} />
             </div>
           ))}
-          {texts.length < 5 && <button type="button" className="text-sm text-muted-foreground hover:text-primary" onClick={() => onTexts([...texts, ""])}>+ alternativa</button>}
+          {texts.length < 5 && (
+            <button
+              type="button"
+              className="text-sm text-muted-foreground hover:text-primary-text"
+              onClick={() => onTexts([...texts, ""])}
+            >
+              + alternativa
+            </button>
+          )}
         </div>
       )}
       {tipo === "V/F" && (
@@ -71,7 +79,15 @@ export function TypeFields({ tipo, onTipo, texts, onTexts, answer, onAnswer }: {
               ))}
             </div>
           ))}
-          {texts.length < 5 && <button type="button" className="text-sm text-muted-foreground hover:text-primary" onClick={() => onTexts([...texts, ""])}>+ afirmação</button>}
+          {texts.length < 5 && (
+            <button
+              type="button"
+              className="text-sm text-muted-foreground hover:text-primary-text"
+              onClick={() => onTexts([...texts, ""])}
+            >
+              + afirmação
+            </button>
+          )}
         </div>
       )}
       {tipo === "Discursivas" && <p className="text-sm text-muted-foreground">Escreva a resposta modelo no campo de explicação abaixo; ela aparece depois que o aluno responder.</p>}

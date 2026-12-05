@@ -122,7 +122,7 @@ function FlashcardsHome() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="font-display text-5xl">Flashcards</h1>
+        <h1 className="page-title">Flashcards</h1>
         <p className="mt-1 text-muted-foreground">Aprenda, revise e domine os conteúdos.</p>
       </header>
 
@@ -134,7 +134,7 @@ function FlashcardsHome() {
 
       {showImport && <DeckImporter decks={decks} onImport={(id, name, drafts) => saveToDeck(id, name, drafts, "json")} />}
 
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <section className="paper-card grid grid-cols-2 gap-px bg-border sm:grid-cols-5">
         {[
           { n: cards.length, l: "Flashcards" },
           { n: decks.length, l: "Baralhos" },
@@ -142,9 +142,9 @@ function FlashcardsHome() {
           { n: dominados.length, l: "Dominados" },
           { n: novos.length, l: "Não estudados" },
         ].map((s) => (
-          <div key={s.l} className="paper-card p-4 text-center">
+          <div key={s.l} className="min-w-0 bg-card p-3">
             <p className="font-display text-3xl">{s.n}</p>
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">{s.l}</p>
+            <p className="text-xs text-muted-foreground">{s.l}</p>
           </div>
         ))}
       </section>
@@ -163,11 +163,27 @@ function FlashcardsHome() {
         <p className="font-display text-2xl">Baralhos</p>
         {decks.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            <input className="flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm" placeholder="Buscar baralho…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <select className="rounded border border-border bg-card px-2 py-1.5 text-sm" value={diff} onChange={(e) => setDiff(e.target.value)}>
+            <input
+              className="field flex-1 basis-52 text-sm"
+              aria-label="Buscar baralho"
+              placeholder="Buscar baralho…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <select
+              aria-label="Dificuldade"
+              className="field w-auto text-sm"
+              value={diff}
+              onChange={(e) => setDiff(e.target.value)}
+            >
               {["Todas", "Fácil", "Média", "Difícil"].map((o) => <option key={o}>{o}</option>)}
             </select>
-            <select className="rounded border border-border bg-card px-2 py-1.5 text-sm" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <select
+              aria-label="Ordenar baralhos"
+              className="field w-auto text-sm"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
               <option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option>
               <option value="az">Nome A–Z</option><option value="za">Nome Z–A</option>
               <option value="dificil">Mais difíceis</option>
@@ -186,14 +202,20 @@ function FlashcardsHome() {
               const dueN = dc.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null, now)).length;
               return (
                 <li key={d.id}>
-                  <Link to="/flashcards/$deckId" params={{ deckId: d.id }} className="paper-card flex flex-wrap items-center justify-between gap-2 p-4 transition-colors hover:border-primary">
+                  <Link
+                    to="/flashcards/$deckId"
+                    params={{ deckId: d.id }}
+                    className="paper-card flex flex-wrap items-center justify-between gap-2 p-4 transition-colors hover:border-input"
+                  >
                     <div>
                       <p className="font-medium">{d.name}</p>
                       <p className="text-xs text-muted-foreground">{d.area} · {d.subject} · {dc.length} cartões{dueN ? ` · ${dueN} para revisar` : ""}</p>
                     </div>
                     <div className="w-28">
                       <div className="progress-track"><div className="progress-fill" style={{ width: dc.length ? `${(done / dc.length) * 100}%` : 0 }} /></div>
-                      <p className="mt-1 text-right text-xs text-muted-foreground">{done}/{dc.length} dominados</p>
+                      <p className="mt-1 text-right text-xs text-success">
+                        {done}/{dc.length} dominados
+                      </p>
                     </div>
                   </Link>
                 </li>
@@ -231,7 +253,13 @@ function FlashcardsHome() {
                     <tr key={key} className="border-t border-border">
                       <td className="py-2 pr-4"><span className="font-medium">{r.subject}</span> <span className="text-xs text-muted-foreground">({r.area})</span></td>
                       <td className="py-2 pr-4">{r.total}</td>
-                      <td className="py-2 pr-4"><span className={r.pct < 60 ? "text-primary" : "text-muted-foreground"}>{r.pct}%</span></td>
+                      <td className="py-2 pr-4">
+                        <span
+                          className={r.pct < 60 ? "text-primary-text" : "text-muted-foreground"}
+                        >
+                          {r.pct}%
+                        </span>
+                      </td>
                       <td className="py-2 text-right">
                         <button type="button" className="chip" disabled={generating || !ai.canUse} onClick={() => genFromErrors(key)}>
                           {generating && aiSubject === key ? "Gerando…" : "Gerar flashcards sobre minhas dificuldades"}

@@ -113,14 +113,50 @@ export function PdfSplitViewer({ file }: { file: File }) {
       <header className="space-y-2 border-b border-border p-2">
         <h3 className="break-all text-sm font-semibold" title={file.name}>{file.name}</h3>
         <div className="flex flex-wrap items-center gap-1">
-          <Button type="button" variant="outline" className="size-10 p-0" aria-label="Página anterior" disabled={!pages || pageNumber <= 1} onClick={() => setPageNumber((value) => Math.max(1, value - 1))}><ChevronLeft /></Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="size-11 p-0"
+            aria-label="Página anterior"
+            disabled={!pages || pageNumber <= 1}
+            onClick={() => setPageNumber((value) => Math.max(1, value - 1))}
+          >
+            <ChevronLeft />
+          </Button>
           <span className="px-1 text-sm tabular-nums" aria-live="polite">{pages ? `Página ${pageNumber} de ${pages}` : "Páginas"}</span>
-          <Button type="button" variant="outline" className="size-10 p-0" aria-label="Próxima página" disabled={!pages || pageNumber >= pages} onClick={() => setPageNumber((value) => Math.min(pages, value + 1))}><ChevronRight /></Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="size-11 p-0"
+            aria-label="Próxima página"
+            disabled={!pages || pageNumber >= pages}
+            onClick={() => setPageNumber((value) => Math.min(pages, value + 1))}
+          >
+            <ChevronRight />
+          </Button>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <Button type="button" variant="outline" className="size-10 p-0" aria-label="Diminuir zoom" disabled={!pages || zoom <= MIN_ZOOM} onClick={() => setZoom((value) => Math.max(MIN_ZOOM, value - ZOOM_STEP))}><Minus /></Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="size-11 p-0"
+            aria-label="Diminuir zoom"
+            disabled={!pages || zoom <= MIN_ZOOM}
+            onClick={() => setZoom((value) => Math.max(MIN_ZOOM, value - ZOOM_STEP))}
+          >
+            <Minus />
+          </Button>
           <span aria-live="polite" className="min-w-11 text-center text-xs tabular-nums">{zoom}%</span>
-          <Button type="button" variant="outline" className="size-10 p-0" aria-label="Aumentar zoom" disabled={!pages || zoom >= MAX_ZOOM} onClick={() => setZoom((value) => Math.min(MAX_ZOOM, value + ZOOM_STEP))}><Plus /></Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="size-11 p-0"
+            aria-label="Aumentar zoom"
+            disabled={!pages || zoom >= MAX_ZOOM}
+            onClick={() => setZoom((value) => Math.min(MAX_ZOOM, value + ZOOM_STEP))}
+          >
+            <Plus />
+          </Button>
           <Button type="button" variant="ghost" className="min-h-10" disabled={!pages} onClick={() => setZoom(100)}><Scan />Ajustar à largura</Button>
         </div>
       </header>

@@ -70,8 +70,15 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
     setI(index);
   }, [resetKey, mobile, page]);
   const top = () => {
-    const el = ref.current; if (!el) return;
-    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 80), behavior: "smooth" });
+    const el = ref.current;
+    if (!el) return;
+    const headerBottom =
+      document.querySelector(".topbar-shell")?.getBoundingClientRect().bottom ?? 0;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({
+      top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerBottom - 12),
+      behavior: reducedMotion ? "instant" : "smooth",
+    });
   };
   const multi = (totalPages ?? 1) > 1 && page !== undefined;
   const hasNext = multi && page !== undefined && totalPages !== undefined && page < totalPages - 1 && !!onNextPage;

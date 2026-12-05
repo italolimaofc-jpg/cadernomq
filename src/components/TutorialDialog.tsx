@@ -37,7 +37,10 @@ export function TutorialDialog() {
       <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md">
         <DialogHeader>
           <p className="text-xs text-muted-foreground">Guia do Usuário · passo {step + 1} de {STEPS.length}</p>
-          <DialogTitle className="flex items-center gap-2"><Icon className="h-6 w-6 shrink-0 text-primary" />{s.title}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <Icon className="h-6 w-6 shrink-0 text-primary-text" />
+            {s.title}
+          </DialogTitle>
           <DialogDescription className="pt-2 text-sm leading-relaxed">{s.text}</DialogDescription>
         </DialogHeader>
         <div className="flex justify-center gap-2" aria-hidden>

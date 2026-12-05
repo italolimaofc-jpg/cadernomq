@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { deepenChat } from "@/lib/deepen.functions";
@@ -16,7 +16,17 @@ export function buildPrompt(q: Question) {
   return `Aprofunde esta questão de ${q.area}${q.subject ? ` — ${q.subject}` : ""}.\n\nEnunciado:\n${q.statement}\n\n${opts ? `Alternativas:\n${opts}\n\n` : ""}Gabarito: ${q.answer || "não informado"}${q.explanation ? `\nComentário: ${q.explanation}` : ""}\n\nExplique: 1) o conceito central; 2) por que o gabarito está correto; 3) por que cada alternativa errada está incorreta; 4) armadilhas de prova e uma dica de memorização.`;
 }
 
-export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function DeepenSheet({
+  q,
+  open,
+  onOpenChange,
+  trigger,
+}: {
+  q: Question;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  trigger: RefObject<HTMLButtonElement | null>;
+}) {
   const run = useServerFn(deepenChat);
   const ai = useAiSettings();
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -54,9 +64,16 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-3 overflow-hidden sm:max-w-xl">
+      <SheetContent
+        side="right"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          trigger.current?.focus();
+        }}
+        className="flex w-full flex-col gap-3 overflow-hidden sm:max-w-xl"
+      >
         <SheetHeader>
-          <SheetTitle>✨ Aprofundar</SheetTitle>
+          <SheetTitle>Aprofundar</SheetTitle>
           <p className="text-xs text-muted-foreground">{[q.area, q.subject].filter(Boolean).join(" · ")}</p>
         </SheetHeader>
 
@@ -74,19 +91,40 @@ export function DeepenSheet({ q, open, onOpenChange }: { q: Question; open: bool
           {msgs.length === 0 && !busy && (
             <Button className="w-full" disabled={!ai.canUse} onClick={() => void send(prompt)}>Explicar esta questão</Button>
           )}
-          {msgs.map((m, i) => (i === 0 && m.role === "user" ? null : (
-            m.role === "user"
-              ? <div key={i} className="ml-8 whitespace-pre-wrap rounded bg-primary/15 p-3 text-sm">{m.content}</div>
-              : <div key={i} ref={i === msgs.length - 1 ? lastAi : undefined} className="rounded bg-muted/40 p-3 text-sm"><RichMessage text={m.content} /></div>
-          )))}
-          {busy && <p className="text-sm text-muted-foreground">Pensando…</p>}
-          {err && <p className="text-sm text-destructive">{err}</p>}
+          {msgs.map((message, index) => {
+            if (index === 0 && message.role === "user") return null;
+            if (message.role === "user") {
+              return (
+                <div key={index} className="reading ml-4 whitespace-pre-wrap rounded-md bg-secondary p-3 sm:ml-8">
+                  {message.content}
+                </div>
+              );
+            }
+            return (
+              <div key={index} ref={index === msgs.length - 1 ? lastAi : undefined} className="rounded-md bg-card p-3">
+                <RichMessage text={message.content} />
+              </div>
+            );
+          })}
+          {busy && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Pensando…
+            </p>
+          )}
+          {err && (
+            <p role="alert" className="text-sm text-destructive">
+              {err}
+            </p>
+          )}
           <div ref={end} />
         </div>
 
         {msgs.length > 0 && (
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-            <input className="flex-1 rounded border border-border bg-background p-2 text-sm" placeholder="Pergunte algo sobre a questão…"
+            <input
+              className="field flex-1 text-sm"
+              aria-label="Pergunta sobre a questão"
+              placeholder="Pergunte algo sobre a questão…"
               value={input} onChange={(e) => setInput(e.target.value)} />
             <Button disabled={busy || !input.trim() || !ai.canUse}>Enviar</Button>
           </form>

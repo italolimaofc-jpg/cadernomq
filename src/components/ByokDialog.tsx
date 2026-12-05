@@ -43,7 +43,14 @@ function ByokDialog({ settings }: { settings: AiSettingsState }) {
     <Select value={provider} onValueChange={(v) => { const p = ProviderSchema.safeParse(v); if (p.success) { setProvider(p.data); setApiKey(""); setModel(""); } }}><SelectTrigger aria-label="Provedor de IA"><SelectValue /></SelectTrigger><SelectContent>{ProviderSchema.options.map((p) => <SelectItem key={p} value={p}>{PROVIDER_LABELS[p]}</SelectItem>)}</SelectContent></Select>
     <label className="block space-y-1 text-sm"><span>Chave de API</span><Input type="password" autoComplete="off" aria-label="Chave de API" value={apiKey} onChange={(e) => setApiKey(e.target.value)} /></label>
     <label className="block space-y-1 text-sm"><span>Modelo (opcional)</span><Input aria-label="Modelo de IA" placeholder={DEFAULT_MODELS[provider]} value={model} maxLength={100} onChange={(e) => setModel(e.target.value)} /></label>
-    <a className="text-sm text-primary underline" href={LINKS[provider]} target="_blank" rel="noreferrer">Criar chave no {PROVIDER_LABELS[provider]} ↗</a>
+          <a
+            className="text-sm text-primary-text underline"
+            href={LINKS[provider]}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Criar chave no {PROVIDER_LABELS[provider]} ↗
+          </a>
     <div className="flex flex-wrap justify-between gap-2"><Button type="button" variant="ghost" onClick={remove}><Trash2 />{settings.isAdmin ? "Remover / usar IA do Caderno" : "Remover chave"}</Button><Button type="button" disabled={apiKey.trim().length < 8} onClick={save}><Save />Salvar</Button></div>
   </div></DialogContent></Dialog>;
 }

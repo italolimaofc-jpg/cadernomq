@@ -60,7 +60,7 @@ function NovoBaralho() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="font-display text-5xl">Criar flashcards</h1>
+      <h1 className="page-title">Criar flashcards</h1>
       <div className="paper-card space-y-4 p-6">
         <p className="font-display text-2xl">Baralho</p>
         <label className="block">

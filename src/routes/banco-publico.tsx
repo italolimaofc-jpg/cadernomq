@@ -129,8 +129,7 @@ function BancoPublico() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-5xl">Banco Público</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{bank.stats?.total ?? bank.total} questões · {done} respondidas · {right} acertos</p>
+          <h1 className="page-title">Banco Público</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {isAdmin && <button className="btn-primary" onClick={() => setEditing("new")}>Adicionar questão</button>}
@@ -139,11 +138,37 @@ function BancoPublico() {
         </div>
       </div>
 
+      <dl className="paper-card grid grid-cols-3 divide-x divide-border py-3 tabular-nums">
+        {[
+          ["Questões", bank.stats?.total ?? bank.total],
+          ["Respondidas", done],
+          ["Acertos", right],
+        ].map(([label, value]) => (
+          <div key={label} className="min-w-0 px-3 sm:px-4">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-1 font-display text-xl">
+              {typeof value === "number" ? value.toLocaleString("pt-BR") : value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
       {isAdmin && <JsonImporter title="Importar JSON no Banco Público" existing={questions} onImport={async (items) => { await bank.saveMany(items.map((q) => ({ ...q, images: q.images ?? [] })) as never); }} />}
       {editing === "new" && <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />}
 
       <FilterPanel className="paper-card grid gap-3 p-4" active={area.length + tipo.length + subject.length + banca.length + ano.length + (status !== STATUS[0] ? 1 : 0)}
-        top={<input className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm" placeholder="Buscar no enunciado…" value={search} onChange={(e) => setSearch(e.target.value)} />}>
+        top={
+          <label className="block text-sm text-muted-foreground">
+            Buscar questões
+            <input
+              className="field mt-1 block"
+              placeholder="Buscar no enunciado…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+        }
+      >
         <div>
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Área</p>
           <SubjectFilter subjects={metaValues("area")} multi={area} counts={metaCounts("area")} onChange={(v) => { toggleField("area", v); }} />
@@ -187,27 +212,43 @@ function BancoPublico() {
 
       {isAdmin && sel.size > 0 && <PublicBulkBar ids={[...sel]} total={list.length} onAll={() => setSel(new Set(list.map((q) => q.id)))} onDone={() => setSel(new Set())} update={bank.updateMany} remove={bank.removeMany} />}
 
-      {bank.error && <div role="alert" className="flex items-center gap-3 text-primary"><span>{bank.error.message}</span><Button variant="outline" onClick={() => void bank.retry()}>Tentar novamente</Button></div>}
+      {bank.error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive bg-destructive-soft p-4 text-destructive"
+        >
+          <span>{bank.error.message}</span>
+          <Button variant="outline" onClick={() => void bank.retry()}>
+            Tentar novamente
+          </Button>
+        </div>
+      )}
       {bank.isFetching && bank.ready && <p role="status" className="text-sm text-muted-foreground">Atualizando…</p>}
-      {!bank.ready ? <p className="text-center text-muted-foreground">Carregando…</p> : list.length === 0 ? (
-        <p className="py-10 text-center text-muted-foreground">Nenhuma questão encontrada.</p>
-      ) : (() => {
+      {!bank.ready && !bank.error && <p role="status" className="status-panel">Carregando questões…</p>}
+      {bank.ready && list.length === 0 && !bank.error && <p className="status-panel">Nenhuma questão encontrada.</p>}
+      {bank.ready && list.length > 0 && (() => {
         let n = cur * PAGE;
-        return <>{pager}{groups.map(([name, qs]) => (
-          <details key={name} open className="group-section">
-            {groupBy !== "nenhum" && (
-              <summary className="group-summary">
-                <span className="font-display text-2xl">{name}</span>
-                <span className="text-sm text-muted-foreground">
-                  {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
-                </span>
-              </summary>
-            )}
-            <SwipeList className="mt-4 space-y-6" offset={n} grandTotal={bank.total} resetKey={`${cur}-${groupBy}-${sort}-${filtersKey}`} {...(groupBy === "nenhum" ? { page: cur, totalPages: pages, onNextPage: () => go(cur + 1), onPrevPage: () => go(cur - 1) } : {})}>
-              {qs.map((q) => renderQuestion(q, ++n))}
-            </SwipeList>
-          </details>
-        ))}{pager}</>;
+        return (
+          <>
+            {pager}
+            {groups.map(([name, qs]) => (
+              <details key={name} open className="group-section mx-auto max-w-3xl">
+                {groupBy !== "nenhum" && (
+                  <summary className="group-summary">
+                    <span className="font-display text-2xl">{name}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
+                    </span>
+                  </summary>
+                )}
+                <SwipeList className="mt-4 space-y-6" offset={n} grandTotal={bank.total} resetKey={`${cur}-${groupBy}-${sort}-${filtersKey}`} {...(groupBy === "nenhum" ? { page: cur, totalPages: pages, onNextPage: () => go(cur + 1), onPrevPage: () => go(cur - 1) } : {})}>
+                  {qs.map((q) => renderQuestion(q, ++n))}
+                </SwipeList>
+              </details>
+            ))}
+            {pager}
+          </>
+        );
       })()}
     </div>
   );
@@ -220,8 +261,22 @@ function BancoPublico() {
               {isAdmin && <input type="checkbox" aria-label="Selecionar questão" className="h-4 w-4 accent-primary" checked={sel.has(q.id)} onChange={(e) => setSel((p) => { const n = new Set(p); if (e.target.checked) n.add(q.id); else n.delete(q.id); return n; })} />}
               {q.instituicao && <span className="tag">{q.instituicao}</span>}
               {q.ano && <span className="tag">{q.ano}</span>}
-              {a && <span className={cn("tag", a.correct ? "text-success" : "text-primary")}>{a.correct ? "✓ Acertou" : "✗ Errou"}</span>}
-              {a && <button className="text-primary underline" onClick={() => { void bank.reset([q.id]); setRound((r) => r + 1); }}>Refazer</button>}
+          {a && (
+            <span className={cn("tag", a.correct ? "text-success" : "text-destructive")}>
+              {a.correct ? "✓ Acertou" : "✗ Errou"}
+            </span>
+          )}
+          {a && (
+            <button
+              className="text-primary-text underline"
+              onClick={() => {
+                void bank.reset([q.id]);
+                setRound((r) => r + 1);
+              }}
+            >
+              Refazer
+            </button>
+          )}
               {isAdmin && (
                 <span className="ml-auto flex gap-3">
                   <button aria-label="Editar" onClick={() => setEditing(q)}><Pencil className="h-4 w-4" /></button>
