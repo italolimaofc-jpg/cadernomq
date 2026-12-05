@@ -5,16 +5,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-@theme inline block maps CSS custom properties to Tailwind utility
- * classes (e.g. --color-primary -> bg-primary, text-primary).
- *
- * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
- *
- * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
- * 2. Register it in @theme inline as --color-<name>: var(--<name>)
- */
+/* The dark palette lives in :root. @theme maps its semantic tokens to utilities. */
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -80,40 +71,40 @@
 
 :root {
   color-scheme: dark;
-  --background: #181818;
-  --foreground: #F2F2F2;
-  --card: #1E1E1E;
-  --card-foreground: #F2F2F2;
-  --popover: #292929;
-  --popover-foreground: #F2F2F2;
-  --muted: #292929;
-  --muted-foreground: #AEB7BD;
-  --border: #3B4145;
-  --input: #78909C;
-  --primary: #B52C29;
-  --primary-foreground: #FFFFFF;
-  --primary-hover: #A82724;
-  --primary-text: #FA8072;
-  --brand-wine: #591326;
-  --coral: #E53935;
-  --secondary: #303538;
-  --secondary-foreground: #F2F2F2;
-  --accent: #303B40;
-  --accent-foreground: #F2F2F2;
-  --ring: #FA8072;
-  --success: #4EB252;
-  --success-foreground: #181818;
-  --success-soft: #203A29;
-  --warning: #FFB300;
-  --warning-foreground: #181818;
-  --warning-soft: #3D3018;
-  --destructive: #FF7772;
-  --destructive-foreground: #181818;
-  --destructive-soft: #402625;
-  --highlight: #FFB300;
-  --highlight-foreground: #181818;
-  --info: #286477;
-  --info-text: #A2BCC8;
+  --background: #121214;
+  --foreground: #F4F4F6;
+  --card: #1E1E24;
+  --card-foreground: #F4F4F6;
+  --popover: #2E2E36;
+  --popover-foreground: #F4F4F6;
+  --muted: #2E2E36;
+  --muted-foreground: #A0A0AB;
+  --border: #3C3C46;
+  --input: #737380;
+  --primary: #CB2537;
+  --primary-foreground: #F4F4F6;
+  --primary-hover: #C1121F;
+  --primary-text: #FF7180;
+  --brand-wine: #591820;
+  --coral: #E63946;
+  --secondary: #2E2E36;
+  --secondary-foreground: #F4F4F6;
+  --accent: #38242D;
+  --accent-foreground: #F4F4F6;
+  --ring: #E63946;
+  --success: #10B981;
+  --success-foreground: #121214;
+  --success-soft: #143328;
+  --warning: #F59E0B;
+  --warning-foreground: #121214;
+  --warning-soft: #392A17;
+  --destructive: #FF8991;
+  --destructive-foreground: #121214;
+  --destructive-soft: #3D2027;
+  --highlight: #FBBF24;
+  --highlight-foreground: #121214;
+  --info: #382B17;
+  --info-text: #FBBF24;
   --radius: .75rem;
   --chart-1: var(--info-text);
   --chart-2: var(--success);
