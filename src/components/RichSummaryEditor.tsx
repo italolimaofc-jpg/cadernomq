@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import Highlight from "@tiptap/extension-highlight";
@@ -22,8 +22,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { uploadImage } from "@/lib/images";
 import { toSummaryHtml } from "@/lib/summary-content";
+import type { PdfTextPage } from "@/lib/pdf";
 
-type Props = { content: string; onChange: (html: string) => void; onUploading: (uploading: boolean) => void };
+export type RichSummaryEditorHandle = { appendPdfPages: (pages: PdfTextPage[]) => boolean };
+type Props = {
+  content: string;
+  onChange: (html: string) => void;
+  onUploading: (uploading: boolean) => void;
+  ref?: Ref<RichSummaryEditorHandle>;
+  compactToolbar?: boolean;
+};
 type Tool = { label: string; icon: LucideIcon; command: (editor: Editor) => void; active?: string | Record<string, string>; disabled?: (editor: Editor) => boolean };
 const tools: Tool[] = [
   { label: "Negrito", icon: Bold, command: (e) => { e.chain().focus().toggleBold().run(); }, active: "bold" },
@@ -44,7 +52,7 @@ const tools: Tool[] = [
   { label: "Refazer", icon: Redo2, command: (e) => { e.chain().focus().redo().run(); }, disabled: (e) => !e.can().redo() },
 ];
 
-export function RichSummaryEditor({ content, onChange, onUploading }: Props) {
+export function RichSummaryEditor({ content, onChange, onUploading, ref, compactToolbar }: Props) {
   const editorRef = useRef<Editor | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const changeRef = useRef(onChange);
@@ -103,13 +111,27 @@ export function RichSummaryEditor({ content, onChange, onUploading }: Props) {
     onTransaction: ({ transaction }) => { for (const job of jobs.current) job.bookmark = job.bookmark.map(transaction.mapping); },
   });
   editorRef.current = editor;
+  useImperativeHandle(ref, () => ({
+    appendPdfPages(pages) {
+      if (!editor || editor.isDestroyed) return false;
+      const blocks: JSONContent[] = pages.flatMap(({ number, text }) => [
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: `Página ${number}` }] },
+        ...text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => ({
+          type: "paragraph",
+          content: [{ type: "text", text: line }],
+        })),
+      ]);
+      if (blocks.length === 0) return false;
+      return editor.commands.insertContentAt(editor.isEmpty ? { from: 0, to: editor.state.doc.content.size } : editor.state.doc.content.size, blocks, { updateSelection: false });
+    },
+  }), [editor]);
   useEffect(() => () => { jobs.current.clear(); }, []);
   if (!editor) return <p className="p-4 text-muted-foreground">Carregando editor…</p>;
   const heading = ([1, 2, 3] as const).find((level) => editor.isActive("heading", { level }));
   return (
     <div className="tiptap-editor min-w-0 rounded border border-border bg-background">
       <TooltipProvider delayDuration={300}>
-        <div className="summary-toolbar sticky top-20 z-30 flex max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-card p-1" role="toolbar" aria-label="Formatação do resumo">
+        <div className={`summary-toolbar sticky z-30 flex max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-card p-1 ${compactToolbar ? "top-0" : "top-20"}`} role="toolbar" aria-label="Formatação do resumo">
           <Select value={heading ? String(heading) : "p"} onValueChange={(v) => { if (v === "p") editor.chain().focus().setParagraph().run(); else if (v === "1" || v === "2" || v === "3") editor.chain().focus().toggleHeading({ level: Number(v) as 1 | 2 | 3 }).run(); }}>
             <SelectTrigger className="h-10 w-32 shrink-0" aria-label="Estilo do texto"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="p">Parágrafo</SelectItem><SelectItem value="1">Título 1</SelectItem><SelectItem value="2">Título 2</SelectItem><SelectItem value="3">Título 3</SelectItem></SelectContent>

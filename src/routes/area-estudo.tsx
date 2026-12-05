@@ -1,12 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ArrowLeft, FileText, Maximize2, Minimize2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store";
 import { SummaryReader } from "@/components/SummaryReader";
 import { Button } from "@/components/ui/button";
 import { SummaryEditor, type Summary } from "@/components/SummaryEditor";
 import { cn } from "@/lib/utils";
+import { summaryExcerpt } from "@/lib/summary-content";
 
 type Tab = "resumo" | "flashcards" | "questoes";
 type Search = { area?: string | undefined; subject?: string | undefined; tab?: Tab | undefined };
@@ -34,6 +36,125 @@ export const Route = createFileRoute("/area-estudo")({
 
 const sel = "min-h-10 w-full min-w-0 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground";
 const byName = (a: string, b: string) => a.localeCompare(b, "pt-BR");
+const summaryColumns = "id,user_id,title,area,subject,content,is_public,created_at,updated_at";
+const dateInPtBr = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
+
+function SummaryBadges({ summary }: { summary: Summary }) {
+  return (
+    <span className="flex min-w-0 flex-wrap gap-1.5">
+      <span className="max-w-full whitespace-normal break-words rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">{summary.area}</span>
+      <span className="max-w-full whitespace-normal break-words rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">{summary.subject}</span>
+      <span className="rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">{summary.is_public ? "Público" : "Privado"}</span>
+    </span>
+  );
+}
+
+function SummaryCard({ summary, onOpen }: { summary: Summary; onOpen: () => void }) {
+  const preview = useMemo(() => summaryExcerpt(summary.content), [summary.content]);
+  const lastUpdate = new Date(summary.updated_at);
+  return (
+    <button
+      type="button"
+      id={`resumo-card-${summary.id}`}
+      className="flex h-full min-h-10 w-full min-w-0 items-start gap-3 rounded-lg border border-border bg-card p-3 text-left text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={onOpen}
+    >
+      <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span className="grid min-w-0 flex-1 gap-1.5">
+        <span className="break-words font-semibold">{summary.title}</span>
+        <SummaryBadges summary={summary} />
+        <span className="line-clamp-2 break-words text-sm text-muted-foreground">{preview || "Sem prévia de texto."}</span>
+        {Number.isFinite(lastUpdate.getTime()) && (
+          <time dateTime={summary.updated_at} className="text-xs text-muted-foreground">
+            Atualizado em {dateInPtBr.format(lastUpdate)}
+          </time>
+        )}
+      </span>
+    </button>
+  );
+}
+
+function SelectedSummary({
+  summary,
+  isAuthor,
+  copying,
+  onEdit,
+  onFork,
+}: {
+  summary: Summary;
+  isAuthor: boolean;
+  copying: boolean;
+  onEdit: () => void;
+  onFork: () => void;
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const focusTrigger = useRef<HTMLButtonElement>(null);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => { headingRef.current?.focus(); }, []);
+
+  useEffect(() => {
+    if (!focused) return;
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => { root.style.overflow = previousOverflow; };
+  }, [focused]);
+
+  return (
+    <article className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-4 text-foreground md:p-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-2">
+          <h2 ref={headingRef} tabIndex={-1} className="break-words font-display text-2xl">{summary.title}</h2>
+          <SummaryBadges summary={summary} />
+        </div>
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <Button
+            type="button"
+            ref={focusTrigger}
+            variant="outline"
+            className="min-h-10"
+            onClick={() => {
+              const dialog = dialogRef.current;
+              if (!dialog?.open) {
+                dialog?.showModal();
+                setFocused(Boolean(dialog?.open));
+              }
+            }}
+          >
+            <Maximize2 aria-hidden="true" /> Tela cheia
+          </Button>
+          {isAuthor ? (
+            <Button type="button" variant="outline" className="min-h-10" onClick={onEdit}>Editar</Button>
+          ) : (
+            <Button type="button" variant="outline" className="min-h-10 max-w-full whitespace-normal" disabled={copying} onClick={onFork}>{copying ? "Copiando…" : "Copiar para minha conta"}</Button>
+          )}
+        </div>
+      </header>
+      {!focused && <SummaryReader content={summary.content} />}
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="summary-focus-title"
+        className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-x-hidden overflow-y-auto overscroll-contain border-0 bg-background p-4 text-foreground md:p-8"
+        onClose={() => {
+          setFocused(false);
+          focusTrigger.current?.focus();
+        }}
+      >
+        <div className="mx-auto min-w-0 max-w-4xl space-y-6">
+          <header className="flex flex-wrap items-start justify-between gap-3">
+            <h2 id="summary-focus-title" className="min-w-0 break-words font-display text-2xl">{summary.title}</h2>
+            <Button type="button" variant="outline" className="min-h-10" onClick={() => dialogRef.current?.close()}>
+              <Minimize2 aria-hidden="true" /> Sair da tela cheia
+            </Button>
+          </header>
+          {focused && <SummaryReader content={summary.content} />}
+        </div>
+      </dialog>
+    </article>
+  );
+}
 
 function AreaEstudo() {
   const { session } = useStore();
@@ -46,13 +167,15 @@ function AreaEstudo() {
   const [decks, setDecks] = useState<Deck[]>([]);
   const [meta, setMeta] = useState<MetaRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [selectedSummary, setSelectedSummary] = useState<Summary | null>(null);
   const [editing, setEditing] = useState<"new" | "edit" | null>(null);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const requestId = useRef(0);
+  const returnFocusId = useRef<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(0); }, 300);
@@ -66,7 +189,7 @@ function AreaEstudo() {
     const request = ++requestId.current;
     setLoading(true);
     let summariesQuery = supabase.from("summaries")
-      .select("id,user_id,title,area,subject,content,is_public,created_at,updated_at")
+      .select(summaryColumns)
       .order("title").order("id").range(page * 25, page * 25 + 25);
     if (search.area) summariesQuery = summariesQuery.eq("area", search.area);
     if (search.subject) summariesQuery = summariesQuery.eq("subject", search.subject);
@@ -87,8 +210,10 @@ function AreaEstudo() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const setSearch = (patch: Partial<Search>) =>
+  const setSearch = (patch: Partial<Search>) => {
+    setSelectedSummary(null);
     void navigate({ search: (prev: Search) => ({ ...prev, ...patch }), replace: true });
+  };
 
   const areas = useMemo(() => {
     const set = new Set<string>();
@@ -109,8 +234,14 @@ function AreaEstudo() {
   const matches = (a: string, s: string) => (!search.area || a === search.area) && (!search.subject || s === search.subject);
   const visibleSummaries = summaries.filter((x) => matches(x.area, x.subject));
   const visibleDecks = decks.filter((x) => matches(x.area, x.subject));
-  const current = visibleSummaries.find((x) => x.id === selectedId) ?? visibleSummaries[0] ?? null;
+  const current = selectedSummary;
   const isAuthor = !!current && current.user_id === userId;
+
+  useEffect(() => {
+    if (current || editing || loading || !returnFocusId.current) return;
+    document.getElementById(`resumo-card-${returnFocusId.current}`)?.focus();
+    returnFocusId.current = null;
+  }, [current, editing, loading]);
 
   const publicCount = useMemo(() => {
     if (search.subject) {
@@ -120,16 +251,33 @@ function AreaEstudo() {
     return null;
   }, [meta, search.area, search.subject]);
 
-  async function fork() {
-    if (!current) return;
-    const { data, error } = await supabase.rpc("fork_summary", { p_summary_id: current.id });
-    if (error) {
-      toast.error("Não foi possível copiar o resumo.");
+  async function refreshSelected(id: string) {
+    const [, result] = await Promise.all([
+      load(),
+      supabase.from("summaries").select(summaryColumns).eq("id", id).maybeSingle(),
+    ]);
+    if (result.error || !result.data) {
+      setSelectedSummary(null);
+      toast.error("Não foi possível abrir o resumo. Procure-o na lista.");
       return;
     }
-    toast.success("Resumo copiado para a sua conta");
-    await load();
-    if (data) setSelectedId(data as string);
+    setSelectedSummary(result.data);
+  }
+
+  async function fork() {
+    if (!current || copying) return;
+    setCopying(true);
+    try {
+      const { data, error } = await supabase.rpc("fork_summary", { p_summary_id: current.id });
+      if (error) {
+        toast.error("Não foi possível copiar o resumo.");
+        return;
+      }
+      toast.success("Resumo copiado para a sua conta");
+      if (data) await refreshSelected(data);
+    } finally {
+      setCopying(false);
+    }
   }
 
   const tabs: { key: Tab; label: string }[] = [
@@ -142,42 +290,46 @@ function AreaEstudo() {
     <div className="min-w-0 space-y-5 overflow-x-clip">
       <h1 className="font-display text-4xl">Área de Estudo</h1>
 
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Área
-          <select className={sel} value={search.area ?? ""} onChange={(e) => setSearch({ area: e.target.value || undefined, subject: undefined })}>
-            <option value="">Todas as áreas</option>
-            {areas.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Assunto
-          <select className={sel} value={search.subject ?? ""} onChange={(e) => setSearch({ subject: e.target.value || undefined })}>
-            <option value="">Todos os assuntos</option>
-            {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </label>
-      </div>
+      {!editing && (
+        <>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              Área
+              <select className={sel} value={search.area ?? ""} onChange={(e) => setSearch({ area: e.target.value || undefined, subject: undefined })}>
+                <option value="">Todas as áreas</option>
+                {areas.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              Assunto
+              <select className={sel} value={search.subject ?? ""} onChange={(e) => setSearch({ subject: e.target.value || undefined })}>
+                <option value="">Todos os assuntos</option>
+                {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+          </div>
 
-      {tab === "resumo" && !editing && <input className={sel} aria-label="Buscar resumo por título" placeholder="Buscar resumo por título…" value={query} onChange={(e) => setQuery(e.target.value)} />}
+          {tab === "resumo" && !current && <input className={sel} aria-label="Buscar resumo por título" placeholder="Buscar resumo por título…" value={query} onChange={(e) => setQuery(e.target.value)} />}
 
-      <div className="flex gap-2" role="tablist" aria-label="Tríade do conhecimento">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            aria-selected={tab === t.key}
-            onClick={() => setSearch({ tab: t.key })}
-            className={cn("chip min-h-10 flex-1 justify-center", tab === t.key && "chip-active")}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+          <div className="flex gap-2" role="tablist" aria-label="Tríade do conhecimento">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={tab === t.key}
+                onClick={() => setSearch({ tab: t.key })}
+                className={cn("chip min-h-10 flex-1 justify-center", tab === t.key && "chip-active")}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
-      {loading && <p className="py-8 text-center text-muted-foreground">Carregando…</p>}
+      {loading && !editing && <p className="py-8 text-center text-muted-foreground">Carregando…</p>}
 
-      {!loading && tab === "resumo" && (
+      {(!loading || editing) && tab === "resumo" && (
         <div className="min-w-0 space-y-4">
           {editing ? (
             <SummaryEditor
@@ -186,51 +338,56 @@ function AreaEstudo() {
               defaultArea={search.area}
               defaultSubject={search.subject}
               onCancel={() => setEditing(null)}
-              onSaved={async (id) => { setEditing(null); await load(); setSelectedId(id); }}
-              onDeleted={async () => { setEditing(null); setSelectedId(null); await load(); }}
+              onSaved={async (id) => { await refreshSelected(id); setEditing(null); }}
+              onDeleted={async () => { setSelectedSummary(null); setEditing(null); await load(); }}
             />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                {visibleSummaries.length > 1 && (
-                  <select className={cn(sel, "sm:max-w-xs")} value={current?.id ?? ""} onChange={(e) => setSelectedId(e.target.value)} aria-label="Escolher resumo">
-                    {visibleSummaries.map((x) => (
-                      <option key={x.id} value={x.id}>{x.title}{x.user_id !== userId ? " (público)" : ""}</option>
-                    ))}
-                  </select>
+                {current && (
+                  <Button variant="outline" className="min-h-10" onClick={() => {
+                    returnFocusId.current = current.id;
+                    setSelectedSummary(null);
+                  }}>
+                    <ArrowLeft aria-hidden="true" /> Voltar para a lista
+                  </Button>
                 )}
                 <Button className="min-h-10" onClick={() => setEditing("new")}>+ Novo resumo</Button>
               </div>
 
               {current ? (
-                <article className="paper-card min-w-0 space-y-4 p-4 md:p-6">
-                  <header className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="break-words font-display text-2xl">{current.title}</h2>
-                      <div className="mt-1 flex flex-wrap gap-2">
-                        <span className="tag">{current.area}</span>
-                        <span className="tag">{current.subject}</span>
-                        {current.is_public && <span className="tag">Público</span>}
-                      </div>
-                    </div>
-                    {isAuthor ? (
-                      <Button variant="outline" className="min-h-10" onClick={() => setEditing("edit")}>Editar</Button>
-                    ) : (
-                      <Button variant="outline" className="min-h-10" onClick={() => void fork()}>Copiar para minha conta</Button>
-                    )}
-                  </header>
-                  <SummaryReader content={current.content} />
-                </article>
+                <SelectedSummary
+                  key={current.id}
+                  summary={current}
+                  isAuthor={isAuthor}
+                  copying={copying}
+                  onEdit={() => setEditing("edit")}
+                  onFork={() => void fork()}
+                />
               ) : (
-                <p className="py-8 text-center text-muted-foreground">
-                  Nenhum resumo para este filtro ainda. Crie o primeiro em “+ Novo resumo”.
-                </p>
+                <>
+                  {visibleSummaries.length ? (
+                    <ul className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Resumos encontrados">
+                      {visibleSummaries.map((summary) => (
+                        <li key={summary.id} className="min-w-0">
+                          <SummaryCard summary={summary} onOpen={() => setSelectedSummary(summary)} />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="py-8 text-center text-muted-foreground">
+                      Nenhum resumo para este filtro ainda. Crie o primeiro em “+ Novo resumo”.
+                    </p>
+                  )}
+                  {(page > 0 || hasMore) && (
+                    <nav className="flex flex-wrap items-center justify-between gap-2" aria-label="Paginação de resumos">
+                      <Button variant="outline" className="min-h-10" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
+                      <span className="text-sm text-muted-foreground">Página {page + 1}</span>
+                      <Button variant="outline" className="min-h-10" disabled={!hasMore} onClick={() => setPage((p) => p + 1)}>Próxima</Button>
+                    </nav>
+                  )}
+                </>
               )}
-              {(page > 0 || hasMore) && <div className="flex items-center justify-between gap-2">
-                <Button variant="outline" className="min-h-10" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
-                <span className="text-sm text-muted-foreground">Página {page + 1}</span>
-                <Button variant="outline" className="min-h-10" disabled={!hasMore} onClick={() => setPage((p) => p + 1)}>Próxima</Button>
-              </div>}
             </>
           )}
         </div>

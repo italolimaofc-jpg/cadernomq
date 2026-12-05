@@ -1,36 +1,74 @@
-async function open(file: File) {
+export async function openPdf(file: File) {
   const pdfjs = await import("pdfjs-dist");
   const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  return pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  const task = pdfjs.getDocument({ data: await file.arrayBuffer() });
+  try {
+    const doc = await task.promise;
+    return { doc, destroy: () => task.destroy() };
+  } catch (error) {
+    await task.destroy().catch(() => {});
+    throw error;
+  }
 }
 
-/** Text with "[[PÁGINA n]]" markers so the AI can tell which page each question is on. */
-export async function pdfToText(file: File, onProgress?: (p: number) => void): Promise<string> {
-  const doc = await open(file);
-  let text = "";
-  for (let i = 1; i <= doc.numPages; i++) {
-    const page = await doc.getPage(i);
-    const c = await page.getTextContent();
-    text += `[[PÁGINA ${i}]]\n` + c.items.map((it) => ("str" in it ? it.str + (it.hasEOL ? "\n" : " ") : "")).join("") + "\n\n";
-    onProgress?.(i / doc.numPages);
+export type PdfTextPage = { number: number; text: string };
+
+/** Preserve page markers used by the question importer; optionally expose structured text. */
+export async function pdfToText(
+  file: File,
+  onProgress?: (fraction: number) => void,
+  onPage?: (page: PdfTextPage) => void,
+): Promise<string> {
+  const { doc, destroy } = await openPdf(file);
+  try {
+    const parts: string[] = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      try {
+        const content = await page.getTextContent();
+        const text = content.items
+          .map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : " ") : ""))
+          .join("");
+        parts.push(`[[PÁGINA ${i}]]\n${text}\n\n`);
+        onPage?.({ number: i, text });
+        onProgress?.(i / doc.numPages);
+      } finally {
+        page.cleanup();
+      }
+    }
+    return parts.join("").trim();
+  } finally {
+    await destroy();
   }
-  return text.trim();
 }
 
 /** Renders the given pages as JPEG blobs. */
 export async function renderPages(file: File, pages: number[]): Promise<Map<number, Blob>> {
-  const doc = await open(file);
+  const { doc, destroy } = await openPdf(file);
   const out = new Map<number, Blob>();
-  for (const n of pages) {
-    if (n < 1 || n > doc.numPages) continue;
-    const page = await doc.getPage(n);
-    const vp = page.getViewport({ scale: 1.6 });
-    const canvas = document.createElement("canvas");
-    canvas.width = vp.width; canvas.height = vp.height;
-    await page.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport: vp }).promise;
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
-    if (blob) out.set(n, blob);
+  try {
+    for (const n of pages) {
+      if (n < 1 || n > doc.numPages) continue;
+      const page = await doc.getPage(n);
+      const canvas = document.createElement("canvas");
+      try {
+        const vp = page.getViewport({ scale: 1.6 });
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        const canvasContext = canvas.getContext("2d");
+        if (!canvasContext) throw new Error("Não foi possível preparar a página do PDF.");
+        await page.render({ canvas, canvasContext, viewport: vp }).promise;
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+        if (blob) out.set(n, blob);
+      } finally {
+        page.cleanup();
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+    return out;
+  } finally {
+    await destroy();
   }
-  return out;
 }
