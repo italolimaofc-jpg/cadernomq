@@ -24,3 +24,11 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Catálogo público para a Triagem
+
+`GET /api/catalogo` usa apenas os rótulos pré-calculados de área e assunto do
+Banco Público. Ele não retorna questões, gabaritos, contagens nem dados
+pessoais. Os dados vindos do banco são revalidados a cada cinco minutos, e o
+catálogo versionado continua disponível como reserva. O cabeçalho
+`X-Catalogo-Fonte` identifica a origem (`banco` ou `snapshot`).

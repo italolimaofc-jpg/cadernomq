@@ -1,51 +1,81 @@
-import { describe, expect, it } from "vitest";
-import server from "../server";
-import { CAMINHO_CATALOGO } from "../lib/catalogo-oficial.server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const solicitar = (init?: RequestInit) =>
-  server.fetch(new Request(`https://caderno.example${CAMINHO_CATALOGO}`, init), {}, {});
+const { sql, resposta } = vi.hoisted(() => {
+  const resposta = vi.fn();
+  const sql = { from: vi.fn(), select: vi.fn(), eq: vi.fn(), gt: vi.fn(),
+    order: vi.fn(), limit: vi.fn(), abortSignal: resposta };
+  for (const metodo of [sql.from, sql.select, sql.eq, sql.gt, sql.order, sql.limit])
+    metodo.mockReturnValue(sql);
+  return { sql, resposta };
+});
+vi.mock("../integrations/supabase/client.server", () => ({ supabaseAdmin: sql }));
+
+const preparar = async () => {
+  const { default: server } = await import("../server");
+  return (init?: RequestInit) => server.fetch(new Request("https://caderno.example/api/catalogo", init), {}, {});
+};
+const falha = () => resposta.mockResolvedValue({ error: new Error("offline"), data: null });
+
+beforeEach(() => { vi.clearAllMocks(); vi.resetModules(); });
+afterEach(() => vi.useRealTimers());
 
 describe("catálogo oficial", () => {
-  it("serve apenas a taxonomia aprovada, sem depender de sessão ou banco", async () => {
-    const resposta = await solicitar();
-    expect(resposta.status).toBe(200);
-    expect(resposta.headers.get("Content-Type")).toMatch(/application\/json/);
-    const catalogo = await resposta.json();
-    expect(Object.keys(catalogo)).toEqual(["versao", "areas", "instituicoes"]);
-    expect(catalogo.versao).toBe(1);
-    expect(catalogo.areas).toHaveLength(4);
-    for (const area of catalogo.areas) {
-      expect(Object.keys(area)).toEqual(["nome", "aliases", "assuntos"]);
-      for (const assunto of area.assuntos)
-        expect(Object.keys(assunto)).toEqual(["nome", "aliases"]);
-    }
-    expect(catalogo.instituicoes).toContainEqual({ nome: "UNICAMP", aliases: ["Unicamp"] });
-    expect(
-      catalogo.instituicoes.some(({ aliases }: { aliases: string[] }) =>
-        aliases.includes("ENARE / ENAMED"),
-      ),
-    ).toBe(false);
+  it("lê pares de áreas e assuntos oficiais sem expor contagens, questões ou dados de usuário", async () => {
+    resposta.mockResolvedValue({ data: [
+      { parent: "Pediatria", value: "ITU", n: 43, segredo: "enunciado" },
+      { parent: "Pediatria", value: "Infecções do trato urinário (ITU)" },
+      { parent: "Endocrinologia", value: "Diabetes mellitus" },
+    ] });
+    const solicitar = await preparar();
+    const res = await solicitar();
+    expect(res.headers.get("X-Catalogo-Fonte")).toBe("banco");
+    expect(sql.from).toHaveBeenCalledWith("question_filter_meta");
+    expect(sql.select).toHaveBeenCalledWith("parent,value");
+    expect(sql.eq).toHaveBeenCalledWith("kind", "subject");
+    expect(sql.gt).toHaveBeenCalledWith("n", 0);
+    const cat = await res.json();
+    expect(Object.keys(cat)).toEqual(["versao", "areas", "instituicoes"]);
+    expect(cat.areas).toEqual([
+      { nome: "Endocrinologia", aliases: [], assuntos: [{ nome: "Diabetes mellitus", aliases: [] }] },
+      { nome: "Pediatria", aliases: [], assuntos: [{ nome: "Infecções do trato urinário (ITU)", aliases: ["ITU"] }] },
+    ]);
   });
 
-  it("responde 304 ao ETag conhecido, inclusive em acesso entre origens", async () => {
-    const anterior = await solicitar();
-    const etag = anterior.headers.get("ETag")!;
-    expect(etag).toMatch(/^"[a-f0-9]{64}"$/);
-    const revalidado = await solicitar({ headers: { "If-None-Match": `"antigo", W/${etag}` } });
+  it("usa o catálogo completo de reserva quando não há acesso ao banco", async () => {
+    falha();
+    const solicitar = await preparar(), res = await solicitar();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Catalogo-Fonte")).toBe("snapshot");
+    const cat = await res.json();
+    expect(cat.areas).toHaveLength(7);
+    expect(cat.areas.flatMap((a: { assuntos: unknown[] }) => a.assuntos)).toHaveLength(121);
+    expect(cat.instituicoes).toContainEqual({ nome: "UNICAMP", aliases: ["Unicamp"] });
+  });
+
+  it("revalida pelo ETag e troca de versão só após a janela de cache", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    resposta.mockResolvedValue({ data: [{ parent: "Cardiologia", value: "Semiologia Cardíaca" }] });
+    const solicitar = await preparar();
+    const etag = (await solicitar()).headers.get("ETag")!;
+    const revalidado = await solicitar({ headers: { "If-None-Match": "W/" + etag } });
     expect(revalidado.status).toBe(304);
-    expect(await revalidado.text()).toBe("");
-    expect(revalidado.headers.get("ETag")).toBe(etag);
-    expect(revalidado.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect(revalidado.headers.get("Access-Control-Expose-Headers")).toBe("ETag");
-    const viaHead = await solicitar({ method: "HEAD" });
-    expect(viaHead.headers.get("ETag")).toBe(etag);
-    expect(await viaHead.text()).toBe("");
+    expect(revalidado.headers.get("Access-Control-Expose-Headers")).toBe("ETag, X-Catalogo-Fonte");
+    expect(resposta).toHaveBeenCalledTimes(1);
+    const head = await solicitar({ method: "HEAD" });
+    expect(await head.text()).toBe("");
+    expect(head.headers.get("ETag")).toBe(etag);
+    vi.advanceTimersByTime(300_001);
+    resposta.mockResolvedValue({ data: [{ parent: "Cardiologia", value: "Outro assunto" }] });
+    expect((await solicitar()).headers.get("ETag")).not.toBe(etag);
+    expect(resposta).toHaveBeenCalledTimes(2);
   });
 
-  it("aceita o preflight de leitura e rejeita escrita", async () => {
+  it("aceita o preflight de leitura e rejeita escrita sem consultar o banco", async () => {
+    const solicitar = await preparar();
     const preflight = await solicitar({ method: "OPTIONS" });
     expect(preflight.status).toBe(204);
     expect(preflight.headers.get("Access-Control-Allow-Headers")).toBe("If-None-Match");
     expect((await solicitar({ method: "POST" })).status).toBe(405);
+    expect(resposta).not.toHaveBeenCalled();
   });
 });

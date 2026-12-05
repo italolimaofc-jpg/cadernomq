@@ -2,9 +2,83 @@
   "versao": 1,
   "areas": [
     {
+      "nome": "Cardiologia",
+      "aliases": [],
+      "assuntos": [
+        {
+          "nome": "Hipertensão Arterial (HAS)",
+          "aliases": []
+        },
+        {
+          "nome": "Semiologia Cardíaca",
+          "aliases": []
+        }
+      ]
+    },
+    {
       "nome": "Dermatologia",
       "aliases": [],
       "assuntos": [
+        {
+          "nome": "Dermatomicoses",
+          "aliases": []
+        },
+        {
+          "nome": "Dermatoses Eczematosas",
+          "aliases": []
+        },
+        {
+          "nome": "Dermatoses Eritêmato-escamosas",
+          "aliases": []
+        },
+        {
+          "nome": "Dermatoses infecciosas",
+          "aliases": []
+        },
+        {
+          "nome": "Dermatoses Vesicobolhosas",
+          "aliases": []
+        },
+        {
+          "nome": "Dermatoviroses",
+          "aliases": []
+        },
+        {
+          "nome": "Dermatozoonoses",
+          "aliases": []
+        },
+        {
+          "nome": "Doenças bacterianas da pele",
+          "aliases": []
+        },
+        {
+          "nome": "Doenças eritematoescamosas",
+          "aliases": []
+        },
+        {
+          "nome": "Farmacodermias",
+          "aliases": []
+        },
+        {
+          "nome": "Hanseníase",
+          "aliases": []
+        },
+        {
+          "nome": "Leishmaniose tegumentar",
+          "aliases": []
+        },
+        {
+          "nome": "Micoses",
+          "aliases": []
+        },
+        {
+          "nome": "Sífilis",
+          "aliases": []
+        },
+        {
+          "nome": "Síndromes Verrucosas",
+          "aliases": []
+        },
         {
           "nome": "Tumores cutâneos",
           "aliases": [
@@ -18,10 +92,124 @@
       "aliases": [],
       "assuntos": [
         {
+          "nome": "Amenorreia Primária",
+          "aliases": []
+        },
+        {
+          "nome": "Amenorreia Secundária",
+          "aliases": []
+        },
+        {
+          "nome": "Anticoncepção",
+          "aliases": []
+        },
+        {
           "nome": "Câncer de endométrio",
           "aliases": [
             "Câncer de Endométrio"
           ]
+        },
+        {
+          "nome": "Climatério",
+          "aliases": []
+        },
+        {
+          "nome": "Climatério, Osteoporose e Densitometria óssea",
+          "aliases": []
+        },
+        {
+          "nome": "Densitometria óssea",
+          "aliases": []
+        },
+        {
+          "nome": "Dismenorreia",
+          "aliases": []
+        },
+        {
+          "nome": "Distopias",
+          "aliases": []
+        },
+        {
+          "nome": "Doença inflamatória pélvica (DIP)",
+          "aliases": []
+        },
+        {
+          "nome": "Endometriose",
+          "aliases": []
+        },
+        {
+          "nome": "Endometriose e Infertilidade",
+          "aliases": []
+        },
+        {
+          "nome": "Fisiologia Menstrual",
+          "aliases": []
+        },
+        {
+          "nome": "Imagem da mulher e órgãos pélvicos",
+          "aliases": []
+        },
+        {
+          "nome": "Imagem da Mulher: Órgãos Pélvicos",
+          "aliases": []
+        },
+        {
+          "nome": "Incontinência Urinária de Esforço (IUE)",
+          "aliases": []
+        },
+        {
+          "nome": "Infecções Genitais e (IST)",
+          "aliases": []
+        },
+        {
+          "nome": "Infertilidade",
+          "aliases": []
+        },
+        {
+          "nome": "Mamas",
+          "aliases": []
+        },
+        {
+          "nome": "Metodologia em Patologia",
+          "aliases": []
+        },
+        {
+          "nome": "Patologia da Placenta",
+          "aliases": []
+        },
+        {
+          "nome": "Patologia do corpo uterino",
+          "aliases": []
+        },
+        {
+          "nome": "Patologias benignas e malignas das mamas",
+          "aliases": []
+        },
+        {
+          "nome": "Patologias malignas e benignas da vulva",
+          "aliases": [
+            "Patologias benignas e malignas da vulva"
+          ]
+        },
+        {
+          "nome": "Patologias pré-malignas do colo + Câncer de colo",
+          "aliases": []
+        },
+        {
+          "nome": "Patologias pré-malignas e malignas do colo",
+          "aliases": []
+        },
+        {
+          "nome": "Propedêutica Cervical",
+          "aliases": []
+        },
+        {
+          "nome": "Puberdade",
+          "aliases": []
+        },
+        {
+          "nome": "Semiologia Ginecológica",
+          "aliases": []
         },
         {
           "nome": "Síndrome dos ovários policísticos (SOP)",
@@ -30,15 +218,133 @@
           ]
         },
         {
+          "nome": "Síndrome Pré-Menstrual (SPM)",
+          "aliases": []
+        },
+        {
           "nome": "SUA e mioma uterino",
           "aliases": [
             "SUA e Mioma uterino"
           ]
         },
         {
-          "nome": "Patologias malignas e benignas da vulva",
+          "nome": "Tumores anexiais - Tumores ovarianos",
+          "aliases": []
+        }
+      ]
+    },
+    {
+      "nome": "Nefrologia",
+      "aliases": [],
+      "assuntos": [
+        {
+          "nome": "Glomerulopatias (Síndrome nefrótica e nefrítica)",
+          "aliases": []
+        }
+      ]
+    },
+    {
+      "nome": "Neonatologia",
+      "aliases": [],
+      "assuntos": [
+        {
+          "nome": "Anóxia perinatal e encefalopatia hipóxico-isquêmica",
+          "aliases": []
+        },
+        {
+          "nome": "Distúrbios metabólicos do RN",
+          "aliases": []
+        },
+        {
+          "nome": "Distúrbios respiratórios do RN",
+          "aliases": []
+        },
+        {
+          "nome": "Icterícia",
+          "aliases": []
+        },
+        {
+          "nome": "Infecções congênitas",
+          "aliases": []
+        },
+        {
+          "nome": "Infecções congênitas e sepse neonatal",
+          "aliases": []
+        },
+        {
+          "nome": "Sífilis congênita",
+          "aliases": []
+        },
+        {
+          "nome": "Tocotraumatismos",
+          "aliases": []
+        }
+      ]
+    },
+    {
+      "nome": "Obstetrícia",
+      "aliases": [],
+      "assuntos": [
+        {
+          "nome": "Alterações do volume de líquido amniótico",
+          "aliases": []
+        },
+        {
+          "nome": "Cardiotocografia",
+          "aliases": []
+        },
+        {
+          "nome": "Diabetes gestacional",
+          "aliases": []
+        },
+        {
+          "nome": "Hemorragia pós-parto",
+          "aliases": []
+        },
+        {
+          "nome": "Óbito fetal",
+          "aliases": []
+        },
+        {
+          "nome": "Pré-Natal",
+          "aliases": []
+        },
+        {
+          "nome": "Prematuridade e trabalho de parto prematuro",
+          "aliases": []
+        },
+        {
+          "nome": "Restrição de crescimento fetal",
+          "aliases": []
+        },
+        {
+          "nome": "Restrição de crescimento fetal e cardiotocografia",
+          "aliases": []
+        },
+        {
+          "nome": "Ruptura prematura de membranas",
+          "aliases": []
+        },
+        {
+          "nome": "Sangramentos da 1° metade da gestação",
+          "aliases": []
+        },
+        {
+          "nome": "Sangramentos da 2° metade da gestação",
+          "aliases": []
+        },
+        {
+          "nome": "Teratogênese",
+          "aliases": []
+        },
+        {
+          "nome": "Trabalho de parto prematuro",
+          "aliases": []
+        },
+        {
+          "nome": "Ultrassonografia em obstetrícia",
           "aliases": [
-            "Patologias benignas e malignas da vulva"
+            "Ultrassom em obstetrícia"
           ]
         }
       ]
@@ -48,10 +354,50 @@
       "aliases": [],
       "assuntos": [
         {
+          "nome": "Anemia ferropriva",
+          "aliases": []
+        },
+        {
+          "nome": "Apendicite aguda",
+          "aliases": []
+        },
+        {
+          "nome": "Artrite idiopática juvenil",
+          "aliases": []
+        },
+        {
+          "nome": "Asma na infância e adolescência",
+          "aliases": []
+        },
+        {
           "nome": "Atresias intestinais",
           "aliases": [
             "Atresias Intestinais"
           ]
+        },
+        {
+          "nome": "Bronquiolite",
+          "aliases": []
+        },
+        {
+          "nome": "Cardiopatias congênitas",
+          "aliases": []
+        },
+        {
+          "nome": "Cefaleias na infância e adolescência",
+          "aliases": []
+        },
+        {
+          "nome": "Constipação intestinal",
+          "aliases": []
+        },
+        {
+          "nome": "Coqueluche",
+          "aliases": []
+        },
+        {
+          "nome": "Crescimento e desenvolvimento",
+          "aliases": []
         },
         {
           "nome": "Crises febris e Síndromes epilépticas",
@@ -60,10 +406,34 @@
           ]
         },
         {
+          "nome": "Desenvolvimento neuropsicomotor",
+          "aliases": []
+        },
+        {
+          "nome": "Desenvolvimento puberal normal e patológico",
+          "aliases": []
+        },
+        {
+          "nome": "Desnutrição na Pediatria",
+          "aliases": []
+        },
+        {
+          "nome": "Diagnóstico nutricional",
+          "aliases": []
+        },
+        {
+          "nome": "Diarreia aguda na criança e o adolescente",
+          "aliases": []
+        },
+        {
           "nome": "Doença Reumática",
           "aliases": [
             "Doença reumática"
           ]
+        },
+        {
+          "nome": "Doenças exantemáticas",
+          "aliases": []
         },
         {
           "nome": "Estenose hipertrófica do piloro",
@@ -72,9 +442,65 @@
           ]
         },
         {
+          "nome": "Ginecologia Pediátrica e do Adolescente",
+          "aliases": []
+        },
+        {
+          "nome": "Glomerulonefrite pós-estreptocóccica (GNPE)",
+          "aliases": []
+        },
+        {
+          "nome": "Glomerulopatias (Síndrome nefrótica e nefrítica)",
+          "aliases": []
+        },
+        {
+          "nome": "GNPE / Síndrome nefrítica",
+          "aliases": []
+        },
+        {
           "nome": "Gravidez e Parentalidade na adolescência",
           "aliases": [
             "Gravidez e parentalidade na adolescência"
+          ]
+        },
+        {
+          "nome": "Hipertensão infantil",
+          "aliases": []
+        },
+        {
+          "nome": "Hipotireoidismo congênito",
+          "aliases": []
+        },
+        {
+          "nome": "Impacto das TICs na infância e na adolescência",
+          "aliases": []
+        },
+        {
+          "nome": "Imunização",
+          "aliases": []
+        },
+        {
+          "nome": "Infecções de vias aéreas inferiores (IVAI)",
+          "aliases": []
+        },
+        {
+          "nome": "Infecções de vias aéreas superiores (IVAS)",
+          "aliases": []
+        },
+        {
+          "nome": "Infecções do trato urinário (ITU)",
+          "aliases": [
+            "ITU"
+          ]
+        },
+        {
+          "nome": "Invaginação intestinal",
+          "aliases": []
+        },
+        {
+          "nome": "Meningoencefalites (MGES)",
+          "aliases": [
+            "Meningoencefalites"
           ]
         },
         {
@@ -84,16 +510,20 @@
           ]
         },
         {
-          "nome": "Transtorno do espectro autista (TEA)",
-          "aliases": [
-            "Transtorno do Espectro Autista (TEA)"
-          ]
+          "nome": "Parasitoses intestinais",
+          "aliases": []
         },
         {
-          "nome": "Infecções do trato urinário (ITU)",
-          "aliases": [
-            "ITU"
-          ]
+          "nome": "Puberdade",
+          "aliases": []
+        },
+        {
+          "nome": "Sexualidade na adolescência",
+          "aliases": []
+        },
+        {
+          "nome": "Síndrome nefrótica",
+          "aliases": []
         },
         {
           "nome": "Transtorno do Déficit de Atenção e Hiperatividade (TDAH)",
@@ -102,22 +532,30 @@
           ]
         },
         {
-          "nome": "Meningoencefalites (MGES)",
+          "nome": "Transtorno do espectro autista (TEA)",
           "aliases": [
-            "Meningoencefalites"
+            "Transtorno do Espectro Autista (TEA)"
           ]
-        }
-      ]
-    },
-    {
-      "nome": "Obstetrícia",
-      "aliases": [],
-      "assuntos": [
+        },
         {
-          "nome": "Ultrassonografia em obstetrícia",
-          "aliases": [
-            "Ultrassom em obstetrícia"
-          ]
+          "nome": "Transtornos mentais na adolescência",
+          "aliases": []
+        },
+        {
+          "nome": "Tuberculose",
+          "aliases": []
+        },
+        {
+          "nome": "Tuberculose na infância",
+          "aliases": []
+        },
+        {
+          "nome": "Tumores abdominais (Nefroblastoma e tumor de Wilms)",
+          "aliases": []
+        },
+        {
+          "nome": "Violência na infância e adolescência",
+          "aliases": []
         }
       ]
     }
