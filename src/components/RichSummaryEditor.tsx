@@ -12,8 +12,9 @@ import TableHeader from "@tiptap/extension-table-header";
 import TableCell from "@tiptap/extension-table-cell";
 import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
+import Link from "@tiptap/extension-link";
 import { TextSelection, type SelectionBookmark } from "@tiptap/pm/state";
-import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Highlighter, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, Quote, Code, Minus, ImagePlus, Undo2, Redo2, Table2, Loader2, type LucideIcon } from "lucide-react";
+import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Highlighter, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, Quote, Code, Minus, ImagePlus, Undo2, Redo2, Table2, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -80,7 +81,7 @@ export function RichSummaryEditor({ content, onChange, onUploading }: Props) {
 
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image, Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
+    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image, Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
     content: initialContent.current,
     editorProps: {
       attributes: { "aria-label": "Conteúdo do resumo", role: "textbox", "aria-multiline": "true" },

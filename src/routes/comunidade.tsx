@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { summaryExcerpt } from "@/lib/summary-content";
 
 export const Route = createFileRoute("/comunidade")({
   head: () => ({
@@ -12,6 +13,8 @@ export const Route = createFileRoute("/comunidade")({
       { name: "description", content: "Resumos e baralhos compartilhados pela comunidade." },
       { property: "og:title", content: "Comunidade — Caderno de Questões" },
       { property: "og:description", content: "Resumos e baralhos compartilhados pela comunidade." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: CommunityPage,
@@ -37,7 +40,7 @@ function CommunityPage() {
         supabase.from("flashcard_decks").select("id,name,description,area,subject,user_id,copies_count").eq("is_public", true).order("created_at", { ascending: false }).limit(300),
       ]);
       const list: Item[] = [
-        ...(s.data ?? []).map((x) => ({ id: x.id, kind: "summary" as const, title: x.title, area: x.area, subject: x.subject, user_id: x.user_id, copies: null, extra: x.content.slice(0, 160) })),
+        ...(s.data ?? []).map((x) => ({ id: x.id, kind: "summary" as const, title: x.title, area: x.area, subject: x.subject, user_id: x.user_id, copies: null, extra: summaryExcerpt(x.content) })),
         ...(d.data ?? []).map((x) => ({ id: x.id, kind: "deck" as const, title: x.name, area: x.area, subject: x.subject, user_id: x.user_id, copies: x.copies_count, extra: x.description ?? "" })),
       ];
       setItems(list);

@@ -7,7 +7,7 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeStringify from "rehype-stringify";
 import type { Root, Element } from "hast";
 
-const schema = {
+const schema: typeof defaultSchema = {
   ...defaultSchema,
   tagNames: [...(defaultSchema.tagNames ?? []), "u", "s", "mark", "label", "input"],
   attributes: {
@@ -62,6 +62,14 @@ const markdownProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkRe
 export function toSummaryHtml(content: string): string {
   const isHtml = /^\s*<(?:p|h[1-6]|ul|ol|blockquote|pre|table|div|img|hr)\b/i.test(content);
   return String((isHtml ? htmlProcessor : markdownProcessor).processSync(content));
+}
+
+export function summaryExcerpt(content: string): string {
+  const tree = unified().use(rehypeParse, { fragment: true }).parse(toSummaryHtml(content));
+  function text(node: Root | Element): string {
+    return node.children.map((child) => child.type === "text" ? child.value : child.type === "element" ? text(child) : "").join(" ");
+  }
+  return text(tree).replace(/\s+/g, " ").trim().slice(0, 160);
 }
 
 export const SUMMARY_AUTOSAVE_DELAY = 1500;
