@@ -31,3 +31,11 @@ export function publicTagArrayFilter(tags: string[]) {
   const quoted = tags.map((tag) => '"' + publicTagKey(tag).replace(/["\\]/g, "\\$&") + '"');
   return "{" + quoted.join(",") + "}";
 }
+
+export const PUBLIC_TAGS_UNAVAILABLE =
+  "As tags oficiais ainda não estão disponíveis no Banco Público.";
+
+export function isMissingPublicTagSchema(error: { code: string; message: string }) {
+  if (error.code === "PGRST202") return error.message.includes("search_public_tags");
+  return ["42703", "PGRST204"].includes(error.code) && /\b(?:tags|tag_keys)\b/.test(error.message);
+}

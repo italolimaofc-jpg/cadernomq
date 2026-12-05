@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store";
 import {
   cleanPublicTag,
+  isMissingPublicTagSchema,
+  PUBLIC_TAGS_UNAVAILABLE,
   MAX_PUBLIC_TAG_LENGTH,
   MAX_PUBLIC_TAGS,
   publicTagKey,
@@ -45,6 +47,7 @@ export function PublicTagPicker({
       const { data, error } = await supabase
         .rpc("search_public_tags", { p_search: term, p_limit: 12 })
         .abortSignal(signal);
+      if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
       if (error) throw error;
       return data ?? [];
     },
@@ -120,7 +123,11 @@ export function PublicTagPicker({
         !atLimit &&
         !disabled &&
         !invalidLength &&
-        (suggestions.isError ? (
+        (suggestions.error?.message === PUBLIC_TAGS_UNAVAILABLE ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            {PUBLIC_TAGS_UNAVAILABLE}
+          </p>
+        ) : suggestions.isError ? (
           <button type="button" className="chip" onClick={() => void suggestions.refetch()}>
             Tentar carregar tags novamente
           </button>

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { SimuladoCards } from "@/components/SimuladoCards";
 import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
 import { PublicTagPicker } from "@/components/PublicTagPicker";
+import { PUBLIC_TAGS_UNAVAILABLE } from "@/lib/public-tags";
 
 export const Route = createFileRoute("/simulado")({
   head: () => ({
@@ -118,9 +119,13 @@ function Simulado() {
         </label>
         {bank === 'publico' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unanswered} onChange={e => setUnanswered(e.target.checked)} />Somente não respondidas</label>}
         {countByTags && taggedTotal.isError && (
-          <button type="button" className="chip" onClick={() => void taggedTotal.refetch()}>
-            Tentar contar questões novamente
-          </button>
+          taggedTotal.error.message === PUBLIC_TAGS_UNAVAILABLE ? (
+            <p role="status" className="text-sm text-muted-foreground">{PUBLIC_TAGS_UNAVAILABLE}</p>
+          ) : (
+            <button type="button" className="chip" onClick={() => void taggedTotal.refetch()}>
+              Tentar contar questões novamente
+            </button>
+          )
         )}
         <Button disabled={!available || busy} onClick={() => void generate()}>{busy ? 'Sorteando…' : 'Gerar simulado'}</Button>
       </div>

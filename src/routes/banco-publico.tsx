@@ -325,7 +325,8 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
   const [texts, setTexts] = useState<string[]>(q && (initType === "Fechadas" || initType === "V/F") ? q.options.map((o) => o.text) : blankFor(initType).texts);
   const [answer, setAnswer] = useState(q?.answer ?? blankFor(initType).answer);
   const [images, setImages] = useState<string[]>(q?.images ?? []);
-  const [tags, setTags] = useState<string[]>(q?.tags ?? []);
+  const [editedTags, setTags] = useState<string[]>();
+  const tags = editedTags ?? q?.tags ?? [];
   const [busy, setBusy] = useState(false);
   const [card, setCard] = useState(false);
   const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
@@ -338,7 +339,7 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
       await onSave({
         area: f.area.trim() || "Geral", subject: f.subject.trim(), instituicao: f.instituicao.trim() || null, ano: f.ano ? Number(f.ano) : null,
         statement: f.statement.trim(), answer: built.answer?.toUpperCase() ?? null, explanation: f.explanation.trim() || null,
-        options: built.options, images, tags,
+        options: built.options, images, ...(editedTags === undefined ? {} : { tags: editedTags }),
       }, q?.id);
       toast.success("Questão salva");
       onClose();
