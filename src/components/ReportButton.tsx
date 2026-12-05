@@ -1,6 +1,13 @@
+import { Flag } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { REPORT_CATS, sendReport } from "@/lib/reports";
 import { cn } from "@/lib/utils";
 
@@ -17,9 +24,13 @@ export function ReportButton({ questionId }: { questionId: string }) {
     finally { setBusy(false); }
   }
   return (
-    <>
-      <button className="mt-4 ml-4 text-sm text-muted-foreground hover:text-destructive" onClick={() => setOpen(true)}>{sent ? "🚩 Erro reportado" : "🚩 Reportar erro"}</button>
-      <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <button className="quiet-action hover:text-destructive">
+          <Flag className="size-[18px]" aria-hidden="true" />
+          {sent ? "Erro reportado" : "Reportar erro"}
+        </button>
+      </DialogTrigger>
         <DialogContent>
           <DialogHeader><DialogTitle>Reportar erro na questão</DialogTitle></DialogHeader>
           <div className="flex flex-wrap gap-2">
@@ -28,7 +39,6 @@ export function ReportButton({ questionId }: { questionId: string }) {
           <textarea className="note-box" rows={4} placeholder="Descreva o que está incorreto (opcional)…" value={text} onChange={(e) => setText(e.target.value)} />
           <button className="btn-primary" disabled={!cat || busy} onClick={() => void submit()}>{busy ? "Enviando…" : "Enviar relato"}</button>
         </DialogContent>
-      </Dialog>
-    </>
+    </Dialog>
   );
 }

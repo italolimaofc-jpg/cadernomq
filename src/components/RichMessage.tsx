@@ -46,7 +46,16 @@ export function RichMessage({ text }: { text: string }) {
         rehypePlugins={[rehypeRaw, [rehypeSanitize, schema] as const]}
         urlTransform={(u) => u}
         components={{
-          table: ({ children }) => <div className="overflow-x-auto"><table>{children}</table></div>,
+          table: ({ children }) => (
+            <div
+              className="max-w-full overflow-x-auto"
+              role="region"
+              aria-label="Tabela"
+              tabIndex={0}
+            >
+              <table>{children}</table>
+            </div>
+          ),
           a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
           img: ({ src, alt }) => {
             const s = String(src ?? "");

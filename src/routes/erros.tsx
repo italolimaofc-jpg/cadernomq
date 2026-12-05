@@ -50,9 +50,9 @@ function Erros() {
   useEffect(() => { if (bank === 'publico' && pub.ready && !pub.isFetching && page >= pages) setPage(pages - 1); }, [bank, pub.ready, pub.isFetching, page, pages]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
-        <h1 className="font-display text-5xl">Revisão de erros</h1>
+        <h1 className="page-title">Revisão de erros</h1>
         <p className="mt-2 text-muted-foreground">
           {total} {total === 1 ? "questão errada" : "questões erradas"}. Ela sai da lista após {cfg.goal} {cfg.goal === 1 ? "acerto" : "acertos"}{cfg.gapH ? `, com ${cfg.gapH}h entre eles` : ""}.
         </p>
@@ -74,14 +74,30 @@ function Erros() {
       </div>
       {pub.error && bank === 'publico' && <div role="alert">{pub.error.message}<Button variant="outline" onClick={() => void pub.retry()}>Tentar novamente</Button></div>}
       {bank === 'publico' && !pub.ready ? <p>Carregando…</p> : list.length === 0 ? (
-        <p className="py-16 text-center font-display text-2xl text-muted-foreground">
-          Nada para revisar. <Link to="/" className="text-primary underline">Resolver questões</Link>
+        <p className="status-panel">
+          Nada para revisar.{" "}
+          <Link to="/" className="text-primary-text underline">
+            Resolver questões
+          </Link>
         </p>
       ) : (
         <>
           <SubjectFilter subjects={subjects} value={subject} onChange={v => { setSubject(v); setPage(0); }} />
           {bank === 'publico' && pages > 1 && <div className="flex items-center justify-center gap-3"><Button variant="outline" disabled={page === 0 || pub.isFetching} onClick={() => setPage(p => p - 1)}>Anterior</Button><span>{page + 1} / {pages}</span><Button variant="outline" disabled={page + 1 >= pages || pub.isFetching} onClick={() => setPage(p => p + 1)}>Próxima</Button></div>}
-          <SwipeList className="space-y-6" resetKey={`${bank}-${page}-${subject}`} {...(bank === 'publico' ? { page, totalPages: pages, grandTotal: total, offset: page * PAGE_SIZE, onNextPage: () => setPage(p => Math.min(p + 1, pages - 1)), onPrevPage: () => setPage(p => Math.max(0, p - 1)) } : {})}>
+          <SwipeList
+            className="mx-auto max-w-3xl space-y-6"
+            resetKey={`${bank}-${page}-${subject}`}
+            {...(bank === "publico"
+              ? {
+                  page,
+                  totalPages: pages,
+                  grandTotal: total,
+                  offset: page * PAGE_SIZE,
+                  onNextPage: () => setPage((p) => Math.min(p + 1, pages - 1)),
+                  onPrevPage: () => setPage((p) => Math.max(0, p - 1)),
+                }
+              : {})}
+          >
             {list.map((q, i) => {
               const a = attempts[q.id]; const w = waitMs(a, cfg.gapH); const s = a?.streak ?? 0;
               return <div key={bank + q.id} className="space-y-2">

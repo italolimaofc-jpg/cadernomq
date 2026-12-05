@@ -120,89 +120,230 @@ function Index() {
   }
 
   return (
-    <div className="space-y-10">
-      <section className="grid gap-6 md:grid-cols-[1.4fr_1fr] md:items-end">
-        <div>
-          <h1 className="font-display text-5xl leading-[1.05] md:text-6xl">
-            Seu PDF de prova,<br />
-            <em className="text-primary">pronto para resolver.</em>
-          </h1>
-          <p className="mt-4 max-w-md text-muted-foreground">
-            Envie um arquivo com questões e elas aparecem aqui para você praticar.
+    <div className="space-y-6">
+      <section className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        <header>
+          <h1 className="page-title">Meu Banco</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {questions.length} questões · {answered} respondidas · {right} acertos
           </p>
-        </div>
-        <div className="paper-card flex flex-col gap-3 p-6">
-          <input ref={input} type="file" accept="application/pdf" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
-          <button className="btn-primary" disabled={!!busy || !ai.canUse} onClick={() => input.current?.click()}>
-            {busy ? "Processando…" : "Enviar PDF"}
-          </button>
-          <AiSettings settings={ai} />
-          <div className="flex flex-wrap gap-2 text-xs">
-            <button className={cn("chip", !withImages && "chip-active")} onClick={() => setWithImages(false)}>Só texto</button>
-            <button className={cn("chip", withImages && "chip-active")} onClick={() => setWithImages(true)}>Com imagens</button>
-          </div>
-          {busy && (
-            <div className="progress-track" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
-              <div className="progress-fill" style={{ width: `${progress}%` }} />
+        </header>
+        <details className="paper-card min-w-0 p-3 sm:p-4">
+          <summary className="cursor-pointer font-semibold">Importar e gerenciar questões</summary>
+          <div className="mt-3 flex flex-col gap-3 border-t border-border pt-3">
+            <input
+              ref={input}
+              type="file"
+              accept="application/pdf"
+              hidden
+              onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
+            />
+            <button
+              className="btn-primary"
+              disabled={!!busy || !ai.canUse}
+              onClick={() => input.current?.click()}
+            >
+              {busy ? "Processando…" : "Enviar PDF"}
+            </button>
+            <AiSettings settings={ai} />
+            <div className="flex flex-wrap gap-2 text-xs">
+              <button
+                className={cn("chip", !withImages && "chip-active")}
+                onClick={() => setWithImages(false)}
+              >
+                Só texto
+              </button>
+              <button
+                className={cn("chip", withImages && "chip-active")}
+                onClick={() => setWithImages(true)}
+              >
+                Com imagens
+              </button>
             </div>
-          )}
-          <p className="text-sm text-muted-foreground">{busy ? `${Math.round(progress)}% · ` : ""}{busy ?? `${questions.length} questões · ${answered} respondidas · ${right} acertos`}</p>
-          {questions.length > 0 && !busy && (
-            <button className="self-start text-xs text-muted-foreground underline" onClick={() => downloadJson(questions, tags)}>
-              Exportar banco (JSON)
-            </button>
-          )}
-          {questions.length > 0 && !busy && (
-            <DuplicateCleaner questions={questions} keepScore={(q) => (attempts[q.id] ? 2 : 0) + (notes[q.id] || tags[q.id]?.length || highlights[q.id]?.length ? 1 : 0)} remove={deleteQuestions} />
-          )}
-          {questions.length > 0 && !busy && (
-            <button className="self-start text-xs text-muted-foreground underline" onClick={() => confirm("Apagar todas as questões?") && clearAll()}>
-              Apagar tudo
-            </button>
-          )}
-        </div>
+            {busy && (
+              <div
+                className="progress-track"
+                role="progressbar"
+                aria-valuenow={Math.round(progress)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div className="progress-fill" style={{ width: `${progress}%` }} />
+              </div>
+            )}
+            {busy && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {Math.round(progress)}% · {busy}
+              </p>
+            )}
+            {questions.length > 0 && !busy && (
+              <button
+                className="self-start text-xs text-muted-foreground underline"
+                onClick={() => downloadJson(questions, tags)}
+              >
+                Exportar banco (JSON)
+              </button>
+            )}
+            {questions.length > 0 && !busy && (
+              <DuplicateCleaner
+                questions={questions}
+                keepScore={(q) =>
+                  (attempts[q.id] ? 2 : 0) +
+                  (notes[q.id] || tags[q.id]?.length || highlights[q.id]?.length ? 1 : 0)
+                }
+                remove={deleteQuestions}
+              />
+            )}
+            {questions.length > 0 && !busy && (
+              <button
+                className="self-start text-xs text-muted-foreground underline"
+                onClick={() => confirm("Apagar todas as questões?") && clearAll()}
+              >
+                Apagar tudo
+              </button>
+            )}
+          </div>
+        </details>
       </section>
 
       {questions.length > 0 ? (
         <>
-          <FilterPanel className="space-y-2" active={(area !== "Todos" ? 1 : 0) + types.length + picked.length + (status !== "Todas" ? 1 : 0)}>
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">Área</p>
-            <SubjectFilter subjects={areas} value={area} onChange={(a) => { setArea(a); setPicked([]); }} />
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">Tipo</p>
-            <SubjectFilter subjects={QTYPES} multi={types} onChange={(t) => setTypes((p) => (t === "Todos" ? [] : p.includes(t) ? p.filter((x) => x !== t) : [...p, t]))} />
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
-            <SubjectFilter subjects={subjects} multi={picked} onChange={(s) => setPicked((p) => (s === "Todos" ? [] : p.includes(s) ? p.filter((x) => x !== s) : [...p, s]))} />
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">Status</p>
-            <div className="flex flex-wrap gap-2 text-sm">
-              {STATUSES.map((s) => (
-                <button key={s} onClick={() => setStatus(s)} className={cn("chip", status === s && "chip-active")}>{s}</button>
-              ))}
+          <FilterPanel
+            className="paper-card grid gap-4 p-4 sm:grid-cols-2"
+            active={
+              (area !== "Todos" ? 1 : 0) +
+              types.length +
+              picked.length +
+              (status !== "Todas" ? 1 : 0)
+            }
+          >
+            <div className="min-w-0 space-y-2">
+              <p className="text-xs text-muted-foreground">Área</p>
+              <SubjectFilter
+                subjects={areas}
+                value={area}
+                onChange={(a) => {
+                  setArea(a);
+                  setPicked([]);
+                }}
+              />
+            </div>
+            <div className="min-w-0 space-y-2">
+              <p className="text-xs text-muted-foreground">Tipo</p>
+              <SubjectFilter
+                subjects={QTYPES}
+                multi={types}
+                onChange={(t) =>
+                  setTypes((p) =>
+                    t === "Todos" ? [] : p.includes(t) ? p.filter((x) => x !== t) : [...p, t],
+                  )
+                }
+              />
+            </div>
+            <div className="min-w-0 space-y-2">
+              <p className="text-xs text-muted-foreground">Assunto</p>
+              <SubjectFilter
+                subjects={subjects}
+                multi={picked}
+                onChange={(s) =>
+                  setPicked((p) =>
+                    s === "Todos" ? [] : p.includes(s) ? p.filter((x) => x !== s) : [...p, s],
+                  )
+                }
+              />
+            </div>
+            <div className="min-w-0 space-y-2">
+              <p className="text-xs text-muted-foreground">Status</p>
+              <div className="flex flex-wrap gap-2 text-sm">
+                {STATUSES.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => setStatus(s)}
+                    className={cn("chip", status === s && "chip-active")}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
           </FilterPanel>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Agrupar:</span>
-            {(["nenhum", "area", "assunto", "pdf", "etiqueta"] as const).map((g) => (
-              <button key={g} onClick={() => setGroupBy(g)} className={cn("chip", groupBy === g && "chip-active")}>
-                {g === "nenhum" ? "Sem grupos" : g === "area" ? "Por área" : g === "assunto" ? "Por assunto" : g === "pdf" ? "Por PDF" : "Por etiqueta"}
+          <div className="question-toolbar text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-muted-foreground">Agrupar:</span>
+              {(["nenhum", "area", "assunto", "pdf", "etiqueta"] as const).map((g) => (
+                <button
+                  key={g}
+                  onClick={() => setGroupBy(g)}
+                  className={cn("chip", groupBy === g && "chip-active")}
+                >
+                  {g === "nenhum"
+                    ? "Sem grupos"
+                    : g === "area"
+                      ? "Por área"
+                      : g === "assunto"
+                        ? "Por assunto"
+                        : g === "pdf"
+                          ? "Por PDF"
+                          : "Por etiqueta"}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <label className="flex items-center gap-2">
+                <span className="text-muted-foreground">Ordenar:</span>
+                <select
+                  className="chip bg-background"
+                  value={shuffledIds ? "random" : sort}
+                  onChange={(e) => {
+                    if (e.target.value === "random") handleShuffle();
+                    else {
+                      setRandomOrder(null);
+                      setSort(e.target.value as Sort);
+                      setShuffleRound((r) => r + 1);
+                    }
+                  }}
+                >
+                  {Object.entries(SORTS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                  <option value="random">Aleatória</option>
+                </select>
+              </label>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleShuffle}
+                disabled={list.length < 2}
+                aria-label="Embaralhar questões"
+                title="Embaralhar questões"
+              >
+                <Shuffle />
+                <span>Embaralhar</span>
+              </Button>
+              <button className="chip" onClick={() => setSel(new Set(list.map((q) => q.id)))}>
+                Selecionar todas ({list.length})
               </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <label className="flex items-center gap-2">
-              <span className="text-muted-foreground">Ordenar:</span>
-              <select className="chip bg-background" value={shuffledIds ? "random" : sort} onChange={(e) => { if (e.target.value === "random") handleShuffle(); else { setRandomOrder(null); setSort(e.target.value as Sort); setShuffleRound((r) => r + 1); } }}>
-                {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                <option value="random">Aleatória</option>
-              </select>
-            </label>
-            <Button variant="outline" size="sm" onClick={handleShuffle} disabled={list.length < 2} aria-label="Embaralhar questões" title="Embaralhar questões"><Shuffle /><span>Embaralhar</span></Button>
-            <button className="chip" onClick={() => setSel(new Set(list.map((q) => q.id)))}>Selecionar todas ({list.length})</button>
-            {list.length > 0 && <button className="chip" onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}>Exportar filtradas</button>}
-            <button className="chip" onClick={() => downloadTaxonomy(questions)}>Exportar assuntos/áreas</button>
+              {list.length > 0 && (
+                <button
+                  className="chip"
+                  onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}
+                >
+                  Exportar filtradas
+                </button>
+              )}
+              <button className="chip" onClick={() => downloadTaxonomy(questions)}>
+                Exportar assuntos/áreas
+              </button>
+            </div>
           </div>
           {sel.size > 0 && <BulkBar ids={[...sel]} onDone={() => setSel(new Set())} />}
           {editing && <EditQuestionDialog q={editing} onClose={() => setEditing(null)} />}
-          <div className="space-y-10">
+          <div className="mx-auto max-w-3xl space-y-6">
+            {!list.length && (
+              <p className="status-panel">Nenhuma questão encontrada com estes filtros.</p>
+            )}
             {groups.map(([name, qs]) => (
               <details key={name} open className="group-section">
                 {groupBy !== "nenhum" && (
@@ -224,7 +365,9 @@ function Index() {
           </div>
         </>
       ) : (
-        <p className="py-16 text-center font-display text-2xl text-muted-foreground">Nenhuma questão ainda. Envie seu primeiro PDF.</p>
+        <p className="status-panel mx-auto max-w-3xl">
+          Nenhuma questão ainda. Envie seu primeiro PDF.
+        </p>
       )}
     </div>
   );
