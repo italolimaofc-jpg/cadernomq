@@ -9,6 +9,7 @@ import { RichMessage } from "./RichMessage";
 import { QuestionToCard } from "./QuestionToCard";
 import { DeepenSheet } from "./DeepenSheet";
 import { ReportButton } from "./ReportButton";
+import { QuestionImages } from "./QuestionImages";
 import { nativeFeedback } from "@/lib/native";
 
 export function QuestionCard({
@@ -129,26 +130,7 @@ export function QuestionCard({
         <div className="reading whitespace-pre-line">
           <TextWithTables text={q.statement} hl={hl} field="s" />
         </div>
-      {q.images?.length > 0 && (
-        <div className="mt-4 space-y-3">
-          {q.images.map((src, i) => (
-              <a
-                className="inline-block max-w-full"
-                key={src + i}
-                href={src}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <img
-                  src={src}
-                  alt={`Imagem da questão ${index}`}
-                  className="h-auto max-h-[28rem] w-auto rounded-md border border-border object-contain"
-                  loading="lazy"
-                />
-              </a>
-          ))}
-        </div>
-      )}
+      {q.images?.length > 0 && <QuestionImages images={q.images} questionNumber={index} />}
       {type === "V/F" && <VFItems q={q} hl={hl} done={done} selected={selected} onSubmit={(seq) => submit(seq)} />}
       {(type === "Fechadas" || type === "Certo ou Errado") && <ul className="mt-5 space-y-2">
         {q.options.map((o) => {
