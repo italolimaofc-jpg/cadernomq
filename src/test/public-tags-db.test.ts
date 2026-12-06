@@ -14,6 +14,8 @@ const editedLater = "10000000-0000-0000-0000-000000000003";
 const otherArea = "10000000-0000-0000-0000-000000000004";
 const migration = (name: string) =>
   readFile(new URL("../../drizzle/migrations/" + name + ".sql", import.meta.url), "utf8");
+const deferredMigration = (name: string) =>
+  readFile(new URL("../../docs/migrations-adiadas/tags-primeiro/" + name + ".sql", import.meta.url), "utf8");
 const sqlDoc = (name: string) =>
   readFile(new URL("../../docs/sql/" + name + ".sql", import.meta.url), "utf8");
 
@@ -77,7 +79,7 @@ beforeAll(async () => {
   expect(totals?.rows).toEqual([
     { total_questions: 4, areas: 2, area_subject_pairs: 3, empty_subjects: 0 },
   ]);
-  const subjects = await migration("0017_standardize_public_subjects");
+  const subjects = await deferredMigration("0017_standardize_public_subjects");
   const tags = await migration("0018_public_question_tags");
   await db.exec("BEGIN;\n" + subjects + "\n" + tags + "\nCOMMIT;");
   await db.exec("BEGIN;\n" + subjects + "\nCOMMIT;");
@@ -373,7 +375,7 @@ describe("Instituições do Banco Público", () => {
         "ENARE / ENAMED": 1,
       });
 
-      const sql = await migration("0019_standardize_public_institutions");
+      const sql = await deferredMigration("0019_standardize_public_institutions");
       await db.exec(sql);
       await db.exec(sql);
 

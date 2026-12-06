@@ -1,0 +1,56 @@
+{
+  "entries": [
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796446010278,
+      "tag": "0017_standardize_public_subjects",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796446462654,
+      "tag": "0019_standardize_public_institutions",
+      "breakpoints": true
+    }
+  ],
+  "snapshots": {
+    "0017_snapshot.json": {
+      "id": "dcbcbb0e-7edd-40a9-bc7a-8bc092863339",
+      "prevId": "d40d6ca6-4e22-43ad-9f87-ac7c67e882f5",
+      "version": "7",
+      "dialect": "postgresql",
+      "tables": {},
+      "enums": {},
+      "schemas": {},
+      "views": {},
+      "sequences": {},
+      "roles": {},
+      "policies": {},
+      "_meta": {
+        "columns": {},
+        "schemas": {},
+        "tables": {}
+      }
+    },
+    "0019_snapshot.json": {
+      "id": "7fe41581-591e-42d4-8dd6-cab0cd92a99b",
+      "prevId": "642abb68-cb0c-4650-ac22-2f02de5cc14e",
+      "version": "7",
+      "dialect": "postgresql",
+      "tables": {},
+      "enums": {},
+      "schemas": {},
+      "views": {},
+      "sequences": {},
+      "roles": {},
+      "policies": {},
+      "_meta": {
+        "columns": {},
+        "schemas": {},
+        "tables": {}
+      }
+    }
+  }
+}

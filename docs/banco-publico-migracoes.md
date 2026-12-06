@@ -1,5 +1,7 @@
 # Assuntos e tags do Banco Público
 
+> Nesta branch, somente as tags entram na fila após a 0016. Consulte a [liberação isolada de tags](migrations-adiadas/tags-primeiro/README.md) antes de executar qualquer migração. As instruções de padronização abaixo são referência histórica e só voltam a valer para novas migrações, após aprovação.
+
 ## Prévia de impacto
 
 A auditoria fornecida tinha 5.535 questões públicas, 7 áreas, 137 pares de área e assunto e nenhum assunto vazio. O mapa prevê 158 renomeações em 16 pares com base nesse retrato.
