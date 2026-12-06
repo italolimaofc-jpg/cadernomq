@@ -230,6 +230,7 @@ export function QuestionCard({
               options: q.options ?? [],
               answer: q.answer ?? "",
               explanation: q.explanation ?? "",
+              images: q.images,
             }}
             onClose={() => setCard(false)}
           />

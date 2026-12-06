@@ -1,48 +1,99 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useFlashcards } from "@/lib/flashcards";
 import { resolveImage } from "@/lib/images";
 import { CardImageField } from "./CardImageField";
 
 type Src = { area: string; subject: string; statement: string; options: { letter: string; text: string }[]; answer: string; explanation: string; images?: string[] };
+const visualReference = /\[imagem\]|\b(?:figura|imagem|gr[aá]fico|foto|fotografia|ilustraç[aã]o|radiografia|traçado)\s+(?:a seguir|abaixo|acima|ao lado|apresentad[oa]|mostrad[oa])\b/i;
 
 /** Builds a flashcard from question text locally (no AI cost) and saves it to a chosen deck. */
 export function QuestionToCard({ src, onClose }: { src: Src; onClose: () => void }) {
   const { decks, createDeck, addCards } = useFlashcards();
+  const sourceImages = src.images?.filter(Boolean) ?? [];
+  const dependsOnImage = sourceImages.length > 0 || [src.statement, ...src.options.map(o => o.text)].some(t => visualReference.test(t));
   const correct = src.options.find((o) => o.letter.toUpperCase() === src.answer.toUpperCase());
   const ans = correct ? `${correct.letter}) ${correct.text}` : src.answer ? `Resposta: ${src.answer}` : "";
   const [front, setFront] = useState(src.statement);
   const [back, setBack] = useState([ans, src.explanation].filter(Boolean).join("\n\n"));
-  const [deck, setDeck] = useState(decks[0]?.id ?? "new");
-  const [name, setName] = useState(src.subject || "Banco Público");
+  const [deck, setDeck] = useState(decks.find(d => d.area === src.area && d.subject === src.subject)?.id ?? decks[0]?.id ?? "new");
+  const [name, setName] = useState(src.subject || src.area || "Questões revisadas");
   const [busy, setBusy] = useState(false);
-  const [image, setImage] = useState<string | null>(src.images?.[0] ?? null);
+  const saving = useRef(false);
+  const [image, setImage] = useState<string | null>(sourceImages[0] ?? null);
   const [side, setSide] = useState<"front" | "back">("front");
-  const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
+  const [rewritten, setRewritten] = useState(false);
+  const edited = front.trim() !== src.statement.trim();
+  const canSaveImage = !dependsOnImage || !!image || (edited && rewritten);
+  const inp = "min-h-10 w-full min-w-0 rounded border border-border bg-card px-2 py-1.5 text-sm";
+
   async function save(): Promise<void> {
-    if (!front.trim() || !back.trim()) { toast.error("Preencha frente e verso."); return undefined; }
+    if (saving.current) return;
+    if (!front.trim() || !back.trim()) { toast.error("Preencha frente e verso."); return; }
+    if (!canSaveImage) { toast.error("Adicione uma imagem ou reescreva a frente para funcionar sem ela."); return; }
+    if (deck === "new" && !name.trim()) { toast.error("Dê um nome ao novo baralho."); return; }
+    saving.current = true;
     setBusy(true);
     try {
-      const id = deck === "new" ? (await createDeck({ name, area: src.area, subject: src.subject })).id : deck;
-      await addCards(id, [{ front: front.trim(), back: back.trim(), area: src.area || "Geral", subject: src.subject || "Geral", tags: [], difficulty: null, image: image ? await resolveImage(image) : null, image_side: side }], "questao");
+      const resolved = image ? await resolveImage(image) : null;
+      let id = deck;
+      if (id === "new") {
+        id = (await createDeck({ name: name.trim(), area: src.area, subject: src.subject })).id;
+        setDeck(id); // Retry saving to this deck if persisting the card fails.
+      }
+      await addCards(id, [{ front: front.trim(), back: back.trim(), area: src.area || "Geral", subject: src.subject || "Geral", tags: [], difficulty: null, image: resolved, image_side: side }], "questao");
       toast.success("Flashcard criado");
       onClose();
-    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível salvar o flashcard.");
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
   }
+
   return (
-    <div className="space-y-2 rounded border border-primary/50 p-3">
-      <p className="text-sm font-medium">Novo flashcard desta questão</p>
-      <textarea className={inp} rows={3} value={front} onChange={(e) => setFront(e.target.value)} placeholder="Frente" />
-      <textarea className={inp} rows={3} value={back} onChange={(e) => setBack(e.target.value)} placeholder="Verso" />
-      <CardImageField image={image} side={side} onChange={(i, sd) => { setImage(i); setSide(sd); }} />
-      <select className={inp} value={deck} onChange={(e) => setDeck(e.target.value)}>
-        {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-        <option value="new">+ Novo baralho</option>
-      </select>
-      {deck === "new" && <input className={inp} value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome do baralho" />}
-      <div className="flex gap-2">
-        <button className="btn-primary" disabled={busy} onClick={save}>{busy ? "Salvando…" : "Salvar flashcard"}</button>
-        <button className="chip" onClick={onClose}>Cancelar</button>
+    <div className="min-w-0 space-y-3 rounded border border-primary/50 p-3">
+      <div>
+        <p className="text-sm font-medium">Novo flashcard desta questão</p>
+        <p className="text-xs text-muted-foreground">Em vez de copiar a questão inteira, escreva uma pergunta curta sobre o conceito que quer lembrar.</p>
+      </div>
+      <label className="grid min-w-0 gap-1 text-sm">Frente
+        <textarea className={inp} rows={3} value={front} disabled={busy} onChange={(e) => { setFront(e.target.value); setRewritten(false); }} />
+      </label>
+      <label className="grid min-w-0 gap-1 text-sm">Verso
+        <textarea className={inp} rows={3} value={back} disabled={busy} onChange={(e) => setBack(e.target.value)} />
+      </label>
+      {sourceImages.length > 1 && <div className="flex flex-wrap gap-2" role="group" aria-label="Imagens da questão">
+        {sourceImages.map((src, i) => (
+          <button key={src + i} className="chip min-h-10" type="button" disabled={busy}
+            aria-pressed={image === src} onClick={() => { setImage(src); setSide("front"); }}>
+            Usar imagem {i + 1}
+          </button>
+        ))}
+      </div>}
+      <CardImageField image={image} side={side} onChange={(i, sd) => { if (!busy) { setImage(i); setSide(sd); setRewritten(false); } }} />
+      {dependsOnImage && !image && (
+        <div className="rounded-md bg-muted p-2 text-sm text-muted-foreground">
+          <p>Adicione a figura ou reescreva a frente para que a pergunta faça sentido sem ela.</p>
+          <label className="mt-1 flex min-h-10 cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={edited && rewritten} disabled={!edited || busy} onChange={e => setRewritten(e.target.checked)} />
+            A pergunta faz sentido sem a imagem
+          </label>
+        </div>
+      )}
+      <label className="grid min-w-0 gap-1 text-sm">Baralho
+        <select className={inp} value={deck} disabled={busy} onChange={(e) => setDeck(e.target.value)}>
+          {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          <option value="new">+ Novo baralho</option>
+        </select>
+      </label>
+      {deck === "new" && <label className="grid min-w-0 gap-1 text-sm">Nome do baralho
+        <input className={inp} value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
+      </label>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary min-h-10" disabled={busy || !canSaveImage} onClick={() => void save()}>{busy ? "Salvando…" : "Salvar flashcard"}</button>
+        <button type="button" className="chip min-h-10" disabled={busy} onClick={onClose}>Cancelar</button>
       </div>
     </div>
   );

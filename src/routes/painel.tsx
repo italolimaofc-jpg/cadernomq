@@ -2,15 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChartNoAxesCombined, Layers3 } from "lucide-react";
 import { useStore, type Question, type Attempt } from "@/lib/store";
-import { usePublicBank, usePublicStats } from "@/lib/public-bank";
-import { PAGE_SIZE } from "@/lib/public-query";
 import { usePublicReviewTopics } from "@/lib/public-review";
 import { DEFAULT_CFG, getReviewCfg, inReview } from "@/lib/review";
 import { buildPerformance, privatePerformanceEvents, type DashboardPeriod } from "@/lib/dashboard-performance";
 import { useDashboardPublicEvents } from "@/lib/use-dashboard-public-events";
 import { cn } from "@/lib/utils";
 import { PainelHome } from "@/components/PainelHome";
-import { PainelFlashcards } from "@/components/PainelFlashcards";
+import { DashboardErrorCards } from "@/components/DashboardErrorCards";
 import { DashboardToday } from "@/components/DashboardToday";
 import { DashboardPerformanceView, DashboardPriorities, type DashboardBank } from "@/components/DashboardPerformance";
 import { Button } from "@/components/ui/button";
@@ -139,50 +137,17 @@ function Painel() {
           <CalendarDays aria-hidden="true" /> Metas e calendário
         </Button>
         <Button variant="outline" className="min-h-11 justify-start" aria-expanded={tools === "cards"} onClick={() => setTools(tools === "cards" ? null : "cards")}>
-          <Layers3 aria-hidden="true" /> Flashcards de apoio
+          <Layers3 aria-hidden="true" /> Criar flashcards dos seus erros
         </Button>
         {tools === "metas" && <div className="min-w-0 sm:col-span-2">
           <p className="mb-2 text-sm text-muted-foreground">Metas diárias e planejamento do Meu Banco.</p>
           <PainelHome questions={priv.questions} attempts={priv.attempts} />
         </div>}
-        {tools === "cards" && <div className="paper-card min-w-0 p-4 sm:col-span-2">
-          <p className="mb-3 text-xs text-muted-foreground">Sugestões de revisão pelo histórico geral, fora do filtro de período.</p>
-          {isPublic ? <PublicSupportCards /> : <PainelFlashcards questions={priv.questions} attempts={priv.attempts} />}
+        {tools === "cards" && <div className="min-w-0 sm:col-span-2">
+          <DashboardErrorCards key={bank} bank={bank} rows={isPublic ? pubQueue.data ?? [] : privateQueue}
+            status={pendingState} onRetry={() => void pubQueue.refetch()} />
         </div>}
       </section>
     </div>
   );
-}
-
-function PublicSupportCards() {
-  const [subject, setSubject] = useState("");
-  const [page, setPage] = useState(0);
-  const stats = usePublicStats();
-  const errors = usePublicBank({ page, status: "Erradas", subject: subject ? [subject] : [] }, true);
-  const topics = stats.data?.topics;
-  const options = [...new Set((topics ?? []).filter(t => t.wrong > 0).map(t => t.subject))].sort();
-  const pages = Math.max(1, Math.ceil(errors.total / PAGE_SIZE));
-  const error = errors.error ?? stats.error;
-
-  if (error) return <p role="alert" className="text-sm text-muted-foreground">
-    Não foi possível carregar os flashcards de apoio.{" "}
-    <Button variant="outline" className="min-h-10" onClick={() => { void stats.refetch(); void errors.retry(); }}>Tentar novamente</Button>
-  </p>;
-
-  return <div className="space-y-3">
-    <label className="grid max-w-sm gap-1 text-sm">
-      Assunto dos flashcards
-      <select className="field min-h-10 w-full" value={subject} onChange={e => { setSubject(e.target.value); setPage(0); }}>
-        <option value="">Todos os assuntos</option>
-        {options.map(s => <option key={s}>{s}</option>)}
-      </select>
-    </label>
-    {!topics || !errors.ready || errors.isPlaceholderData ? <p role="status">Carregando…</p>
-      : <PainelFlashcards questions={errors.questions} attempts={errors.attempts} topicStats={topics} />}
-    {pages > 1 && <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-      <Button variant="outline" disabled={page === 0 || errors.isFetching} onClick={() => setPage(p => p - 1)}>Anterior</Button>
-      <span>{page + 1} / {pages}</span>
-      <Button variant="outline" disabled={page + 1 >= pages || errors.isFetching} onClick={() => setPage(p => p + 1)}>Próxima</Button>
-    </div>}
-  </div>;
 }
