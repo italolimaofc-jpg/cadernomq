@@ -1,55 +1,105 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Layers, GraduationCap, Users } from "lucide-react";
+import { BookOpen, CirclePlay, Download, GraduationCap, Layers, Users } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
 export const TUTORIAL_KEY = "caderno_tutorial_v1_seen";
 export const OPEN_TUTORIAL_EVENT = "caderno:open-tutorial";
 
-const STEPS = [
-  { icon: BookOpen, title: "Bancos de Questões", text: "Use “Meu Banco” para suas questões (inclusive extraídas de PDF) e o “Banco Público” para questões prontas. Filtre por área, assunto, instituição e ano, embaralhe e monte simulados. Questões erradas vão para “Revisar erros”." },
-  { icon: Layers, title: "Flashcards com Atalhos", text: "Estude sem esperar: Espaço vira o cartão, 1 = Errei, 2 = Difícil, 3 = Fácil. As setas navegam e → ou P pulam. A repetição espaçada agenda a próxima revisão." },
-  { icon: GraduationCap, title: "Área de Estudo (Tríade)", text: "Escolha uma área e um assunto e alterne entre Resumo (em Markdown), Flashcards e Questões do mesmo tema, sem perder o contexto." },
-  { icon: Users, title: "Comunidade e Offline", text: "Na Comunidade, copie resumos e baralhos prontos para o seu caderno. No celular, instale o app pelo menu do navegador (“Adicionar à tela inicial”)." },
-];
+const LESSONS = [
+  {
+    id: "banco-publico", icon: BookOpen, title: "Filtrar e responder questões", to: "/banco-publico",
+    destination: "Abrir Banco Público",
+    image: "Tela do Banco Público com os filtros de Área e Assunto.",
+    steps: ["Abra o Banco Público. No celular, toque em Filtros.", "Escolha a área e o assunto que quer praticar.", "Selecione uma alternativa e leia a correção. Use Revisar erros para retomar o que errou."],
+  },
+  {
+    id: "importar-json", icon: Download, title: "Importar questões do Triagem", to: "/adicionar",
+    destination: "Abrir Adicionar questão",
+    image: "Prévia de importação exibindo a área e o assunto das questões.",
+    steps: ["Exporte o JSON no Triagem. No Caderno, abra Adicionar questão.", "Clique em Enviar JSON e selecione o arquivo exportado.", "Confira o total, a área e o assunto na prévia. Se estiver tudo certo, clique em Confirmar importação."],
+  },
+  {
+    id: "area-estudo", icon: GraduationCap, title: "Estudar um assunto", to: "/area-estudo",
+    destination: "Abrir Área de Estudo",
+    image: "Tela da Área de Estudo com as abas Resumo, Flashcards e Questões.",
+    steps: ["Abra Área de Estudo e escolha a área e o assunto.", "Use as abas para alternar entre Resumo, Flashcards e Questões do tema."],
+  },
+] as const;
 
 export function TutorialDialog() {
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState(0);
+  const [lessonId, setLessonId] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const lesson = LESSONS.find(({ id }) => id === lessonId);
 
   useEffect(() => {
     try { if (!localStorage.getItem(TUTORIAL_KEY)) setOpen(true); } catch { /* sem storage */ }
-    const show = () => { setStep(0); setOpen(true); };
+    const show = () => { setLessonId(null); setPlaying(false); setOpen(true); };
     window.addEventListener(OPEN_TUTORIAL_EVENT, show);
     return () => window.removeEventListener(OPEN_TUTORIAL_EVENT, show);
   }, []);
 
-  function change(v: boolean) {
-    setOpen(v);
-    if (!v) { try { localStorage.setItem(TUTORIAL_KEY, "1"); } catch { /* ignore */ } }
+  function change(value: boolean) {
+    setOpen(value);
+    if (!value) {
+      setPlaying(false);
+      setLessonId(null);
+      try { localStorage.setItem(TUTORIAL_KEY, "1"); } catch { /* sem storage */ }
+    }
   }
 
-  const s = STEPS[step]!;
-  const Icon = s.icon;
-  const last = step === STEPS.length - 1;
+  function choose(id: string | null) {
+    setPlaying(false);
+    setLessonId(id);
+  }
+
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md">
-        <DialogHeader>
-          <p className="text-xs text-muted-foreground">Guia do Usuário · passo {step + 1} de {STEPS.length}</p>
-          <DialogTitle className="flex items-center gap-2">
-            <Icon className="h-6 w-6 shrink-0 text-primary-text" />
-            {s.title}
-          </DialogTitle>
-          <DialogDescription className="pt-2 text-sm leading-relaxed">{s.text}</DialogDescription>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl gap-4 overflow-y-auto p-4 sm:p-6">
+        <DialogHeader className="pr-7">
+          <DialogTitle>{lesson?.title ?? "Guia do Usuário"}</DialogTitle>
+          <DialogDescription>{lesson ? "Demonstração com dados de exemplo. O vídeo não tem áudio." : "Escolha o que quer aprender. Cada aula tem uma demonstração e um passo a passo."}</DialogDescription>
         </DialogHeader>
-        <div className="flex justify-center gap-2" aria-hidden>
-          {STEPS.map((_, i) => <span key={i} className={`h-2 w-2 rounded-full ${i === step ? "bg-primary" : "bg-muted"}`} />)}
-        </div>
-        <div className="flex justify-between gap-2">
-          <Button variant="outline" className="min-h-10" onClick={() => (step ? setStep(step - 1) : change(false))}>{step ? "Voltar" : "Pular"}</Button>
-          <Button className="min-h-10" onClick={() => (last ? change(false) : setStep(step + 1))}>{last ? "Começar" : "Próximo"}</Button>
-        </div>
+        {lesson ? (
+          <section key={lesson.id} aria-label={lesson.title} className="min-w-0 space-y-3">
+            {playing ? (
+              <video controls playsInline autoPlay preload="metadata" poster={`/tutorial/${lesson.id}.webp`} src={`/tutorial/${lesson.id}.mp4`} aria-label={`Vídeo: ${lesson.title}`} className="w-full rounded-lg border border-border bg-background" />
+            ) : (
+              <figure className="space-y-2">
+                <img src={`/tutorial/${lesson.id}.webp`} alt={lesson.image} width={1024} height={576} className="h-auto w-full rounded-lg border border-border" />
+                <Button type="button" variant="outline" className="min-h-10 gap-2" onClick={() => setPlaying(true)}>
+                  <CirclePlay aria-hidden="true" /> Assistir ao vídeo
+                </Button>
+              </figure>
+            )}
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+              {lesson.steps.map((step) => <li key={step}>{step}</li>)}
+            </ol>
+            <div className="flex flex-wrap justify-between gap-2">
+              <Button variant="outline" className="min-h-10" onClick={() => choose(null)}>Todas as aulas</Button>
+              <Button asChild className="min-h-10"><Link to={lesson.to} onClick={() => change(false)}>{lesson.destination}</Link></Button>
+            </div>
+          </section>
+        ) : (
+          <div className="space-y-2">
+            {LESSONS.map(({ id, title, icon: Icon }) => (
+              <Button key={id} type="button" variant="outline" className="h-auto min-h-11 w-full justify-start gap-3 whitespace-normal py-2 text-left" onClick={() => choose(id)}>
+                <Icon aria-hidden="true" className="shrink-0 text-primary-text" /> {title}
+              </Button>
+            ))}
+            <details className="rounded-md border border-border px-3 text-sm">
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-medium"><Layers className="size-4" aria-hidden="true" /> Atalhos de flashcards</summary>
+              <p className="pb-3 text-muted-foreground">Espaço vira o cartão. Use 1 para Errei, 2 para Difícil e 3 para Fácil. Seta para a direita avança. Seta para a esquerda ou P volta.</p>
+            </details>
+            <details className="rounded-md border border-border px-3 text-sm">
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-medium"><Users className="size-4" aria-hidden="true" /> Comunidade e instalação</summary>
+              <p className="pb-3 text-muted-foreground">Na Comunidade, copie resumos e baralhos para o seu caderno. Para instalar o app no celular, procure “Adicionar à tela inicial” no menu do navegador.</p>
+            </details>
+            <Button variant="ghost" className="mt-1 min-h-10" onClick={() => change(false)}>Fechar guia</Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
