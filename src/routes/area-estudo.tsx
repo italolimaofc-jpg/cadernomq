@@ -438,6 +438,7 @@ function AreaEstudo() {
           <SummaryEditor
             key={editing === "edit" ? current?.id : "new"}
             ref={editor}
+            fullWidth={fullscreen}
             summary={editing === "edit" ? current : null}
             defaultArea={search.area}
             defaultSubject={search.subject}
@@ -457,12 +458,12 @@ function AreaEstudo() {
             }}
           />
         ) : current && (
-          <article className="mx-auto min-w-0 max-w-3xl space-y-5">
+          <article className={`min-w-0 space-y-5 ${fullscreen ? "" : "mx-auto max-w-3xl"}`}>
             <header className="space-y-3 border-b border-border pb-5">
               <h2 className="break-words font-display text-3xl font-semibold leading-tight sm:text-5xl">{current.title}</h2>
               <SummaryBadges summary={current} />
             </header>
-            <SummaryReader content={current.content} />
+            <SummaryReader content={current.content} fullWidth={fullscreen} />
           </article>
         )}
       </SummaryWorkspace>

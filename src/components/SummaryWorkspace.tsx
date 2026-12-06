@@ -66,7 +66,7 @@ export function SummaryWorkspace({
           <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
             <div className={cn(
               "mx-auto min-w-0 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-8 sm:pt-9",
-              wide ? "max-w-[96rem]" : fullscreen ? "max-w-5xl" : "max-w-4xl",
+              fullscreen ? "max-w-none sm:px-6" : wide ? "max-w-[96rem]" : "max-w-4xl",
             )}>
               {children}
             </div>

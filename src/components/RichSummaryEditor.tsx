@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
@@ -13,15 +13,15 @@ import TableCell from "@tiptap/extension-table-cell";
 import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
 import Link from "@tiptap/extension-link";
-import { TextSelection, type SelectionBookmark } from "@tiptap/pm/state";
-import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Highlighter, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, Quote, Code, Minus, ImagePlus, Undo2, Redo2, Table2, type LucideIcon } from "lucide-react";
+import { TextSelection, type Selection, type SelectionBookmark } from "@tiptap/pm/state";
+import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Highlighter, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, Quote, Code, Minus, ImagePlus, Link2, Undo2, Redo2, Table2, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { uploadImage } from "@/lib/images";
-import { toSummaryHtml } from "@/lib/summary-content";
+import { summaryImageUrl, toSummaryHtml } from "@/lib/summary-content";
 import type { PdfTextPage } from "@/lib/pdf";
 
 export type RichSummaryEditorHandle = { appendPdfPages: (pages: PdfTextPage[]) => boolean };
@@ -62,6 +62,51 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
   const jobs = useRef(new Set<{ bookmark: SelectionBookmark }>());
   const initialContent = useRef(toSummaryHtml(content));
 
+  const linkJob = useRef<{ bookmark: SelectionBookmark; fromCommand: boolean } | null>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
+  const linkHint = useId();
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkValue, setLinkValue] = useState("");
+  const [linkAlt, setLinkAlt] = useState("");
+  const [linkError, setLinkError] = useState("");
+
+  function openImageLink(selection: Selection, fromCommand = false) {
+    linkJob.current = { bookmark: selection.getBookmark(), fromCommand };
+    setLinkValue("");
+    setLinkAlt("");
+    setLinkError("");
+    setLinkOpen(true);
+  }
+  useEffect(() => { if (linkOpen) linkInput.current?.focus(); }, [linkOpen]);
+
+  function closeImageLink() {
+    linkJob.current = null;
+    setLinkOpen(false);
+    editorRef.current?.commands.focus();
+  }
+
+  function insertImageLink() {
+    const instance = editorRef.current;
+    const job = linkJob.current;
+    if (!instance || instance.isDestroyed || !job) return;
+    const src = summaryImageUrl(linkValue);
+    if (!src) {
+      setLinkError("Cole um endereço HTTPS direto da imagem.");
+      linkInput.current?.focus();
+      return;
+    }
+    const selection = job.bookmark.resolve(instance.state.doc);
+    if (job.fromCommand && instance.state.doc.textBetween(selection.from, selection.to).trim().toLowerCase() !== "/imagem") {
+      setLinkError("O comando mudou. Cancele e tente novamente no ponto de inserção.");
+      return;
+    }
+    const node = instance.schema.nodes["image"];
+    if (!node) return;
+    instance.view.dispatch(instance.state.tr.setSelection(selection)
+      .replaceSelectionWith(node.create({ src, alt: linkAlt.trim() || null })).scrollIntoView());
+    closeImageLink();
+  }
+
   async function insertImages(files: File[], position?: number) {
     const instance = editorRef.current;
     if (!instance || instance.isDestroyed) return;
@@ -89,10 +134,20 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
 
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image, Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
+    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image.configure({ HTMLAttributes: { referrerpolicy: "no-referrer" } }), Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
     content: initialContent.current,
     editorProps: {
       attributes: { "aria-label": "Conteúdo do resumo", role: "textbox", "aria-multiline": "true" },
+      handleKeyDown: (view, event) => {
+        if (event.key !== "Enter" || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return false;
+        const { selection, doc } = view.state;
+        const { $from } = selection;
+        if (!(selection instanceof TextSelection) || !selection.empty || $from.parent.type.name !== "paragraph"
+          || $from.parentOffset !== $from.parent.content.size || $from.parent.textContent.trim().toLowerCase() !== "/imagem") return false;
+        event.preventDefault();
+        openImageLink(TextSelection.create(doc, $from.start(), $from.end()), true);
+        return true;
+      },
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
         if (!files.some((f) => f.type.startsWith("image/"))) return false;
@@ -108,7 +163,10 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
       },
     },
     onUpdate: ({ editor: instance }) => changeRef.current(instance.getHTML()),
-    onTransaction: ({ transaction }) => { for (const job of jobs.current) job.bookmark = job.bookmark.map(transaction.mapping); },
+    onTransaction: ({ transaction }) => {
+      for (const job of jobs.current) job.bookmark = job.bookmark.map(transaction.mapping);
+      if (linkJob.current) linkJob.current.bookmark = linkJob.current.bookmark.map(transaction.mapping);
+    },
   });
   editorRef.current = editor;
   useImperativeHandle(ref, () => ({
@@ -151,6 +209,19 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
               </Button>
             </TooltipTrigger>
             <TooltipContent className={overlayClass}>Inserir imagem</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0"
+                aria-label="Inserir imagem por link" onMouseDown={event => event.preventDefault()}
+                onClick={() => {
+                  if (linkOpen) { linkInput.current?.focus(); return; }
+                  openImageLink(TextSelection.near(editor.state.doc.resolve(editor.state.selection.to)));
+                }}>
+                <Link2 aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent className={overlayClass}>Imagem por link</TooltipContent>
           </Tooltip>
           <Select value={heading ? String(heading) : "p"} onValueChange={(v) => { if (v === "p") editor.chain().focus().setParagraph().run(); else if (v === "1" || v === "2" || v === "3") editor.chain().focus().toggleHeading({ level: Number(v) as 1 | 2 | 3 }).run(); }}>
             <SelectTrigger className="h-11 w-32 shrink-0" aria-label="Estilo do texto">
@@ -204,6 +275,31 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
         </div>
       </TooltipProvider>
       <input ref={fileRef} className="hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" multiple onChange={(e) => { void insertImages(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+      {linkOpen && (
+        <div className="space-y-2 border-b border-border bg-card p-3" role="group" aria-label="Inserir imagem por link"
+          onKeyDown={event => {
+            if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+              event.preventDefault(); insertImageLink();
+            }
+          }}>
+          <p id={linkHint} className="text-xs text-muted-foreground">
+            Cole o endereço direto da imagem. Ela fica hospedada no site de origem. Atalho: /imagem + Enter.
+          </p>
+          <label className="grid min-w-0 gap-1 text-sm">Link da imagem
+            <input ref={linkInput} type="url" className="field min-h-11 min-w-0" placeholder="https://exemplo.com/figura.png"
+              aria-describedby={linkHint} aria-invalid={!!linkError} value={linkValue}
+              onChange={event => { setLinkValue(event.target.value); setLinkError(""); }} />
+          </label>
+          <label className="grid min-w-0 gap-1 text-sm">Descrição da imagem (opcional)
+            <input className="field min-h-11 min-w-0" value={linkAlt} onChange={event => setLinkAlt(event.target.value)} />
+          </label>
+          {linkError && <p role="alert" className="text-sm text-destructive">{linkError}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" className="min-h-11" onClick={insertImageLink}>Inserir no resumo</Button>
+            <Button type="button" variant="outline" className="min-h-11" onClick={closeImageLink}>Cancelar link</Button>
+          </div>
+        </div>
+      )}
       <EditorContent editor={editor} />
     </div>
   );

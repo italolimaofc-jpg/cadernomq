@@ -20,10 +20,11 @@ type Payload = Pick<Summary, "title" | "area" | "subject" | "content" | "is_publ
 const inp = "field block min-h-11 text-sm";
 export type SummaryEditorHandle = { requestClose: () => Promise<void> };
 
-export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, onDeleted, onCancel, ref }: {
+export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth, onSaved, onDeleted, onCancel, ref }: {
   summary?: Summary | null;
   defaultArea?: string | undefined; defaultSubject?: string | undefined;
   ref?: Ref<SummaryEditorHandle>;
+  fullWidth?: boolean;
   onSaved: (id: string) => void; onDeleted?: () => void; onCancel: () => void;
 }) {
   const [title, setTitle] = useState(summary?.title ?? "");
@@ -187,7 +188,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
   }
 
   return (
-    <section className={`min-w-0 space-y-4 ${pdf ? "" : "mx-auto max-w-4xl"}`}>
+    <section className={`min-w-0 space-y-4 ${pdf || fullWidth ? "" : "mx-auto max-w-4xl"}`}>
       <div className="space-y-2">
         <label className="block space-y-1">
           <span className="sr-only">Título</span>
@@ -323,7 +324,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
         </div>
         <div id={`${titleId}-summary-panel`} role={pdf ? "tabpanel" : undefined} aria-labelledby={pdf ? `${titleId}-summary-tab` : undefined}
           className={pdf && pane === "pdf" ? "hidden min-w-0 md:block" : "min-w-0"}>
-          {preview && <SummaryReader content={content} />}
+          {preview && <SummaryReader content={content} fullWidth={!!fullWidth} />}
           <div className={preview ? "hidden" : "min-w-0"}>
             <ClientOnly fallback={<p className="p-4 text-muted-foreground">Carregando editor…</p>}>
               <Suspense fallback={<p className="p-4 text-muted-foreground">Carregando editor…</p>}>

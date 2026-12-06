@@ -31,6 +31,7 @@ function normalizeFormatting() {
           else delete child.properties["style"];
         }
         if (child.tagName === "input") child.properties["disabled"] = true;
+        if (child.tagName === "img") child.properties["referrerPolicy"] = "no-referrer";
         if (child.tagName === "a") {
           child.properties["target"] = "_blank";
           child.properties["rel"] = ["noopener", "noreferrer"];
@@ -76,4 +77,20 @@ export const SUMMARY_AUTOSAVE_DELAY = 1500;
 export function scheduleSummarySave(save: () => void): () => void {
   const timer = setTimeout(save, SUMMARY_AUTOSAVE_DELAY);
   return () => clearTimeout(timer);
+}
+
+/** New external images use explicit HTTPS URLs; the browser loads them without a proxy. */
+export function summaryImageUrl(value: string): string | null {
+  const input = value.trim();
+  if (!/^https:\/\//i.test(input) || /[\s\\]/.test(input)) return null;
+  try {
+    const url = new URL(input);
+    const host = url.hostname.toLowerCase().replace(/\.$/, "");
+    if (!host.includes(".") || /^\d+(?:\.\d+){3}$/.test(host)
+      || /(?:^|\.)(localhost|local|internal)$/.test(host)
+      || url.protocol !== "https:" || url.username || url.password || url.port) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
 }
