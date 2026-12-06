@@ -6,6 +6,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { SummaryReader } from "@/components/SummaryReader";
 import { Button } from "@/components/ui/button";
 import { scheduleSummarySave } from "@/lib/summary-content";
+import {
+  discardSummaryDraft, newSummaryDraftId, readSummaryDraft, writeSummaryDraft,
+  type SummaryDraft, type SummaryDraftFields,
+} from "@/lib/summary-draft";
 
 import { pdfToText, type PdfTextPage } from "@/lib/pdf";
 import { PdfSplitViewer } from "./PdfSplitViewer";
@@ -20,19 +24,24 @@ type Payload = Pick<Summary, "title" | "area" | "subject" | "content" | "is_publ
 const inp = "field block min-h-11 text-sm";
 export type SummaryEditorHandle = { requestClose: () => Promise<void> };
 
-export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth, onShowOutline, onSaved, onDeleted, onCancel, ref }: {
+export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth, onShowOutline, draftOwner, localDraft, onSaved, onDeleted, onCancel, ref }: {
   summary?: Summary | null;
   defaultArea?: string | undefined; defaultSubject?: string | undefined;
   ref?: Ref<SummaryEditorHandle>;
   fullWidth?: boolean;
   onShowOutline?: () => void;
+  draftOwner?: string | undefined;
+  localDraft?: SummaryDraft | null | undefined;
   onSaved: (id: string) => void; onDeleted?: () => void; onCancel: () => void;
 }) {
-  const [title, setTitle] = useState(summary?.title ?? "");
-  const [area, setArea] = useState(summary?.area ?? defaultArea ?? "");
-  const [subject, setSubject] = useState(summary?.subject ?? defaultSubject ?? "");
-  const [content, setContent] = useState(summary?.content ?? "");
-  const [isPublic, setIsPublic] = useState(summary?.is_public ?? false);
+  const initial = summary ?? localDraft?.fields;
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [area, setArea] = useState(initial?.area ?? defaultArea ?? "");
+  const [subject, setSubject] = useState(initial?.subject ?? defaultSubject ?? "");
+  const [content, setContent] = useState(initial?.content ?? "");
+  const [isPublic, setIsPublic] = useState(initial?.is_public ?? false);
+  const [localStatus, setLocalStatus] = useState<"idle" | "stored" | "failed">(localDraft ? "stored" : "idle");
+  const [draftId] = useState(() => localDraft?.id ?? newSummaryDraftId());
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -50,18 +59,52 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   const titleId = useId();
   const pdfTab = useRef<HTMLButtonElement>(null);
   const summaryTab = useRef<HTMLButtonElement>(null);
-  const payload: Payload = { title: title.trim(), area: area.trim(), subject: subject.trim(), content, is_public: isPublic };
+  const fields: SummaryDraftFields = { title, area, subject, content, is_public: isPublic };
+  const raw = JSON.stringify(fields);
+  const originalRaw = useRef(raw);
+  const lastStoredRaw = useRef(localDraft ? JSON.stringify(localDraft.fields) : null);
+  const payload: Payload = { ...fields, title: title.trim(), area: area.trim(), subject: subject.trim() };
   const snapshot = JSON.stringify(payload);
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
-  const persisted = useRef(savedSnapshot);
-  const latest = useRef({ payload, snapshot, uploading });
-  latest.current = { payload, snapshot, uploading };
-  const id = useRef(summary?.id ?? null);
+  const persisted = useRef(summary ? savedSnapshot : "");
+  const latest = useRef({ payload, snapshot, fields, raw, uploading });
+  latest.current = { payload, snapshot, fields, raw, uploading };
+  const id = useRef(summary?.id ?? localDraft?.savedId ?? null);
+  const restoringDraft = useRef(!!localDraft);
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
   const mounted = useRef(true);
   const dirty = snapshot !== savedSnapshot;
-  const saved = !!id.current && !dirty;
+  const saved = !!id.current && persisted.current === snapshot && !dirty;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  const flushLocal = useCallback((report = true): boolean => {
+    if (!draftOwner) return false;
+    const current = latest.current;
+    if (persisted.current === current.snapshot || (!restoringDraft.current && lastStoredRaw.current === null && current.raw === originalRaw.current)) return true;
+    const stored = writeSummaryDraft(draftOwner, { id: draftId, fields: current.fields, savedId: id.current ?? undefined });
+    if (stored) lastStoredRaw.current = current.raw;
+    if (report && mounted.current) setLocalStatus(stored ? "stored" : "failed");
+    return stored;
+  }, [draftId, draftOwner]);
+
+  useEffect(() => {
+    if (!draftOwner) return undefined;
+    const timer = window.setTimeout(() => { flushLocal(); }, 250);
+    return () => window.clearTimeout(timer);
+  }, [draftOwner, raw, flushLocal]);
+
+  useEffect(() => {
+    if (!draftOwner) return undefined;
+    const flush = () => { flushLocal(false); };
+    const hidden = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", hidden);
+      flush();
+    };
+  }, [draftOwner, flushLocal]);
 
   // Every write is serialized. A completed older write never marks newer edits as saved.
   const save = useCallback((manual = false): Promise<boolean> => {
@@ -71,6 +114,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
       if (manual) toast.error("Preencha título, área e assunto.");
       return Promise.resolve(false);
     }
+    if (draftOwner) flushLocal();
     setBusy(true);
     const next = queue.current.then(async () => {
       if (persisted.current === requested.snapshot && id.current) return true;
@@ -84,6 +128,19 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
           id.current = data.id;
         }
         persisted.current = requested.snapshot;
+        if (draftOwner) {
+          const pending = readSummaryDraft(draftOwner);
+          if (pending?.id === draftId) {
+            if (latest.current.snapshot !== requested.snapshot) {
+              flushLocal();
+            } else if ([requested.raw, lastStoredRaw.current].includes(JSON.stringify(pending.fields))) {
+              discardSummaryDraft(draftOwner, draftId);
+            } else {
+              // A second tab may have advanced the same draft during a write.
+              writeSummaryDraft(draftOwner, { ...pending, savedId: id.current ?? undefined });
+            }
+          }
+        }
         if (mounted.current) { setSavedSnapshot(requested.snapshot); setFailed(false); }
         return true;
       } catch {
@@ -95,7 +152,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
     queue.current = next;
     void next.finally(() => { if (mounted.current && queue.current === next) setBusy(false); });
     return next;
-  }, []);
+  }, [draftId, draftOwner, flushLocal]);
 
   useEffect(() => {
     if (!id.current || !dirty || uploading || importing || busy || failed || !payload.title || !payload.area || !payload.subject) return;
@@ -103,14 +160,20 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   }, [snapshot, dirty, uploading, importing, busy, failed, save, payload.title, payload.area, payload.subject]);
 
   useEffect(() => {
-    function beforeUnload(event: BeforeUnloadEvent) { if (dirty || uploading || importing || busy) { event.preventDefault(); event.returnValue = ""; } }
+    function beforeUnload(event: BeforeUnloadEvent) {
+      const protectedLocally = draftOwner ? flushLocal(false) : false;
+      if ((dirty && !protectedLocally) || uploading || importing || busy) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    }
     window.addEventListener("beforeunload", beforeUnload);
     function shortcut(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); void save(true); }
     }
     window.addEventListener("keydown", shortcut);
     return () => { window.removeEventListener("beforeunload", beforeUnload); window.removeEventListener("keydown", shortcut); };
-  }, [dirty, uploading, importing, busy, save]);
+  }, [dirty, uploading, importing, busy, save, draftOwner, flushLocal]);
 
   async function finish() {
     const saved = await save(true);
@@ -118,6 +181,11 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   }
   async function back(closeWorkspace = false) {
     if (uploading || importing || busy) return;
+    if (draftOwner && persisted.current !== latest.current.snapshot) {
+      if (!flushLocal() && !confirm("Não foi possível guardar o rascunho neste navegador. Fechar sem salvar?")) return;
+      onCancel();
+      return;
+    }
     if (dirty) {
       if (id.current) {
         if (closeWorkspace) {
@@ -203,8 +271,13 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
         </label>
         <span className={`flex items-center gap-1 text-xs ${failed ? "text-destructive" : saved ? "text-success" : "text-muted-foreground"}`} role="status" aria-live="polite">
           {busy || uploading ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> : saved ? <Check className="size-4" /> : null}
-          {uploading ? "Enviando imagem…" : busy ? "Salvando…" : failed ? "Falha ao salvar" : dirty ? "Alterações pendentes…" : saved ? "Salvo" : "Rascunho novo"}
+          {uploading ? "Enviando imagem…" : busy ? "Salvando…" : failed ? "Falha ao salvar" : saved ? "Salvo"
+            : draftOwner && localStatus === "stored" ? "Rascunho neste navegador"
+              : dirty ? "Alterações pendentes…" : "Rascunho novo"}
         </span>
+        {draftOwner && localStatus === "failed" && !saved && (
+          <p role="alert" className="text-xs text-destructive">Não foi possível guardar o rascunho neste navegador. Use Salvar antes de sair.</p>
+        )}
       </div>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <label className="block space-y-1 text-sm text-muted-foreground">
@@ -355,7 +428,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
           disabled={busy || uploading || importing}
           onClick={() => void back()}
         >
-          {summary ? "Voltar à leitura" : "Cancelar"}
+          {summary || saved ? "Voltar à leitura" : draftOwner ? "Fechar rascunho" : "Cancelar"}
         </Button>
         {summary && <Button variant="ghost" className="min-h-10 text-destructive" disabled={busy || uploading || importing} onClick={() => void remove()}><Trash2 />Excluir</Button>}
       </div>

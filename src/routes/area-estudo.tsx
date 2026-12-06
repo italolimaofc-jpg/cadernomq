@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { summaryExcerpt } from "@/lib/summary-content";
+import { discardSummaryDraft, readSummaryDraft, summaryDraftKey, type SummaryDraft } from "@/lib/summary-draft";
 
 type Tab = "resumo" | "flashcards" | "questoes";
 type Search = { area?: string | undefined; subject?: string | undefined; tab?: Tab | undefined };
@@ -105,6 +106,22 @@ function AreaEstudo() {
   const [copying, setCopying] = useState(false);
   const [selectedSummary, setSelectedSummary] = useState<Summary | null>(null);
   const [editing, setEditing] = useState<"new" | "edit" | null>(null);
+  const [draftInfo, setDraftInfo] = useState<{ owner: string; value: SummaryDraft | null } | null>(null);
+  const [openedDraft, setOpenedDraft] = useState<{ owner: string; value: SummaryDraft | null } | null>(null);
+  const localDraft = draftInfo?.owner === userId ? draftInfo?.value ?? null : null;
+  const restoreDraft = openedDraft?.owner === userId ? openedDraft?.value ?? null : null;
+  const refreshDraft = useCallback(() => {
+    setDraftInfo(userId ? { owner: userId, value: readSummaryDraft(userId) } : null);
+  }, [userId]);
+
+  useEffect(() => {
+    refreshDraft();
+    function sync(event: StorageEvent) {
+      if (userId && (event.key === null || event.key === summaryDraftKey(userId))) refreshDraft();
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [refreshDraft, userId]);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -128,10 +145,17 @@ function AreaEstudo() {
 
   function openNew() {
     opener.current = newSummary.current;
+    setOpenedDraft(userId ? { owner: userId, value: readSummaryDraft(userId) } : null);
     setSelectedSummary(null);
     setEditing("new");
     setFullscreen(false);
     setOutlineOpen(false);
+  }
+
+  function discardDraft() {
+    if (!userId || !localDraft || !confirm("Descartar o rascunho guardado neste navegador?")) return;
+    if (!discardSummaryDraft(userId, localDraft.id)) toast.error("Não foi possível descartar o rascunho.");
+    refreshDraft();
   }
 
   function restoreFocus() {
@@ -304,8 +328,19 @@ function AreaEstudo() {
               <input className={`${sel} mt-1 block`} placeholder="Buscar resumo por título…"
                 value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
-            <Button ref={newSummary} className="min-h-11" onClick={openNew}>+ Novo resumo</Button>
+            <Button ref={newSummary} className="min-h-11" onClick={openNew}>
+              {localDraft ? "Continuar rascunho" : "+ Novo resumo"}
+            </Button>
           </div>
+          {localDraft && (
+            <section aria-label="Rascunho neste navegador" className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-2 p-3">
+              <div className="min-w-0">
+                <p className="break-words text-sm font-medium">{localDraft.fields.title.trim() || "Resumo sem título"}</p>
+                <p className="text-xs text-muted-foreground">Rascunho guardado só neste navegador.</p>
+              </div>
+              <Button type="button" variant="ghost" className="min-h-10" onClick={discardDraft}>Descartar rascunho</Button>
+            </section>
+          )}
                   {visibleSummaries.length ? (
                       <ul
                         className="paper-card divide-y divide-border"
@@ -365,7 +400,7 @@ function AreaEstudo() {
                     </ul>
                   ) : (
                       <p className="status-panel">
-                        Nenhum resumo para este filtro ainda. Crie o primeiro em “+ Novo resumo”.
+                        Nenhum resumo salvo para este filtro ainda. {localDraft ? "Você pode retomar o rascunho acima." : "Crie o primeiro em “+ Novo resumo”."}
                     </p>
                   )}
                   {(page > 0 || hasMore) && (
@@ -425,7 +460,7 @@ function AreaEstudo() {
       </Tabs>
       <SummaryWorkspace
         open={tab === "resumo" && !!(editing || current)}
-        title={editing === "new" ? "Novo resumo" : editing ? "Editar resumo" : current?.title ?? "Resumo"}
+        title={editing === "new" ? restoreDraft ? "Rascunho de resumo" : "Novo resumo" : editing ? "Editar resumo" : current?.title ?? "Resumo"}
         fullscreen={fullscreen}
         outlineOpen={outlineOpen}
         onOutlineChange={setOutlineOpen}
@@ -442,20 +477,23 @@ function AreaEstudo() {
       >
         {editing ? (
           <SummaryEditor
-            key={editing === "edit" ? current?.id : "new"}
+            key={editing === "edit" ? current?.id : `new:${userId ?? ""}:${restoreDraft?.id ?? ""}`}
             ref={editor}
             fullWidth={fullscreen}
             onShowOutline={() => setOutlineOpen(true)}
             summary={editing === "edit" ? current : null}
+            draftOwner={editing === "new" ? userId ?? undefined : undefined}
+            localDraft={editing === "new" ? restoreDraft : null}
             defaultArea={search.area}
             defaultSubject={search.subject}
             onCancel={() => {
               setSelectedSummary(null);
               setEditing(null);
               setFullscreen(false);
+              refreshDraft();
               void load();
             }}
-            onSaved={async (id) => { await refreshSelected(id); setEditing(null); }}
+            onSaved={async (id) => { await refreshSelected(id); refreshDraft(); setEditing(null); }}
             onDeleted={async () => {
               opener.current = newSummary.current;
               setSelectedSummary(null);
