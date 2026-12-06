@@ -154,3 +154,20 @@
   outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
+
+/* Cap automatic images in the document, not the fullscreen image viewer. */
+@media (min-width: 1024px) {
+  :is(.summary-prose, .tiptap-editor .tiptap) {
+    --summary-auto-image-max-width: min(50%, 50vw);
+  }
+
+  /* Each image in a row is already constrained by its own grid column. */
+  :is(.summary-prose, .tiptap-editor .tiptap) [data-summary-image-row="true"] {
+    --summary-auto-image-max-width: min(100%, 50vw);
+  }
+
+  :is(.summary-prose, .tiptap-editor .tiptap)
+    :is(.summary-image-view, .summary-image-trigger, img:not(:is(.summary-image-view, .summary-image-trigger) > img)):not([data-summary-image-width] *) {
+    max-width: var(--summary-auto-image-max-width);
+  }
+}
