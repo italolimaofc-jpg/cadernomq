@@ -2,7 +2,7 @@
 
 Esta configuração da fila destina-se apenas a bancos que ainda não executaram nenhuma das antigas 0017, 0018 ou 0019. A última migração na produção deve ser a 0016. Não use em um ambiente que já executou qualquer uma das três sem reconciliar seu histórico antes. Nunca altere manualmente a tabela de histórico.
 
-A 0018 continua byte a byte igual, com o mesmo identificador e timestamp. Seu índice no journal e seu vínculo de snapshot foram ajustados para seguir a 0016. A fila desta branch tem somente a migração de tags depois da 0016. Nesta pasta, fora da fila ativa, ficam o SQL original de assuntos (0017) e de instituições (0019), além de suas entradas e snapshots históricos para referência. Esta branch não inclui a aplicação do piloto de Pediatria.
+A 0018 continua byte a byte igual, com o mesmo identificador e timestamp. Seu índice no journal agora é 17 e o arquivo ativo `meta/0017_snapshot.json` usa esse índice para a inspeção do Lovable. É o snapshot das tags, com `prevId` apontando para a 0016, não o snapshot da padronização de assuntos. O SQL continua com o nome `0018_public_question_tags.sql`. A fila desta branch tem somente a migração de tags depois da 0016. Nesta pasta, fora da fila ativa, ficam o SQL original de assuntos (0017) e de instituições (0019), além de suas entradas e snapshots históricos para referência. Esta branch não inclui a aplicação do piloto de Pediatria.
 
 ## Pré-checagem somente leitura
 

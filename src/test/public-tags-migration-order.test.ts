@@ -51,8 +51,10 @@ it("executa só tags após 0016 e permite ativar as padronizações depois", asy
     expect(release.entries).toHaveLength(18);
 
     const snapshot16 = JSON.parse(await readFile(join(folder, "meta", "0016_snapshot.json"), "utf8"));
-    const snapshot18 = JSON.parse(await readFile(join(folder, "meta", "0018_snapshot.json"), "utf8"));
-    expect(snapshot18.prevId).toBe(snapshot16.id);
+    const snapshotName = `${String(tags.idx).padStart(4, "0")}_snapshot.json`;
+    const tagsSnapshot = JSON.parse(await readFile(join(folder, "meta", snapshotName), "utf8"));
+    expect(tagsSnapshot.prevId).toBe(snapshot16.id);
+    await expect(readFile(join(folder, "meta", "0018_snapshot.json"))).rejects.toMatchObject({ code: "ENOENT" });
     const tagsHash = createHash("sha256")
       .update(await readFile(join(folder, tags.tag + ".sql")))
       .digest("hex");
