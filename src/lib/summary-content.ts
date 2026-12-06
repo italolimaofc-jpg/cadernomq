@@ -9,12 +9,13 @@ import type { Root, Element } from "hast";
 
 const schema: typeof defaultSchema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), "u", "s", "mark", "label", "input"],
+  tagNames: [...(defaultSchema.tagNames ?? []), "u", "s", "mark", "label", "input", "aside"],
   attributes: {
     ...defaultSchema.attributes,
     p: ["style"], h1: ["style"], h2: ["style"], h3: ["style"],
     ul: ["dataType"], li: ["dataType", "dataChecked"],
     input: [["type", "checkbox"], "checked", "disabled"],
+    aside: [["dataSummaryCallout", "true"]],
     th: ["colSpan", "rowSpan"], td: ["colSpan", "rowSpan"],
   },
 };
@@ -61,7 +62,7 @@ const htmlProcessor = unified().use(rehypeParse, { fragment: true }).use(rehypeS
 const markdownProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype).use(rehypeSanitize, schema).use(normalizeFormatting).use(rehypeStringify);
 
 export function toSummaryHtml(content: string): string {
-  const isHtml = /^\s*<(?:p|h[1-6]|ul|ol|blockquote|pre|table|div|img|hr)\b/i.test(content);
+  const isHtml = /^\s*<(?:p|h[1-6]|ul|ol|blockquote|pre|table|div|img|hr|aside)\b/i.test(content);
   return String((isHtml ? htmlProcessor : markdownProcessor).processSync(content));
 }
 

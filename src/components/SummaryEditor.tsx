@@ -20,11 +20,12 @@ type Payload = Pick<Summary, "title" | "area" | "subject" | "content" | "is_publ
 const inp = "field block min-h-11 text-sm";
 export type SummaryEditorHandle = { requestClose: () => Promise<void> };
 
-export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth, onSaved, onDeleted, onCancel, ref }: {
+export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth, onShowOutline, onSaved, onDeleted, onCancel, ref }: {
   summary?: Summary | null;
   defaultArea?: string | undefined; defaultSubject?: string | undefined;
   ref?: Ref<SummaryEditorHandle>;
   fullWidth?: boolean;
+  onShowOutline?: () => void;
   onSaved: (id: string) => void; onDeleted?: () => void; onCancel: () => void;
 }) {
   const [title, setTitle] = useState(summary?.title ?? "");
@@ -328,7 +329,8 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
           <div className={preview ? "hidden" : "min-w-0"}>
             <ClientOnly fallback={<p className="p-4 text-muted-foreground">Carregando editor…</p>}>
               <Suspense fallback={<p className="p-4 text-muted-foreground">Carregando editor…</p>}>
-                <RichSummaryEditor ref={editor} compactToolbar content={content} onChange={(html) => { setContent(html); setFailed(false); }} onUploading={setUploading} />
+                <RichSummaryEditor ref={editor} compactToolbar area={area} subject={subject}
+                  {...(onShowOutline ? { onShowOutline } : {})} content={content} onChange={(html) => { setContent(html); setFailed(false); }} onUploading={setUploading} />
               </Suspense>
             </ClientOnly>
           </div>

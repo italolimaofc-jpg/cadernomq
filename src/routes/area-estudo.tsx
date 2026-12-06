@@ -111,6 +111,7 @@ function AreaEstudo() {
   const [hasMore, setHasMore] = useState(false);
   const requestId = useRef(0);
   const [fullscreen, setFullscreen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const editor = useRef<SummaryEditorHandle>(null);
   const newSummary = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -122,6 +123,7 @@ function AreaEstudo() {
     setSelectedSummary(summary);
     setEditing(edit ? "edit" : null);
     setFullscreen(false);
+    setOutlineOpen(false);
   }
 
   function openNew() {
@@ -129,6 +131,7 @@ function AreaEstudo() {
     setSelectedSummary(null);
     setEditing("new");
     setFullscreen(false);
+    setOutlineOpen(false);
   }
 
   function restoreFocus() {
@@ -348,6 +351,7 @@ function AreaEstudo() {
                                     onSelect={() => {
                                       opener.current = document.getElementById(`resumo-card-${summary.id}`);
                                       setFullscreen(false);
+                                      setOutlineOpen(false);
                                       void fork(summary.id);
                                     }}
                                   >
@@ -423,6 +427,8 @@ function AreaEstudo() {
         open={tab === "resumo" && !!(editing || current)}
         title={editing === "new" ? "Novo resumo" : editing ? "Editar resumo" : current?.title ?? "Resumo"}
         fullscreen={fullscreen}
+        outlineOpen={outlineOpen}
+        onOutlineChange={setOutlineOpen}
         wide={!!editing}
         onFullscreenChange={setFullscreen}
         onClose={closeWorkspace}
@@ -439,6 +445,7 @@ function AreaEstudo() {
             key={editing === "edit" ? current?.id : "new"}
             ref={editor}
             fullWidth={fullscreen}
+            onShowOutline={() => setOutlineOpen(true)}
             summary={editing === "edit" ? current : null}
             defaultArea={search.area}
             defaultSubject={search.subject}

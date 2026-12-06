@@ -30,3 +30,23 @@
 .summary-prose li[data-type='taskItem'] > div, .tiptap li[data-type='taskItem'] > div { flex: 1; min-width: 0; }
 .summary-prose input[type='checkbox'], .tiptap input[type='checkbox'] { accent-color: var(--primary); }
 .tiptap .is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; color: var(--muted-foreground); pointer-events: none; height: 0; }
+
+/* Callouts inserted by /destaque are distinct from quotations and survive reading mode. */
+.summary-prose aside[data-summary-callout="true"], .tiptap aside[data-summary-callout="true"] {
+  margin: 1rem 0;
+  padding: .65rem 1rem .75rem;
+  border: 1px solid color-mix(in oklab, var(--primary) 55%, var(--border));
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--primary) 10%, var(--background));
+}
+.summary-prose aside[data-summary-callout="true"]::before, .tiptap aside[data-summary-callout="true"]::before {
+  display: block;
+  color: var(--primary-text);
+  font-size: .8rem;
+  font-weight: 600;
+  content: "Destaque";
+}
+.summary-prose aside[data-summary-callout="true"] > :last-child, .tiptap aside[data-summary-callout="true"] > :last-child {
+  margin-bottom: 0;
+}

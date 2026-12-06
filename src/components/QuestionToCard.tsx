@@ -8,7 +8,8 @@ type Src = { area: string; subject: string; statement: string; options: { letter
 const visualReference = /\[imagem\]|\b(?:figura|imagem|gr[aá]fico|foto|fotografia|ilustraç[aã]o|radiografia|traçado)\s+(?:a seguir|abaixo|acima|ao lado|apresentad[oa]|mostrad[oa])\b/i;
 
 /** Builds a flashcard from question text locally (no AI cost) and saves it to a chosen deck. */
-export function QuestionToCard({ src, onClose }: { src: Src; onClose: () => void }) {
+export function QuestionToCard({ src, onClose, sourceKind = "questao" }: { src: Src; onClose: () => void; sourceKind?: "questao" | "resumo" }) {
+  const fromSummary = sourceKind === "resumo";
   const { decks, createDeck, addCards } = useFlashcards();
   const sourceImages = src.images?.filter(Boolean) ?? [];
   const dependsOnImage = sourceImages.length > 0 || [src.statement, ...src.options.map(o => o.text)].some(t => visualReference.test(t));
@@ -16,8 +17,9 @@ export function QuestionToCard({ src, onClose }: { src: Src; onClose: () => void
   const ans = correct ? `${correct.letter}) ${correct.text}` : src.answer ? `Resposta: ${src.answer}` : "";
   const [front, setFront] = useState(src.statement);
   const [back, setBack] = useState([ans, src.explanation].filter(Boolean).join("\n\n"));
-  const [deck, setDeck] = useState(decks.find(d => d.area === src.area && d.subject === src.subject)?.id ?? decks[0]?.id ?? "new");
-  const [name, setName] = useState(src.subject || src.area || "Questões revisadas");
+  const [chosenDeck, setDeck] = useState<string | null>(null);
+  const deck = chosenDeck ?? decks.find(d => d.area === src.area && d.subject === src.subject)?.id ?? decks[0]?.id ?? "new";
+  const [name, setName] = useState(src.subject || src.area || (fromSummary ? "Resumos" : "Questões revisadas"));
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const [image, setImage] = useState<string | null>(sourceImages[0] ?? null);
@@ -41,7 +43,7 @@ export function QuestionToCard({ src, onClose }: { src: Src; onClose: () => void
         id = (await createDeck({ name: name.trim(), area: src.area, subject: src.subject })).id;
         setDeck(id); // Retry saving to this deck if persisting the card fails.
       }
-      await addCards(id, [{ front: front.trim(), back: back.trim(), area: src.area || "Geral", subject: src.subject || "Geral", tags: [], difficulty: null, image: resolved, image_side: side }], "questao");
+      await addCards(id, [{ front: front.trim(), back: back.trim(), area: src.area || "Geral", subject: src.subject || "Geral", tags: [], difficulty: null, image: resolved, image_side: side }], fromSummary ? "manual" : "questao");
       toast.success("Flashcard criado");
       onClose();
     } catch (e) {
@@ -55,11 +57,13 @@ export function QuestionToCard({ src, onClose }: { src: Src; onClose: () => void
   return (
     <div className="min-w-0 space-y-3 rounded border border-primary/50 p-3">
       <div>
-        <p className="text-sm font-medium">Novo flashcard desta questão</p>
-        <p className="text-xs text-muted-foreground">Em vez de copiar a questão inteira, escreva uma pergunta curta sobre o conceito que quer lembrar.</p>
+        <p className="text-sm font-medium">{fromSummary ? "Novo flashcard deste resumo" : "Novo flashcard desta questão"}</p>
+        <p className="text-xs text-muted-foreground">{fromSummary
+          ? "O trecho selecionado está no verso. Escreva uma pergunta curta na frente e ajuste a resposta se quiser."
+          : "Em vez de copiar a questão inteira, escreva uma pergunta curta sobre o conceito que quer lembrar."}</p>
       </div>
       <label className="grid min-w-0 gap-1 text-sm">Frente
-        <textarea className={inp} rows={3} value={front} disabled={busy} onChange={(e) => { setFront(e.target.value); setRewritten(false); }} />
+        <textarea className={inp} rows={3} value={front} autoFocus={fromSummary} disabled={busy} onChange={(e) => { setFront(e.target.value); setRewritten(false); }} />
       </label>
       <label className="grid min-w-0 gap-1 text-sm">Verso
         <textarea className={inp} rows={3} value={back} disabled={busy} onChange={(e) => setBack(e.target.value)} />

@@ -22,6 +22,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { uploadImage } from "@/lib/images";
 import { summaryImageUrl, toSummaryHtml } from "@/lib/summary-content";
+import { SummarySlashMenu } from "./SummarySlashMenu";
+import { SummarySelectionCard } from "./SummarySelectionCard";
+import { applySummaryBlockCommand, getSummarySlashMatch, SummaryCallout, summarySlashOptions, type SummarySlashId, type SummarySlashMatch } from "@/lib/summary-slash";
 import type { PdfTextPage } from "@/lib/pdf";
 
 export type RichSummaryEditorHandle = { appendPdfPages: (pages: PdfTextPage[]) => boolean };
@@ -31,6 +34,9 @@ type Props = {
   onUploading: (uploading: boolean) => void;
   ref?: Ref<RichSummaryEditorHandle>;
   compactToolbar?: boolean;
+  onShowOutline?: () => void;
+  area?: string;
+  subject?: string;
 };
 type Tool = { label: string; icon: LucideIcon; command: (editor: Editor) => void; active?: string | Record<string, string>; disabled?: (editor: Editor) => boolean };
 const tools: Tool[] = [
@@ -52,7 +58,11 @@ const tools: Tool[] = [
   { label: "Refazer", icon: Redo2, command: (e) => { e.chain().focus().redo().run(); }, disabled: (e) => !e.can().redo() },
 ];
 
-export function RichSummaryEditor({ content, onChange, onUploading, ref, compactToolbar }: Props) {
+function sameSlash(a: SummarySlashMatch | null | undefined, b: SummarySlashMatch | null | undefined) {
+  return !!a && !!b && a.from === b.from && a.to === b.to && a.text === b.text;
+}
+
+export function RichSummaryEditor({ content, onChange, onUploading, ref, compactToolbar, onShowOutline, area = "", subject = "" }: Props) {
   const editorRef = useRef<Editor | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const changeRef = useRef(onChange);
@@ -62,7 +72,14 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
   const jobs = useRef(new Set<{ bookmark: SelectionBookmark }>());
   const initialContent = useRef(toSummaryHtml(content));
 
-  const linkJob = useRef<{ bookmark: SelectionBookmark; fromCommand: boolean } | null>(null);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const slashMenuId = useId();
+  const [slash, setSlash] = useState<{ match: SummarySlashMatch; index: number } | null>(null);
+  const activeSlash = useRef<typeof slash>(null);
+  const dismissedSlash = useRef<SummarySlashMatch | null>(null);
+  const outlineRef = useRef(onShowOutline);
+  outlineRef.current = onShowOutline;
+  const linkJob = useRef<{ bookmark: SelectionBookmark; commandText: string | undefined } | null>(null);
   const linkInput = useRef<HTMLInputElement>(null);
   const linkHint = useId();
   const [linkOpen, setLinkOpen] = useState(false);
@@ -70,8 +87,23 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
   const [linkAlt, setLinkAlt] = useState("");
   const [linkError, setLinkError] = useState("");
 
-  function openImageLink(selection: Selection, fromCommand = false) {
-    linkJob.current = { bookmark: selection.getBookmark(), fromCommand };
+  function updateSlash(match: SummarySlashMatch | null, index = 0) {
+    const previous = activeSlash.current;
+    if (!match && !previous) return;
+    if (match && sameSlash(match, previous?.match) && previous?.index === index) return;
+    const next = match ? { match, index } : null;
+    activeSlash.current = next;
+    setSlash(next);
+  }
+
+  function dismissSlash(match = activeSlash.current?.match) {
+    if (match) dismissedSlash.current = match;
+    updateSlash(null);
+  }
+
+  function openImageLink(selection: Selection, commandText?: string) {
+    dismissSlash();
+    linkJob.current = { bookmark: selection.getBookmark(), commandText };
     setLinkValue("");
     setLinkAlt("");
     setLinkError("");
@@ -81,6 +113,8 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
 
   function closeImageLink() {
     linkJob.current = null;
+    // Cancellation keeps the command text so Enter can reopen the same link form.
+    dismissedSlash.current = null;
     setLinkOpen(false);
     editorRef.current?.commands.focus();
   }
@@ -96,7 +130,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
       return;
     }
     const selection = job.bookmark.resolve(instance.state.doc);
-    if (job.fromCommand && instance.state.doc.textBetween(selection.from, selection.to).trim().toLowerCase() !== "/imagem") {
+    if (job.commandText !== undefined && instance.state.doc.textBetween(selection.from, selection.to) !== job.commandText) {
       setLinkError("O comando mudou. Cancele e tente novamente no ponto de inserção.");
       return;
     }
@@ -105,6 +139,21 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
     instance.view.dispatch(instance.state.tr.setSelection(selection)
       .replaceSelectionWith(node.create({ src, alt: linkAlt.trim() || null })).scrollIntoView());
     closeImageLink();
+  }
+
+  function runSlash(command: SummarySlashId, match: SummarySlashMatch) {
+    const instance = editorRef.current;
+    if (!instance || instance.isDestroyed || !sameSlash(match, getSummarySlashMatch(instance.state))) return;
+    dismissSlash(match);
+    if (command === "imagem") {
+      openImageLink(TextSelection.create(instance.state.doc, match.from, match.to), match.text);
+    } else if (command === "sumario") {
+      if (!outlineRef.current) return;
+      instance.commands.deleteRange({ from: match.from, to: match.to });
+      outlineRef.current();
+    } else {
+      applySummaryBlockCommand(instance, command, match);
+    }
   }
 
   async function insertImages(files: File[], position?: number) {
@@ -134,18 +183,33 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
 
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Image.configure({ HTMLAttributes: { referrerpolicy: "no-referrer" } }), Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
+    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, SummaryCallout, Image.configure({ HTMLAttributes: { referrerpolicy: "no-referrer" } }), Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
     content: initialContent.current,
     editorProps: {
       attributes: { "aria-label": "Conteúdo do resumo", role: "textbox", "aria-multiline": "true" },
       handleKeyDown: (view, event) => {
-        if (event.key !== "Enter" || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return false;
-        const { selection, doc } = view.state;
-        const { $from } = selection;
-        if (!(selection instanceof TextSelection) || !selection.empty || $from.parent.type.name !== "paragraph"
-          || $from.parentOffset !== $from.parent.content.size || $from.parent.textContent.trim().toLowerCase() !== "/imagem") return false;
+        if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing || linkJob.current) return false;
+        const match = getSummarySlashMatch(view.state);
+        if (!match || sameSlash(match, dismissedSlash.current)) return false;
+        const options = summarySlashOptions(match.query, !!outlineRef.current);
+        if (!options.length) return false;
+        const index = (sameSlash(match, activeSlash.current?.match) ? activeSlash.current?.index ?? 0 : 0) % options.length;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          dismissSlash(match);
+          return true;
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          updateSlash(match, (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+          return true;
+        }
+        if (event.key !== "Enter") return false;
+        const option = options[index];
+        if (!option) return false;
         event.preventDefault();
-        openImageLink(TextSelection.create(doc, $from.start(), $from.end()), true);
+        runSlash(option.id, match);
         return true;
       },
       handlePaste: (_view, event) => {
@@ -163,10 +227,18 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
       },
     },
     onUpdate: ({ editor: instance }) => changeRef.current(instance.getHTML()),
-    onTransaction: ({ transaction }) => {
+    onTransaction: ({ transaction, editor: instance }) => {
       for (const job of jobs.current) job.bookmark = job.bookmark.map(transaction.mapping);
-      if (linkJob.current) linkJob.current.bookmark = linkJob.current.bookmark.map(transaction.mapping);
+      if (linkJob.current) {
+        linkJob.current.bookmark = linkJob.current.bookmark.map(transaction.mapping);
+        return;
+      }
+      const match = getSummarySlashMatch(instance.state);
+      if (!sameSlash(match, dismissedSlash.current)) dismissedSlash.current = null;
+      const visible = match && !dismissedSlash.current && summarySlashOptions(match.query, !!outlineRef.current).length ? match : null;
+      updateSlash(visible, sameSlash(visible, activeSlash.current?.match) ? activeSlash.current?.index ?? 0 : 0);
     },
+    onBlur: () => { updateSlash(null); },
   });
   editorRef.current = editor;
   useImperativeHandle(ref, () => ({
@@ -184,11 +256,18 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
     },
   }), [editor]);
   useEffect(() => () => { jobs.current.clear(); }, []);
+  useEffect(() => {
+    const root = wrapper.current;
+    if (!root) return undefined;
+    const dismiss = () => dismissSlash();
+    root.addEventListener("summary-slash:dismiss", dismiss);
+    return () => root.removeEventListener("summary-slash:dismiss", dismiss);
+  }, [editor]);
   if (!editor) return <p className="p-4 text-muted-foreground">Carregando editor…</p>;
   const overlayClass = compactToolbar ? "z-[92]" : undefined;
   const heading = ([1, 2, 3] as const).find((level) => editor.isActive("heading", { level }));
   return (
-    <div className="tiptap-editor min-w-0 rounded border border-border bg-background">
+    <div ref={wrapper} className="tiptap-editor relative min-w-0 rounded border border-border bg-background">
       <TooltipProvider delayDuration={300}>
         <div
           className={`summary-toolbar sticky z-30 flex max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-card p-1 sm:flex-wrap sm:overflow-visible ${compactToolbar ? "top-0" : "top-[var(--topbar-h)]"}`}
@@ -223,6 +302,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
             </TooltipTrigger>
             <TooltipContent className={overlayClass}>Imagem por link</TooltipContent>
           </Tooltip>
+          <SummarySelectionCard editor={editor} area={area} subject={subject} />
           <Select value={heading ? String(heading) : "p"} onValueChange={(v) => { if (v === "p") editor.chain().focus().setParagraph().run(); else if (v === "1" || v === "2" || v === "3") editor.chain().focus().toggleHeading({ level: Number(v) as 1 | 2 | 3 }).run(); }}>
             <SelectTrigger className="h-11 w-32 shrink-0" aria-label="Estilo do texto">
               <SelectValue />
@@ -301,6 +381,11 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
         </div>
       )}
       <EditorContent editor={editor} />
+      {slash && (
+        <SummarySlashMenu editor={editor} container={wrapper} match={slash.match} active={slash.index}
+          menuId={slashMenuId} canShowOutline={!!onShowOutline}
+          onActivate={index => updateSlash(slash.match, index)} onPick={command => runSlash(command, slash.match)} />
+      )}
     </div>
   );
 }

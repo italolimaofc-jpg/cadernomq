@@ -1,17 +1,20 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { BookOpen, Maximize2, Minimize2, X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { BookOpen, ListTree, Maximize2, Minimize2, X } from "lucide-react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { registerNativeBack } from "@/lib/native-back";
 import { cn } from "@/lib/utils";
+import { SummaryOutline } from "./SummaryOutline";
 
 export function SummaryWorkspace({
-  open, fullscreen, title, wide, onFullscreenChange, onClose, onRestoreFocus, actions, children,
+  open, fullscreen, title, wide, outlineOpen = false, onOutlineChange, onFullscreenChange, onClose, onRestoreFocus, actions, children,
 }: {
   open: boolean;
   fullscreen: boolean;
   title: string;
   wide?: boolean;
+  outlineOpen?: boolean;
+  onOutlineChange?: (value: boolean) => void;
   onFullscreenChange: (value: boolean) => void;
   onClose: () => void;
   onRestoreFocus: () => void;
@@ -19,8 +22,20 @@ export function SummaryWorkspace({
   children: ReactNode;
 }) {
   const initial = useRef<HTMLHeadingElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const outlineId = useId();
   const back = useRef<() => void>(() => {});
-  back.current = () => { if (fullscreen) onFullscreenChange(false); else onClose(); };
+  back.current = () => {
+    const menu = content.current?.querySelector("[data-summary-slash-menu]");
+    if (menu) {
+      menu.dispatchEvent(new Event("summary-slash:dismiss", { bubbles: true }));
+    } else if (fullscreen) {
+      onFullscreenChange(false);
+    } else {
+      onClose();
+    }
+  };
 
   useEffect(() => {
     if (!open) return undefined;
@@ -52,6 +67,13 @@ export function SummaryWorkspace({
             <Dialog.Description className="sr-only">Resumo aberto dentro da Área de Estudo.</Dialog.Description>
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {actions}
+              {onOutlineChange && (
+                <Button type="button" variant={outlineOpen ? "secondary" : "ghost"} size="icon" className="size-11"
+                  aria-label="Sumário" title="Sumário" aria-expanded={outlineOpen}
+                  aria-controls={outlineOpen ? outlineId : undefined} onClick={() => onOutlineChange(!outlineOpen)}>
+                  <ListTree aria-hidden="true" />
+                </Button>
+              )}
               <Button type="button" variant="ghost" size="icon" className="size-11"
                 aria-label={fullscreen ? "Sair da tela cheia" : "Tela cheia"}
                 title={fullscreen ? "Sair da tela cheia" : "Tela cheia"}
@@ -63,12 +85,18 @@ export function SummaryWorkspace({
               </Button>
             </div>
           </header>
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+          <div ref={viewport} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
             <div className={cn(
               "mx-auto min-w-0 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-8 sm:pt-9",
-              fullscreen ? "max-w-none sm:px-6" : wide ? "max-w-[96rem]" : "max-w-4xl",
+              fullscreen ? "max-w-none sm:px-6" : wide || outlineOpen ? "max-w-[96rem]" : "max-w-4xl",
+              outlineOpen && "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-6",
             )}>
-              {children}
+              {outlineOpen && (
+                <div className="min-w-0 lg:sticky lg:top-2 lg:order-2">
+                  <SummaryOutline id={outlineId} content={content} viewport={viewport} />
+                </div>
+              )}
+              <div ref={content} className="min-w-0">{children}</div>
             </div>
           </div>
         </Dialog.Content>
