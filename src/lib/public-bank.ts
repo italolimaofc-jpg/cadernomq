@@ -4,8 +4,8 @@ import type { Database } from '@/integrations/supabase/types';
 import { PAGE_SIZE, parsePublicSearch, cleanSearch, type PublicFilters, type BankStats } from './public-query';
 import { isMissingPublicTagSchema, PUBLIC_TAGS_UNAVAILABLE, publicTagArrayFilter } from "./public-tags";
 import { getReviewCfg, nextStreak } from "./review";
-import { publicReviewKey } from "./public-review";
-import type { ReviewTopic } from "./review-ranking";
+import { publicReviewKey, type PublicReviewTopic } from "./public-review";
+import { dashboardPublicEventsKey } from "./use-dashboard-public-events";
 import { supabase } from "@/integrations/supabase/client";
 import { pushHist, grade, questionType, TIPO_DB, useStore, type Attempt, type Question } from "./store";
 
@@ -108,12 +108,33 @@ export function usePublicStats() {
   }, staleTime: 60_000 });
 }
 /** Reads only one page; mutations preserve the active question until navigation. */
-export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true) {
+/** Load only this page of a prefiltered review queue, keeping the caller's order. */
+async function fetchReadyReviewPage(ids: readonly string[], total: number, userId: string, signal: AbortSignal): Promise<PublicPage> {
+  if (!ids.length) return { questions: [], attempts: {}, total };
+  const [rows, answers] = await Promise.all([
+    supabase.from("public_questions").select("*").in("id", ids).abortSignal(signal).returns<DbRow[]>(),
+    supabase.from("user_answers").select("*").eq("user_id", userId).eq("bank", "public").in("question_id", ids).abortSignal(signal),
+  ]);
+  if (rows.error || answers.error) throw new Error("Não foi possível carregar a revisão de hoje.");
+  const byId = new Map((rows.data ?? []).map((row) => [row.id, mapPublicQuestion(row)]));
+  const attempts = Object.fromEntries((answers.data ?? []).map((row) => [row.question_id, mapAttempt(row)]));
+  return { questions: ids.flatMap((id) => byId.get(id) ?? []), attempts, total };
+}
+
+export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true, readyIds?: readonly string[]) {
   const { session } = useStore();
   const uid = session?.user.id;
   const filters = parsePublicSearch(input);
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: ['public-page', uid, filters], queryFn: () => fetchPublicPage(filters), enabled: !!uid && enabled, placeholderData: keepPreviousData, staleTime: 60_000, refetchOnWindowFocus: false });
+  const readyPageIds = readyIds?.slice(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE);
+  const query = useQuery({
+    queryKey: readyPageIds ? ['public-page', uid, filters, 'ready', readyIds?.length, readyPageIds] : ['public-page', uid, filters],
+    queryFn: ({ signal }) => readyPageIds && uid ? fetchReadyReviewPage(readyPageIds, readyIds?.length ?? 0, uid, signal) : fetchPublicPage(filters),
+    enabled: !!uid && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
   const meta = useQuery({ queryKey: ['public-meta', uid], enabled: !!uid, queryFn: async () => {
     const { data, error } = await supabase.rpc('get_public_filter_meta');
     if (error) throw new Error('Não foi possível carregar os filtros.');
@@ -136,12 +157,12 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     setLocal(prev => { const out = { ...prev }; for (const id of new Set([...Object.keys(attemptsRef.current), ...Object.keys(next.attempts)])) out[id] = next.attempts[id] ?? null; return out; });
     attemptsRef.current = next.attempts;
   };
-  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] }), qc.invalidateQueries({ queryKey: publicReviewKey(uid) })]); }, [qc, uid]);
+  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] }), qc.invalidateQueries({ queryKey: publicReviewKey(uid) }), qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) })]); }, [qc, uid]);
   useEffect(() => {
-    if (!enabled || !uid || !query.data || (filters.page + 1) * PAGE_SIZE >= query.data.total || query.isPlaceholderData) return;
+    if (!enabled || !uid || readyIds !== undefined || !query.data || (filters.page + 1) * PAGE_SIZE >= query.data.total || query.isPlaceholderData) return;
     const next = { ...filters, page: filters.page + 1 };
     void qc.prefetchQuery({ queryKey: ['public-page', uid, next], queryFn: () => fetchPublicPage(next), staleTime: 60_000 });
-  }, [enabled, uid, query.data, query.isPlaceholderData, JSON.stringify(filters), qc]);
+  }, [enabled, uid, readyIds, query.data, query.isPlaceholderData, JSON.stringify(filters), qc]);
   const answer = useCallback(async (q: PublicQuestion, selected: string, response?: string, ms?: number) => {
     const g = grade(q, selected);
     const st = nextStreak(attemptsRef.current[q.id], g.correct, getReviewCfg().gapH);
@@ -151,6 +172,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     const { error } = await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct: g.correct, result: g.result, response: response ?? null, detail, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
     if (error) throw new Error('Não foi possível salvar a resposta.');
     qc.invalidateQueries({ queryKey: ['public-stats', uid] });
+    void qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) });
     // Update the ranking for the question just saved without rereading all answers.
     for (let goal = 1; goal <= 5; goal++) {
       const key = [...publicReviewKey(uid), goal] as const;
@@ -159,11 +181,13 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
         void qc.invalidateQueries({ queryKey: key, exact: true });
         continue;
       }
-      qc.setQueryData<ReviewTopic[]>(key, (current) => {
+      qc.setQueryData<PublicReviewTopic[]>(key, (current) => {
         if (!current) return current;
         const remaining = current.filter(({ id }) => id !== q.id);
         const pending = st.streak === undefined ? !g.correct : st.streak < goal;
-        return pending ? [...remaining, { id: q.id, area: q.area, subject: q.subject }] : remaining;
+        if (!pending) return remaining;
+        const topic = { id: q.id, area: q.area, subject: q.subject };
+        return [...remaining, st.streakAt === undefined ? topic : { ...topic, cooldownStart: st.streakAt }];
       });
     }
     // Mark pages stale without refetching: answered questions stay in place.
@@ -175,6 +199,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     const { error } = await qy;
     if (error) throw new Error('Não foi possível resetar o progresso.');
     qc.invalidateQueries({ queryKey: ['public-stats', uid] });
+    void qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) });
     qc.invalidateQueries({ queryKey: publicReviewKey(uid) });
     qc.invalidateQueries({ queryKey: ['public-page', uid], refetchType: 'none' });
     setS((p) => {

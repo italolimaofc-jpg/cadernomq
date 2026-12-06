@@ -5,11 +5,11 @@ const { from } = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
 
 it("lê as respostas do próprio usuário em lotes e só busca a classificação de pendências", async () => {
-  const answered = Array.from({ length: 200 }, (_, i) => ({ question_id: String(i + 1), correct: true, streak: null as number | null }));
-  answered[0] = { question_id: "1", correct: false, streak: null };
-  answered[1] = { question_id: "2", correct: true, streak: 1 };
-  answered[2] = { question_id: "3", correct: true, streak: 3 };
-  const last = [{ question_id: "201", correct: false, streak: 0 }];
+  const answered = Array.from({ length: 200 }, (_, i) => ({ question_id: String(i + 1), correct: true, streak: null as number | null, streak_at: null as number | null }));
+  answered[0] = { question_id: "1", correct: false, streak: null, streak_at: null };
+  answered[1] = { question_id: "2", correct: true, streak: 1, streak_at: 123 };
+  answered[2] = { question_id: "3", correct: true, streak: 3, streak_at: 456 };
+  const last = [{ question_id: "201", correct: false, streak: 0, streak_at: 789 }];
   const next = vi.fn().mockResolvedValueOnce({ data: answered }).mockResolvedValueOnce({ data: last });
   const q = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), gt: vi.fn().mockReturnThis(), abortSignal: next };
   let selected: string[] = [];
@@ -28,4 +28,5 @@ it("lê as respostas do próprio usuário em lotes e só busca a classificação
   expect(t.in.mock.calls.map(([, ids]) => ids)).toEqual([["1", "2"], ["201"]]);
   expect(t.abortSignal).toHaveBeenCalledWith(signal);
   expect(result.map(({ id }) => id)).toEqual(["1", "2", "201"]);
+  expect(result.map(({ cooldownStart }) => cooldownStart)).toEqual([undefined, 123, undefined]);
 });

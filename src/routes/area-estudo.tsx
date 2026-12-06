@@ -1,3 +1,4 @@
+import { saveLastStudyTopic } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -198,6 +199,12 @@ function AreaEstudo() {
   }, [query]);
 
   useEffect(() => { setPage(0); }, [search.area, search.subject]);
+
+  useEffect(() => {
+    if (userId && search.area && search.subject) {
+      saveLastStudyTopic(userId, { area: search.area, subject: search.subject, tab });
+    }
+  }, [userId, search.area, search.subject, tab]);
 
   const load = useCallback(async () => {
     if (!userId) return;

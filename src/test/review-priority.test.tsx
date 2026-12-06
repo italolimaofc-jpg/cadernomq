@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Erros } from "@/routes/erros";
+import { setReviewCfg } from "@/lib/review";
 import { matchesReview, rankReview, type ReviewTopic } from "@/lib/review-ranking";
 
 const mocks = vi.hoisted(() => ({ usePublicBank: vi.fn(), useStore: vi.fn(), usePublicReviewTopics: vi.fn(), answer: vi.fn() }));
@@ -12,7 +13,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
 }));
 vi.mock("@/lib/store", () => ({ useStore: mocks.useStore }));
 vi.mock("@/lib/public-bank", () => ({ usePublicBank: mocks.usePublicBank }));
-vi.mock("@/lib/public-review", () => ({ usePublicReviewTopics: mocks.usePublicReviewTopics }));
+vi.mock("@/lib/public-review", async (original) => ({
+  ...await original<typeof import("@/lib/public-review")>(),
+  usePublicReviewTopics: mocks.usePublicReviewTopics,
+}));
 vi.mock("@/components/SwipeList", () => ({ SwipeList: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/QuestionCard", () => ({
   QuestionCard: ({ q, onAnswer }: { q: ReviewTopic; onAnswer: (s: string, ms: number, resp: string) => void }) => (
@@ -95,5 +99,18 @@ describe("Revisão de erros: prioridades", () => {
     expect(screen.getByText("Nenhuma questão nesses filtros.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
     expect(screen.getByRole("button", { name: "Questão c1" })).toBeVisible();
+  });
+
+  it("abre o link de revisão pública no tema certo sem paginar itens em intervalo", () => {
+    setReviewCfg({ goal: 2, gapH: 12 });
+    const ready = Array.from({ length: 26 }, (_, i) => ({ ...pediatria, id: `ready-${10 + i}` }));
+    mocks.usePublicReviewTopics.mockReturnValue({
+      data: [cardio, ...ready, { ...pediatria, id: "waiting", cooldownStart: Date.now() }],
+    });
+    render(<Erros search={{ bank: "publico", area: "Pediatria", subject: "Infecções", ready: true }} />);
+    expect(screen.getByRole("checkbox", { name: "Só prontas para revisar" })).toBeChecked();
+    expect(mocks.usePublicBank).toHaveBeenLastCalledWith({
+      area: ["Pediatria"], subject: ["Infecções"], page: 0, status: "review", goal: 2,
+    }, true, ready.map(({ id }) => id));
   });
 });

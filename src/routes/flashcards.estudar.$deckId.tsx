@@ -1,3 +1,4 @@
+import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
@@ -31,12 +32,14 @@ function shuffle<T>(arr: T[]): T[] {
 function Estudar() {
   const { deckId } = Route.useParams();
   const { ready, decks, cards, reviewCard } = useFlashcards();
-  const reviewAll = deckId === "hoje";
+  const overdueOnly = deckId === "vencidos";
+  const reviewAll = deckId === "hoje" || overdueOnly;
 
   const base = useMemo(() => {
+    if (overdueOnly) return cards.filter((card) => isScheduledCardDue(card.next_due));
     const list = reviewAll ? cards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)) : cards.filter((c) => c.deck_id === deckId);
     return list;
-  }, [cards, deckId, reviewAll]);
+  }, [cards, deckId, overdueOnly, reviewAll]);
 
   const [session, setSession] = useState<Flashcard[] | null>(null);
   const [idx, setIdx] = useState(0);
@@ -87,7 +90,7 @@ function Estudar() {
   if (!queue.length) {
     return (
       <div className="py-16 text-center">
-        <p className="text-muted-foreground">{reviewAll ? "Nenhum cartão para revisar hoje. 🎉" : "Este baralho não tem cartões."}</p>
+        <p className="text-muted-foreground">{overdueOnly ? "Nenhum flashcard vencido." : reviewAll ? "Nenhum cartão para revisar hoje. 🎉" : "Este baralho não tem cartões."}</p>
         <Link to="/flashcards" className="mt-4 inline-block text-primary-text underline">
           Voltar aos flashcards
         </Link>
@@ -126,7 +129,7 @@ function Estudar() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm"><Link to="/flashcards" className="text-muted-foreground hover:text-foreground">← Sair da revisão</Link></p>
-          <h1 className="page-title">{reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
+          <h1 className="page-title">{overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
         </div>
         <div className="flex gap-2">
           <button type="button" className="chip" onClick={() => { setSession(shuffle(queue)); setIdx(0); setFlipped(false); }}>Embaralhar</button>
