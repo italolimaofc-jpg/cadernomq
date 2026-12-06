@@ -7,11 +7,12 @@ import { cn } from "@/lib/utils";
 import { SummaryOutline } from "./SummaryOutline";
 
 export function SummaryWorkspace({
-  open, fullscreen, title, wide, outlineOpen = false, onOutlineChange, onFullscreenChange, onClose, onRestoreFocus, actions, children,
+  open, fullscreen, title, description = "Resumo aberto dentro da Área de Estudo.", wide, outlineOpen = false, onOutlineChange, onFullscreenChange, onClose, onRestoreFocus, actions, children,
 }: {
   open: boolean;
   fullscreen: boolean;
   title: string;
+  description?: string;
   wide?: boolean;
   outlineOpen?: boolean;
   onOutlineChange?: (value: boolean) => void;
@@ -64,7 +65,7 @@ export function SummaryWorkspace({
               <BookOpen aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
               <Dialog.Title ref={initial} tabIndex={-1} className="truncate text-sm font-semibold outline-none">{title}</Dialog.Title>
             </div>
-            <Dialog.Description className="sr-only">Resumo aberto dentro da Área de Estudo.</Dialog.Description>
+            <Dialog.Description className="sr-only">{description}</Dialog.Description>
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {actions}
               {onOutlineChange && (
