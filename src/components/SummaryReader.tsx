@@ -1,10 +1,12 @@
-import { useMemo, useState, type MouseEvent } from "react";
+import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { unified } from "unified";
 import rehypeParse from "rehype-parse";
 import rehypeStringify from "rehype-stringify";
 import type { Element, Root, RootContent } from "hast";
 import { toSummaryHtml } from "@/lib/summary-content";
 import { ImageViewer, type GalleryImage, type GalleryRequest } from "./ImageViewer";
+
+import { SummaryReadingHighlights } from "./SummaryReadingHighlights";
 
 const htmlTools = unified().use(rehypeParse, { fragment: true }).use(rehypeStringify);
 const control = (index: number, child: RootContent, linked = false): Element => ({
@@ -59,6 +61,7 @@ function withImageControls(content: string) {
 export function SummaryReader({ content, fullWidth = false }: { content: string; fullWidth?: boolean }) {
   const { html, images } = useMemo(() => withImageControls(content), [content]);
   const markup = useMemo(() => ({ __html: html }), [html]);
+  const reader = useRef<HTMLDivElement>(null);
   const [request, setRequest] = useState<GalleryRequest | null>(null);
 
   function viewImage(event: MouseEvent<HTMLDivElement>) {
@@ -72,11 +75,14 @@ export function SummaryReader({ content, fullWidth = false }: { content: string;
   if (!content.trim()) return <p className="text-muted-foreground">Este resumo ainda está vazio.</p>;
   return (
     <>
-      <div
-        className={`summary-prose min-w-0 ${fullWidth ? "" : "mx-auto max-w-3xl"}`}
-        onClick={images.length ? viewImage : undefined}
-        dangerouslySetInnerHTML={markup}
-      />
+      <SummaryReadingHighlights key={html} reader={reader} fullWidth={fullWidth}>
+        <div
+          ref={reader}
+          className="summary-prose min-w-0"
+          onClick={images.length ? viewImage : undefined}
+          dangerouslySetInnerHTML={markup}
+        />
+      </SummaryReadingHighlights>
       <ImageViewer request={request} title="Imagens do resumo" onClose={() => setRequest(null)} />
     </>
   );

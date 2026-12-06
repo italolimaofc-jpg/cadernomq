@@ -171,3 +171,13 @@
     max-width: var(--summary-auto-image-max-width);
   }
 }
+
+/* These highlights only exist in the reader's temporary range registry. */
+::highlight(summary-session-yellow) { background-color: #fde68a; color: #171717; }
+::highlight(summary-session-green) { background-color: #bbf7d0; color: #171717; }
+::highlight(summary-session-pink) { background-color: #fbcfe8; color: #171717; }
+::highlight(summary-session-blue) { background-color: #bfdbfe; color: #171717; }
+.summary-session-swatch[data-color="yellow"] { background-color: #fde68a; }
+.summary-session-swatch[data-color="green"] { background-color: #bbf7d0; }
+.summary-session-swatch[data-color="pink"] { background-color: #fbcfe8; }
+.summary-session-swatch[data-color="blue"] { background-color: #bfdbfe; }
