@@ -1,8 +1,8 @@
 import { saveLastStudyTopic } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
-import { Ellipsis, FileText } from "lucide-react";
+import { Ellipsis, FileArchive, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store";
 import { SummaryReader } from "@/components/SummaryReader";
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { summaryExcerpt } from "@/lib/summary-content";
-import { discardSummaryDraft, readSummaryDraft, summaryDraftKey, type SummaryDraft } from "@/lib/summary-draft";
+import { discardSummaryDraft, newSummaryDraftId, readSummaryDraft, summaryDraftKey, writeSummaryDraft, type SummaryDraft } from "@/lib/summary-draft";
 
 type Tab = "resumo" | "flashcards" | "questoes";
 type Search = { area?: string | undefined; subject?: string | undefined; tab?: Tab | undefined };
@@ -134,6 +134,75 @@ function AreaEstudo() {
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const openingFromMenu = useRef(false);
+  const zipInput = useRef<HTMLInputElement>(null);
+  const zipButton = useRef<HTMLButtonElement>(null);
+  const zipRequest = useRef<AbortController | null>(null);
+  const zipContext = useRef({ userId, tab, editing, selectedSummary });
+  zipContext.current = { userId, tab, editing, selectedSummary };
+  const [zipStatus, setZipStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    setZipStatus(null);
+    return () => {
+      zipRequest.current?.abort();
+      zipRequest.current = null;
+    };
+  }, [userId]);
+
+  async function importZip(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !userId || zipRequest.current) return;
+    if (readSummaryDraft(userId)) {
+      toast.error("Salve ou descarte o rascunho atual antes de importar outro.");
+      refreshDraft();
+      return;
+    }
+    const request = new AbortController();
+    zipRequest.current = request;
+    setZipStatus("Abrindo o pacote do resumo…");
+    try {
+      const [{ importSummaryZip }, { uploadImageForOwner }] = await Promise.all([import("@/lib/summary-zip"), import("@/lib/images")]);
+      const result = await importSummaryZip(file, {
+        signal: request.signal,
+        upload: image => uploadImageForOwner(image, userId),
+        onProgress: ({ done, total }) => {
+          if (!request.signal.aborted) setZipStatus(total ? `Processando imagens: ${done} de ${total}…` : "Montando o resumo…");
+        },
+      });
+      const current = zipContext.current;
+      if (request.signal.aborted || current.userId !== userId) return;
+      const draft: SummaryDraft = {
+        id: newSummaryDraftId(),
+        fields: { title: result.title, area: search.area ?? "", subject: search.subject ?? "", content: result.content, is_public: false },
+      };
+      if (!writeSummaryDraft(userId, draft)) {
+        if (readSummaryDraft(userId)) {
+          refreshDraft();
+          throw new Error("Outro rascunho foi criado durante a importação. Ele não foi substituído.");
+        }
+        throw new Error("O navegador não conseguiu guardar o rascunho. Libere espaço ou permita o armazenamento neste site e tente novamente.");
+      }
+      refreshDraft();
+      if (current.tab === "resumo" && !current.editing && !current.selectedSummary) {
+        opener.current = zipButton.current;
+        setOpenedDraft({ owner: userId, value: draft });
+        setOutlineOpen(false);
+        setFullscreen(false);
+        setEditing("new");
+      }
+      const figures = result.placed === 1 ? "1 imagem incluída" : `${result.placed} imagens incluídas`;
+      if (result.missing) toast.warning(`Rascunho importado: ${figures}; ${result.missing} ${result.missing === 1 ? "pendência marcada" : "pendências marcadas"} no texto.`);
+      else toast.success(`Rascunho importado: ${figures}.`);
+    } catch (error) {
+      if (!request.signal.aborted) toast.error(error instanceof Error ? error.message : "Não foi possível importar o resumo.");
+    } finally {
+      if (zipRequest.current === request) {
+        zipRequest.current = null;
+        setZipStatus(null);
+      }
+    }
+  }
 
   function openSummary(summary: Summary, edit = false) {
     opener.current = document.getElementById(`resumo-card-${summary.id}`);
@@ -144,6 +213,7 @@ function AreaEstudo() {
   }
 
   function openNew() {
+    if (zipRequest.current) return;
     opener.current = newSummary.current;
     setOpenedDraft(userId ? { owner: userId, value: readSummaryDraft(userId) } : null);
     setSelectedSummary(null);
@@ -159,7 +229,8 @@ function AreaEstudo() {
   }
 
   function restoreFocus() {
-    const target = opener.current?.isConnected ? opener.current : newSummary.current ?? heading.current;
+    const target = opener.current?.isConnected && !(opener.current instanceof HTMLButtonElement && opener.current.disabled)
+      ? opener.current : newSummary.current ?? heading.current;
     target?.focus({ preventScroll: true });
   }
 
@@ -328,10 +399,25 @@ function AreaEstudo() {
               <input className={`${sel} mt-1 block`} placeholder="Buscar resumo por título…"
                 value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
-            <Button ref={newSummary} className="min-h-11" onClick={openNew}>
-              {localDraft ? "Continuar rascunho" : "+ Novo resumo"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <input ref={zipInput} type="file" hidden accept=".zip,application/zip"
+                onChange={event => { void importZip(event); }} />
+              <Button ref={zipButton} type="button" variant="outline" className="min-h-11"
+                disabled={!userId || !!zipStatus || !!localDraft}
+                aria-describedby="summary-zip-help"
+                onClick={() => zipInput.current?.click()}>
+                <FileArchive aria-hidden="true" /> Importar resumo (.zip)
+              </Button>
+              <Button ref={newSummary} className="min-h-11" disabled={!!zipStatus} onClick={openNew}>
+                {localDraft ? "Continuar rascunho" : "+ Novo resumo"}
+              </Button>
+            </div>
           </div>
+          <p id="summary-zip-help" className="text-xs text-muted-foreground">
+            {localDraft ? "Salve ou descarte o rascunho atual para importar outro."
+              : <>ZIP de até 40 MB com <code>resumo.html</code> e a pasta <code>imagens/</code>. Abre como rascunho privado.</>}
+          </p>
+          {zipStatus && <p role="status" className="status-panel">{zipStatus}</p>}
           {localDraft && (
             <section aria-label="Rascunho neste navegador" className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-2 p-3">
               <div className="min-w-0">
