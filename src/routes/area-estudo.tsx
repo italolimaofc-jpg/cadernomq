@@ -2,12 +2,13 @@ import { saveLastStudyTopic } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Ellipsis, FileText, Maximize2, Minimize2 } from "lucide-react";
+import { Ellipsis, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store";
 import { SummaryReader } from "@/components/SummaryReader";
 import { Button } from "@/components/ui/button";
-import { SummaryEditor, type Summary } from "@/components/SummaryEditor";
+import { SummaryEditor, type Summary, type SummaryEditorHandle } from "@/components/SummaryEditor";
+import { SummaryWorkspace } from "@/components/SummaryWorkspace";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -90,88 +91,6 @@ function SummaryRow({
   );
 }
 
-function SelectedSummary({
-  summary,
-  isAuthor,
-  copying,
-  onEdit,
-  onFork,
-}: {
-  summary: Summary;
-  isAuthor: boolean;
-  copying: boolean;
-  onEdit: () => void;
-  onFork: () => void;
-}) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const focusTrigger = useRef<HTMLButtonElement>(null);
-  const [focused, setFocused] = useState(false);
-
-  useEffect(() => { headingRef.current?.focus(); }, []);
-
-  useEffect(() => {
-    if (!focused) return;
-    const root = document.documentElement;
-    const previousOverflow = root.style.overflow;
-    root.style.overflow = "hidden";
-    return () => { root.style.overflow = previousOverflow; };
-  }, [focused]);
-
-  return (
-    <article className="mx-auto min-w-0 max-w-3xl space-y-4 rounded-lg border border-border bg-card p-4 text-foreground md:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-2">
-          <h2 ref={headingRef} tabIndex={-1} className="break-words font-display text-2xl">{summary.title}</h2>
-          <SummaryBadges summary={summary} />
-        </div>
-        <div className="flex min-w-0 flex-wrap gap-2">
-          <Button
-            type="button"
-            ref={focusTrigger}
-            variant="outline"
-            className="min-h-10"
-            onClick={() => {
-              const dialog = dialogRef.current;
-              if (!dialog?.open) {
-                dialog?.showModal();
-                setFocused(Boolean(dialog?.open));
-              }
-            }}
-          >
-            <Maximize2 aria-hidden="true" /> Tela cheia
-          </Button>
-          {isAuthor ? (
-            <Button type="button" variant="outline" className="min-h-10" onClick={onEdit}>Editar</Button>
-          ) : (
-            <Button type="button" variant="outline" className="min-h-10 max-w-full whitespace-normal" disabled={copying} onClick={onFork}>{copying ? "Copiando…" : "Copiar para minha conta"}</Button>
-          )}
-        </div>
-      </header>
-      {!focused && <SummaryReader content={summary.content} />}
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="summary-focus-title"
-        className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-x-hidden overflow-y-auto overscroll-contain border-0 bg-background p-4 text-foreground md:p-8"
-        onClose={() => {
-          setFocused(false);
-          focusTrigger.current?.focus();
-        }}
-      >
-        <div className="mx-auto min-w-0 max-w-4xl space-y-6">
-          <header className="flex flex-wrap items-start justify-between gap-3">
-            <h2 id="summary-focus-title" className="min-w-0 break-words font-display text-2xl">{summary.title}</h2>
-            <Button type="button" variant="outline" className="min-h-10" onClick={() => dialogRef.current?.close()}>
-              <Minimize2 aria-hidden="true" /> Sair da tela cheia
-            </Button>
-          </header>
-          {focused && <SummaryReader content={summary.content} />}
-        </div>
-      </dialog>
-    </article>
-  );
-}
-
 function AreaEstudo() {
   const { session } = useStore();
   const userId = session?.user.id ?? null;
@@ -191,7 +110,39 @@ function AreaEstudo() {
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const requestId = useRef(0);
-  const returnFocusId = useRef<string | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const editor = useRef<SummaryEditorHandle>(null);
+  const newSummary = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const openingFromMenu = useRef(false);
+
+  function openSummary(summary: Summary, edit = false) {
+    opener.current = document.getElementById(`resumo-card-${summary.id}`);
+    setSelectedSummary(summary);
+    setEditing(edit ? "edit" : null);
+    setFullscreen(false);
+  }
+
+  function openNew() {
+    opener.current = newSummary.current;
+    setSelectedSummary(null);
+    setEditing("new");
+    setFullscreen(false);
+  }
+
+  function restoreFocus() {
+    const target = opener.current?.isConnected ? opener.current : newSummary.current ?? heading.current;
+    target?.focus({ preventScroll: true });
+  }
+
+  function closeWorkspace() {
+    if (editing) { void editor.current?.requestClose(); return; }
+    if (!copying) {
+      setSelectedSummary(null);
+      setFullscreen(false);
+    }
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(0); }, 300);
@@ -259,12 +210,6 @@ function AreaEstudo() {
   const current = selectedSummary;
   const isAuthor = !!current && current.user_id === userId;
 
-  useEffect(() => {
-    if (current || editing || loading || !returnFocusId.current) return;
-    document.getElementById(`resumo-card-${returnFocusId.current}`)?.focus();
-    returnFocusId.current = null;
-  }, [current, editing, loading]);
-
   const publicCount = useMemo(() => {
     if (search.subject) {
       return meta.filter((r) => r.kind === "subject" && r.value === search.subject && (!search.area || r.parent === search.area)).reduce((t, r) => t + r.n, 0);
@@ -310,15 +255,13 @@ function AreaEstudo() {
 
   return (
     <div className="min-w-0 space-y-5">
-      <h1 className="page-title">Área de Estudo</h1>
+      <h1 ref={heading} tabIndex={-1} className="page-title">Área de Estudo</h1>
 
       <Tabs
         value={tab}
         onValueChange={(value) => setSearch({ tab: tabs.find((item) => item.key === value)?.key })}
         className="min-w-0 space-y-4"
       >
-      {!editing && (
-        <>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
               Área
@@ -343,8 +286,6 @@ function AreaEstudo() {
                 </TabsTrigger>
               ))}
             </TabsList>
-        </>
-      )}
 
         {loading && !editing && (
           <p role="status" className="status-panel">
@@ -352,54 +293,16 @@ function AreaEstudo() {
           </p>
         )}
 
-      {(!loading || editing) && tab === "resumo" && (
-          <TabsContent value="resumo" className="min-w-0 space-y-4">
-            {editing ? (
-            <SummaryEditor
-              key={editing === "edit" ? current?.id : "new"}
-              summary={editing === "edit" ? current : null}
-              defaultArea={search.area}
-              defaultSubject={search.subject}
-              onCancel={() => setEditing(null)}
-              onSaved={async (id) => { await refreshSelected(id); setEditing(null); }}
-              onDeleted={async () => { setSelectedSummary(null); setEditing(null); await load(); }}
-            />
-          ) : (
-            <>
-                <div className="flex flex-wrap items-end justify-between gap-2">
-                  {!current && (
-                    <label className="block w-full max-w-sm text-sm text-muted-foreground">
-                      Buscar resumo
-                      <input
-                        className={`${sel} mt-1 block`}
-                        placeholder="Buscar resumo por título…"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                      />
-                    </label>
-                  )}
-                {current && (
-                  <Button variant="outline" className="min-h-10" onClick={() => {
-                    returnFocusId.current = current.id;
-                    setSelectedSummary(null);
-                  }}>
-                    <ArrowLeft aria-hidden="true" /> Voltar para a lista
-                  </Button>
-                )}
-                <Button className="min-h-10" onClick={() => setEditing("new")}>+ Novo resumo</Button>
-              </div>
-
-              {current ? (
-                <SelectedSummary
-                  key={current.id}
-                  summary={current}
-                  isAuthor={isAuthor}
-                  copying={copying}
-                  onEdit={() => setEditing("edit")}
-                    onFork={() => void fork(current.id)}
-                />
-              ) : (
-                <>
+      {(!loading || summaries.length > 0) && tab === "resumo" && (
+        <TabsContent value="resumo" className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <label className="block w-full max-w-sm text-sm text-muted-foreground">
+              Buscar resumo
+              <input className={`${sel} mt-1 block`} placeholder="Buscar resumo por título…"
+                value={query} onChange={(e) => setQuery(e.target.value)} />
+            </label>
+            <Button ref={newSummary} className="min-h-11" onClick={openNew}>+ Novo resumo</Button>
+          </div>
                   {visibleSummaries.length ? (
                       <ul
                         className="paper-card divide-y divide-border"
@@ -410,7 +313,7 @@ function AreaEstudo() {
                             <SummaryRow
                               summary={summary}
                               own={summary.user_id === userId}
-                              onOpen={() => setSelectedSummary(summary)}
+                              onOpen={() => openSummary(summary)}
                             />
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -424,15 +327,17 @@ function AreaEstudo() {
                                   <Ellipsis />
                                 </Button>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => setSelectedSummary(summary)}>
+                              <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+                                if (openingFromMenu.current) { event.preventDefault(); openingFromMenu.current = false; }
+                              }}>
+                                <DropdownMenuItem onSelect={() => { openingFromMenu.current = true; openSummary(summary); }}>
                                   Abrir resumo
                                 </DropdownMenuItem>
                                 {summary.user_id === userId ? (
                                   <DropdownMenuItem
                                     onSelect={() => {
-                                      setSelectedSummary(summary);
-                                      setEditing("edit");
+                                      openingFromMenu.current = true;
+                                      openSummary(summary, true);
                                     }}
                                   >
                                     Editar resumo
@@ -440,7 +345,11 @@ function AreaEstudo() {
                                 ) : (
                                   <DropdownMenuItem
                                     disabled={copying}
-                                    onSelect={() => void fork(summary.id)}
+                                    onSelect={() => {
+                                      opener.current = document.getElementById(`resumo-card-${summary.id}`);
+                                      setFullscreen(false);
+                                      void fork(summary.id);
+                                    }}
                                   >
                                     Copiar para minha conta
                                   </DropdownMenuItem>
@@ -462,11 +371,7 @@ function AreaEstudo() {
                       <Button variant="outline" className="min-h-10" disabled={!hasMore} onClick={() => setPage((p) => p + 1)}>Próxima</Button>
                     </nav>
                   )}
-                </>
-              )}
-            </>
-          )}
-          </TabsContent>
+        </TabsContent>
       )}
 
       {!loading && tab === "flashcards" && (
@@ -514,6 +419,53 @@ function AreaEstudo() {
           </TabsContent>
         )}
       </Tabs>
+      <SummaryWorkspace
+        open={tab === "resumo" && !!(editing || current)}
+        title={editing === "new" ? "Novo resumo" : editing ? "Editar resumo" : current?.title ?? "Resumo"}
+        fullscreen={fullscreen}
+        wide={!!editing}
+        onFullscreenChange={setFullscreen}
+        onClose={closeWorkspace}
+        onRestoreFocus={restoreFocus}
+        actions={!editing && current && (isAuthor ? (
+          <Button type="button" variant="ghost" className="min-h-11" onClick={() => setEditing("edit")}>Editar</Button>
+        ) : (
+          <Button type="button" variant="ghost" className="min-h-11" disabled={copying} aria-label="Copiar para minha conta"
+            onClick={() => void fork(current.id)}>{copying ? "Copiando…" : "Copiar"}</Button>
+        ))}
+      >
+        {editing ? (
+          <SummaryEditor
+            key={editing === "edit" ? current?.id : "new"}
+            ref={editor}
+            summary={editing === "edit" ? current : null}
+            defaultArea={search.area}
+            defaultSubject={search.subject}
+            onCancel={() => {
+              setSelectedSummary(null);
+              setEditing(null);
+              setFullscreen(false);
+              void load();
+            }}
+            onSaved={async (id) => { await refreshSelected(id); setEditing(null); }}
+            onDeleted={async () => {
+              opener.current = newSummary.current;
+              setSelectedSummary(null);
+              setEditing(null);
+              setFullscreen(false);
+              await load();
+            }}
+          />
+        ) : current && (
+          <article className="mx-auto min-w-0 max-w-3xl space-y-5">
+            <header className="space-y-3 border-b border-border pb-5">
+              <h2 className="break-words font-display text-3xl font-semibold leading-tight sm:text-5xl">{current.title}</h2>
+              <SummaryBadges summary={current} />
+            </header>
+            <SummaryReader content={current.content} />
+          </article>
+        )}
+      </SummaryWorkspace>
     </div>
   );
 }

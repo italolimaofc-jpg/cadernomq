@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent as EditorKeyEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type ChangeEvent, type CSSProperties, type Ref } from "react";
 import { ClientOnly } from "@tanstack/react-router";
-import { Check, Loader2, Save, Trash2, BookOpen, Pencil, Maximize2, Minimize2, FileInput, PanelsTopLeft } from "lucide-react";
+import { Check, Loader2, Save, Trash2, BookOpen, Pencil, FileInput, PanelsTopLeft } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { SummaryReader } from "@/components/SummaryReader";
@@ -17,11 +17,13 @@ export type Summary = {
   content: string; is_public: boolean; created_at: string; updated_at: string;
 };
 type Payload = Pick<Summary, "title" | "area" | "subject" | "content" | "is_public">;
-const inp = "field block text-sm";
+const inp = "field block min-h-11 text-sm";
+export type SummaryEditorHandle = { requestClose: () => Promise<void> };
 
-export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, onDeleted, onCancel }: {
+export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, onDeleted, onCancel, ref }: {
   summary?: Summary | null;
   defaultArea?: string | undefined; defaultSubject?: string | undefined;
+  ref?: Ref<SummaryEditorHandle>;
   onSaved: (id: string) => void; onDeleted?: () => void; onCancel: () => void;
 }) {
   const [title, setTitle] = useState(summary?.title ?? "");
@@ -33,7 +35,6 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
   const [pdf, setPdf] = useState<File | null>(null);
   const [pane, setPane] = useState<"pdf" | "summary">("summary");
   const [width, setWidth] = useState(48);
@@ -43,14 +44,13 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
   const editor = useRef<RichSummaryEditorHandle>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const splitInput = useRef<HTMLInputElement>(null);
-  const region = useRef<HTMLElement>(null);
-  const focusButton = useRef<HTMLButtonElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const pdfTab = useRef<HTMLButtonElement>(null);
   const summaryTab = useRef<HTMLButtonElement>(null);
   const payload: Payload = { title: title.trim(), area: area.trim(), subject: subject.trim(), content, is_public: isPublic };
   const snapshot = JSON.stringify(payload);
-  const [savedSnapshot, setSavedSnapshot] = useState(summary ? snapshot : "");
+  const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const persisted = useRef(savedSnapshot);
   const latest = useRef({ payload, snapshot, uploading });
   latest.current = { payload, snapshot, uploading };
@@ -58,6 +58,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
   const mounted = useRef(true);
   const dirty = snapshot !== savedSnapshot;
+  const saved = !!id.current && !dirty;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   // Every write is serialized. A completed older write never marks newer edits as saved.
@@ -113,59 +114,31 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
     const saved = await save(true);
     if (saved && persisted.current === latest.current.snapshot && id.current) { toast.success("Resumo salvo"); onSaved(id.current); }
   }
-  async function back() {
+  async function back(closeWorkspace = false) {
     if (uploading || importing || busy) return;
     if (dirty) {
-      if (id.current) { await finish(); return; }
+      if (id.current) {
+        if (closeWorkspace) {
+          const saved = await save(true);
+          if (saved && persisted.current === latest.current.snapshot) onCancel();
+        } else await finish();
+        return;
+      }
       if (!confirm("Descartar este resumo ainda não salvo?")) return;
     }
-    if (id.current) onSaved(id.current); else onCancel();
+    if (id.current && !closeWorkspace) onSaved(id.current); else onCancel();
   }
+  useImperativeHandle(ref, () => ({ requestClose: () => back(true) }));
+  useEffect(() => {
+    titleInput.current?.focus({ preventScroll: true });
+  }, []);
+
   async function remove() {
     if (!id.current || busy || uploading || importing || !confirm("Excluir este resumo?")) return;
     setBusy(true);
     const { error } = await supabase.from("summaries").delete().eq("id", id.current);
     if (error) { toast.error("Não foi possível excluir o resumo."); setBusy(false); return; }
     toast.success("Resumo excluído"); onDeleted?.();
-  }
-
-  useEffect(() => {
-    if (!focusMode || !region.current) return;
-    const hidden: HTMLElement[] = [];
-    for (let node: HTMLElement = region.current; node.parentElement; node = node.parentElement) {
-      for (const sibling of node.parentElement.children) {
-        if (sibling === node || !(sibling instanceof HTMLElement) || sibling.inert || sibling.matches("[data-sonner-toaster], script, style")) continue;
-        sibling.inert = true;
-        hidden.push(sibling);
-      }
-      if (node.parentElement === document.body) break;
-    }
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    focusButton.current?.focus({ preventScroll: true });
-    return () => {
-      hidden.forEach((element) => { element.inert = false; });
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [focusMode]);
-
-  function focusKeys(event: EditorKeyEvent<HTMLElement>) {
-    if (!focusMode || event.defaultPrevented) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      setFocusMode(false);
-      focusButton.current?.focus({ preventScroll: true });
-    } else if (event.key === "Tab" && event.currentTarget.contains(event.target as Node)) {
-      const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), a[href], [tabindex], [contenteditable="true"]',
-      )).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
-      const first = controls[0];
-      const last = controls.at(-1);
-      if (first && last && (event.shiftKey ? event.target === first : event.target === last)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      }
-    }
   }
 
   function takePdf(event: ChangeEvent<HTMLInputElement>) {
@@ -214,31 +187,23 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
   }
 
   return (
-    <section ref={region} role={focusMode ? "dialog" : undefined} aria-modal={focusMode || undefined} aria-labelledby={titleId} onKeyDown={focusKeys}
-      className={
-        focusMode
-          ? "fixed inset-0 z-50 min-w-0 space-y-3 overflow-y-auto overflow-x-hidden bg-background p-4 md:p-8"
-          : "mx-auto min-w-0 space-y-3"
-      }
-    >
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={titleId} className="font-display text-2xl">{summary ? "Editar resumo" : "Novo resumo"}</h2>
-        <span className={`flex items-center gap-1 text-xs ${failed ? "text-destructive" : !dirty && !busy && !uploading ? "text-success" : "text-muted-foreground"}`} role="status" aria-live="polite">
-          {busy || uploading ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : !dirty ? <Check className="h-4 w-4" /> : null}
-          {uploading ? "Enviando imagem…" : busy ? "Salvando…" : failed ? "Falha ao salvar" : dirty ? "Alterações pendentes…" : "Salvo"}
+    <section className={`min-w-0 space-y-4 ${pdf ? "" : "mx-auto max-w-4xl"}`}>
+      <div className="space-y-2">
+        <label className="block space-y-1">
+          <span className="sr-only">Título</span>
+          <input
+            ref={titleInput}
+            className="min-h-12 w-full min-w-0 rounded-md bg-transparent py-1 font-display text-3xl font-semibold text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-5xl"
+            placeholder="Sem título"
+            value={title}
+            onChange={(e) => { setTitle(e.target.value); setFailed(false); }}
+          />
+        </label>
+        <span className={`flex items-center gap-1 text-xs ${failed ? "text-destructive" : saved ? "text-success" : "text-muted-foreground"}`} role="status" aria-live="polite">
+          {busy || uploading ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> : saved ? <Check className="size-4" /> : null}
+          {uploading ? "Enviando imagem…" : busy ? "Salvando…" : failed ? "Falha ao salvar" : dirty ? "Alterações pendentes…" : saved ? "Salvo" : "Rascunho novo"}
         </span>
-      </header>
-      <label className="block space-y-1 text-sm text-muted-foreground">
-        <span>Título</span>
-        <input
-          className={inp}
-          value={title}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            setFailed(false);
-          }}
-        />
-      </label>
+      </div>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <label className="block space-y-1 text-sm text-muted-foreground">
           <span>Área do resumo</span>
@@ -283,16 +248,6 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
         >
           <BookOpen />
           Modo leitura
-        </Button>
-        <Button
-          ref={focusButton}
-          type="button"
-          variant="outline"
-          className="min-h-11"
-          aria-pressed={focusMode}
-          onClick={() => setFocusMode((enabled) => !enabled)}
-        >
-          {focusMode ? <Minimize2 /> : <Maximize2 />}{focusMode ? "Sair da tela cheia" : "Tela cheia"}
         </Button>
         <Button
           type="button"
@@ -372,7 +327,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
           <div className={preview ? "hidden" : "min-w-0"}>
             <ClientOnly fallback={<p className="p-4 text-muted-foreground">Carregando editor…</p>}>
               <Suspense fallback={<p className="p-4 text-muted-foreground">Carregando editor…</p>}>
-                <RichSummaryEditor ref={editor} compactToolbar={focusMode} content={content} onChange={(html) => { setContent(html); setFailed(false); }} onUploading={setUploading} />
+                <RichSummaryEditor ref={editor} compactToolbar content={content} onChange={(html) => { setContent(html); setFailed(false); }} onUploading={setUploading} />
               </Suspense>
             </ClientOnly>
           </div>
@@ -397,7 +352,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, onSaved, o
           disabled={busy || uploading || importing}
           onClick={() => void back()}
         >
-          Voltar à leitura
+          {summary ? "Voltar à leitura" : "Cancelar"}
         </Button>
         {summary && <Button variant="ghost" className="min-h-10 text-destructive" disabled={busy || uploading || importing} onClick={() => void remove()}><Trash2 />Excluir</Button>}
       </div>

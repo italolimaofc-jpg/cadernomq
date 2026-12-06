@@ -127,20 +127,36 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
   }), [editor]);
   useEffect(() => () => { jobs.current.clear(); }, []);
   if (!editor) return <p className="p-4 text-muted-foreground">Carregando editor…</p>;
+  const overlayClass = compactToolbar ? "z-[92]" : undefined;
   const heading = ([1, 2, 3] as const).find((level) => editor.isActive("heading", { level }));
   return (
     <div className="tiptap-editor min-w-0 rounded border border-border bg-background">
       <TooltipProvider delayDuration={300}>
         <div
-          className={`summary-toolbar sticky z-30 flex max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-card p-1 ${compactToolbar ? "top-0" : "top-[var(--topbar-h)]"}`}
+          className={`summary-toolbar sticky z-30 flex max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-card p-1 sm:flex-wrap sm:overflow-visible ${compactToolbar ? "top-0" : "top-[var(--topbar-h)]"}`}
           role="toolbar"
           aria-label="Formatação do resumo"
         >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-11 shrink-0"
+                aria-label="Inserir imagem"
+                onClick={() => fileRef.current?.click()}
+              >
+                <ImagePlus />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent className={overlayClass}>Inserir imagem</TooltipContent>
+          </Tooltip>
           <Select value={heading ? String(heading) : "p"} onValueChange={(v) => { if (v === "p") editor.chain().focus().setParagraph().run(); else if (v === "1" || v === "2" || v === "3") editor.chain().focus().toggleHeading({ level: Number(v) as 1 | 2 | 3 }).run(); }}>
             <SelectTrigger className="h-11 w-32 shrink-0" aria-label="Estilo do texto">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent><SelectItem value="p">Parágrafo</SelectItem><SelectItem value="1">Título 1</SelectItem><SelectItem value="2">Título 2</SelectItem><SelectItem value="3">Título 3</SelectItem></SelectContent>
+            <SelectContent className={overlayClass}><SelectItem value="p">Parágrafo</SelectItem><SelectItem value="1">Título 1</SelectItem><SelectItem value="2">Título 2</SelectItem><SelectItem value="3">Título 3</SelectItem></SelectContent>
           </Select>
           {tools.map((tool) => {
             const active = tool.active ? editor.isActive(tool.active) : false;
@@ -161,7 +177,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
                     <tool.icon />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>{tool.label}</TooltipContent>
+                <TooltipContent className={overlayClass}>{tool.label}</TooltipContent>
               </Tooltip>
             );
           })}
@@ -177,7 +193,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
                 <Table2 />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent>
+            <DropdownMenuContent className={overlayClass}>
             <DropdownMenuItem onSelect={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>Inserir tabela 3 × 3</DropdownMenuItem>
             <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addRowAfter().run()}>Adicionar linha</DropdownMenuItem>
             <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addColumnAfter().run()}>Adicionar coluna</DropdownMenuItem>
@@ -185,21 +201,6 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
             <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteColumn().run()}>Excluir coluna</DropdownMenuItem>
             <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteTable().run()}>Excluir tabela</DropdownMenuItem>
           </DropdownMenuContent></DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-11 shrink-0"
-                aria-label="Inserir imagem"
-                onClick={() => fileRef.current?.click()}
-              >
-                <ImagePlus />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Inserir imagem</TooltipContent>
-          </Tooltip>
         </div>
       </TooltipProvider>
       <input ref={fileRef} className="hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" multiple onChange={(e) => { void insertImages(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
