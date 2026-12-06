@@ -39,9 +39,12 @@ it("expande e recolhe o mesmo editor, sem perder texto nem fechar por clique ext
   fireEvent.change(text, { target: { value: "Minhas anotações" } });
   fireEvent.click(within(summary).getByRole("button", { name: "Tela cheia" }));
   expect(summary).toHaveAttribute("data-fullscreen", "true");
+  const page = text.closest('[class*="px-[clamp"]');
+  expect(page).toHaveClass("px-[clamp(1rem,5vw,6rem)]");
   expect(within(summary).getByRole("textbox", { name: "Conteúdo do resumo" })).toBe(text);
   fireEvent.keyDown(document, { key: "Escape" });
   expect(summary).toHaveAttribute("data-fullscreen", "false");
+  expect(page).toHaveClass("px-4", "sm:px-8");
   fireEvent.pointerDown(document.body);
   expect(summary).toBeVisible();
   expect(text).toHaveValue("Minhas anotações");

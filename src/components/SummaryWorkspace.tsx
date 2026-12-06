@@ -88,8 +88,10 @@ export function SummaryWorkspace({
           </header>
           <div ref={viewport} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
             <div className={cn(
-              "mx-auto min-w-0 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-8 sm:pt-9",
-              fullscreen ? "max-w-none sm:px-6" : wide || outlineOpen ? "max-w-[96rem]" : "max-w-4xl",
+              "mx-auto min-w-0 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:pt-9",
+              fullscreen
+                ? "max-w-none px-[clamp(1rem,5vw,6rem)]"
+                : cn("px-4 sm:px-8", wide || outlineOpen ? "max-w-[96rem]" : "max-w-4xl"),
               outlineOpen && "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-6",
             )}>
               {outlineOpen && (
