@@ -24,6 +24,7 @@ import { summaryImageUrl, toSummaryHtml } from "@/lib/summary-content";
 import { SummaryImage } from "@/lib/summary-image-node";
 import { SummaryImageRow } from "@/lib/summary-image-row";
 import { summaryImageSource } from "@/lib/summary-image-source";
+import { SummaryImageGallery } from "./SummaryImageGallery";
 import { SummarySlashMenu } from "./SummarySlashMenu";
 import { SummarySelectionCard } from "./SummarySelectionCard";
 import { applySummaryBlockCommand, getSummarySlashMatch, SummaryCallout, summarySlashOptions, type SummarySlashId, type SummarySlashMatch } from "@/lib/summary-slash";
@@ -410,7 +411,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
           </div>
         )}
       </div>
-      <EditorContent editor={editor} />
+      <SummaryImageGallery><EditorContent editor={editor} /></SummaryImageGallery>
       {slash && (
         <SummarySlashMenu editor={editor} container={wrapper} match={slash.match} active={slash.index}
           menuId={slashMenuId} canShowOutline={!!onShowOutline}

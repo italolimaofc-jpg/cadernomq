@@ -107,3 +107,50 @@
 .tiptap [data-summary-image-row="true"] figure {
   margin-block: 0;
 }
+
+.summary-prose .summary-image-view {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: 1rem auto;
+  padding: 0;
+  border-radius: var(--radius);
+  cursor: zoom-in;
+}
+.summary-prose .summary-image-view > img {
+  margin: 0 auto;
+}
+.summary-prose figure > .summary-image-view {
+  margin-block: 0;
+}
+.summary-prose figure[data-summary-image-width] > .summary-image-view,
+.summary-prose figure[data-summary-image-width] > .summary-image-view > img {
+  width: 100%;
+}
+.summary-image-expand-icon {
+  position: absolute;
+  inset: .25rem .25rem auto auto;
+  padding: .2rem .38rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 1rem;
+  line-height: 1;
+  pointer-events: none;
+}
+.summary-prose .summary-image-view-link {
+  min-height: 2.75rem;
+  padding: .25rem .5rem;
+  color: var(--primary-text);
+  text-decoration: underline;
+  cursor: zoom-in;
+}
+.summary-prose .summary-image-view:focus-visible,
+.summary-prose .summary-image-view-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
