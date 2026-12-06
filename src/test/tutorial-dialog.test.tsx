@@ -24,7 +24,7 @@ describe("Guia do Usuário", () => {
 
   it("mostra captura, instruções e destino; só monta o vídeo sob demanda", () => {
     render(<TutorialDialog />);
-    fireEvent.click(screen.getByRole("button", { name: "Importar questões do Triagem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Como importar questões" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("img")).toHaveAttribute("src", "/tutorial/importar-json.webp");
     expect(within(dialog).getByText(/Confira o total, a área e o assunto/)).toBeInTheDocument();

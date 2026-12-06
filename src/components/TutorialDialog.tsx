@@ -15,7 +15,7 @@ const LESSONS = [
     steps: ["Abra o Banco Público. No celular, toque em Filtros.", "Escolha a área e o assunto que quer praticar.", "Selecione uma alternativa e leia a correção. Use Revisar erros para retomar o que errou."],
   },
   {
-    id: "importar-json", icon: Download, title: "Importar questões do Triagem", to: "/adicionar",
+    id: "importar-json", icon: Download, title: "Como importar questões", to: "/adicionar",
     destination: "Abrir Adicionar questão",
     image: "Prévia de importação exibindo a área e o assunto das questões.",
     steps: ["Exporte o JSON no Triagem. No Caderno, abra Adicionar questão.", "Clique em Enviar JSON e selecione o arquivo exportado.", "Confira o total, a área e o assunto na prévia. Se estiver tudo certo, clique em Confirmar importação."],
