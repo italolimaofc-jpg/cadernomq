@@ -94,3 +94,16 @@
   width: 100%;
   height: auto;
 }
+
+.summary-prose [data-summary-image-row="true"], .tiptap [data-summary-image-row="true"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: .75rem 1rem;
+  min-width: 0;
+  margin: 1rem 0;
+}
+.summary-prose [data-summary-image-row="true"] > figure,
+.tiptap [data-summary-image-row="true"] figure {
+  margin-block: 0;
+}

@@ -18,6 +18,7 @@ const schema: typeof defaultSchema = {
     input: [["type", "checkbox"], "checked", "disabled"],
     aside: [["dataSummaryCallout", "true"]],
     figure: [["dataSummaryImage", "true"], "dataSummaryImageWidth"],
+    div: [...(defaultSchema.attributes?.["div"] ?? []), ["dataSummaryImageRow", "true"]],
     th: ["colSpan", "rowSpan"], td: ["colSpan", "rowSpan"],
   },
 };

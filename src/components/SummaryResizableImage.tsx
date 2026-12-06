@@ -1,8 +1,9 @@
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
-import { RotateCcw } from "lucide-react";
+import { Columns2, RotateCcw } from "lucide-react";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { shortSummaryImageSource, summaryImageSource } from "@/lib/summary-image-source";
+import { combineSummaryImages, splitSummaryImages, summaryImageRowAction } from "@/lib/summary-image-row";
 import { MAX_SUMMARY_IMAGE_WIDTH, MIN_SUMMARY_IMAGE_WIDTH, summaryImageWidth } from "@/lib/summary-image-width";
 
 export function SummaryResizableImage({ node, editor, getPos, selected, updateAttributes }: NodeViewProps) {
@@ -13,6 +14,7 @@ export function SummaryResizableImage({ node, editor, getPos, selected, updateAt
   const adjustable = editor.isEditable;
   const showControls = adjustable && selected;
   const label = width === null ? "Automática" : `${width}%`;
+  const rowAction = showControls ? summaryImageRowAction(editor, getPos()) : null;
 
   function select() {
     const position = getPos();
@@ -64,7 +66,19 @@ export function SummaryResizableImage({ node, editor, getPos, selected, updateAt
               disabled={width === null} onClick={() => updateAttributes({ widthPercent: null })}>
               <RotateCcw aria-hidden="true" /> Automático
             </Button>
+            <Button type="button" variant="outline" size="sm" className="min-h-10"
+              disabled={rowAction === null} onClick={() => {
+                const pos = getPos();
+                if (typeof pos !== "number") return;
+                if (rowAction === "combine") combineSummaryImages(editor, pos);
+                else if (rowAction === "split") splitSummaryImages(editor, pos);
+              }}>
+              <Columns2 aria-hidden="true" /> {rowAction === "split" ? "Separar imagens" : "Lado a lado"}
+            </Button>
           </div>
+          {rowAction === null && (
+            <p className="w-full text-xs text-muted-foreground">Coloque duas imagens seguidas, sem texto entre elas, para juntar.</p>
+          )}
         </div>
       )}
     </NodeViewWrapper>

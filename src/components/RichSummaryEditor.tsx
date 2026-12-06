@@ -22,6 +22,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { uploadImage } from "@/lib/images";
 import { summaryImageUrl, toSummaryHtml } from "@/lib/summary-content";
 import { SummaryImage } from "@/lib/summary-image-node";
+import { SummaryImageRow } from "@/lib/summary-image-row";
 import { summaryImageSource } from "@/lib/summary-image-source";
 import { SummarySlashMenu } from "./SummarySlashMenu";
 import { SummarySelectionCard } from "./SummarySelectionCard";
@@ -184,7 +185,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
 
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, SummaryCallout, SummaryImage, Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
+    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, SummaryCallout, SummaryImage, SummaryImageRow, Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
     content: initialContent.current,
     editorProps: {
       attributes: { "aria-label": "Conteúdo do resumo", role: "textbox", "aria-multiline": "true" },
