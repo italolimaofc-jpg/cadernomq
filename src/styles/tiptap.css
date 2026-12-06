@@ -50,3 +50,22 @@
 .summary-prose aside[data-summary-callout="true"] > :last-child, .tiptap aside[data-summary-callout="true"] > :last-child {
   margin-bottom: 0;
 }
+
+.summary-prose figure[data-summary-image="true"], .tiptap figure[data-summary-image="true"] {
+  margin: 1rem 0;
+  min-width: 0;
+}
+.summary-prose figure[data-summary-image="true"] > img, .tiptap figure[data-summary-image="true"] > img {
+  margin: 0 auto;
+}
+.summary-prose figure[data-summary-image="true"] > figcaption, .tiptap figure[data-summary-image="true"] > figcaption {
+  margin-top: .375rem;
+  color: var(--muted-foreground);
+  font-size: .8125rem;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.tiptap figure[data-summary-image="true"].ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+}

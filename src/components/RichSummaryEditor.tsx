@@ -10,7 +10,6 @@ import Table from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableHeader from "@tiptap/extension-table-header";
 import TableCell from "@tiptap/extension-table-cell";
-import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
 import Link from "@tiptap/extension-link";
 import { TextSelection, type Selection, type SelectionBookmark } from "@tiptap/pm/state";
@@ -22,6 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { uploadImage } from "@/lib/images";
 import { summaryImageUrl, toSummaryHtml } from "@/lib/summary-content";
+import { SummaryImage } from "@/lib/summary-image-node";
+import { summaryImageSource } from "@/lib/summary-image-source";
 import { SummarySlashMenu } from "./SummarySlashMenu";
 import { SummarySelectionCard } from "./SummarySelectionCard";
 import { applySummaryBlockCommand, getSummarySlashMatch, SummaryCallout, summarySlashOptions, type SummarySlashId, type SummarySlashMatch } from "@/lib/summary-slash";
@@ -156,7 +157,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
     }
   }
 
-  async function insertImages(files: File[], position?: number) {
+  async function insertImages(files: File[], position?: number, source?: string | null) {
     const instance = editorRef.current;
     if (!instance || instance.isDestroyed) return;
     const images = files.filter((f) => /^image\/(png|jpeg|webp|gif|avif|bmp)$/.test(f.type));
@@ -172,7 +173,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
         const node = instance.schema.nodes["image"];
         if (!node) return;
         const tr = instance.state.tr.setSelection(job.bookmark.resolve(instance.state.doc));
-        instance.view.dispatch(tr.replaceSelectionWith(node.create({ src, alt: file.name })).scrollIntoView());
+        instance.view.dispatch(tr.replaceSelectionWith(node.create({ src, alt: file.name, source: images.length === 1 ? source : null })).scrollIntoView());
       }
     } catch { toast.error("Não foi possível inserir a imagem. Tente novamente."); }
     finally {
@@ -183,7 +184,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
 
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, SummaryCallout, Image.configure({ HTMLAttributes: { referrerpolicy: "no-referrer" } }), Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
+    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, SummaryCallout, SummaryImage, Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
     content: initialContent.current,
     editorProps: {
       attributes: { "aria-label": "Conteúdo do resumo", role: "textbox", "aria-multiline": "true" },
@@ -215,7 +216,15 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
         if (!files.some((f) => f.type.startsWith("image/"))) return false;
-        event.preventDefault(); void insertImages(files); return true;
+        const html = event.clipboardData?.getData("text/html");
+        // Some browsers supply both HTML and a bitmap. Prefer the rich fragment
+        // when it contains text or a remotely hosted image so it is not lost.
+        if (html) {
+          const body = new DOMParser().parseFromString(html, "text/html").body;
+          if (body.textContent?.trim() || body.querySelector('img[src^="https:" i], img[src^="http:" i]')) return false;
+        }
+        const uri = event.clipboardData?.getData("text/uri-list").split(/\r?\n/).find(line => line.trim() && !line.startsWith("#"));
+        event.preventDefault(); void insertImages(files, undefined, summaryImageSource(uri)); return true;
       },
       handleDrop: (view, event, _slice, moved) => {
         if (moved) return false;
