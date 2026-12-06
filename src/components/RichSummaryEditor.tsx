@@ -111,14 +111,16 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
     setLinkError("");
     setLinkOpen(true);
   }
-  useEffect(() => { if (linkOpen) linkInput.current?.focus(); }, [linkOpen]);
+  useEffect(() => { if (linkOpen) linkInput.current?.focus({ preventScroll: true }); }, [linkOpen]);
 
   function closeImageLink() {
     linkJob.current = null;
     // Cancellation keeps the command text so Enter can reopen the same link form.
     dismissedSlash.current = null;
     setLinkOpen(false);
-    editorRef.current?.commands.focus();
+    // ProseMirror restores the caret without scrolling the editor into view.
+    const instance = editorRef.current;
+    if (instance && !instance.isDestroyed) instance.view.focus();
   }
 
   function insertImageLink() {
@@ -128,7 +130,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
     const src = summaryImageUrl(linkValue);
     if (!src) {
       setLinkError("Cole um endereço HTTPS direto da imagem.");
-      linkInput.current?.focus();
+      linkInput.current?.focus({ preventScroll: true });
       return;
     }
     const selection = job.bookmark.resolve(instance.state.doc);
@@ -139,7 +141,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
     const node = instance.schema.nodes["image"];
     if (!node) return;
     instance.view.dispatch(instance.state.tr.setSelection(selection)
-      .replaceSelectionWith(node.create({ src, alt: linkAlt.trim() || null })).scrollIntoView());
+      .replaceSelectionWith(node.create({ src, alt: linkAlt.trim() || null })));
     closeImageLink();
   }
 
@@ -173,8 +175,15 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
         if (instance.isDestroyed) return;
         const node = instance.schema.nodes["image"];
         if (!node) return;
-        const tr = instance.state.tr.setSelection(job.bookmark.resolve(instance.state.doc));
-        instance.view.dispatch(tr.replaceSelectionWith(node.create({ src, alt: file.name, source: images.length === 1 ? source : null })).scrollIntoView());
+        const state = instance.state;
+        const target = job.bookmark.resolve(state.doc);
+        const tr = state.tr.setSelection(target)
+          .replaceSelectionWith(node.create({ src, alt: file.name, source: images.length === 1 ? source : null }));
+        const nextImage = tr.selection.getBookmark();
+        // An upload can finish while the user is already typing somewhere else.
+        if (!target.eq(state.selection)) tr.setSelection(state.selection.map(tr.doc, tr.mapping));
+        instance.view.dispatch(tr);
+        job.bookmark = nextImage;
       }
     } catch { toast.error("Não foi possível inserir a imagem. Tente novamente."); }
     finally {
@@ -214,18 +223,26 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
         runSlash(option.id, match);
         return true;
       },
-      handlePaste: (_view, event) => {
+      handlePaste: (view, event, slice) => {
         const files = Array.from(event.clipboardData?.files ?? []);
-        if (!files.some((f) => f.type.startsWith("image/"))) return false;
-        const html = event.clipboardData?.getData("text/html");
-        // Some browsers supply both HTML and a bitmap. Prefer the rich fragment
-        // when it contains text or a remotely hosted image so it is not lost.
-        if (html) {
-          const body = new DOMParser().parseFromString(html, "text/html").body;
-          if (body.textContent?.trim() || body.querySelector('img[src^="https:" i], img[src^="http:" i]')) return false;
+        if (files.some(f => f.type.startsWith("image/"))) {
+          // Browsers can supply both a rich fragment and a bitmap. Keep the
+          // original text, tables and remote images when the fragment has them.
+          const html = event.clipboardData?.getData("text/html");
+          const body = html ? new DOMParser().parseFromString(html, "text/html").body : null;
+          const preferRich = body?.textContent?.trim() || body?.querySelector('img[src^="https:" i], img[src^="http:" i]');
+          if (!preferRich) {
+            const uri = event.clipboardData?.getData("text/uri-list").split(/\r?\n/).find(line => line.trim() && !line.startsWith("#"));
+            event.preventDefault(); void insertImages(files, undefined, summaryImageSource(uri)); return true;
+          }
         }
-        const uri = event.clipboardData?.getData("text/uri-list").split(/\r?\n/).find(line => line.trim() && !line.startsWith("#"));
-        event.preventDefault(); void insertImages(files, undefined, summaryImageSource(uri)); return true;
+        let hasImage = false;
+        slice.content.descendants(node => { if (node.type.name === "image") hasImage = true; });
+        if (!hasImage) return false;
+        // Keep ProseMirror's rich paste and paste rules, without jumping to
+        // the selection after a potentially tall figure.
+        view.dispatch(view.state.tr.replaceSelection(slice).setMeta("paste", true).setMeta("uiEvent", "paste"));
+        return true;
       },
       handleDrop: (view, event, _slice, moved) => {
         if (moved) return false;
@@ -278,118 +295,121 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
   const heading = ([1, 2, 3] as const).find((level) => editor.isActive("heading", { level }));
   return (
     <div ref={wrapper} className="tiptap-editor relative min-w-0 rounded border border-border bg-background">
-      <TooltipProvider delayDuration={300}>
-        <div
-          className={`summary-toolbar sticky z-30 flex max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-card p-1 sm:flex-wrap sm:overflow-visible ${compactToolbar ? "top-0" : "top-[var(--topbar-h)]"}`}
-          role="toolbar"
-          aria-label="Formatação do resumo"
-        >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-11 shrink-0"
-                aria-label="Inserir imagem"
-                onClick={() => fileRef.current?.click()}
-              >
-                <ImagePlus />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className={overlayClass}>Inserir imagem</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0"
-                aria-label="Inserir imagem por link" onMouseDown={event => event.preventDefault()}
-                onClick={() => {
-                  if (linkOpen) { linkInput.current?.focus(); return; }
-                  openImageLink(TextSelection.near(editor.state.doc.resolve(editor.state.selection.to)));
-                }}>
-                <Link2 aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className={overlayClass}>Imagem por link</TooltipContent>
-          </Tooltip>
-          <SummarySelectionCard editor={editor} area={area} subject={subject} />
-          <Select value={heading ? String(heading) : "p"} onValueChange={(v) => { if (v === "p") editor.chain().focus().setParagraph().run(); else if (v === "1" || v === "2" || v === "3") editor.chain().focus().toggleHeading({ level: Number(v) as 1 | 2 | 3 }).run(); }}>
-            <SelectTrigger className="h-11 w-32 shrink-0" aria-label="Estilo do texto">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className={overlayClass}><SelectItem value="p">Parágrafo</SelectItem><SelectItem value="1">Título 1</SelectItem><SelectItem value="2">Título 2</SelectItem><SelectItem value="3">Título 3</SelectItem></SelectContent>
-          </Select>
-          {tools.map((tool) => {
-            const active = tool.active ? editor.isActive(tool.active) : false;
-            return (
-              <Tooltip key={tool.label}>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant={active ? "secondary" : "ghost"}
-                    size="icon"
-                    className="size-11 shrink-0"
-                    aria-label={tool.label}
-                    aria-pressed={active}
-                    disabled={tool.disabled?.(editor) ?? false}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => tool.command(editor)}
-                  >
-                    <tool.icon />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent className={overlayClass}>{tool.label}</TooltipContent>
-              </Tooltip>
-            );
-          })}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-11 shrink-0"
-                aria-label="Tabela"
-              >
-                <Table2 />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className={overlayClass}>
-            <DropdownMenuItem onSelect={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>Inserir tabela 3 × 3</DropdownMenuItem>
-            <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addRowAfter().run()}>Adicionar linha</DropdownMenuItem>
-            <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addColumnAfter().run()}>Adicionar coluna</DropdownMenuItem>
-            <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteRow().run()}>Excluir linha</DropdownMenuItem>
-            <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteColumn().run()}>Excluir coluna</DropdownMenuItem>
-            <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteTable().run()}>Excluir tabela</DropdownMenuItem>
-          </DropdownMenuContent></DropdownMenu>
-        </div>
-      </TooltipProvider>
-      <input ref={fileRef} className="hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" multiple onChange={(e) => { void insertImages(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
-      {linkOpen && (
-        <div className="space-y-2 border-b border-border bg-card p-3" role="group" aria-label="Inserir imagem por link"
-          onKeyDown={event => {
-            if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
-              event.preventDefault(); insertImageLink();
-            }
-          }}>
-          <p id={linkHint} className="text-xs text-muted-foreground">
-            Cole o endereço direto da imagem. Ela fica hospedada no site de origem. Atalho: /imagem + Enter.
-          </p>
-          <label className="grid min-w-0 gap-1 text-sm">Link da imagem
-            <input ref={linkInput} type="url" className="field min-h-11 min-w-0" placeholder="https://exemplo.com/figura.png"
-              aria-describedby={linkHint} aria-invalid={!!linkError} value={linkValue}
-              onChange={event => { setLinkValue(event.target.value); setLinkError(""); }} />
-          </label>
-          <label className="grid min-w-0 gap-1 text-sm">Descrição da imagem (opcional)
-            <input className="field min-h-11 min-w-0" value={linkAlt} onChange={event => setLinkAlt(event.target.value)} />
-          </label>
-          {linkError && <p role="alert" className="text-sm text-destructive">{linkError}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" className="min-h-11" onClick={insertImageLink}>Inserir no resumo</Button>
-            <Button type="button" variant="outline" className="min-h-11" onClick={closeImageLink}>Cancelar link</Button>
+      <div className={`sticky z-30 min-w-0 ${compactToolbar ? "top-0" : "top-[var(--topbar-h)]"}`}>
+        <TooltipProvider delayDuration={300}>
+          <div
+            className="summary-toolbar flex max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-card p-1 sm:flex-wrap sm:overflow-visible"
+            role="toolbar"
+            aria-label="Formatação do resumo"
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0"
+                  aria-label="Inserir imagem"
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <ImagePlus />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className={overlayClass}>Inserir imagem</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0"
+                  aria-label="Inserir imagem por link" onMouseDown={event => event.preventDefault()}
+                  onClick={() => {
+                    if (linkOpen) { linkInput.current?.focus({ preventScroll: true }); return; }
+                    openImageLink(TextSelection.near(editor.state.doc.resolve(editor.state.selection.to)));
+                  }}>
+                  <Link2 aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className={overlayClass}>Imagem por link</TooltipContent>
+            </Tooltip>
+            <SummarySelectionCard editor={editor} area={area} subject={subject} />
+            <Select value={heading ? String(heading) : "p"} onValueChange={(v) => { if (v === "p") editor.chain().focus().setParagraph().run(); else if (v === "1" || v === "2" || v === "3") editor.chain().focus().toggleHeading({ level: Number(v) as 1 | 2 | 3 }).run(); }}>
+              <SelectTrigger className="h-11 w-32 shrink-0" aria-label="Estilo do texto">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className={overlayClass}><SelectItem value="p">Parágrafo</SelectItem><SelectItem value="1">Título 1</SelectItem><SelectItem value="2">Título 2</SelectItem><SelectItem value="3">Título 3</SelectItem></SelectContent>
+            </Select>
+            {tools.map((tool) => {
+              const active = tool.active ? editor.isActive(tool.active) : false;
+              return (
+                <Tooltip key={tool.label}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant={active ? "secondary" : "ghost"}
+                      size="icon"
+                      className="size-11 shrink-0"
+                      aria-label={tool.label}
+                      aria-pressed={active}
+                      disabled={tool.disabled?.(editor) ?? false}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => tool.command(editor)}
+                    >
+                      <tool.icon />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className={overlayClass}>{tool.label}</TooltipContent>
+                </Tooltip>
+              );
+            })}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0"
+                  aria-label="Tabela"
+                >
+                  <Table2 />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className={overlayClass}>
+              <DropdownMenuItem onSelect={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>Inserir tabela 3 × 3</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addRowAfter().run()}>Adicionar linha</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addColumnAfter().run()}>Adicionar coluna</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteRow().run()}>Excluir linha</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteColumn().run()}>Excluir coluna</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteTable().run()}>Excluir tabela</DropdownMenuItem>
+            </DropdownMenuContent></DropdownMenu>
           </div>
-        </div>
-      )}
+        </TooltipProvider>
+        <input ref={fileRef} className="hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" multiple onChange={(e) => { void insertImages(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+        {linkOpen && (
+          <div className="absolute inset-x-0 top-full max-h-[60dvh] space-y-2 overflow-y-auto overscroll-contain rounded-b-md border border-border bg-card p-3 shadow-lg" role="group" aria-label="Inserir imagem por link"
+            onKeyDown={event => {
+              if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+                event.preventDefault(); insertImageLink();
+              }
+            }}>
+            <p id={linkHint} className="text-xs text-muted-foreground">
+              Cole o endereço direto da imagem. Ela fica hospedada no site de origem. Atalho: /imagem + Enter.
+            </p>
+            <label className="grid min-w-0 gap-1 text-sm">Link da imagem
+              <input ref={linkInput} type="url" className="field min-h-11 min-w-0" placeholder="https://exemplo.com/figura.png"
+                aria-describedby={linkHint} aria-invalid={!!linkError} value={linkValue}
+                onChange={event => { setLinkValue(event.target.value); setLinkError(""); }} />
+            </label>
+            <label className="grid min-w-0 gap-1 text-sm">Descrição da imagem (opcional)
+              <input className="field min-h-11 min-w-0" value={linkAlt} onChange={event => setLinkAlt(event.target.value)} />
+            </label>
+            {linkError && <p role="alert" className="text-sm text-destructive">{linkError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" className="min-h-11" onClick={insertImageLink}>Inserir no resumo</Button>
+              <Button type="button" variant="outline" className="min-h-11" onClick={closeImageLink}>Cancelar link</Button>
+            </div>
+          </div>
+        )}
+      </div>
       <EditorContent editor={editor} />
       {slash && (
         <SummarySlashMenu editor={editor} container={wrapper} match={slash.match} active={slash.index}

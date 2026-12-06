@@ -1,12 +1,13 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { EditorView } from "@tiptap/pm/view";
 import { RichSummaryEditor } from "@/components/RichSummaryEditor";
 import { shortSummaryImageSource, summaryImageSource } from "@/lib/summary-image-source";
 import { toSummaryHtml } from "@/lib/summary-content";
 
 const { uploadImage } = vi.hoisted(() => ({ uploadImage: vi.fn() }));
 vi.mock("@/lib/images", () => ({ uploadImage }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 const long = "https://cdn.example.org/acervo/" + "figura-cientifica-".repeat(6) + ".png?size=large#placa";
 const privateStorage = "https://example.supabase.co/storage/v1/object/sign/question-images/demo/a.png?token=secret";
@@ -29,6 +30,7 @@ it("trunca só o texto visível e não revela URLs privadas do armazenamento", (
 
 it("preserva o texto e a tabela de uma colagem rica e só abrevia o rótulo da fonte", async () => {
   const changed = vi.fn();
+  const scroll = vi.spyOn(EditorView.prototype as EditorView & { scrollToSelection(): void }, "scrollToSelection");
   render(<RichSummaryEditor content="" onChange={changed} onUploading={vi.fn()} />);
   const editor = await screen.findByRole("textbox", { name: "Conteúdo do resumo" });
   paste(editor, `<h2>Anotações copiadas</h2><p>Antes da figura.</p><img src="${long}" alt="Placa"><table><tr><td>Dado</td></tr></table>`, [new File(["dados"], "clipboard.png", { type: "image/png" })]);
@@ -40,6 +42,7 @@ it("preserva o texto e a tabela de uma colagem rica e só abrevia o rótulo da f
   expect(editor).toHaveTextContent("Anotações copiadas");
   expect(editor.querySelector("table")).toHaveTextContent("Dado");
   expect(uploadImage).not.toHaveBeenCalled();
+  expect(scroll).not.toHaveBeenCalled();
 
   const serialized = changed.mock.lastCall?.[0] as string;
   const sanitized = new DOMParser().parseFromString(toSummaryHtml(serialized), "text/html");
@@ -67,4 +70,33 @@ it("mantém uma origem fornecida no clipboard mesmo quando a figura é enviada a
   const editor = await screen.findByRole("textbox", { name: "Conteúdo do resumo" });
   paste(editor, "", [new File(["dados"], "clipboard.png", { type: "image/png" })], "# fonte\nhttps://example.org/original.png");
   await waitFor(() => expect(editor.querySelector("figcaption a")).toHaveAttribute("href", "https://example.org/original.png"));
+});
+
+it("insere a imagem no ponto da colagem sem tirar o cursor de onde o usuário continuou", async () => {
+  let finish!: (url: string) => void;
+  uploadImage.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+  render(<RichSummaryEditor content="<p>Início</p><p>Trecho de trabalho</p><p>Final</p>"
+    onChange={vi.fn()} onUploading={vi.fn()} />);
+  const editor = await screen.findByRole("textbox", { name: "Conteúdo do resumo" });
+  function placeCaret(text: string) {
+    const node = Array.from(editor.querySelectorAll("p")).find(p => p.textContent === text)?.firstChild;
+    if (!node) throw new Error("Trecho não encontrado");
+    editor.focus();
+    window.getSelection()?.collapse(node, text.length);
+    document.dispatchEvent(new Event("selectionchange"));
+  }
+  await act(async () => { placeCaret("Trecho de trabalho"); await new Promise(r => setTimeout(r, 40)); });
+  paste(editor, "", [new File(["dados"], "clipboard.png", { type: "image/png" })]);
+  expect(uploadImage).toHaveBeenCalledTimes(1);
+  await act(async () => { placeCaret("Final"); await new Promise(r => setTimeout(r, 40)); });
+  const scroll = vi.spyOn(EditorView.prototype as EditorView & { scrollToSelection(): void }, "scrollToSelection");
+  await act(async () => { finish(privateStorage); });
+  expect(scroll).not.toHaveBeenCalled();
+  const figure = editor.querySelector("figure");
+  expect(figure?.closest("[data-node-view-wrapper]")?.textContent).toContain("Fonte:");
+  const paragraphs = Array.from(editor.children);
+  const imageIndex = paragraphs.findIndex(el => el.querySelector("img"));
+  expect(imageIndex).toBeGreaterThan(paragraphs.findIndex(el => el.textContent === "Trecho de trabalho"));
+  expect(imageIndex).toBeLessThan(paragraphs.findIndex(el => el.textContent === "Final"));
+  expect(window.getSelection()?.anchorNode?.textContent).toBe("Final");
 });
