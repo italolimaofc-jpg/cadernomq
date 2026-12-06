@@ -6,6 +6,7 @@ import rehypeParse from "rehype-parse";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeStringify from "rehype-stringify";
 import type { Root, Element } from "hast";
+import { summaryImageWidth } from "./summary-image-width";
 
 const schema: typeof defaultSchema = {
   ...defaultSchema,
@@ -16,7 +17,7 @@ const schema: typeof defaultSchema = {
     ul: ["dataType"], li: ["dataType", "dataChecked"],
     input: [["type", "checkbox"], "checked", "disabled"],
     aside: [["dataSummaryCallout", "true"]],
-    figure: [["dataSummaryImage", "true"]],
+    figure: [["dataSummaryImage", "true"], "dataSummaryImageWidth"],
     th: ["colSpan", "rowSpan"], td: ["colSpan", "rowSpan"],
   },
 };
@@ -31,6 +32,12 @@ function normalizeFormatting() {
           const alignment = /^\s*text-align:\s*(left|center|right);?\s*$/.exec(child.properties["style"]);
           if (alignment?.[1]) child.properties["style"] = `text-align: ${alignment[1]}`;
           else delete child.properties["style"];
+        }
+        if (child.tagName === "figure") {
+          const width = child.properties["dataSummaryImage"] === "true"
+            ? summaryImageWidth(child.properties["dataSummaryImageWidth"]) : null;
+          if (width === null) delete child.properties["dataSummaryImageWidth"];
+          else child.properties["style"] = `width: ${width}%`;
         }
         if (child.tagName === "input") child.properties["disabled"] = true;
         if (child.tagName === "img") child.properties["referrerPolicy"] = "no-referrer";

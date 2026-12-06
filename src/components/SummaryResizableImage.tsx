@@ -1,0 +1,72 @@
+import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
+import { RotateCcw } from "lucide-react";
+import { useId } from "react";
+import { Button } from "@/components/ui/button";
+import { shortSummaryImageSource, summaryImageSource } from "@/lib/summary-image-source";
+import { MAX_SUMMARY_IMAGE_WIDTH, MIN_SUMMARY_IMAGE_WIDTH, summaryImageWidth } from "@/lib/summary-image-width";
+
+export function SummaryResizableImage({ node, editor, getPos, selected, updateAttributes }: NodeViewProps) {
+  const { src, alt, title, source: originalSource, widthPercent } = node.attrs;
+  const source = summaryImageSource(originalSource) ?? summaryImageSource(src);
+  const width = summaryImageWidth(widthPercent);
+  const controlId = useId();
+  const adjustable = editor.isEditable;
+  const showControls = adjustable && selected;
+  const label = width === null ? "Automática" : `${width}%`;
+
+  function select() {
+    const position = getPos();
+    if (typeof position === "number") editor.commands.setNodeSelection(position);
+  }
+
+  const image = <img src={src} alt={alt ?? ""} title={title ?? undefined} referrerPolicy="no-referrer" draggable={false} />;
+
+  return (
+    <NodeViewWrapper contentEditable={false} className="summary-image-node min-w-0">
+      <figure
+        data-summary-image="true"
+        data-summary-image-width={width ?? undefined}
+        style={width === null ? undefined : { width: `${width}%` }}
+      >
+        {adjustable ? (
+          <button type="button" aria-label={alt ? `Ajustar imagem: ${alt}` : "Ajustar tamanho da imagem"}
+            aria-expanded={showControls} aria-controls={showControls ? controlId : undefined}
+            title="Ajustar tamanho da imagem" className="summary-image-trigger"
+            onClick={select}>
+            {image}
+          </button>
+        ) : image}
+        <figcaption>
+          Fonte: {source
+            ? <a href={source} target="_blank" rel="noopener noreferrer" title={source}>{shortSummaryImageSource(source)}</a>
+            : "não informada"}
+        </figcaption>
+      </figure>
+      {showControls && (
+        <div id={controlId} className="mb-4 flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2"
+          role="group" aria-label="Ajustar tamanho da imagem">
+          <label className="flex min-w-0 flex-1 basis-44 flex-wrap items-center gap-x-2 text-sm">
+            <span>Largura da imagem</span>
+            <input type="range" className="min-h-11 min-w-24 flex-1 accent-primary"
+              min={MIN_SUMMARY_IMAGE_WIDTH} max={MAX_SUMMARY_IMAGE_WIDTH} step={1}
+              value={width ?? MAX_SUMMARY_IMAGE_WIDTH} aria-valuetext={label}
+              onChange={event => {
+                const value = summaryImageWidth(event.currentTarget.valueAsNumber);
+                if (value !== null) updateAttributes({ widthPercent: value });
+              }} />
+            <span className="tabular-nums text-muted-foreground" aria-hidden="true">{label}</span>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" className="min-h-10"
+              disabled={width === MAX_SUMMARY_IMAGE_WIDTH}
+              onClick={() => updateAttributes({ widthPercent: MAX_SUMMARY_IMAGE_WIDTH })}>100%</Button>
+            <Button type="button" variant="outline" size="sm" className="min-h-10"
+              disabled={width === null} onClick={() => updateAttributes({ widthPercent: null })}>
+              <RotateCcw aria-hidden="true" /> Automático
+            </Button>
+          </div>
+        </div>
+      )}
+    </NodeViewWrapper>
+  );
+}

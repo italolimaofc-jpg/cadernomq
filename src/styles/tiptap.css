@@ -69,3 +69,28 @@
 .tiptap figure[data-summary-image="true"].ProseMirror-selectednode {
   outline: 2px solid var(--ring);
 }
+
+.summary-prose figure[data-summary-image-width], .tiptap figure[data-summary-image-width] {
+  max-width: 100%;
+  margin-inline: auto;
+}
+.tiptap .summary-image-trigger {
+  display: block;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 0;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+.tiptap .summary-image-trigger > img {
+  margin: 0 auto;
+}
+.tiptap .summary-image-trigger[aria-expanded="true"] {
+  outline: 2px solid var(--ring);
+}
+.tiptap figure[data-summary-image-width] > .summary-image-trigger,
+.tiptap figure[data-summary-image-width] > .summary-image-trigger > img,
+.summary-prose figure[data-summary-image-width] > img {
+  width: 100%;
+  height: auto;
+}
