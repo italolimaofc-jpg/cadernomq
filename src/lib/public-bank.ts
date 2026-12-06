@@ -72,7 +72,7 @@ export async function fetchQuestionsByIds(ids: string[]): Promise<PublicQuestion
 async function requirePublicTagFilters(tags: string[]) {
   if (!tags.length) return;
   // Older RPCs accept the JSON filter object and silently ignore unknown keys.
-  const { error } = await supabase.rpc('search_public_tags', { p_limit: 0 });
+  const { error } = await supabase.rpc('search_public_tags' as never, { p_limit: 0 } as never);
   if (!error) return;
   if (isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
   throw new Error('Não foi possível verificar o filtro de tags.');
@@ -168,7 +168,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
   }, []);
   const save = useCallback(async (input: PublicInput, id?: string) => {
     const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, ...(input.tags === undefined ? {} : { tags: input.tags }), tipo: TIPO_DB[questionType(input)] };
-    const { error } = id ? await supabase.from("public_questions").update(row).eq("id", id) : await supabase.from("public_questions").insert(row);
+    const { error } = id ? await supabase.from("public_questions").update(row as never).eq("id", id) : await supabase.from("public_questions").insert(row as never);
     if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
     if (error?.code === "23514" && error.message.includes("tag")) throw new Error(error.message);
     if (error) throw new Error("Não foi possível salvar (apenas administradores podem alterar o banco público).");

@@ -45,11 +45,11 @@ export function PublicTagPicker({
     staleTime: 60_000,
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase
-        .rpc("search_public_tags", { p_search: term, p_limit: 12 })
+        .rpc("search_public_tags" as never, { p_search: term, p_limit: 12 } as never)
         .abortSignal(signal);
       if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as { label: string; key: string }[];
     },
   });
   const options = (suggestions.data ?? []).filter((tag) => !selected.has(tag.key));
