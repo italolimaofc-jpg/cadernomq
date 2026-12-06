@@ -1,0 +1,99 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Erros } from "@/routes/erros";
+import { matchesReview, rankReview, type ReviewTopic } from "@/lib/review-ranking";
+
+const mocks = vi.hoisted(() => ({ usePublicBank: vi.fn(), useStore: vi.fn(), usePublicReviewTopics: vi.fn(), answer: vi.fn() }));
+
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+}));
+vi.mock("@/lib/store", () => ({ useStore: mocks.useStore }));
+vi.mock("@/lib/public-bank", () => ({ usePublicBank: mocks.usePublicBank }));
+vi.mock("@/lib/public-review", () => ({ usePublicReviewTopics: mocks.usePublicReviewTopics }));
+vi.mock("@/components/SwipeList", () => ({ SwipeList: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
+vi.mock("@/components/QuestionCard", () => ({
+  QuestionCard: ({ q, onAnswer }: { q: ReviewTopic; onAnswer: (s: string, ms: number, resp: string) => void }) => (
+    <button onClick={() => onAnswer("B", 900, "Resposta de teste")}>Questão {q.id}</button>
+  ),
+}));
+
+const pediatria = { id: "p1", area: "Pediatria", subject: "Infecções" };
+const cardio = { id: "c1", area: "Cardiologia", subject: "Infecções" };
+const priv = [pediatria, { ...pediatria, id: "p2" }, cardio,
+  { ...pediatria, id: "p3", subject: "Crescimento" }];
+const wrong = { correct: false };
+const meta = [
+  { kind: "area", value: "Pediatria", parent: "" },
+  { kind: "area", value: "Cardiologia", parent: "" },
+  { kind: "subject", value: "Infecções", parent: "Pediatria" },
+  { kind: "subject", value: "Crescimento", parent: "Pediatria" },
+  { kind: "subject", value: "Infecções", parent: "Cardiologia" },
+];
+
+beforeEach(() => {
+  localStorage.clear();
+  mocks.useStore.mockReturnValue({
+    session: { user: { id: "own-user" } },
+    questions: priv, attempts: { p1: wrong, p2: wrong, c1: wrong, p3: { correct: true, streak: 1 } },
+    notes: {}, tags: {}, highlights: {},
+  });
+  mocks.answer.mockResolvedValue(undefined);
+  mocks.usePublicBank.mockImplementation((filter) => ({
+    questions: [cardio].filter((q) => matchesReview(q, { area: filter.area[0], subject: filter.subject[0] })),
+    attempts: { c1: wrong }, meta, ready: true, total: 27, answer: mocks.answer,
+  }));
+  mocks.usePublicReviewTopics.mockReturnValue({
+    data: [cardio, ...Array.from({ length: 26 }, (_, i) => ({ ...pediatria, id: `outside-${i}` }))],
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("Revisão de erros: prioridades", () => {
+  it("deduplica questões e não mistura assuntos homônimos de áreas diferentes", () => {
+    expect(rankReview([pediatria, pediatria, { ...pediatria, id: "p2" }, cardio])).toEqual({
+      areas: [{ area: "Pediatria", count: 2 }, { area: "Cardiologia", count: 1 }],
+      subjects: [
+        { area: "Pediatria", subject: "Infecções", count: 2 },
+        { area: "Cardiologia", subject: "Infecções", count: 1 },
+      ],
+    });
+  });
+
+  it("filtra o Meu Banco pelo par do ranking e permite sair de uma lista vazia", () => {
+    render(<Erros />);
+    const ranking = screen.getByRole("region", { name: "Prioridades de revisão" });
+    fireEvent.click(within(ranking).getByRole("button", { name: "Por assunto" }));
+    fireEvent.click(within(ranking).getByRole("button", { name: /Infecções Pediatria 2 questões/ }));
+    expect(screen.getByRole("combobox", { name: "Área" })).toHaveValue('"Pediatria"');
+    expect(screen.getByRole("combobox", { name: "Assunto" })).toHaveValue('"Infecções"');
+    expect(screen.getByRole("button", { name: "Questão p1" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Questão c1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Questão p3" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(screen.getByRole("button", { name: "Questão c1" })).toBeVisible();
+  });
+
+  it("classifica o Banco Público além da página e passa área e assunto juntos ao filtro", () => {
+    render(<Erros />);
+    fireEvent.click(screen.getByRole("button", { name: "Banco Público" }));
+    fireEvent.click(screen.getByRole("button", { name: "Questão c1" }));
+    expect(mocks.answer).toHaveBeenCalledWith(cardio, "B", "Resposta de teste", 900);
+    const ranking = screen.getByRole("region", { name: "Prioridades de revisão" });
+    expect(within(ranking).getByRole("button", { name: /Pediatria 26 questões/ })).toBeVisible();
+    fireEvent.click(within(ranking).getByRole("button", { name: "Por assunto" }));
+    fireEvent.click(within(ranking).getByRole("button", { name: /Infecções Pediatria 26 questões/ }));
+    expect(mocks.usePublicBank).toHaveBeenLastCalledWith({
+      area: ["Pediatria"], subject: ["Infecções"], page: 0, status: "review", goal: 1,
+    }, true);
+    expect(screen.getByText("Nenhuma questão nesses filtros.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(screen.getByRole("button", { name: "Questão c1" })).toBeVisible();
+  });
+});
