@@ -239,6 +239,8 @@ export type Database = {
           options: NonNullable<Json>
           statement: string
           subject: string
+          tag_keys: string[]
+          tags: string[]
           tipo: string
         }
         ComputedFields: never
@@ -257,6 +259,8 @@ export type Database = {
           options?: NonNullable<Json>
           statement: string
           subject: string
+          tag_keys?: never
+          tags?: string[]
           tipo?: string
         }
         Update: {
@@ -274,6 +278,8 @@ export type Database = {
           options?: NonNullable<Json>
           statement?: string
           subject?: string
+          tag_keys?: never
+          tags?: string[]
           tipo?: string
         }
         Relationships: []
@@ -502,6 +508,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      clean_public_tag: { Args: { label: string }; Returns: string }
       community_authors: {
         Args: { p_ids: string[] }
         Returns: {
@@ -532,10 +539,22 @@ export type Database = {
         Returns: boolean
       }
       public_bank_stats: { Args: Record<PropertyKey, never>; Returns: Json }
+      public_question_status_matches: {
+        Args: {
+          a: Omit<
+            Database["public"]["Tables"]["user_answers"]["Row"],
+            Database["public"]["Tables"]["user_answers"]["ComputedFields"]
+          >
+          f: Json
+        }
+        Returns: boolean
+      }
       public_questions_page: {
         Args: { p_filters?: Json; p_limit?: number; p_offset?: number }
         Returns: Json
       }
+      public_tag_key: { Args: { label: string }; Returns: string }
+      public_tag_keys: { Args: { labels: string[] }; Returns: string[] }
       reserve_ai_usage: {
         Args: { _fn: string; _source: string }
         Returns: string
@@ -549,6 +568,13 @@ export type Database = {
           >
         }
         Returns: boolean
+      }
+      search_public_tags: {
+        Args: { p_limit?: number; p_search?: string }
+        Returns: {
+          key: string
+          label: string
+        }[]
       }
       simulado_pick_ids: {
         Args: { p_filters?: Json; p_n?: number; p_unanswered?: boolean }
