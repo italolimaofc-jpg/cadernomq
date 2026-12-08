@@ -1,6 +1,7 @@
 import { splitNew } from "@/lib/duplicates";
 import { useEffect, useState, useCallback } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { NewQuestion as ExtractedQuestion } from "./extract.functions";
 import { resolveImage } from "./images";
@@ -83,6 +84,30 @@ async function patch(id: string, values: Record<string, unknown>) {
   if (error) console.error(error);
 }
 
+// Keep rapid answers, resets and deletions in the same order as the local state.
+const progressWrites = new Map<string, Promise<void>>();
+
+function writePrivateProgress(userId: string, write: () => Promise<void>) {
+  const previous = progressWrites.get(userId) ?? Promise.resolve();
+  const result = previous.then(() => state.session?.user.id === userId ? write() : undefined);
+  const settled = result.catch(() => {});
+  progressWrites.set(userId, settled);
+  void settled.then(() => {
+    if (progressWrites.get(userId) === settled) progressWrites.delete(userId);
+  });
+  return result;
+}
+
+async function removePrivateAnswers(userId: string, ids?: string[]) {
+  const query = supabase.from("user_answers").delete().eq("user_id", userId).eq("bank", "private");
+  const { error } = await (ids ? query.in("question_id", ids) : query);
+  if (error) throw new Error("Não foi possível limpar o espelho das respostas do Meu Banco.");
+}
+
+function reportProgressError(error: unknown) {
+  toast.error(error instanceof Error ? error.message : "Não foi possível sincronizar o progresso do Meu Banco.");
+}
+
 export type QType = "Discursivas" | "Fechadas" | "Certo ou Errado" | "V/F";
 export const QTYPES: QType[] = ["Fechadas", "Certo ou Errado", "V/F", "Discursivas"];
 /** V/F por afirmações: options are numbered statements and answer is a V/F sequence (e.g. "VFVVF"). */
@@ -148,19 +173,48 @@ export function useStore() {
     return { added: added.length, skipped: repeated.length };
   }, []);
   const answer = useCallback((q: Question, selected: string, ms?: number, response?: string) => {
+    const userId = state.session?.user.id;
+    if (!userId) return;
     const g = grade(q, selected);
     const prevMs = state.attempts[q.id]?.ms;
     const st = nextStreak(state.attempts[q.id], g.correct, getReviewCfg().gapH);
     const a: Attempt = { selected, correct: g.correct, result: g.result, at: Date.now(), ...st, ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}), hist: pushHist(state.attempts[q.id], { at: Date.now(), c: g.correct, s: selected, ...(ms ? { ms } : {}) }) };
     set({ attempts: { ...state.attempts, [q.id]: a } });
-    void patch(q.id, { attempt: a });
-    void supabase.from("user_answers").upsert({ question_id: q.id, bank: "private", selected, correct: a.correct, result: g.result, response: response ?? null, detail: g.total ? { hits: g.hits, total: g.total } : null, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
+    void writePrivateProgress(userId, async () => {
+      const { data, error } = await supabase.from("questions")
+        .update({ attempt: a }).eq("id", q.id).eq("user_id", userId).select("id").maybeSingle();
+      if (error || !data) throw new Error("Não foi possível salvar a resposta no Meu Banco.");
+      if (state.session?.user.id !== userId) return;
+      const { error: mirrorError } = await supabase.from("user_answers").upsert({
+        user_id: userId,
+        question_id: q.id,
+        bank: "private",
+        selected,
+        correct: a.correct,
+        result: g.result,
+        response: response ?? null,
+        detail: g.total ? { hits: g.hits, total: g.total } : null,
+        answered_at: new Date(a.at).toISOString(),
+      }, { onConflict: "user_id,question_id,bank" });
+      if (mirrorError) throw new Error("A resposta foi salva no Meu Banco, mas o espelho não foi atualizado.");
+    }).catch(reportProgressError);
   }, []);
   const reset = useCallback((ids: string[]) => {
+    const userId = state.session?.user.id;
+    if (!userId || !ids.length) return;
     const attempts = { ...state.attempts };
-    ids.forEach((i) => { delete attempts[i]; void patch(i, { attempt: null }); });
-    if (ids.length) void supabase.from("user_answers").delete().eq("bank", "private").in("question_id", ids);
+    ids.forEach((id) => delete attempts[id]);
     set({ attempts });
+    void writePrivateProgress(userId, async () => {
+      // Bulk selections can contain more IDs than fit in a PostgREST URL.
+      for (let i = 0; i < ids.length; i += 100) {
+        const batch = ids.slice(i, i + 100);
+        const { error } = await supabase.from("questions")
+          .update({ attempt: null }).eq("user_id", userId).in("id", batch);
+        if (error) throw new Error("Não foi possível redefinir as respostas do Meu Banco.");
+        await removePrivateAnswers(userId, batch);
+      }
+    }).catch(reportProgressError);
   }, []);
   const setNote = useCallback((id: string, text: string) => {
     set({ notes: { ...state.notes, [id]: text } });
@@ -181,14 +235,26 @@ export function useStore() {
     set({ questions: state.questions.map((q) => (ids.includes(q.id) ? { ...q, ...values } : q)) });
   }, []);
   const deleteQuestions = useCallback(async (ids: string[]) => {
-    const { error } = await supabase.from("questions").delete().in("id", ids);
-    if (error) throw new Error("Não foi possível excluir.");
-    set({ questions: state.questions.filter((q) => !ids.includes(q.id)) });
+    const userId = state.session?.user.id;
+    if (!userId || !ids.length) return;
+    await writePrivateProgress(userId, async () => {
+      const { error } = await supabase.from("questions").delete().eq("user_id", userId).in("id", ids);
+      if (error) throw new Error("Não foi possível excluir.");
+      if (state.session?.user.id === userId) {
+        set({ questions: state.questions.filter((q) => !ids.includes(q.id)) });
+      }
+      await removePrivateAnswers(userId, ids);
+    });
   }, []);
   const clearAll = useCallback(async () => {
-    if (!state.session) return;
-    await supabase.from("questions").delete().eq("user_id", state.session.user.id);
-    set({ ...blank });
+    const userId = state.session?.user.id;
+    if (!userId) return;
+    await writePrivateProgress(userId, async () => {
+      const { error } = await supabase.from("questions").delete().eq("user_id", userId);
+      if (error) throw new Error("Não foi possível apagar as questões do Meu Banco.");
+      if (state.session?.user.id === userId) set({ ...blank });
+      await removePrivateAnswers(userId);
+    }).catch(reportProgressError);
   }, []);
 
   return { ...s, setHighlights, setNote, setTags, addQuestions, updateQuestions, deleteQuestions, answer, reset, clearAll };
