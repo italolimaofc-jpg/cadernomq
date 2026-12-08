@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseQuestionsJson } from "@/lib/json-import";
+import { parseQuestionsJson, parseQuestionsMeta } from "@/lib/json-import";
 
 describe("parseQuestionsJson", () => {
   it("accepts string options and assigns letters", () => {
@@ -80,5 +80,56 @@ describe("tags no JSON do Banco Público", () => {
     expect(() => parse([{ ...fechada, tags: ["   "] }])).toThrow(/1 a 40 caracteres/);
     expect(() => parse([{ ...fechada, tags: ["x".repeat(41)] }])).toThrow(/1 a 40 caracteres/);
     expect(parse([{ ...fechada, tags: ["  " + "é".repeat(40) + "   "] }])[0]!.tags).toEqual(["é".repeat(40)]);
+  });
+});
+
+describe("PostgreSQL-compatible JSON imports", () => {
+  it("removes decoded NUL characters from question text, nested options, tags and metadata", () => {
+    const raw = JSON.stringify({ questions: [{
+      enunciado: "Crian\u0000ça com febre?",
+      alternativas: ["Rubé\u0000ola", { letra: "B\u0000", texto: "Sarampo" }],
+      resposta: "\u0000A",
+      explicacao: "Comen\u0000tário",
+      area: "Pedia\u0000tria",
+      assunto: "Exan\u0000temas",
+      tags: ["Ru\u0000béola"],
+      instituicao: "UF\u0000PE",
+      ano: "20\u000025",
+    }] });
+
+    const questions = parseQuestionsJson(raw, { publicTags: true });
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({
+      statement: "Criança com febre?",
+      options: [{ letter: "A", text: "Rubéola" }, { letter: "B", text: "Sarampo" }],
+      answer: "A",
+      explanation: "Comentário",
+      area: "Pediatria",
+      subject: "Exantemas",
+      tags: ["Rubéola"],
+    });
+    expect(parseQuestionsMeta(raw)).toEqual([{ instituicao: "UFPE", ano: 2025 }]);
+  });
+
+  it("preserves literal backslash-u text and optional null values", () => {
+    const raw = JSON.stringify([{
+      enunciado: "Texto literal \\u0000 permanece.",
+      alternativas: ["A", "B"],
+      resposta: "B",
+      explicacao: null,
+      instituicao: null,
+      ano: null,
+    }]);
+    expect(parseQuestionsJson(raw, { publicTags: true })[0]).toMatchObject({
+      statement: "Texto literal \\u0000 permanece.",
+      explanation: null,
+      tags: [],
+    });
+    expect(parseQuestionsMeta(raw)).toEqual([{ instituicao: null, ano: null }]);
+  });
+
+  it("still rejects a required field that is empty after cleanup", () => {
+    const raw = JSON.stringify([{ enunciado: "\u0000", alternativas: ["A", "B"], resposta: "A" }]);
+    expect(() => parseQuestionsJson(raw, { publicTags: true })).toThrow(/Questão 1.*enunciado/);
   });
 });

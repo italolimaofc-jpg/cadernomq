@@ -4,12 +4,18 @@ import { parsePublicImportTags } from "./public-tags";
 
 const LETTERS = "ABCDEFGHIJ";
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+/** PDF extraction can leave U+0000 in JSON strings; PostgreSQL cannot store it. */
+function parseImportJson(raw: string): unknown {
+  return JSON.parse(raw, (_key, value: unknown) =>
+    typeof value === "string" ? value.replaceAll("\u0000", "") : value);
+}
+
 export const TF_OPTIONS = [{ letter: "C", text: "Certo" }, { letter: "E", text: "Errado" }];
 
 /** Accepts an array of questions or { questions: [...] }. Options may be strings or { letter, text }. */
 export function parseQuestionsJson(raw: string, { publicTags = false } = {}): ExtractedQuestion[] {
   let data: unknown;
-  try { data = JSON.parse(raw); } catch { throw new Error("Arquivo JSON inválido."); }
+  try { data = parseImportJson(raw); } catch { throw new Error("Arquivo JSON inválido."); }
   const list = Array.isArray(data) ? data : (data as { questions?: unknown })?.questions;
   if (!Array.isArray(list)) throw new Error('O JSON deve ser uma lista de questões ou { "questions": [...] }.');
   const out: ExtractedQuestion[] = [];
@@ -62,8 +68,8 @@ export function parseQuestionsJson(raw: string, { publicTags = false } = {}): Ex
 
 /** Instituição/ano for each question, aligned by index with parseQuestionsJson. */
 export function parseQuestionsMeta(raw: string): { instituicao: string | null; ano: number | null }[] {
-  const data = JSON.parse(raw);
-  const list: any[] = Array.isArray(data) ? data : data?.questions ?? [];
+  const data = parseImportJson(raw) as { questions?: unknown } | null;
+  const list = Array.isArray(data) ? data : Array.isArray(data?.questions) ? data.questions : [];
   return list.map((q) => {
     const inst = str(q?.instituicao ?? q?.instituição ?? q?.banca ?? q?.institution);
     const ano = parseInt(str(q?.ano ?? q?.year), 10);
