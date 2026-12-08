@@ -109,7 +109,7 @@ function Simulado() {
         <SubjectFilter subjects={allAreas} multi={areas} onChange={(a) => { toggle(setAreas)(a); setSubjects([]); }} />
         <p className="text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
         <SubjectFilter subjects={allSubjects} multi={subjects} onChange={toggle(setSubjects)} />
-        {bank === "publico" && <PublicTagPicker tags={tags} onChange={setTags} />}
+        {bank === "publico" && <PublicTagPicker tags={tags} onChange={setTags} areas={areas} subjects={subjects} />}
         <label className="flex flex-wrap items-center gap-2 text-sm">
           Número de questões
           <input type="number" min={1} max={Math.max(1, bank === "publico" ? Math.min(200, available) : available)} className="tag-input w-20" value={count} onChange={(e) => setCount(Math.min(bank === "publico" ? 200 : available, Math.max(1, Number(e.target.value) || 1)))} />

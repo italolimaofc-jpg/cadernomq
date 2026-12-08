@@ -61,3 +61,48 @@ export function isMissingPublicTagSchema(error: { code: string; message: string 
   if (error.code === "PGRST202") return error.message.includes("search_public_tags");
   return ["42703", "PGRST204"].includes(error.code) && /\b(?:tags|tag_keys)\b/.test(error.message);
 }
+
+export type PublicTagOption = { label: string; key: string };
+
+type TaggedPublicRow = { id: string; tags: string[] };
+
+/** Read all matching tag pages, not just the questions visible in the UI. */
+export async function collectPublicTagOptions(
+  readPage: (after: string | undefined) => Promise<TaggedPublicRow[]>,
+  pageSize: number,
+): Promise<PublicTagOption[]> {
+  const byKey = new Map<string, string>();
+  let after: string | undefined;
+  for (;;) {
+    const page = await readPage(after);
+    for (const { tags } of page) {
+      for (const tag of tags) {
+        const key = publicTagKey(tag);
+        const existing = byKey.get(key);
+        if (key && (existing === undefined || tag < existing)) byKey.set(key, tag);
+      }
+    }
+    const last = page.at(-1)?.id;
+    if (page.length < pageSize || !last || last === after) break;
+    after = last;
+  }
+  return Array.from(byKey, ([key, label]) => ({ key, label }))
+    .sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+}
+
+/** Match the global picker: starts-with results, then contains, then alphabetical. */
+export function filterPublicTagOptions(
+  options: PublicTagOption[],
+  term: string,
+  selected: ReadonlySet<string>,
+  limit: number,
+) {
+  const prefix: PublicTagOption[] = [];
+  const contains: PublicTagOption[] = [];
+  for (const option of options) {
+    if (selected.has(option.key)) continue;
+    if (option.key.startsWith(term)) prefix.push(option);
+    else if (option.key.includes(term)) contains.push(option);
+  }
+  return [...prefix, ...contains].slice(0, limit);
+}

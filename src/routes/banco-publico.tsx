@@ -197,7 +197,7 @@ function BancoPublico() {
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Ano</p>
           <SubjectFilter subjects={metaValues("ano").reverse()} multi={ano} counts={metaCounts("ano")} onChange={v => toggleField("ano", v)} />
         </div>
-        <PublicTagPicker tags={tags} onChange={(tags) => update({ tags })} />
+        <PublicTagPicker tags={tags} onChange={(tags) => update({ tags })} areas={area} subjects={subject} />
         <div className="flex flex-wrap gap-2">
           {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => update({ status: s })}>{s}</button>)}
         </div>

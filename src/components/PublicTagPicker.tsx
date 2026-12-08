@@ -4,23 +4,34 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store";
 import {
   cleanPublicTag,
+  collectPublicTagOptions,
+  filterPublicTagOptions,
   isMissingPublicTagSchema,
   PUBLIC_TAGS_UNAVAILABLE,
   MAX_PUBLIC_TAG_LENGTH,
   MAX_PUBLIC_TAGS,
   publicTagKey,
+  type PublicTagOption,
 } from "@/lib/public-tags";
+
+const NO_SCOPE: string[] = [];
+const SCOPED_PAGE_SIZE = 500;
+const SUGGESTION_LIMIT = 12;
 
 export function PublicTagPicker({
   tags,
   onChange,
   editable = false,
   disabled = false,
+  areas = NO_SCOPE,
+  subjects = NO_SCOPE,
 }: {
   tags: string[];
   onChange: (tags: string[]) => void;
   editable?: boolean;
   disabled?: boolean;
+  areas?: string[];
+  subjects?: string[];
 }) {
   const inputId = useId();
   const { session } = useStore();
@@ -34,25 +45,48 @@ export function PublicTagPicker({
   const invalidLength = [...label].length > MAX_PUBLIC_TAG_LENGTH;
   const canAdd = !!key && !selected.has(key) && !invalidLength && !atLimit && !disabled;
 
+  const scoped = !editable && (areas.length > 0 || subjects.length > 0);
+  const activeTerm = scoped ? key : term;
   useEffect(() => {
+    if (scoped) return;
     const timer = setTimeout(() => setTerm(key), 250);
     return () => clearTimeout(timer);
-  }, [key]);
+  }, [key, scoped]);
 
+  // Normalize the selection order so the same scope reuses its tag cache.
+  const areaScope = scoped ? [...new Set(areas)].sort() : NO_SCOPE;
+  const subjectScope = scoped ? [...new Set(subjects)].sort() : NO_SCOPE;
   const suggestions = useQuery({
-    queryKey: ["public-tags", session?.user.id, term],
+    queryKey: scoped
+      ? ["public-tags", session?.user.id, "scope", areaScope, subjectScope]
+      : ["public-tags", session?.user.id, term],
     enabled: !!session && showSuggestions && !atLimit && !disabled && !invalidLength,
     staleTime: 60_000,
     queryFn: async ({ signal }) => {
+      if (scoped) {
+        return collectPublicTagOptions(async (after) => {
+          let page = supabase.from("public_questions").select("id,tags")
+            .not("tags", "eq", "{}").order("id").limit(SCOPED_PAGE_SIZE);
+          if (areaScope.length) page = page.in("area", areaScope);
+          if (subjectScope.length) page = page.in("subject", subjectScope);
+          if (after) page = page.gt("id", after);
+          const { data, error } = await page.abortSignal(signal);
+          if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
+          if (error) throw error;
+          return data ?? [];
+        }, SCOPED_PAGE_SIZE);
+      }
       const { data, error } = await supabase
-        .rpc("search_public_tags" as never, { p_search: term, p_limit: 12 } as never)
+        .rpc("search_public_tags" as never, { p_search: term, p_limit: SUGGESTION_LIMIT } as never)
         .abortSignal(signal);
       if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
       if (error) throw error;
-      return (data ?? []) as { label: string; key: string }[];
+      return (data ?? []) as PublicTagOption[];
     },
   });
-  const options = (suggestions.data ?? []).filter((tag) => !selected.has(tag.key));
+  const options = scoped
+    ? filterPublicTagOptions(suggestions.data ?? [], activeTerm, selected, SUGGESTION_LIMIT)
+    : (suggestions.data ?? []).filter((tag) => !selected.has(tag.key));
 
   function addTag(value: string) {
     onChange([...tags, value]);
@@ -96,7 +130,7 @@ export function PublicTagPicker({
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
               if (editable) addDraft();
-              else if (showSuggestions && term === key && options[0]) addTag(options[0].label);
+              else if (showSuggestions && activeTerm === key && options[0]) addTag(options[0].label);
             }
           }}
         />
@@ -131,7 +165,7 @@ export function PublicTagPicker({
           <button type="button" className="chip" onClick={() => void suggestions.refetch()}>
             Tentar carregar tags novamente
           </button>
-        ) : term !== key || suggestions.isFetching ? (
+        ) : activeTerm !== key || suggestions.isFetching ? (
           <p role="status" className="text-xs text-muted-foreground">
             Buscando tags…
           </p>
@@ -151,7 +185,7 @@ export function PublicTagPicker({
           </ul>
         ) : (
           <p role="status" className="text-xs text-muted-foreground">
-            Nenhuma tag encontrada.
+            {scoped ? "Nenhuma tag encontrada para esta seleção." : "Nenhuma tag encontrada."}
           </p>
         ))}
       {tags.length > 0 && (
