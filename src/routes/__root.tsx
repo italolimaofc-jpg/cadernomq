@@ -160,6 +160,7 @@ function RootComponent() {
     "/comunidade",
     "/flashcards",
     "/painel",
+    "/simulado",
   ].includes(pathname.replace(/\/$/, "") || "/");
 
   async function switchAccount() {

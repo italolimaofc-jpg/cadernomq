@@ -31,9 +31,9 @@ export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
 
   if (!cards.length) return <p className="text-sm text-muted-foreground">Crie flashcards para ver estatísticas.</p>;
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <div className="paper-card p-4">
-        <p className="mb-2 text-xs uppercase tracking-widest text-muted-foreground">Domínio dos cartões</p>
+    <div className="grid min-w-0 gap-5 md:grid-cols-2">
+      <div className="min-w-0 border-t border-border pt-3">
+        <h3 className="mb-2 text-sm font-semibold">Domínio dos cartões</h3>
         <ResponsiveContainer width="100%" height={220}>
           <PieChart>
             <Pie data={pie} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80} stroke="var(--card)" strokeWidth={2}>{pie.map((p) => <Cell key={p.name} fill={p.c} />)}</Pie>
@@ -41,8 +41,8 @@ export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <div className="paper-card p-4">
-        <p className="mb-2 text-xs uppercase tracking-widest text-muted-foreground">Revisões nos próximos 7 dias</p>
+      <div className="min-w-0 border-t border-border pt-3">
+        <h3 className="mb-2 text-sm font-semibold">Revisões nos próximos 7 dias</h3>
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={days}>
             <XAxis dataKey="name" stroke="var(--muted-foreground)" />
@@ -52,8 +52,8 @@ export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <div className="paper-card p-4 md:col-span-2">
-        <p className="mb-2 text-xs uppercase tracking-widest text-muted-foreground">Evolução por disciplina</p>
+      <div className="min-w-0 border-t border-border pt-3 md:col-span-2">
+        <h3 className="mb-2 text-sm font-semibold">Evolução por disciplina</h3>
         <ResponsiveContainer width="100%" height={Math.max(160, areas.length * 40)}>
           <BarChart data={areas} layout="vertical">
             <XAxis type="number" allowDecimals={false} stroke="var(--muted-foreground)" />

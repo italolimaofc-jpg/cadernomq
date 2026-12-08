@@ -60,32 +60,32 @@ function NovoBaralho() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="page-title">Criar flashcards</h1>
-      <div className="paper-card space-y-4 p-6">
-        <p className="font-display text-2xl">Baralho</p>
+      <h1 className="study-title">Criar flashcards</h1>
+      <div className="space-y-4 border-t border-border pt-4">
+        <h2 className="study-section-title">Baralho</h2>
         <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Nome</span>
-          <input className="tag-input w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Fisiologia Cardiovascular" disabled={!!deckId} />
+          <span className="mb-1 block text-sm text-muted-foreground">Nome</span>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Fisiologia Cardiovascular" disabled={!!deckId} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Descrição (opcional)</span>
-          <input className="tag-input w-full" value={description} onChange={(e) => setDescription(e.target.value)} disabled={!!deckId} />
+          <span className="mb-1 block text-sm text-muted-foreground">Descrição (opcional)</span>
+          <input className="field" value={description} onChange={(e) => setDescription(e.target.value)} disabled={!!deckId} />
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Disciplina</span>
-            <input className="tag-input w-full" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Fisiologia" disabled={!!deckId} />
+            <span className="mb-1 block text-sm text-muted-foreground">Disciplina</span>
+            <input className="field" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Fisiologia" disabled={!!deckId} />
           </label>
           <label className="block">
-            <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Assunto</span>
-            <input className="tag-input w-full" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Sistema cardiovascular" disabled={!!deckId} />
+            <span className="mb-1 block text-sm text-muted-foreground">Assunto</span>
+            <input className="field" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Sistema cardiovascular" disabled={!!deckId} />
           </label>
         </div>
         {deckId && <p className="text-sm text-muted-foreground">Baralho criado — {count} cartão(ões) salvo(s). Continue adicionando ou conclua.</p>}
       </div>
 
-      <div className="paper-card space-y-4 p-6">
-        <p className="font-display text-2xl">Novo cartão</p>
+      <div className="space-y-4 border-t border-border pt-4">
+        <h2 className="study-section-title">Novo cartão</h2>
         <FlashcardEditor
           key={key}
           initial={{ ...BLANK, area, subject }}

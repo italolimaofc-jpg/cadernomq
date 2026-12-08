@@ -91,11 +91,11 @@ function GerarIA() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="page-title">Gerar com IA</h1>
+      <h1 className="study-title">Gerar com IA</h1>
       <p className="text-muted-foreground">Envie um PDF, DOCX ou TXT e transforme o conteúdo em flashcards.</p>
 
       <AiSettings settings={ai} />
-      <div className="paper-card space-y-4 p-6">
+      <div className="space-y-4 border-t border-border pt-4">
         <input ref={input} type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
         <button type="button" className="btn-primary" onClick={() => input.current?.click()}>Selecionar documento</button>
         {progress !== null && (
@@ -110,20 +110,20 @@ function GerarIA() {
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Disciplina</span>
-                <input className="tag-input w-full" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Fisiologia" />
+                <span className="mb-1 block text-sm text-muted-foreground">Disciplina</span>
+                <input className="field" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Fisiologia" />
               </label>
               <label className="block">
-                <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Assunto</span>
-                <input className="tag-input w-full" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Sistema cardiovascular" />
+                <span className="mb-1 block text-sm text-muted-foreground">Assunto</span>
+                <input className="field" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Sistema cardiovascular" />
               </label>
               <label className="block">
-                <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Quantidade de cartões</span>
-                <input className="tag-input w-full" type="number" min={3} max={50} value={count} onChange={(e) => setCount(Math.max(3, Math.min(50, Number(e.target.value) || 3)))} />
+                <span className="mb-1 block text-sm text-muted-foreground">Quantidade de cartões</span>
+                <input className="field" type="number" min={3} max={50} value={count} onChange={(e) => setCount(Math.max(3, Math.min(50, Number(e.target.value) || 3)))} />
               </label>
             </div>
             <div>
-              <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Nível de profundidade</span>
+              <span className="mb-1 block text-sm text-muted-foreground">Nível de profundidade</span>
               <div className="space-y-2">
                 {LEVELS.map((l) => (
                   <label key={l.id} className="option cursor-pointer">

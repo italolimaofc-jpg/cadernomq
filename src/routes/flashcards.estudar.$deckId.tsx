@@ -1,6 +1,6 @@
 import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
@@ -51,6 +51,10 @@ function Estudar() {
   const [instant, setInstant] = useState(false);
   const [pre, setPre] = useState<Rating | null>(null);
   const touch = useRef<number | null>(null);
+  const cardButton = useRef<HTMLButtonElement>(null);
+  const finishedHeading = useRef<HTMLHeadingElement>(null);
+  const promptId = useId();
+  const answerId = useId();
   const keys = useRef<{ rate: (r: Rating) => void; go: (n: number) => void; idx: number; len: number; flipped: boolean; pre: Rating | null; finished: boolean; flip: () => void; setPre: (r: Rating | null) => void; setFlipped: (v: boolean) => void } | null>(null);
 
   useEffect(() => {
@@ -65,6 +69,8 @@ function Estudar() {
         if (k.flipped) k.rate(r);
         else { k.setPre(r); k.setFlipped(true); }
       } else if (e.key === " " || e.key === "Enter") {
+        const control = t?.closest("a[href], button, [role='button']");
+        if (control && control !== cardButton.current) return;
         e.preventDefault();
         if (k.flipped && k.pre) k.rate(k.pre);
         else k.flip();
@@ -85,12 +91,16 @@ function Estudar() {
   if (session === null && ready && base.length) setSession(base);
   const queue = session ?? base;
   const card = queue[idx];
+  const finished = idx >= queue.length;
+  useEffect(() => {
+    if (finished) finishedHeading.current?.focus();
+  }, [finished]);
 
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
   if (!queue.length) {
     return (
       <div className="py-16 text-center">
-        <p className="text-muted-foreground">{overdueOnly ? "Nenhum flashcard vencido." : reviewAll ? "Nenhum cartão para revisar hoje. 🎉" : "Este baralho não tem cartões."}</p>
+        <p className="text-muted-foreground">{overdueOnly ? "Nenhum flashcard vencido." : reviewAll ? "Nenhum cartão para revisar hoje." : "Este baralho não tem cartões."}</p>
         <Link to="/flashcards" className="mt-4 inline-block text-primary-text underline">
           Voltar aos flashcards
         </Link>
@@ -117,37 +127,36 @@ function Estudar() {
     // "Não sei" re-adds the card once at the end; every rating advances.
     if (r === "nao_sei" && !queue.slice(idx + 1).some((c) => c.id === card.id)) setSession([...queue, card]);
     go(idx + 1);
+    cardButton.current?.focus({ preventScroll: true });
   }
-
-  const finished = idx >= queue.length;
   keys.current = { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
 
   const img = card?.image;
   const imgSide = card?.image_side ?? "back";
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-sm"><Link to="/flashcards" className="text-muted-foreground hover:text-foreground">← Sair da revisão</Link></p>
-          <h1 className="page-title">{overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
+    <div className="mx-auto min-w-0 max-w-2xl space-y-4">
+      <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
+        <div className="min-w-0">
+          <Link to="/flashcards" className="quiet-action ps-0 underline underline-offset-4">← Sair da revisão</Link>
+          <h1 className="study-title">{overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
         </div>
-        <div className="flex gap-2">
-          <button type="button" className="chip" onClick={() => { setSession(shuffle(queue)); setIdx(0); setFlipped(false); }}>Embaralhar</button>
-          <button type="button" className="chip" onClick={() => { setSession(base); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Reiniciar</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="quiet-action" onClick={() => { setSession(shuffle(queue)); setIdx(0); setFlipped(false); }}>Embaralhar</button>
+          <button type="button" className="quiet-action" onClick={() => { setSession(base); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Reiniciar</button>
         </div>
-      </div>
+      </header>
 
       <div>
-        <div className="flex justify-between text-xs text-muted-foreground">
+        <div className="flex flex-wrap justify-between gap-1 text-sm tabular-nums text-muted-foreground" role="status">
           <span>{Math.min(idx + 1, queue.length)} de {queue.length}</span>
           <span>{acertos} sei · {dificuldades} dificuldades</span>
         </div>
-        <div className="progress-track mt-1"><div className="progress-fill" style={{ width: `${(done / queue.length) * 100}%` }} /></div>
+        <div className="progress-track mt-1" aria-hidden="true"><div className="progress-fill" style={{ width: `${(done / queue.length) * 100}%` }} /></div>
       </div>
 
       {finished ? (
         <div className="paper-card space-y-3 p-8 text-center">
-          <p className="font-display text-3xl">Sessão concluída!</p>
+          <h2 ref={finishedHeading} tabIndex={-1} className="study-section-title">Sessão concluída</h2>
           <p className="text-sm text-muted-foreground">{acertos} dominados · {dificuldades} com dificuldade nesta sessão.</p>
           <div className="flex flex-wrap justify-center gap-2">
             <button type="button" className="chip" onClick={() => { setSession(base); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Estudar novamente</button>
@@ -160,30 +169,33 @@ function Estudar() {
             className="fc-scene"
             onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
             onTouchMove={(e) => { if (touch.current !== null && flipped) setDrag((e.touches[0]?.clientX ?? 0) - touch.current); }}
+            onTouchCancel={() => { touch.current = null; setDrag(0); }}
             onTouchEnd={() => { const d = drag; touch.current = null; setDrag(0); if (flipped && Math.abs(d) > 90) rate(d > 0 ? "sei" : "nao_sei"); }}
           >
             <div className={drag ? "" : "fc-drag"} style={{ transform: drag ? `translateX(${drag}px) rotate(${drag / 20}deg)` : undefined }}>
               <button
+                ref={cardButton}
                 type="button"
-                aria-label={flipped ? "Mostrar frente" : "Virar cartão"}
+                aria-label={flipped ? "Mostrar frente do cartão" : "Virar cartão"}
+                aria-describedby={flipped ? answerId : promptId}
                 onClick={() => setFlipped((v) => !v)}
-                className="fc-card3d"
+                className="fc-card3d rounded-xl focus-visible:outline-offset-[-3px]"
                 data-flipped={flipped}
                 data-instant={instant}
               >
                 <div className="fc-face" aria-hidden={flipped}>
                     <p className="text-xs font-semibold text-muted-foreground">
-                      Frente · toque ou Espaço para virar
+                      Frente do cartão
                     </p>
-                    <p className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
+                    <p id={promptId} className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
                   {img && imgSide === "front" && <img src={img} alt="" className="max-h-56 rounded" />}
                   <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                 </div>
                 <div className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
                     <p className="text-xs font-semibold text-primary-text">
-                      Verso · deslize → sei / ← não sei
+                      Resposta
                     </p>
-                    <p className="reading max-w-prose whitespace-pre-wrap">{card.back}</p>
+                    <p id={answerId} className="reading max-w-prose whitespace-pre-wrap">{card.back}</p>
                   {img && imgSide === "back" && <img src={img} alt="" className="max-h-56 rounded" />}
                   <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                 </div>
@@ -191,26 +203,30 @@ function Estudar() {
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" className="chip" disabled={idx === 0} onClick={() => go(idx - 1)}>← Anterior</button>
-            {!flipped && <button type="button" className="btn-primary" onClick={() => setFlipped(true)}>Revelar resposta</button>}
-            <button type="button" className="chip" onClick={() => go(idx + 1)}>Pular →</button>
+          <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Navegação da revisão">
+            <button type="button" className="quiet-action disabled:opacity-50" disabled={idx === 0} onClick={() => go(idx - 1)}>← Anterior</button>
+            <button type="button" className={flipped ? "quiet-action" : "btn-primary min-h-11"} onClick={() => setFlipped((value) => !value)}>
+              {flipped ? "Mostrar frente" : "Revelar resposta"}
+            </button>
+            <button type="button" className="quiet-action" onClick={() => go(idx + 1)}>Pular →</button>
           </div>
 
           {flipped && (
-            <div className="fc-rate grid grid-cols-3 gap-2">
+            <div className="fc-rate grid grid-cols-3 gap-2" role="group" aria-label="Avaliar resposta">
               {RATINGS.map((r, i) => (
                 <button
                   key={r.id}
                   type="button"
                     className={`${r.id === "sei" ? "chip border-success bg-success-soft text-success" : r.id === "dificil" ? "chip border-warning bg-warning-soft text-warning" : "chip border-destructive bg-destructive-soft text-destructive"} ${pre === r.id ? "ring-3 ring-ring" : ""}`}
+                  aria-keyshortcuts={String(i + 1)}
                   onClick={() => rate(r.id)}
                 >
-                  <span className="mr-1 hidden text-xs opacity-60 sm:inline">{i + 1}</span>{r.label}
+                  <span className="mr-1 hidden text-xs opacity-60 sm:inline" aria-hidden="true">{i + 1}</span>{r.label}
                 </button>
               ))}
             </div>
           )}
+          {flipped && <p className="text-center text-xs text-muted-foreground sm:hidden">Deslize para a direita se soube ou para a esquerda se não soube.</p>}
           <p className="hidden text-center text-xs text-muted-foreground sm:block">Atalhos: Espaço/Enter virar · 1 Não sei · 2 Dificuldade · 3 Sei · → pular · ← ou P voltar</p>
         </>
       )}

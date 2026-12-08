@@ -1,11 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Copy, Eye } from "lucide-react";
+import { Copy, Eye, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { SummaryReader } from "@/components/SummaryReader";
 import { SummaryWorkspace } from "@/components/SummaryWorkspace";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { summaryExcerpt } from "@/lib/summary-content";
 
 export const Route = createFileRoute("/comunidade")({
@@ -33,6 +34,7 @@ function CommunityPage() {
   const [authors, setAuthors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const [area, setArea] = useState("");
   const [subject, setSubject] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -101,86 +103,93 @@ function CommunityPage() {
   }
 
   const sel = "field text-sm";
+  const filtered = !!(term || area || subject);
+  function selectTab(value: string) {
+    if (value === tab || (value !== "summary" && value !== "deck")) return;
+    setTab(value);
+    setArea("");
+    setSubject("");
+  }
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="page-title">Comunidade</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Resumos e baralhos compartilhados por outros estudantes.</p>
-      </div>
-      <div className="grid grid-cols-2 gap-2" role="tablist">
-        {(["summary", "deck"] as const).map((k) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tab === k}
-            className={`min-h-11 border-b-2 px-2 text-sm ${tab === k ? "border-ring font-semibold text-foreground" : "border-border text-muted-foreground"}`}
-            onClick={() => {
-              setTab(k);
-              setArea("");
-              setSubject("");
-            }}
-          >
-            {k === "summary" ? "Resumos da Comunidade" : "Baralhos da Comunidade"}
-          </button>
-        ))}
-      </div>
-      <div className="paper-card grid gap-2 p-3 sm:grid-cols-3">
-        <input
-          className={sel}
-          aria-label="Buscar na comunidade"
-          placeholder="Buscar…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <select
-          className={sel}
-          aria-label="Área"
-          value={area}
-          onChange={(e) => {
+    <div className="mx-auto min-w-0 max-w-5xl space-y-5">
+      <header className="border-b border-border pb-4">
+        <h1 className="study-title">Comunidade</h1>
+        <p className="mt-2 text-muted-foreground">Resumos e baralhos compartilhados por outros estudantes.</p>
+      </header>
+
+      <Tabs value={tab} onValueChange={selectTab} className="space-y-4">
+        <TabsList className="grid w-full grid-cols-2 overflow-visible sm:flex" aria-label="Materiais da comunidade">
+          {(["summary", "deck"] as const).map((kind) => (
+            <TabsTrigger key={kind} value={kind} onClick={() => selectTab(kind)}
+              className="min-w-0 whitespace-normal px-2 sm:px-4">
+              {kind === "summary" ? "Resumos da Comunidade" : "Baralhos da Comunidade"}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <div role="group" aria-label="Filtrar materiais" className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="relative col-span-2 min-w-0 sm:col-span-1">
+            <Search className="pointer-events-none absolute start-3 top-3.5 size-4 text-muted-foreground" aria-hidden="true" />
+            <input ref={searchInput} className={`${sel} ps-9`} aria-label="Buscar na comunidade"
+              placeholder={tab === "summary" ? "Buscar resumos…" : "Buscar baralhos…"}
+              value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <select className={sel} aria-label="Área" value={area} onChange={(e) => {
             setArea(e.target.value);
             setSubject("");
-          }}
-        >
-          <option value="">Todas as áreas</option>{areas.map((a) => <option key={a}>{a}</option>)}
-        </select>
-        <select
-          className={sel}
-          aria-label="Assunto"
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-        >
-          <option value="">Todos os assuntos</option>{subjects.map((a) => <option key={a}>{a}</option>)}
-        </select>
-      </div>
-      {loading ? (
-        <p className="status-panel">Carregando…</p>
-      ) : !shown.length ? (
-        <p className="status-panel">Nada compartilhado por aqui ainda.</p>
-      ) : (
-        <ul className="paper-card divide-y divide-border">
-          {shown.map(i => (
-            <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <div className="min-w-0">
-                <h2 className="break-words font-display text-xl">{i.title}</h2>
-                <p className="text-xs text-muted-foreground">{authors[i.user_id] ?? "Estudante"} · {i.area} · {i.subject}{i.copies !== null ? ` · ${i.copies} cópia${i.copies === 1 ? "" : "s"}` : ""}</p>
-                {i.extra && <p className="mt-1 line-clamp-2 break-words text-sm text-muted-foreground">{i.extra}</p>}
-              </div>
-              <div className="flex min-w-0 flex-wrap gap-2">
-                {i.kind === "summary" && (
-                  <Button type="button" variant="outline" className="min-h-11" aria-haspopup="dialog"
-                    aria-label={`Ver prévia de ${i.title}`} onClick={event => openPreview(i, event.currentTarget)}>
-                    <Eye aria-hidden="true" /> Ver prévia
-                  </Button>
-                )}
-                <Button type="button" className="min-h-11" disabled={busy !== null} onClick={() => void fork(i)}>
-                  <Copy aria-hidden="true" />
-                  {busy === i.id ? "Copiando…" : "Copiar para meu caderno"}
-                </Button>
-              </div>
-            </li>
+          }}>
+            <option value="">Todas as áreas</option>{areas.map((value) => <option key={value}>{value}</option>)}
+          </select>
+          <select className={sel} aria-label="Assunto" value={subject} onChange={(e) => setSubject(e.target.value)}>
+            <option value="">Todos os assuntos</option>{subjects.map((value) => <option key={value}>{value}</option>)}
+          </select>
+        </div>
+        <TabsContent value={tab} className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <p role="status" className="text-sm text-muted-foreground">
+              {loading ? "Carregando materiais…" : `${shown.length} ${shown.length === 1 ? "resultado" : "resultados"}`}
+            </p>
+            {filtered && <button type="button" className="quiet-action underline underline-offset-4" onClick={() => {
+              searchInput.current?.focus();
+              setQ("");
+              setArea("");
+              setSubject("");
+            }}>Limpar filtros</button>}
+          </div>
+          {!loading && (!shown.length ? (
+            <p className="border-y border-border py-5 text-muted-foreground">
+              {filtered ? "Nenhum material corresponde aos filtros." : "Ainda não há materiais compartilhados nesta aba."}
+            </p>
+          ) : (
+            <ul className="divide-y divide-border border-y border-border">
+              {shown.map((item) => (
+                <li key={item.id} className="grid min-w-0 gap-3 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+                  <div className="min-w-0">
+                    <h2 className="break-words font-display text-xl font-semibold">{item.title}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {authors[item.user_id] ?? "Estudante"} · {item.area} · {item.subject}
+                      {item.copies !== null ? ` · ${item.copies} ${item.copies === 1 ? "cópia" : "cópias"}` : ""}
+                    </p>
+                    {item.extra && <p className="mt-2 line-clamp-2 max-w-prose break-words text-sm text-muted-foreground">{item.extra}</p>}
+                  </div>
+                  <div className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
+                    {item.kind === "summary" && (
+                      <Button type="button" variant="outline" className="min-h-11" aria-haspopup="dialog"
+                        aria-label={`Ver prévia de ${item.title}`} onClick={(event) => openPreview(item, event.currentTarget)}>
+                        <Eye aria-hidden="true" /> Ver prévia
+                      </Button>
+                    )}
+                    <Button type="button" variant={item.kind === "summary" ? "ghost" : "outline"} className="min-h-11"
+                      disabled={busy !== null} onClick={() => void fork(item)}>
+                      <Copy aria-hidden="true" /> {busy === item.id ? "Copiando…" : "Copiar para meu caderno"}
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           ))}
-        </ul>
-      )}
+        </TabsContent>
+      </Tabs>
       <SummaryWorkspace
         open={!!preview}
         title={preview?.title ?? "Prévia do resumo"}

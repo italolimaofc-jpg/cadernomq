@@ -268,6 +268,7 @@
   .pager-bar button { display: grid; place-items: center; width: 44px; border-radius: 9999px; color: var(--foreground); }
   .pager-bar button:disabled { opacity: .3; }
 
+  .fc-scene .fc-card3d { min-height: clamp(14rem, 42dvh, 28rem); }
   .fc-rate { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 30; background: var(--background); padding: .5rem 0; }
   .fc-rate button { min-height: 56px; font-size: 1rem; }
 }

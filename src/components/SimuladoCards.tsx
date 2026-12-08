@@ -37,24 +37,24 @@ export function SimuladoCards({ exam, res }: { exam: Question[]; res: Record<str
   };
 
   return (
-    <div className="paper-card space-y-3 p-5">
-      <p className="font-display text-xl">Flashcards para revisão</p>
+    <section className="space-y-3 border-t border-border pt-4" aria-labelledby="simulado-flashcards">
+      <h2 id="simulado-flashcards" className="study-section-title">Flashcards para revisão</h2>
       {done ? (
         <Link to="/flashcards/estudar/$deckId" params={{ deckId: done }} className="btn-primary inline-block">Revisar agora</Link>
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
             {(["erradas", "todas"] as const).map((m) => (
-              <button key={m} className={cn("chip", mode === m && "chip-active")} onClick={() => setMode(m)}>{m === "erradas" ? "Só as erradas" : "Todas"}</button>
+              <button key={m} type="button" aria-pressed={mode === m} className={cn("chip min-h-11", mode === m && "chip-active")} onClick={() => setMode(m)}>{m === "erradas" ? "Só as erradas" : "Todas"}</button>
             ))}
           </div>
-          <select className="tag-input w-full" value={deck} onChange={(e) => setDeck(e.target.value)}>
+          <select aria-label="Baralho de destino" className="field" value={deck} onChange={(e) => setDeck(e.target.value)}>
             <option value="novo">Novo baralho: {name}</option>
             {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
           <button className="btn-primary" disabled={busy || !list.length} onClick={gen}>{busy ? "Gerando…" : `Gerar ${list.length} flashcards`}</button>
         </>
       )}
-    </div>
+    </section>
   );
 }

@@ -4,6 +4,7 @@ import { AiSettings } from "@/components/ByokDialog";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ArrowRight, ChevronRight, FileUp, Plus, Sparkles } from "lucide-react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { useStore } from "@/lib/store";
 import { usePublicStats, fetchPublicPage } from "@/lib/public-bank";
@@ -120,51 +121,58 @@ function FlashcardsHome() {
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
 
   return (
-    <div className="space-y-8">
-      <header>
-        <h1 className="page-title">Flashcards</h1>
-        <p className="mt-1 text-muted-foreground">Aprenda, revise e domine os conteúdos.</p>
+    <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
+      <header className="border-b border-border pb-4">
+        <h1 className="study-title">Flashcards</h1>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        <Link to="/flashcards/novo" className="btn-primary">Criar flashcards</Link>
-        <Link to="/flashcards/ia" className="chip">Gerar com IA</Link>
-        <button type="button" className="chip" onClick={() => setShowImport((v) => !v)}>Importar JSON</button>
-      </div>
+      {due.length > 0 && (
+        <section className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-6" aria-labelledby="revisar-hoje">
+          <div className="min-w-0">
+            <h2 id="revisar-hoje" className="study-section-title">Revisar hoje</h2>
+            <p className="mt-1 text-muted-foreground">
+              {due.length === 1 ? "1 cartão novo ou vencido para revisar." : `${due.length} cartões novos ou vencidos para revisar.`}
+            </p>
+          </div>
+          <Link to="/flashcards/estudar/$deckId" params={{ deckId: "hoje" }} className="btn-primary min-h-11 gap-2">
+            Começar revisão <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </section>
+      )}
 
-      {showImport && <DeckImporter decks={decks} onImport={(id, name, drafts) => saveToDeck(id, name, drafts, "json")} />}
-
-      <section className="paper-card grid grid-cols-2 gap-px bg-border sm:grid-cols-5">
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-3 border-y border-border py-3 tabular-nums md:grid-cols-5">
         {[
-          { n: cards.length, l: "Flashcards" },
+          { n: cards.length, l: "Cartões" },
           { n: decks.length, l: "Baralhos" },
           { n: due.length, l: "Para revisar hoje" },
           { n: dominados.length, l: "Dominados" },
           { n: novos.length, l: "Não estudados" },
-        ].map((s) => (
-          <div key={s.l} className="min-w-0 bg-card p-3">
-            <p className="font-display text-3xl">{s.n}</p>
-            <p className="text-xs text-muted-foreground">{s.l}</p>
+        ].map(({ n, l }) => (
+          <div key={l} className="flex min-w-0 flex-col">
+            <dt className="text-sm text-muted-foreground">{l}</dt>
+            <dd className="font-display text-2xl">{n}</dd>
           </div>
         ))}
-      </section>
+      </dl>
 
-      {due.length > 0 && (
-        <section className="paper-card flex flex-wrap items-center justify-between gap-3 p-6">
-          <div>
-            <p className="font-display text-2xl">Revisar hoje</p>
-            <p className="text-sm text-muted-foreground">{due.length} cartão(ões) vencidos ou novos esperando por você.</p>
+      <section className="space-y-3" aria-labelledby="flashcards-decks">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h2 id="flashcards-decks" className="study-section-title">Baralhos</h2>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1 sm:gap-x-2">
+            <Link to="/flashcards/novo" aria-label="Criar flashcards" className={due.length ? "quiet-action text-foreground" : "btn-primary min-h-11 gap-2 text-sm"}>
+              <Plus className="size-4 shrink-0" aria-hidden="true" /> <span>Criar<span className="hidden sm:inline"> flashcards</span></span>
+            </Link>
+            <Link to="/flashcards/ia" className="quiet-action"><Sparkles className="size-4 shrink-0" aria-hidden="true" /> Gerar com IA</Link>
+            <button type="button" className="quiet-action" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>
+              <FileUp className="size-4 shrink-0" aria-hidden="true" /> Importar JSON
+            </button>
           </div>
-          <Link to="/flashcards/estudar/$deckId" params={{ deckId: "hoje" }} className="btn-primary">Começar revisão</Link>
-        </section>
-      )}
-
-      <section className="space-y-3">
-        <p className="font-display text-2xl">Baralhos</p>
+        </div>
+        {showImport && <DeckImporter decks={decks} onImport={(id, name, drafts) => saveToDeck(id, name, drafts, "json")} />}
         {decks.length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,auto)]">
             <input
-              className="field flex-1 basis-52 text-sm"
+              className="field col-span-2 text-sm sm:col-span-1"
               aria-label="Buscar baralho"
               placeholder="Buscar baralho…"
               value={q}
@@ -172,7 +180,7 @@ function FlashcardsHome() {
             />
             <select
               aria-label="Dificuldade"
-              className="field w-auto text-sm"
+              className="field text-sm"
               value={diff}
               onChange={(e) => setDiff(e.target.value)}
             >
@@ -180,7 +188,7 @@ function FlashcardsHome() {
             </select>
             <select
               aria-label="Ordenar baralhos"
-              className="field w-auto text-sm"
+              className="field text-sm"
               value={sort}
               onChange={(e) => setSort(e.target.value)}
             >
@@ -195,7 +203,7 @@ function FlashcardsHome() {
         ) : shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhum baralho encontrado.</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-border border-y border-border">
             {shown.map((d) => {
               const dc = cards.filter((c) => c.deck_id === d.id);
               const done = dc.filter((c) => c.mastery === "dominado").length;
@@ -205,18 +213,19 @@ function FlashcardsHome() {
                   <Link
                     to="/flashcards/$deckId"
                     params={{ deckId: d.id }}
-                    className="paper-card flex flex-wrap items-center justify-between gap-2 p-4 transition-colors hover:border-input"
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-sm py-3.5 hover:text-primary-text sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
                   >
-                    <div>
-                      <p className="font-medium">{d.name}</p>
-                      <p className="text-xs text-muted-foreground">{d.area} · {d.subject} · {dc.length} cartões{dueN ? ` · ${dueN} para revisar` : ""}</p>
+                    <div className="min-w-0">
+                      <p className="font-display text-xl font-semibold">{d.name}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{d.area} · {d.subject} · {dc.length} cartões{dueN ? ` · ${dueN} para revisar` : ""}</p>
                     </div>
-                    <div className="w-28">
+                    <div className="col-start-1 row-start-2 w-full max-w-32 sm:col-start-auto sm:row-start-auto">
                       <div className="progress-track"><div className="progress-fill" style={{ width: dc.length ? `${(done / dc.length) * 100}%` : 0 }} /></div>
-                      <p className="mt-1 text-right text-xs text-success">
+                      <p className="mt-1 text-xs text-success sm:text-right">
                         {done}/{dc.length} dominados
                       </p>
                     </div>
+                    <ChevronRight className="col-start-2 row-start-1 size-4 shrink-0 text-muted-foreground sm:col-start-auto sm:row-start-auto" aria-hidden="true" />
                   </Link>
                 </li>
               );
@@ -225,52 +234,37 @@ function FlashcardsHome() {
         )}
       </section>
 
-      <section className="space-y-3">
-        <p className="font-display text-2xl">Estatísticas</p>
+      <section className="space-y-3" aria-labelledby="flashcards-stats">
+        <h2 id="flashcards-stats" className="study-section-title">Estatísticas</h2>
         <FlashcardStats cards={cards} />
       </section>
 
-      <section className="space-y-3">
-        <p className="font-display text-2xl">Aprenda com seus erros</p>
+      <section className="space-y-3 border-t border-border pt-4" aria-labelledby="flashcards-errors">
+        <h2 id="flashcards-errors" className="study-section-title">Aprenda com seus erros</h2>
         <AiSettings settings={ai} />
         {ranking.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Responda questões nos bancos para que eu identifique seus pontos de dificuldade (mínimo de 3 questões por assunto).</p>
+          <p className="text-sm text-muted-foreground">Responda pelo menos 3 questões de um assunto para acompanhar seu aproveitamento aqui.</p>
         ) : (
-          <div className="paper-card overflow-x-auto p-4">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-widest text-muted-foreground">
-                  <th className="pb-2 pr-4">Assunto</th>
-                  <th className="pb-2 pr-4">Questões</th>
-                  <th className="pb-2 pr-4">Aproveitamento</th>
-                  <th className="pb-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {ranking.map((r) => {
-                  const key = `${r.area}::${r.subject}`;
-                  return (
-                    <tr key={key} className="border-t border-border">
-                      <td className="py-2 pr-4"><span className="font-medium">{r.subject}</span> <span className="text-xs text-muted-foreground">({r.area})</span></td>
-                      <td className="py-2 pr-4">{r.total}</td>
-                      <td className="py-2 pr-4">
-                        <span
-                          className={r.pct < 60 ? "text-primary-text" : "text-muted-foreground"}
-                        >
-                          {r.pct}%
-                        </span>
-                      </td>
-                      <td className="py-2 text-right">
-                        <button type="button" className="chip" disabled={generating || !ai.canUse} onClick={() => genFromErrors(key)}>
-                          {generating && aiSubject === key ? "Gerando…" : "Gerar flashcards sobre minhas dificuldades"}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-border border-y border-border">
+            {ranking.map((row) => {
+              const key = `${row.area}::${row.subject}`;
+              return (
+                <li key={key} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">{row.subject} <span className="text-sm text-muted-foreground">· {row.area}</span></p>
+                    <p className="text-sm text-muted-foreground">
+                      {row.total} questões · <span className={row.pct < 60 ? "text-primary-text" : undefined}>{row.pct}% de aproveitamento</span>
+                    </p>
+                  </div>
+                  <button type="button" className="quiet-action underline underline-offset-4 disabled:opacity-50"
+                    aria-label={generating && aiSubject === key ? undefined : `Gerar flashcards de ${row.subject}`}
+                    disabled={generating || !ai.canUse} onClick={() => genFromErrors(key)}>
+                    {generating && aiSubject === key ? "Gerando…" : "Gerar flashcards"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
         {aiSubject && aiCards && (
           <AiCardPreview

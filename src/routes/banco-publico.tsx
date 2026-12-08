@@ -11,8 +11,8 @@ import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
-import { normKey, QuestionCard } from "@/components/QuestionCard";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { QuestionCard } from "@/components/QuestionCard";
+import { FacetPicker } from "@/components/FacetPicker";
 import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
@@ -49,97 +49,6 @@ const PSORTS = {
 const STATUS = ["Todas", "Não respondidas", "Respondidas", "Acertadas", "Erradas"] as const;
 
 type FacetField = "area" | "subject" | "banca" | "tipo" | "ano";
-
-function PublicFacet({
-  label,
-  selected,
-  options,
-  counts,
-  onChange,
-  onClear,
-}: {
-  label: string;
-  selected: string[];
-  options: readonly string[];
-  counts?: Record<string, number>;
-  onChange: (value: string) => void;
-  onClear: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const term = normKey(query);
-  const uniqueOptions = new Map<string, string>();
-  for (const option of [...selected, ...options]) {
-    const key = normKey(option);
-    if (!uniqueOptions.has(key)) uniqueOptions.set(key, option);
-  }
-  const visible = [...uniqueOptions.entries()].filter(([key]) => key.includes(term));
-  const title = selected.length ? `${label} (${selected.length})` : label;
-
-  return (
-    <Popover
-      onOpenChange={(open) => {
-        if (!open) setQuery("");
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button variant="outline" className="min-h-11 w-full justify-between gap-2">
-          <span>{title}</span>
-          <ChevronDown aria-hidden="true" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        collisionPadding={12}
-        aria-label={label}
-        className="grid max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[var(--radix-popover-content-available-width)] gap-2 p-3"
-      >
-        <input
-          className="field"
-          type="search"
-          aria-label={`Buscar em ${label.toLowerCase()}`}
-          placeholder={`Buscar em ${label.toLowerCase()}…`}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div
-          className="max-h-60 min-h-0 overflow-y-auto overscroll-contain"
-          role="group"
-          aria-label={`Opções de ${label.toLowerCase()}`}
-        >
-          {visible.map(([, option]) => (
-            <label
-              key={option}
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
-            >
-              <input
-                type="checkbox"
-                checked={selected.includes(option)}
-                className="size-4 shrink-0 accent-primary"
-                onChange={() => onChange(option)}
-              />
-              <span className="min-w-0 flex-1 break-words">{option}</span>
-              {counts?.[option] !== undefined && (
-                <span className="shrink-0 text-muted-foreground">
-                  {counts[option].toLocaleString("pt-BR")}
-                </span>
-              )}
-            </label>
-          ))}
-          {visible.length === 0 && (
-            <p className="px-2 py-3 text-sm text-muted-foreground" role="status">
-              Nenhuma opção encontrada.
-            </p>
-          )}
-        </div>
-        {selected.length > 0 && (
-          <button type="button" className="quiet-action justify-self-start" onClick={onClear}>
-            Limpar seleção
-          </button>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 const HL_KEY = "public-highlights";
 function usePublicHighlights() {
@@ -472,7 +381,7 @@ function BancoPublico() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:contents">
-            <PublicFacet
+            <FacetPicker
               label="Área"
               options={metaValues("area")}
               selected={area}
@@ -480,7 +389,7 @@ function BancoPublico() {
               onChange={(value) => toggleField("area", value)}
               onClear={() => setFacet("area", [])}
             />
-            <PublicFacet
+            <FacetPicker
               label="Assunto"
               options={metaValues("subject")}
               selected={subject}
@@ -528,7 +437,7 @@ function BancoPublico() {
           </summary>
           <div className="grid min-w-0 gap-4 border-t border-border pt-3">
             <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
-              <PublicFacet
+              <FacetPicker
                 label="Tipo"
                 options={QTYPES}
                 selected={tipo.map((value) => typeLabels.get(value) ?? value)}
@@ -537,7 +446,7 @@ function BancoPublico() {
                 }
                 onClear={() => setFacet("tipo", [])}
               />
-              <PublicFacet
+              <FacetPicker
                 label="Instituição"
                 options={metaValues("institution")}
                 selected={banca}
@@ -545,7 +454,7 @@ function BancoPublico() {
                 onChange={(value) => toggleField("banca", value)}
                 onClear={() => setFacet("banca", [])}
               />
-              <PublicFacet
+              <FacetPicker
                 label="Ano"
                 options={metaValues("ano").reverse()}
                 selected={ano}

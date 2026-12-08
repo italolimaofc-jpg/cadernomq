@@ -50,10 +50,10 @@ const dateInPtBr = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZo
 
 function SummaryBadges({ summary }: { summary: Summary }) {
   return (
-    <span className="flex min-w-0 flex-wrap gap-1.5">
-      <span className="max-w-full whitespace-normal break-words rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">{summary.area}</span>
-      <span className="max-w-full whitespace-normal break-words rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">{summary.subject}</span>
-      <span className="rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">{summary.is_public ? "Público" : "Privado"}</span>
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      <span>{summary.area}</span>
+      {summary.subject !== summary.area && <span>· {summary.subject}</span>}
+      <span className="tag">{summary.is_public ? "Público" : "Privado"}</span>
     </span>
   );
 }
@@ -73,12 +73,12 @@ function SummaryRow({
     <button
       type="button"
       id={`resumo-card-${summary.id}`}
-      className="flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-md p-3 text-left transition-colors hover:bg-muted"
+      className="flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-md px-2 py-3.5 text-start transition-colors hover:bg-muted sm:px-3"
       onClick={onOpen}
     >
-      <FileText aria-hidden="true" className="mt-0.5 size-[18px] shrink-0 text-info-text" />
+      <FileText aria-hidden="true" className="mt-1 size-[18px] shrink-0 text-muted-foreground" />
       <span className="grid min-w-0 flex-1 gap-1.5">
-        <span className="break-words font-display text-lg font-semibold">{summary.title}</span>
+        <span className="break-words font-display text-xl font-semibold">{summary.title}</span>
         <SummaryBadges summary={summary} />
         <span className="line-clamp-2 break-words text-sm text-muted-foreground">{preview || "Sem prévia de texto."}</span>
         <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
@@ -352,23 +352,26 @@ function AreaEstudo() {
   ];
 
   return (
-    <div className="min-w-0 space-y-5">
-      <h1 ref={heading} tabIndex={-1} className="page-title">Área de Estudo</h1>
+    <div className="mx-auto min-w-0 max-w-5xl space-y-5">
+      <header className="border-b border-border pb-4">
+        <h1 ref={heading} tabIndex={-1} className="study-title">Área de Estudo</h1>
+        <p className="mt-2 text-muted-foreground">Estude o mesmo assunto com resumos, flashcards e questões.</p>
+      </header>
 
       <Tabs
         value={tab}
         onValueChange={(value) => setSearch({ tab: tabs.find((item) => item.key === value)?.key })}
         className="min-w-0 space-y-4"
       >
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <div className="grid min-w-0 grid-cols-2 gap-2 sm:max-w-2xl sm:gap-3" role="group" aria-label="Filtrar conteúdos por tema">
+            <label className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground">
               Área
               <select className={sel} value={search.area ?? ""} onChange={(e) => setSearch({ area: e.target.value || undefined, subject: undefined })}>
                 <option value="">Todas as áreas</option>
                 {areas.map((a) => <option key={a} value={a}>{a}</option>)}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            <label className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground">
               Assunto
               <select className={sel} value={search.subject ?? ""} onChange={(e) => setSearch({ subject: e.target.value || undefined })}>
                 <option value="">Todos os assuntos</option>
@@ -377,9 +380,9 @@ function AreaEstudo() {
             </label>
           </div>
 
-            <TabsList aria-label="Tríade do conhecimento">
+            <TabsList aria-label="Conteúdos de estudo" className="grid w-full grid-cols-3 overflow-visible sm:flex">
               {tabs.map((item) => (
-                <TabsTrigger key={item.key} value={item.key}>
+                <TabsTrigger key={item.key} value={item.key} className="min-w-0 px-2 sm:px-4">
                   {item.label}
                 </TabsTrigger>
               ))}
@@ -392,7 +395,8 @@ function AreaEstudo() {
         )}
 
       {(!loading || summaries.length > 0) && tab === "resumo" && (
-        <TabsContent value="resumo" className="min-w-0 space-y-4">
+        <TabsContent value="resumo" className="min-w-0 space-y-3">
+          <h2 className="study-section-title">Resumos</h2>
           <div className="flex flex-wrap items-end justify-between gap-2">
             <label className="block w-full max-w-sm text-sm text-muted-foreground">
               Buscar resumo
@@ -419,7 +423,7 @@ function AreaEstudo() {
           </p>
           {zipStatus && <p role="status" className="status-panel">{zipStatus}</p>}
           {localDraft && (
-            <section aria-label="Rascunho neste navegador" className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-2 p-3">
+            <section aria-label="Rascunho neste navegador" className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card p-3">
               <div className="min-w-0">
                 <p className="break-words text-sm font-medium">{localDraft.fields.title.trim() || "Resumo sem título"}</p>
                 <p className="text-xs text-muted-foreground">Rascunho guardado só neste navegador.</p>
@@ -429,11 +433,11 @@ function AreaEstudo() {
           )}
                   {visibleSummaries.length ? (
                       <ul
-                        className="paper-card divide-y divide-border"
+                        className="divide-y divide-border border-y border-border"
                         aria-label="Resumos encontrados"
                       >
                         {visibleSummaries.map((summary) => (
-                          <li key={summary.id} className="flex min-w-0 items-start gap-1 p-1">
+                          <li key={summary.id} className="flex min-w-0 items-start gap-1 py-1">
                             <SummaryRow
                               summary={summary}
                               own={summary.user_id === userId}
@@ -444,7 +448,7 @@ function AreaEstudo() {
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className="shrink-0"
+                                  className="size-11 shrink-0"
                                   aria-label={`Ações para ${summary.title}`}
                                   title="Ações do resumo"
                                 >
@@ -500,21 +504,22 @@ function AreaEstudo() {
       )}
 
       {!loading && tab === "flashcards" && (
-          <TabsContent value="flashcards" className="space-y-3">
+          <TabsContent value="flashcards" className="min-w-0 space-y-3">
+            <h2 className="study-section-title">Baralhos do tema</h2>
             {visibleDecks.length === 0 ? (
-            <div className="paper-card space-y-3 p-4 text-sm text-muted-foreground">
+            <div className="space-y-3 border-t border-border py-4 text-sm text-muted-foreground">
               <p>Você ainda não tem baralhos {search.subject ? `de ${search.subject}` : search.area ? `de ${search.area}` : ""}.</p>
               <Link to="/flashcards/novo" className="chip inline-flex min-h-10 items-center">Criar baralho</Link>
             </div>
           ) : (
             visibleDecks.map((d) => (
-              <div key={d.id} className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-3 p-4">
+              <div key={d.id} className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border py-3">
                 <div className="min-w-0">
                   <p className="break-words font-semibold">{d.name}</p>
                   <p className="text-xs text-muted-foreground">{d.area} · {d.subject}</p>
                   {d.description && <p className="mt-1 text-sm text-muted-foreground">{d.description}</p>}
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex min-w-0 flex-wrap gap-2">
                   <Link to="/flashcards/$deckId" params={{ deckId: d.id }} className="chip inline-flex min-h-10 items-center">Abrir</Link>
                   <Link to="/flashcards/estudar/$deckId" params={{ deckId: d.id }} className="btn-primary inline-flex min-h-10 items-center">Iniciar estudo</Link>
                 </div>
@@ -525,8 +530,9 @@ function AreaEstudo() {
         )}
 
       {!loading && tab === "questoes" && (
-          <TabsContent value="questoes" className="paper-card space-y-3 p-4">
-          <p className="text-sm text-muted-foreground">
+          <TabsContent value="questoes" className="min-w-0 space-y-3">
+          <h2 className="study-section-title">Questões do tema</h2>
+          <p className="text-muted-foreground">
             {publicCount !== null
               ? `${publicCount.toLocaleString("pt-BR")} questões no Banco Público para este filtro.`
               : "Escolha uma área ou assunto para abrir as questões correspondentes."}

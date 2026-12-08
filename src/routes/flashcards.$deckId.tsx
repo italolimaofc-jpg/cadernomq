@@ -60,26 +60,26 @@ function DeckPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="min-w-0 space-y-5">
+      <header className="space-y-3 border-b border-border pb-4">
         <div>
-          <p className="text-sm"><Link to="/flashcards" className="text-muted-foreground hover:text-foreground">← Flashcards</Link></p>
-          <h1 className="page-title">{deck.name}</h1>
+          <p className="text-sm"><Link to="/flashcards" className="quiet-action ps-0 underline underline-offset-4">← Flashcards</Link></p>
+          <h1 className="study-title">{deck.name}</h1>
           {deck.description && <p className="mt-1 text-sm text-muted-foreground">{deck.description}</p>}
           <p className="mt-1 text-xs text-muted-foreground">{deck.area} · {deck.subject} · criado em {new Date(deck.created_at).toLocaleDateString("pt-BR")}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Link to="/flashcards/estudar/$deckId" params={{ deckId }} className="btn-primary">Estudar{dueN ? ` (${dueN})` : ""}</Link>
-          <button type="button" className="chip" onClick={() => setEditingDeck((v) => !v)}>Editar</button>
-          <button type="button" className="chip" onClick={() => duplicateDeck(deck.id).then(() => toast.success("Baralho duplicado"), (e) => toast.error(e.message))}>Duplicar</button>
-          <button type="button" className="chip" onClick={() => updateDeck(deck.id, { is_public: !deck.is_public }).then(() => toast.success(deck.is_public ? "Baralho agora é privado" : "Baralho publicado na Comunidade"), (e) => toast.error(e.message))}>{deck.is_public ? "Tornar privado" : "Publicar na Comunidade"}</button>
-          <button type="button" className="chip" onClick={() => downloadDeckJson(deck.name, deckCards)}>Exportar JSON</button>
-          <button type="button" className="chip" onClick={removeDeck}>Excluir</button>
+          <button type="button" className="quiet-action" aria-expanded={editingDeck} onClick={() => setEditingDeck((v) => !v)}>Editar</button>
+          <button type="button" className="quiet-action" onClick={() => duplicateDeck(deck.id).then(() => toast.success("Baralho duplicado"), (e) => toast.error(e.message))}>Duplicar</button>
+          <button type="button" className="quiet-action" onClick={() => updateDeck(deck.id, { is_public: !deck.is_public }).then(() => toast.success(deck.is_public ? "Baralho agora é privado" : "Baralho publicado na Comunidade"), (e) => toast.error(e.message))}>{deck.is_public ? "Tornar privado" : "Publicar na Comunidade"}</button>
+          <button type="button" className="quiet-action" onClick={() => downloadDeckJson(deck.name, deckCards)}>Exportar JSON</button>
+          <button type="button" className="quiet-action text-destructive" onClick={removeDeck}>Excluir</button>
         </div>
-      </div>
+      </header>
 
-      <div className="paper-card p-4">
-        <div className="flex items-center justify-between text-sm">
+      <div className="border-b border-border pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
           <span className="text-muted-foreground">Progresso de aprendizagem</span>
           <span>{dominados}/{deckCards.length} dominados</span>
         </div>
@@ -87,27 +87,28 @@ function DeckPage() {
       </div>
 
       {editingDeck && (
-        <div className="paper-card space-y-3 p-6">
-          <p className="font-display text-2xl">Editar baralho</p>
+        <div className="paper-card space-y-3 p-4 sm:p-6">
+          <h2 className="study-section-title">Editar baralho</h2>
           {(["name", "description", "area", "subject"] as const).map((f) => (
             <label key={f} className="block">
-              <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">{{ name: "Nome", description: "Descrição", area: "Disciplina", subject: "Assunto" }[f]}</span>
-              <input className="tag-input w-full" defaultValue={deck[f] ?? ""} onChange={(e) => updateDeck(deck.id, { [f]: e.target.value })} />
+              <span className="mb-1 block text-sm text-muted-foreground">{{ name: "Nome", description: "Descrição", area: "Disciplina", subject: "Assunto" }[f]}</span>
+              <input className="field" defaultValue={deck[f] ?? ""} onChange={(e) => updateDeck(deck.id, { [f]: e.target.value })} />
             </label>
           ))}
           <button type="button" className="chip" onClick={() => setEditingDeck(false)}>Concluir</button>
         </div>
       )}
 
+      <h2 className="study-section-title">Cartões</h2>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-primary" onClick={() => setAdding((v) => !v)}>Adicionar cartão</button>
-        <button type="button" className="chip" onClick={() => setShowImport((v) => !v)}>Importar JSON</button>
-        <input className="tag-input ml-auto" placeholder="Pesquisar cartões…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <button type="button" className="chip min-h-11" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>Adicionar cartão</button>
+        <button type="button" className="chip min-h-11" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>Importar JSON</button>
+        <input className="field flex-1 basis-52 text-sm" aria-label="Pesquisar cartões" placeholder="Pesquisar cartões…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
       {showImport && <DeckImporter decks={decks.filter((d) => d.id !== deckId)} onImport={async (id, name, drafts) => { await addCards(id ?? deckId, drafts, "json"); }} />}
       {adding && (
-        <div className="paper-card p-6">
+        <div className="paper-card p-4 sm:p-6">
           <FlashcardEditor
             initial={{ front: "", back: "", area: deck.area, subject: deck.subject, tags: [], difficulty: null }}
             onSave={async (c) => { await addCards(deckId, [c]); toast.success("Cartão adicionado"); setAdding(false); }}
@@ -116,9 +117,9 @@ function DeckPage() {
         </div>
       )}
 
-      <ul className="space-y-2">
+      <ul className="divide-y divide-border border-y border-border">
         {filtered.map((c) => (
-          <li key={c.id} className="paper-card p-4">
+          <li key={c.id} className="min-w-0 py-3">
             {editingCard === c.id ? (
               <FlashcardEditor
                 initial={{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: c.image, image_side: c.image_side }}
@@ -130,8 +131,8 @@ function DeckPage() {
             )}
           </li>
         ))}
-        {filtered.length === 0 && <p className="text-sm text-muted-foreground">Nenhum cartão {search ? "encontrado" : "neste baralho ainda"}.</p>}
-      </ul>
+        </ul>
+      {filtered.length === 0 && <p className="text-sm text-muted-foreground">Nenhum cartão {search ? "encontrado" : "neste baralho ainda"}.</p>}
     </div>
   );
 }
@@ -140,7 +141,7 @@ function CardRow({ card, onEdit, onDuplicate, onDelete }: { card: Flashcard; onE
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" className="block w-full text-left" onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="block min-h-11 w-full rounded-sm text-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <p className="font-medium">{card.front}</p>
         <p className="mt-1 text-xs text-muted-foreground">
           {card.area} · {card.subject}
@@ -152,7 +153,7 @@ function CardRow({ card, onEdit, onDuplicate, onDelete }: { card: Flashcard; onE
       {open && (
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-sm text-muted-foreground">{card.back}</p>
-          {card.image && <img src={card.image} alt="" className="mt-2 max-h-48 rounded" />}
+          {card.image && <img src={card.image} alt="" loading="lazy" className="mt-2 max-h-48 rounded" />}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="chip" onClick={onEdit}>Editar</button>
             <button type="button" className="chip" onClick={onDuplicate}>Duplicar</button>
