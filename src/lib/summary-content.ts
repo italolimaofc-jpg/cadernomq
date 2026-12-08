@@ -13,7 +13,7 @@ const schema: typeof defaultSchema = {
   tagNames: [...(defaultSchema.tagNames ?? []), "u", "s", "mark", "label", "input", "aside", "figure", "figcaption"],
   attributes: {
     ...defaultSchema.attributes,
-    p: ["style"], h1: ["style"], h2: ["style"], h3: ["style"],
+    p: ["style", ["dataSummaryImageCaption", "true"]], h1: ["style"], h2: ["style"], h3: ["style"],
     ul: ["dataType"], li: ["dataType", "dataChecked"],
     input: [["type", "checkbox"], "checked", "disabled"],
     aside: [["dataSummaryCallout", "true"]],

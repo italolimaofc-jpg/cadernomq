@@ -177,30 +177,41 @@ export async function importSummaryZip(file: File, options: Options): Promise<Im
   const heading = body.children.find((node): node is Element => node.type === "element" && node.tagName === "h1");
   const title = ((titleNode && plain(titleNode).trim()) || (heading && plain(heading).trim()) || file.name.replace(/\.zip$/i, "")).slice(0, 180);
 
-  // Normalize ordinary captions to editor paragraphs. Rich image nodes already
-  // represent source captions; keep those separately from the descriptive text.
+  // Associate plain descriptive captions with one figure; rich captions keep
+  // their formatting in an ordinary paragraph. Source links remain separate.
   const imageSource = new WeakMap<Element, string>();
+  const imageCaption = new WeakMap<Element, string>();
   function normalize(node: Element) {
     const out: Element["children"] = [];
     for (const child of node.children) {
       if (child.type !== "element") { out.push(child); continue; }
       if (["script", "style", "iframe", "object", "embed", "template", "svg", "math"].includes(child.tagName)) continue;
       if (child.tagName === "figure") {
+        normalize(child);
         const images = collectImages(child);
         const caption = child.children.find((x): x is Element => x.type === "element" && x.tagName === "figcaption");
-        const link = caption?.children.find((x): x is Element => x.type === "element" && x.tagName === "a");
-        const sourceOnly = caption && link && plain(caption).trim().replace(/^Fonte\s*:\s*/i, "") === plain(link).trim()
-          && /^Fonte\s*:/i.test(plain(caption).trim());
+        const descriptive = caption?.children.find((x): x is Element =>
+          x.type === "element" && x.tagName === "p" && x.properties["dataSummaryImageCaption"] === "true");
+        const sourceChildren = caption?.children.filter(x => x !== descriptive) ?? [];
+        const link = sourceChildren.find((x): x is Element => x.type === "element" && x.tagName === "a");
+        const sourceText = plain(element("figcaption", sourceChildren)).trim();
+        const sourceOnly = !!link && /^Fonte\s*:/i.test(sourceText)
+          && sourceText.replace(/^Fonte\s*:\s*/i, "") === plain(link).trim();
         if (sourceOnly && link) {
           const source = summaryImageSource(attr(link, "href"));
           if (source) for (const img of images) imageSource.set(img, source);
         }
+        const plainCaption = caption && !sourceOnly && !/^Fonte\s*:/i.test(sourceText)
+          && caption.children.every(x => x.type === "text") ? plain(caption) : undefined;
+        const description = descriptive ? plain(descriptive) : plainCaption;
+        const single = images.length === 1 ? images[0] : undefined;
+        if (single && description?.trim()) imageCaption.set(single, description.trim());
         if (child.properties["dataSummaryImageWidth"] !== undefined) {
           for (const img of images) img.properties["dataSummaryImageWidth"] = child.properties["dataSummaryImageWidth"];
         }
-        normalize(child);
         out.push(...child.children.filter(x => x.type !== "element" || x.tagName !== "figcaption"));
-        if (caption && !(sourceOnly && images.length && imageSource.has(images[0]!)) && plain(caption).trim()) {
+        if (caption && !(single && imageCaption.has(single))
+          && !(sourceOnly && images.length && imageSource.has(images[0]!)) && plain(caption).trim()) {
           out.push(element("p", caption.children));
         }
       } else {
@@ -258,17 +269,23 @@ export async function importSummaryZip(file: File, options: Options): Promise<Im
       const path = pathFor(child);
       const src = (path && uploaded.get(path)) || summaryImageUrl(original);
       const alt = attr(child, "alt");
+      const caption = imageCaption.get(child);
       if (!src) {
         missing++;
         const hint = alt || (path && path.split("/").pop()) || `figura ${missing}`;
-        return element("span", [words(`[Imagem pendente: ${hint.slice(0, 150)}]`)]);
+        const placeholder = element("span", [words(`[Imagem pendente: ${hint.slice(0, 150)}]`)]);
+        return caption ? element("div", [placeholder, element("p", [words(caption)])]) : placeholder;
       }
       placed++;
       const img = element("img", [], { src, alt, ...(attr(child, "title") ? { title: attr(child, "title") } : {}) });
       const source = imageSource.get(child);
       const width = child.properties["dataSummaryImageWidth"];
-      if (!source && width === undefined) return img;
-      return element("figure", [img, ...(source ? [element("figcaption", [words("Fonte: "), element("a", [words(source)], { href: source })])] : [])], {
+      if (!source && !caption && width === undefined) return img;
+      const captionChildren = [
+        ...(caption ? [element("p", [words(caption)], { dataSummaryImageCaption: "true" })] : []),
+        ...(source ? [words("Fonte: "), element("a", [words(source)], { href: source })] : []),
+      ];
+      return element("figure", [img, ...(captionChildren.length ? [element("figcaption", captionChildren)] : [])], {
         dataSummaryImage: "true",
         ...(width === undefined ? {} : { dataSummaryImageWidth: width }),
       });
