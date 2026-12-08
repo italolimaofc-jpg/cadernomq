@@ -18,7 +18,7 @@ const admin = "10000000-1000-1000-1000-000000000001";
 const reader = "10000000-1000-1000-1000-000000000002";
 const question = "20000000-2000-2000-2000-000000000001";
 
-it("executa só tags após 0016 e permite ativar as padronizações depois", async () => {
+it("executa tags e sua migração de disparo após 0016 e permite ativar as padronizações depois", async () => {
   const root = await mkdtemp(join(tmpdir(), "tags-release-"));
   const db = new PGlite({ extensions: { pg_trgm } });
   try {
@@ -41,20 +41,26 @@ it("executa só tags após 0016 e permite ativar as padronizações depois", asy
     const journal = join(folder, "meta", "_journal.json");
     await cp(migrations, folder, { recursive: true });
     const release = JSON.parse(await readFile(journal, "utf8"));
-    const base = release.entries.filter((e: { tag: string }) => !e.tag.startsWith("0018_"));
-    const tags = release.entries.at(-1);
+    const base = release.entries.slice(0, 17);
+    const [tags, trigger] = release.entries.slice(17);
     expect(base.map((e: { idx: number }) => e.idx)).toEqual(
       Array.from({ length: 17 }, (_, index) => index),
     );
     expect(base.at(-1).tag).toBe("0016_community_decks_duplicates");
     expect(tags).toMatchObject({ idx: 17, tag: "0018_public_question_tags", when: 1796446046403 });
-    expect(release.entries).toHaveLength(18);
+    expect(trigger).toMatchObject({ idx: 18, tag: "0018_trigger_0018_queue", when: 1796602277916 });
+    expect(release.entries).toHaveLength(19);
 
     const snapshot16 = JSON.parse(await readFile(join(folder, "meta", "0016_snapshot.json"), "utf8"));
     const snapshotName = `${String(tags.idx).padStart(4, "0")}_snapshot.json`;
     const tagsSnapshot = JSON.parse(await readFile(join(folder, "meta", snapshotName), "utf8"));
     expect(tagsSnapshot.prevId).toBe(snapshot16.id);
-    await expect(readFile(join(folder, "meta", "0018_snapshot.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    const triggerSnapshot = JSON.parse(await readFile(join(folder, "meta", "0018_snapshot.json"), "utf8"));
+    expect(triggerSnapshot.id).not.toBe(tagsSnapshot.id);
+    expect(triggerSnapshot).toEqual({ ...tagsSnapshot, id: triggerSnapshot.id, prevId: tagsSnapshot.id });
+    const triggerHash = createHash("sha256")
+      .update(await readFile(join(folder, trigger.tag + ".sql")))
+      .digest("hex");
     const tagsHash = createHash("sha256")
       .update(await readFile(join(folder, tags.tag + ".sql")))
       .digest("hex");
@@ -97,13 +103,23 @@ it("executa só tags após 0016 e permite ativar as padronizações depois", asy
     );
     const before = (await stored()).rows;
 
-    await writeFile(journal, JSON.stringify(release));
+    await writeFile(journal, JSON.stringify({ ...release, entries: [...base, tags] }));
     await migrate(runner, { migrationsFolder: folder });
     await migrate(runner, { migrationsFolder: folder });
     const afterTags = (await history()).rows;
     expect(afterTags.slice(0, -1)).toEqual(initialHistory);
     expect(Number(afterTags.at(-1)?.created_at)).toBe(tags.when);
     expect(afterTags.at(-1)?.hash).toBe(tagsHash);
+    expect((await stored()).rows).toEqual(before);
+
+    await writeFile(journal, JSON.stringify(release));
+    await migrate(runner, { migrationsFolder: folder });
+    await migrate(runner, { migrationsFolder: folder });
+    const afterTrigger = (await history()).rows;
+    expect(afterTrigger.slice(0, -1)).toEqual(afterTags);
+    expect(afterTrigger).toHaveLength(afterTags.length + 1);
+    expect(Number(afterTrigger.at(-1)?.created_at)).toBe(trigger.when);
+    expect(afterTrigger.at(-1)?.hash).toBe(triggerHash);
     expect((await stored()).rows).toEqual(before);
     const notYet = await db.query(
       "SELECT to_regclass('public.public_subject_normalization_log') IS NULL AS assuntos_pendentes, " +
@@ -134,17 +150,17 @@ it("executa só tags após 0016 e permite ativar as padronizações depois", asy
       ["0017_standardize_public_subjects", "0020_standardize_public_subjects"],
       ["0019_standardize_public_institutions", "0021_standardize_public_institutions"],
     ];
-    // New timestamps ensure the deferred SQL is not skipped after the tags release.
+    // New timestamps ensure the deferred SQL is not skipped after the full tags release, including the trigger.
     for (const [i, [archived, tag]] of restored.entries()) {
       await cp(join(deferred, archived + ".sql"), join(folder, tag + ".sql"));
-      release.entries.push({ ...tags, idx: tags.idx + 1 + i, when: tags.when + 1 + i, tag });
+      release.entries.push({ ...tags, idx: trigger.idx + 1 + i, when: trigger.when + 1 + i, tag });
     }
     await writeFile(journal, JSON.stringify(release));
     await migrate(runner, { migrationsFolder: folder });
     await migrate(runner, { migrationsFolder: folder });
     const finalHistory = (await history()).rows;
-    expect(finalHistory.slice(0, afterTags.length)).toEqual(afterTags);
-    expect(finalHistory).toHaveLength(afterTags.length + 2);
+    expect(finalHistory.slice(0, afterTrigger.length)).toEqual(afterTrigger);
+    expect(finalHistory).toHaveLength(afterTrigger.length + 2);
     expect((await db.query(
       "SELECT subject,instituicao,tags,statement,answer FROM public.public_questions WHERE id=$1",
       [question],
