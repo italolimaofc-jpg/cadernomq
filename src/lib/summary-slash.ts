@@ -1,5 +1,7 @@
-import { Node, type Editor } from "@tiptap/react";
+import { Node, ReactNodeViewRenderer, type Editor } from "@tiptap/react";
 import { TextSelection, type EditorState } from "@tiptap/pm/state";
+import { summaryCalloutColor, summaryCalloutTitle } from "./summary-callout";
+import { SummaryCalloutView } from "./summary-callout-view";
 
 export const SUMMARY_SLASH_COMMANDS = [
   { id: "imagem", label: "Imagem por link", hint: "Insere uma figura por endereço HTTPS" },
@@ -33,7 +35,30 @@ export const SummaryCallout = Node.create({
   content: "block+",
   defining: true,
   parseHTML() { return [{ tag: 'aside[data-summary-callout="true"]' }]; },
-  renderHTML() { return ["aside", { "data-summary-callout": "true" }, 0]; },
+  addAttributes() {
+    return {
+      title: {
+        default: "",
+        parseHTML: element => summaryCalloutTitle(element.getAttribute("data-callout-title")),
+        renderHTML: attrs => {
+          const title = summaryCalloutTitle(attrs["title"]);
+          return title ? { "data-callout-title": title } : {};
+        },
+      },
+      color: {
+        default: "padrao",
+        parseHTML: element => summaryCalloutColor(element.getAttribute("data-callout-color")),
+        renderHTML: attrs => {
+          const color = summaryCalloutColor(attrs["color"]);
+          return color === "padrao" ? {} : { "data-callout-color": color };
+        },
+      },
+    };
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["aside", { "data-summary-callout": "true", ...HTMLAttributes }, 0];
+  },
+  addNodeView() { return ReactNodeViewRenderer(SummaryCalloutView); },
 });
 
 export function applySummaryBlockCommand(

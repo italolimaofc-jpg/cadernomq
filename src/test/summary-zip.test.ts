@@ -36,7 +36,8 @@ it("monta títulos, tabelas e legendas e envia uma única cópia de uma figura r
   expect(content.body.textContent).toMatch(/Antes da primeira imagem[\s\S]+Legenda original[\s\S]+ItemValorA42[\s\S]+Imagem pendente: Figura 3[\s\S]+Texto final/);
   expect(content.querySelector('table td:last-child')?.textContent).toBe("42");
   expect([...content.images].map(img => [img.alt, img.getAttribute("src")])).toEqual([["Esquema", signed], ["Repetida", signed]]);
-  expect(content.querySelector("figure")?.getAttribute("data-summary-image-width")).toBe("45");
+  expect(content.querySelector("figure[data-summary-image-width]")?.getAttribute("data-summary-image-width")).toBe("45");
+  expect(content.querySelector("figure figcaption > p[data-summary-image-caption]")?.textContent).toBe("Legenda original");
   expect(content.querySelector("figcaption a")?.getAttribute("href")).toBe("https://acervo.example.org/original");
   expect(result.content).not.toMatch(/<script|onerror|não deve aparecer/);
   expect(result.content).not.toContain(`href="${signed}"`);
@@ -83,4 +84,20 @@ it("para sem iniciar outro envio ao sair ou trocar de conta", async () => {
   const upload = vi.fn(async () => { request.abort(); return signed; });
   await expect(importSummaryZip(file, { upload, signal: request.signal })).rejects.toMatchObject({ name: "AbortError" });
   expect(upload).toHaveBeenCalledOnce();
+});
+
+it("mantém legenda editável e fonte em campos separados ao importar uma figura do Caderno", async () => {
+  const file = await packageOf({
+    "resumo.html": `<figure data-summary-image="true"><img src="a.png" alt="Imagem de teste">
+      <figcaption><p data-summary-image-caption="true">Comparação com o exame anterior</p>
+        Fonte: <a href="https://acervo.example.org/original">Acervo</a></figcaption></figure>`,
+    "a.png": png,
+  });
+  const imported = await importSummaryZip(file, { upload: vi.fn().mockResolvedValue(signed) });
+  const content = new DOMParser().parseFromString(imported.content, "text/html");
+  expect(content.querySelector("figcaption p[data-summary-image-caption]")?.textContent).toBe("Comparação com o exame anterior");
+  expect(content.querySelector("figcaption > a")?.getAttribute("href")).toBe("https://acervo.example.org/original");
+  const missing = await importSummaryZip(file, { upload: vi.fn().mockRejectedValue(new Error("sem imagem")) });
+  expect(missing.content).toContain("Imagem pendente: Imagem de teste");
+  expect(missing.content).toContain("Comparação com o exame anterior");
 });

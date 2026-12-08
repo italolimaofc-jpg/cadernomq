@@ -7,16 +7,17 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeStringify from "rehype-stringify";
 import type { Root, Element } from "hast";
 import { summaryImageWidth } from "./summary-image-width";
+import { summaryCalloutColor, summaryCalloutTitle } from "./summary-callout";
 
 const schema: typeof defaultSchema = {
   ...defaultSchema,
   tagNames: [...(defaultSchema.tagNames ?? []), "u", "s", "mark", "label", "input", "aside", "figure", "figcaption"],
   attributes: {
     ...defaultSchema.attributes,
-    p: ["style"], h1: ["style"], h2: ["style"], h3: ["style"],
+    p: ["style", ["dataSummaryImageCaption", "true"]], h1: ["style"], h2: ["style"], h3: ["style"],
     ul: ["dataType"], li: ["dataType", "dataChecked"],
     input: [["type", "checkbox"], "checked", "disabled"],
-    aside: [["dataSummaryCallout", "true"]],
+    aside: [["dataSummaryCallout", "true"], "dataCalloutTitle", "dataCalloutColor"],
     figure: [["dataSummaryImage", "true"], "dataSummaryImageWidth"],
     div: [...(defaultSchema.attributes?.["div"] ?? []), ["dataSummaryImageRow", "true"]],
     th: ["colSpan", "rowSpan"], td: ["colSpan", "rowSpan"],
@@ -33,6 +34,15 @@ function normalizeFormatting() {
           const alignment = /^\s*text-align:\s*(left|center|right);?\s*$/.exec(child.properties["style"]);
           if (alignment?.[1]) child.properties["style"] = `text-align: ${alignment[1]}`;
           else delete child.properties["style"];
+        }
+        if (child.tagName === "aside") {
+          const isCallout = child.properties["dataSummaryCallout"] === "true";
+          const title = isCallout ? summaryCalloutTitle(child.properties["dataCalloutTitle"]) : "";
+          const color = isCallout ? summaryCalloutColor(child.properties["dataCalloutColor"]) : "padrao";
+          if (title) child.properties["dataCalloutTitle"] = title;
+          else delete child.properties["dataCalloutTitle"];
+          if (color !== "padrao") child.properties["dataCalloutColor"] = color;
+          else delete child.properties["dataCalloutColor"];
         }
         if (child.tagName === "figure") {
           const width = child.properties["dataSummaryImage"] === "true"

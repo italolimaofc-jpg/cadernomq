@@ -100,3 +100,37 @@ it("insere a imagem no ponto da colagem sem tirar o cursor de onde o usuário co
   expect(imageIndex).toBeLessThan(paragraphs.findIndex(el => el.textContent === "Final"));
   expect(window.getSelection()?.anchorNode?.textContent).toBe("Final");
 });
+
+it("edita e remove uma legenda sem alterar a fonte ou o tamanho", async () => {
+  const changed = vi.fn();
+  const original = `<figure data-summary-image="true" data-summary-image-width="45">
+    <img src="${privateStorage}" alt="Placa">
+    <figcaption>Fonte: <a href="${long}">Acervo</a></figcaption>
+  </figure>`;
+  render(<RichSummaryEditor content={original} onChange={changed} onUploading={vi.fn()} />);
+  const editor = await screen.findByRole("textbox", { name: "Conteúdo do resumo" });
+  fireEvent.click(await screen.findByRole("button", { name: "Ajustar imagem: Placa" }));
+  const caption = screen.getByRole("textbox", { name: "Legenda da imagem" });
+  const description = "<script>texto literal</script>\nSegunda linha da legenda";
+  fireEvent.change(caption, { target: { value: description } });
+  expect(screen.getByRole("textbox", { name: "Legenda da imagem" })).toHaveValue(description);
+
+  const serialized = changed.mock.lastCall?.[0] as string;
+  const saved = new DOMParser().parseFromString(toSummaryHtml(serialized), "text/html");
+  expect(saved.querySelector("figure")?.getAttribute("data-summary-image-width")).toBe("45");
+  const figcaption = saved.querySelector("figcaption");
+  expect(figcaption?.firstElementChild?.textContent).toBe(description);
+  expect(figcaption?.querySelector(":scope > a")?.getAttribute("href")).toBe(long);
+  expect(figcaption?.querySelector("script")).toBeNull();
+  expect(editor.querySelector("figcaption a")).toHaveAttribute("href", long);
+
+  cleanup();
+  const onReopen = vi.fn();
+  render(<RichSummaryEditor content={serialized} onChange={onReopen} onUploading={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ajustar imagem: Placa" }));
+  const reopenedCaption = screen.getByRole("textbox", { name: "Legenda da imagem" });
+  expect(reopenedCaption).toHaveValue(description);
+  fireEvent.change(reopenedCaption, { target: { value: "" } });
+  expect(onReopen.mock.lastCall?.[0]).not.toContain("data-summary-image-caption");
+  expect(onReopen.mock.lastCall?.[0]).toContain("Fonte:");
+});

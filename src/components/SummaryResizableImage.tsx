@@ -9,7 +9,8 @@ import { combineSummaryImages, splitSummaryImages, summaryImageRowAction } from 
 import { MAX_SUMMARY_IMAGE_WIDTH, MIN_SUMMARY_IMAGE_WIDTH, summaryImageWidth } from "@/lib/summary-image-width";
 
 export function SummaryResizableImage({ node, editor, getPos, selected, updateAttributes }: NodeViewProps) {
-  const { src, alt, title, source: originalSource, widthPercent } = node.attrs;
+  const { src, alt, title, source: originalSource, widthPercent, caption } = node.attrs;
+  const captionText = typeof caption === "string" ? caption : "";
   const source = summaryImageSource(originalSource) ?? summaryImageSource(src);
   const width = summaryImageWidth(widthPercent);
   const controlId = useId();
@@ -59,6 +60,7 @@ export function SummaryResizableImage({ node, editor, getPos, selected, updateAt
           </button>
         ) : image}
         <figcaption>
+          {captionText.trim() && <p data-summary-image-caption="true">{captionText}</p>}
           Fonte: {source
             ? <a href={source} target="_blank" rel="noopener noreferrer" title={source}>{shortSummaryImageSource(source)}</a>
             : "não informada"}
@@ -104,6 +106,13 @@ export function SummaryResizableImage({ node, editor, getPos, selected, updateAt
               <Columns2 aria-hidden="true" /> {rowAction === "split" ? "Separar imagens" : "Lado a lado"}
             </Button>
           </div>
+          <label className="flex w-full min-w-0 flex-col gap-1 text-sm">
+            <span>Legenda da imagem</span>
+            <textarea rows={2} className="field min-w-0 w-full resize-y"
+              placeholder="Escreva uma legenda (opcional)"
+              value={captionText}
+              onChange={event => updateAttributes({ caption: event.currentTarget.value || null })} />
+          </label>
           {rowAction === null && (
             <p className="w-full text-xs text-muted-foreground">Coloque duas imagens seguidas, sem texto entre elas, para juntar.</p>
           )}
