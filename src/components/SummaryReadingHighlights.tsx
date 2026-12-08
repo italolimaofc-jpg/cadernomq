@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { Eraser, Highlighter, Trash2 } from "lucide-react";
 
 const palette = [
@@ -10,18 +11,46 @@ const palette = [
 type Color = (typeof palette)[number]["color"];
 type Span = { start: number; end: number };
 type Mark = Span & { color: Color };
+type Selection = Span & { x: number; y: number; below: boolean; dialog: HTMLElement | null };
 const nameFor = (color: Color) => `summary-session-${color}`;
 
-function getSelectionSpan(root: HTMLElement): Span | null {
+function getSelectedText(root: HTMLElement): Selection | null {
   const selection = root.ownerDocument.getSelection();
   if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
   const range = selection.getRangeAt(0);
   if (!root.contains(range.startContainer) || !root.contains(range.endContainer) || !range.toString().trim()) return null;
+  const closestButton = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest("button");
+  if (closestButton(range.startContainer) || closestButton(range.endContainer)) return null;
   const prefix = root.ownerDocument.createRange();
   prefix.selectNodeContents(root);
   prefix.setEnd(range.startContainer, range.startOffset);
   const start = prefix.toString().length;
-  return { start, end: start + range.toString().length };
+  // Work in dialog coordinates when the preview is transformed, and keep the menu
+  // outside its scrolling pane so it cannot be clipped by overflow.
+  const view = root.ownerDocument.defaultView;
+  const dialog = root.closest<HTMLElement>('[role="dialog"]');
+  const bounds = dialog?.getBoundingClientRect();
+  const left = bounds?.left ?? 0;
+  const right = bounds?.right ?? view?.innerWidth ?? 0;
+  const top = bounds?.top ?? 0;
+  let clipTop = Math.max(0, top);
+  let clipBottom = Math.min(bounds?.bottom ?? Infinity, view?.innerHeight ?? 0);
+  for (let el = root.parentElement; el && el !== dialog; el = el.parentElement) {
+    if (!/^(auto|scroll|hidden|clip)$/.test(view?.getComputedStyle(el).overflowY ?? "")) continue;
+    const clip = el.getBoundingClientRect();
+    clipTop = Math.max(clipTop, clip.top);
+    clipBottom = Math.min(clipBottom, clip.bottom);
+  }
+  const rect = Array.from(range.getClientRects()).find(line => line.bottom > clipTop && line.top < clipBottom);
+  if (!rect) return null;
+  const below = rect.top - top < 70;
+  const margin = Math.min(148, (right - left) / 2);
+  const x = Math.max(left + margin, Math.min(rect.left + rect.width / 2, right - margin));
+  return {
+    start, end: start + range.toString().length, below, dialog,
+    x: x - left - (dialog?.clientLeft ?? 0),
+    y: (below ? rect.bottom : Math.max(rect.top, clipTop)) - top - (dialog?.clientTop ?? 0),
+  };
 }
 
 /** Offsets are local to the rendered text. Never touch the HTML or the saved summary. */
@@ -84,7 +113,7 @@ export function SummaryReadingHighlights({ reader, fullWidth, children }: {
 }) {
   const toolbar = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(false);
-  const [selected, setSelected] = useState<Span | null>(null);
+  const [selected, setSelected] = useState<Selection | null>(null);
   const [marks, setMarks] = useState<Mark[]>([]);
 
   useEffect(() => {
@@ -94,67 +123,86 @@ export function SummaryReadingHighlights({ reader, fullWidth, children }: {
     const doc = root.ownerDocument;
     function trackSelection() {
       if (!root) return;
-      const span = getSelectionSpan(root);
+      const span = getSelectedText(root);
       if (!span && doc.getSelection()?.isCollapsed && toolbar.current?.contains(doc.activeElement)) return;
-      setSelected(old => old?.start === span?.start && old?.end === span?.end ? old : span);
+      setSelected(old =>
+        old?.start === span?.start && old?.end === span?.end &&
+        old?.x === span?.x && old?.y === span?.y && old?.below === span?.below && old?.dialog === span?.dialog ? old : span);
     }
+    const view = doc.defaultView;
+    trackSelection();
     doc.addEventListener("selectionchange", trackSelection);
-    return () => doc.removeEventListener("selectionchange", trackSelection);
-  }, [reader]);
+    doc.addEventListener("scroll", trackSelection, { capture: true, passive: true });
+    view?.addEventListener("resize", trackSelection);
+    return () => {
+      doc.removeEventListener("selectionchange", trackSelection);
+      doc.removeEventListener("scroll", trackSelection, true);
+      view?.removeEventListener("resize", trackSelection);
+    };
+  }, [reader, fullWidth]);
 
   useEffect(() => {
     if (available && reader.current && marks.length) return renderMarks(reader.current, marks);
     return undefined;
   }, [available, marks, reader]);
 
-  function apply(color?: Color) {
+  function dismiss() {
     const root = reader.current;
-    const span = root && (getSelectionSpan(root) ?? selected);
-    if (!span || !root) return;
-    setMarks(old => updateMarks(old, span, color));
+    const selection = root?.ownerDocument.getSelection();
+    if (selection?.anchorNode && root?.contains(selection.anchorNode)) selection.removeAllRanges();
     setSelected(null);
-    const selection = root.ownerDocument.getSelection();
-    if (selection?.anchorNode && root.contains(selection.anchorNode)) selection.removeAllRanges();
+  }
+
+  function apply(color?: Color) {
+    if (!selected) return;
+    setMarks(old => updateMarks(old, selected, color));
+    dismiss();
   }
 
   const canErase = !!selected && marks.some(mark =>
     mark.start < selected.end && mark.end > selected.start);
-  const button = "inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-disabled:opacity-40";
+  const action = "summary-highlight-action rounded-full hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
+
+  const menu = available && selected ? (
+    <div ref={toolbar} role="group" aria-label="Grifos temporários"
+      className="hl-menu summary-highlight-menu" data-below={selected.below}
+      style={{ left: selected.x, top: selected.y, position: selected.dialog ? "absolute" : "fixed" }}
+      onMouseDown={event => event.preventDefault()}>
+      <Highlighter size={14} aria-hidden="true" className="shrink-0" />
+      {palette.map(({ color, label }) => (
+        <button type="button" key={color} className={action} title={label}
+          aria-label={`Grifar em ${label.toLowerCase()}`} onClick={() => apply(color)}>
+          <span className="summary-session-swatch size-4 rounded-full border border-black/20" data-color={color} aria-hidden="true" />
+        </button>
+      ))}
+      {canErase && <button type="button" className={action} aria-label="Apagar grifo da seleção"
+        title="Apagar grifo da seleção" onClick={() => apply()}>
+        <Eraser size={16} aria-hidden="true" />
+      </button>}
+      {marks.length > 0 && <button type="button" className={action}
+        aria-label="Limpar todos os grifos" title="Limpar todos os grifos"
+        onClick={() => { setMarks([]); dismiss(); }}>
+        <Trash2 size={16} aria-hidden="true" />
+      </button>}
+    </div>
+  ) : null;
 
   return (
-    <div className={fullWidth ? "min-w-0" : "mx-auto min-w-0 max-w-3xl"}>
-      {available && (
-        <div className="sticky top-0 z-10 mb-4 rounded-lg border border-border bg-card p-1 text-card-foreground">
-          <div ref={toolbar} role="group" aria-label="Grifos temporários"
-            className="flex flex-wrap items-center gap-x-1"
-            onPointerDown={event => {
-              if (event.target instanceof Element && event.target.closest("button")) event.preventDefault();
-            }}>
-            <div className="flex min-w-0 flex-1 basis-36 items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
-              <Highlighter size={16} aria-hidden="true" className="shrink-0" />
-              <span>Selecione o texto e escolha uma cor. Os grifos somem ao fechar.</span>
-            </div>
-            <div className="flex max-w-full flex-wrap items-center">
-              {palette.map(({ color, label }) => (
-                <button type="button" key={color} className={button} title={label}
-                  aria-label={`Grifar em ${label.toLowerCase()}`} aria-disabled={!selected}
-                  onClick={() => { if (selected) apply(color); }}>
-                  <span className="summary-session-swatch size-5 rounded-full border border-black/20" data-color={color} aria-hidden="true" />
-                </button>
-              ))}
-              <button type="button" className={button} aria-label="Apagar grifo da seleção"
-                title="Apagar grifo da seleção" aria-disabled={!canErase} onClick={() => { if (canErase) apply(); }}>
-                <Eraser size={18} aria-hidden="true" />
-              </button>
-              <button type="button" className={button} aria-label="Limpar todos os grifos"
-                title="Limpar todos os grifos" aria-disabled={!marks.length} onClick={() => { if (marks.length) setMarks([]); }}>
-                <Trash2 size={18} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+    <div className={fullWidth ? "min-w-0" : "mx-auto min-w-0 max-w-3xl"}
+      onKeyDownCapture={event => {
+        if (event.key === "Escape" && selected) {
+          event.stopPropagation();
+          dismiss();
+        }
+      }}>
       {children}
+      {available && !selected && marks.length > 0 && (
+        <button type="button" className="summary-highlight-clear mt-2"
+          onClick={() => { setMarks([]); dismiss(); }}>
+          <Trash2 size={14} aria-hidden="true" /> Limpar todos os grifos
+        </button>
+      )}
+      {menu && selected?.dialog ? createPortal(menu, selected.dialog) : menu}
     </div>
   );
 }

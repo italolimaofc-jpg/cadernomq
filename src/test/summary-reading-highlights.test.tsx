@@ -23,11 +23,17 @@ function select(start: Node, a: number, end: Node, b: number) {
 beforeEach(() => {
   vi.stubGlobal("CSS", { highlights: registry });
   vi.stubGlobal("Highlight", Set);
+  // jsdom has no layout engine; provide a visible line rect for the floating menu.
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value: () => [{ left: 160, top: 160, width: 50, bottom: 180 }],
+  });
 });
 afterEach(() => {
   cleanup();
   window.getSelection()?.removeAllRanges();
   registry.clear();
+  Reflect.deleteProperty(Range.prototype, "getClientRects");
   vi.unstubAllGlobals();
 });
 
@@ -37,9 +43,11 @@ it("grifa com várias cores, preservando o HTML e a formatação do resumo", () 
   const original = prose.innerHTML;
   const first = prose.querySelector("p")!;
   const last = prose.querySelectorAll("p")[1]!.firstChild!;
-  expect(color("amarelo")).toHaveAttribute("aria-disabled", "true");
+  expect(screen.queryByRole("group", { name: "Grifos temporários" })).not.toBeInTheDocument();
   select(first.firstChild!, 0, first.querySelector("strong")!.firstChild!, 4);
+  expect(screen.getByRole("group", { name: "Grifos temporários" })).toHaveClass("hl-menu");
   fireEvent.click(color("amarelo"));
+  expect(screen.queryByRole("group", { name: "Grifos temporários" })).not.toBeInTheDocument();
   select(last, 0, last, 5);
   fireEvent.click(color("verde"));
   expect(texts("yellow")).toEqual(["alfa ", "beta"]);
@@ -70,7 +78,7 @@ it("ignora a seleção fora do resumo, preserva o grifo na tela cheia e descarta
   const word = screen.getByText("beta").firstChild!;
   const outside = screen.getByText("Texto de fora").firstChild!;
   select(outside, 0, outside, 4);
-  expect(color("azul")).toHaveAttribute("aria-disabled", "true");
+  expect(screen.queryByRole("group", { name: "Grifos temporários" })).not.toBeInTheDocument();
   select(word, 0, word, 4);
   fireEvent.click(color("azul"));
   rerender(reader(html, true));
@@ -90,4 +98,35 @@ it("mantém o leitor normal quando o navegador não suporta grifos temporários"
   render(<SummaryReader content={html} />);
   expect(screen.getByText("beta")).toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "Grifos temporários" })).not.toBeInTheDocument();
+});
+
+it("fecha o menu com Escape sem criar um grifo", () => {
+  render(<SummaryReader content={html} />);
+  const word = screen.getByText("beta").firstChild!;
+  select(word, 0, word, 4);
+  fireEvent.keyDown(color("amarelo"), { key: "Escape" });
+  expect(screen.queryByRole("group", { name: "Grifos temporários" })).not.toBeInTheDocument();
+  expect(registry.size).toBe(0);
+});
+
+it("mantém o menu dentro do diálogo, mas fora da área de rolagem", () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    x: 40, y: 40, left: 40, top: 40, right: 580, bottom: 540, width: 540, height: 500,
+    toJSON: () => ({}),
+  });
+  try {
+    render(<div role="dialog"><div data-testid="scroll" style={{ overflowY: "auto" }}>
+      <SummaryReader content={html} />
+    </div></div>);
+    const word = screen.getByText("beta").firstChild!;
+    select(word, 0, word, 4);
+    const menu = screen.getByRole("group", { name: "Grifos temporários" });
+    expect(menu.parentElement).toBe(screen.getByRole("dialog"));
+    expect(screen.getByTestId("scroll")).not.toContainElement(menu);
+    expect(menu.style.top).toBe("120px");
+    fireEvent.click(color("verde"));
+    expect(texts("green")).toEqual(["beta"]);
+  } finally {
+    vi.restoreAllMocks();
+  }
 });
