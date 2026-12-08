@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Target } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   type DashboardArea, type DashboardDay, type DashboardPerformance, type DashboardTopic,
@@ -28,7 +28,7 @@ function GroupOptions({ value, onChange, label }: {
 }) {
   return <div role="group" aria-label={label} className="flex flex-wrap gap-2">
     {(["area", "subject"] as const).map((mode) =>
-      <button key={mode} type="button" className={cn("chip min-h-10", mode === value && "chip-active")}
+      <button key={mode} type="button" className="study-toggle"
         aria-pressed={mode === value} onClick={() => onChange(mode)}>
         {mode === "area" ? "Por área" : "Por assunto"}
       </button>,
@@ -56,13 +56,12 @@ export function DashboardPriorities({ bank, pending, pendingState, stats, statsS
     <section aria-labelledby="dashboard-priority" className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-primary-text"><Target className="size-4" aria-hidden="true" /> Foco</p>
-          <h2 id="dashboard-priority" className="font-display text-2xl">Prioridades de estudo</h2>
+          <h2 id="dashboard-priority" className="study-section-title">Prioridades de estudo</h2>
         </div>
         <GroupOptions label="Agrupar prioridades" value={mode} onChange={setMode} />
       </div>
-      <div className="grid min-w-0 gap-3 lg:grid-cols-2">
-        <article className="paper-card min-w-0 space-y-3 p-4 sm:p-5">
+      <div className="grid min-w-0 md:grid-cols-2 md:gap-x-6 lg:grid-cols-1">
+        <article className="min-w-0 space-y-2 border-t border-border py-4">
           <div>
             <h3 className="font-semibold">Mais pendências</h3>
             <p className="text-sm text-muted-foreground">Fila atual de revisão, independentemente do período.</p>
@@ -85,7 +84,7 @@ export function DashboardPriorities({ bank, pending, pendingState, stats, statsS
                   ))}
                 </ol>}
         </article>
-        <article className="paper-card min-w-0 space-y-3 p-4 sm:p-5">
+        <article className="min-w-0 space-y-2 border-t border-border py-4">
           <div>
             <h3 className="font-semibold">Menor aproveitamento</h3>
             <p className="text-sm text-muted-foreground">No período selecionado, com pelo menos {MIN_SAMPLE} respostas.</p>
@@ -143,24 +142,24 @@ export function DashboardPerformanceView({ stats, tagRows }: { stats: DashboardP
   const chart = useMemo(() => dayChart(stats.days), [stats.days]);
   const accuracy = pct(stats.right, stats.total);
 
-  if (!stats.total) return <div className="paper-card p-5 text-sm text-muted-foreground">Nenhuma resposta registrada neste período e banco.</div>;
+  if (!stats.total) return <div className="border-t border-border py-4 text-sm text-muted-foreground">Nenhuma resposta registrada neste período e banco.</div>;
 
   return <div className="space-y-3">
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-x-5 gap-y-3 border-y border-border py-4 sm:grid-cols-4">
       {([
         ["Respostas", count(stats.total), ""],
         ["Acertos", count(stats.right), "text-success"],
         ["Erros", count(stats.wrong), "text-destructive"],
         ["Aproveitamento", accuracy === null ? "—" : `${accuracy}%`, ""],
       ] as const).map(([label, value, tone]) => (
-        <div key={label} className="paper-card min-w-0 p-3 sm:p-4">
-          <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className={cn("mt-1 font-display text-2xl tabular-nums", tone)}>{value}</dd>
+        <div key={label} className="min-w-0">
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className={cn("mt-0.5 font-display text-2xl tabular-nums sm:text-3xl", tone)}>{value}</dd>
         </div>
       ))}
     </dl>
 
-    <article className="paper-card min-w-0 space-y-3 p-3 sm:p-5">
+    <article className="min-w-0 space-y-2 py-3">
       <h3 className="font-semibold">Volume e aproveitamento</h3>
       <p className="text-sm text-muted-foreground">Barras: respostas. Linha: percentual de acertos. Só aparecem datas com atividade.</p>
       <div className="h-56 min-w-0 sm:h-64" aria-hidden="true">
@@ -178,7 +177,7 @@ export function DashboardPerformanceView({ stats, tagRows }: { stats: DashboardP
       </div>
       <details className="text-sm text-muted-foreground">
         <summary className="min-h-10 cursor-pointer py-2">Ver dados do gráfico</summary>
-        <ul className="max-h-44 space-y-1 overflow-y-auto">
+        <ul className="space-y-1">
           {chart.map((r) => (
             <li key={r.date}>{shortDate(r.date)}: {count(r.total)} respostas · {r.accuracy}% de acerto</li>
           ))}
@@ -186,12 +185,12 @@ export function DashboardPerformanceView({ stats, tagRows }: { stats: DashboardP
       </details>
     </article>
 
-    <article className="paper-card min-w-0 space-y-3 p-4 sm:p-5">
+    <article className="min-w-0 space-y-2 border-t border-border py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Desempenho por tema</h3>
         <div role="group" aria-label="Agrupar detalhamento" className="flex flex-wrap gap-2">
           {(["area", "subject", ...(tagRows ? ["tags"] as const : [])] as const).map(mode => (
-            <button key={mode} type="button" aria-pressed={mode === group} className={cn("chip min-h-10", mode === group && "chip-active")}
+            <button key={mode} type="button" aria-pressed={mode === group} className="study-toggle"
               onClick={() => { setGroup(mode); setExpanded(false); }}>
               {mode === "area" ? "Por área" : mode === "subject" ? "Por assunto" : "Por etiqueta"}
             </button>

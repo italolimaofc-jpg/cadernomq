@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, type Question, type Result } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -28,6 +28,8 @@ export function QuestionCard({
   highlights,
   onHighlights,
   reportable,
+  publicMetadata,
+  publicActions,
 }: {
   q: Question;
   index: number;
@@ -44,6 +46,8 @@ export function QuestionCard({
   highlights?: string[];
   onHighlights?: (h: string[]) => void;
   reportable?: boolean;
+  publicMetadata?: ReactNode;
+  publicActions?: ReactNode;
 }) {
   const hl = highlights ?? [];
   const [card, setCard] = useState(false);
@@ -79,52 +83,74 @@ export function QuestionCard({
   const g = done ? grade(q, selected) : null;
 
   return (
-    <article ref={ref} className="paper-card min-w-0 p-4 sm:p-6">
-      <header className="mb-4 flex flex-wrap items-center gap-2">
-        {onSelect && (
-          <label className="grid size-11 cursor-pointer place-items-center">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              aria-label="Selecionar questão"
-              checked={!!checked}
-              onChange={(e) => onSelect(e.target.checked)}
-            />
-          </label>
-        )}
-        <span className="mr-1 font-display text-xl tabular-nums" aria-label={`Questão ${index}`}>
-          {String(index).padStart(2, "0")}
-        </span>
-        <span className="tag">{q.area}</span>
-        {q.subject !== q.area && <span className="tag">{q.subject}</span>}
-        <span className="tag">{type}</span>
-        {q.difficulty && <span className={cn("tag", "diff-" + q.difficulty.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase())}>{q.difficulty}</span>}
-        {((hl.length > 0 && onHighlights) || onEdit) && (
-          <div className="ml-auto flex">
-            {hl.length > 0 && onHighlights && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Limpar marcações"
-                title="Limpar marcações"
-                onClick={() => onHighlights([])}
-              >
-                <Eraser />
-              </Button>
-            )}
-            {onEdit && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Editar questão"
-                title="Editar questão"
-                onClick={onEdit}
-              >
-                <Pencil />
-              </Button>
-            )}
-          </div>
-        )}
+    <article
+      ref={ref}
+      className={cn(
+        "paper-card min-w-0 p-4 sm:p-6",
+        publicMetadata !== undefined && "public-question",
+      )}
+    >
+      <header className={cn("mb-4", publicMetadata !== undefined && "question-header")}>
+        <div className="flex flex-wrap items-center gap-2">
+          {onSelect && (
+            <label className="grid size-11 cursor-pointer place-items-center">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                aria-label="Selecionar questão"
+                checked={!!checked}
+                onChange={(e) => onSelect(e.target.checked)}
+              />
+            </label>
+          )}
+          <span className="mr-1 font-display text-xl tabular-nums" aria-label={`Questão ${index}`}>
+            {String(index).padStart(2, "0")}
+          </span>
+          <span className="tag">{q.area}</span>
+          {q.subject !== q.area && <span className="tag">{q.subject}</span>}
+          <span className="tag">{type}</span>
+          {q.difficulty && (
+            <span
+              className={cn(
+                "tag",
+                "diff-" +
+                  q.difficulty
+                    .normalize("NFD")
+                    .replace(/[^a-z]/gi, "")
+                    .toLowerCase(),
+              )}
+            >
+              {q.difficulty}
+            </span>
+          )}
+          {((hl.length > 0 && onHighlights) || onEdit) && (
+            <div className="ml-auto flex">
+              {hl.length > 0 && onHighlights && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Limpar marcações"
+                  title="Limpar marcações"
+                  onClick={() => onHighlights([])}
+                >
+                  <Eraser />
+                </Button>
+              )}
+              {onEdit && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Editar questão"
+                  title="Editar questão"
+                  onClick={onEdit}
+                >
+                  <Pencil />
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+        {publicMetadata && <div className="mt-2">{publicMetadata}</div>}
       </header>
       <HighlightZone hl={hl} onChange={(h) => onHighlights?.(h)}>
         <div className="reading whitespace-pre-line">
@@ -207,6 +233,7 @@ export function QuestionCard({
       {attempt?.hist?.length ? <History h={attempt.hist} /> : null}
       {onTags && <TagEditor tags={tags ?? []} onTags={onTags} />}
       {onNote && <NoteBox note={note ?? ""} onNote={onNote} />}
+      {publicActions}
       <div className="mt-4 flex flex-wrap items-center gap-1 border-t border-border pt-2">
         {!card && (
           <button className="quiet-action" onClick={() => setCard(true)}>

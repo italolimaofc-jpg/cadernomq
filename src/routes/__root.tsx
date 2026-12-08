@@ -5,12 +5,10 @@ import {
   Globe,
   GraduationCap,
   Library,
-  TriangleAlert,
-  Layers,
-  Target,
   Plus,
   Ellipsis,
   BookOpenCheck,
+  LayoutDashboard,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -183,12 +181,13 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <NativeRuntime />
+      <a href="#conteudo" className="skip-link">
+        Ir para o conteúdo
+      </a>
       <header className="topbar-shell">
         <nav className="topbar mx-auto max-w-7xl px-4 lg:px-6" aria-label="Navegação do Caderno">
-          <Link to="/" className="flex min-w-0 items-center gap-2 font-display text-xl">
-            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-brand-wine text-primary-text">
-              <BookOpen className="size-[18px]" aria-hidden="true" />
-            </span>
+          <Link to="/" className="caderno-wordmark">
+            <BookOpen className="size-5 shrink-0 text-primary-text" aria-hidden="true" />
             <span>
               Caderno<span className="text-primary-text">.</span>
             </span>
@@ -196,65 +195,60 @@ function RootComponent() {
           {session && (
             <>
               <div className="topbar-tabs">
-                <Link to="/banco-publico" className="nav-link">Banco Público</Link>
-                <Link to="/" className="nav-link" activeOptions={{ exact: true }}>Meu Banco</Link>
-                <Link to="/erros" className="nav-link">Revisar erros</Link>
-                <Link to="/simulado" className="nav-link desktop-secondary">
-                  Simulado
-                </Link>
-                <Link to="/flashcards" className="nav-link">Flashcards</Link>
-                <Link to="/area-estudo" className="nav-link desktop-secondary">
-                  Área de Estudo
-                </Link>
-                <Link to="/comunidade" className="nav-link desktop-secondary">
-                  Comunidade
-                </Link>
-                <Link to="/painel" className="nav-link desktop-wide">
+                <Link to="/painel" className="nav-link">
                   Painel
                 </Link>
-                {session.user.email?.toLowerCase() === OWNER_EMAIL && (
-                  <Link to="/admins" className="nav-link desktop-wide">
-                    Admins
-                  </Link>
-                )}
+                <Link to="/banco-publico" className="nav-link">
+                  Banco Público
+                </Link>
+                <Link to="/" className="nav-link" activeOptions={{ exact: true }}>
+                  Meu Banco
+                </Link>
+                <Link to="/area-estudo" className="nav-link">
+                  Área de Estudo
+                </Link>
               </div>
-              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      className="topbar-overflow hidden md:inline-flex"
+                      size="sm"
+                      className="min-h-11 px-2"
                       aria-label="Mais destinos"
-                      title="Mais destinos"
                     >
-                      <Ellipsis />
+                      <Ellipsis aria-hidden="true" /> Mais
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem asChild className="min-[1100px]:hidden">
+                  <DropdownMenuContent align="end" className="w-52">
+                    <DropdownMenuItem asChild>
+                      <Link to="/erros">Revisar erros</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
                       <Link to="/simulado">Simulado</Link>
                     </DropdownMenuItem>
-                    <DropdownMenuItem asChild className="min-[1100px]:hidden">
-                      <Link to="/area-estudo">Área de Estudo</Link>
+                    <DropdownMenuItem asChild>
+                      <Link to="/flashcards">Flashcards</Link>
                     </DropdownMenuItem>
-                    <DropdownMenuItem asChild className="min-[1100px]:hidden">
+                    <DropdownMenuItem asChild>
                       <Link to="/comunidade">Comunidade</Link>
                     </DropdownMenuItem>
-                    <DropdownMenuItem asChild className="min-[1280px]:hidden">
-                      <Link to="/painel">Painel</Link>
-                    </DropdownMenuItem>
                     {session.user.email?.toLowerCase() === OWNER_EMAIL && (
-                      <DropdownMenuItem asChild className="min-[1280px]:hidden">
+                      <DropdownMenuItem asChild>
                         <Link to="/admins">Admins</Link>
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <Button asChild size="sm" className="shrink-0">
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="size-11 shrink-0 px-0 lg:w-auto lg:px-3"
+                >
                   <Link to="/adicionar" aria-label="Adicionar questão">
                     <Plus />
-                    <span>Adicionar</span>
+                    <span className="hidden lg:inline">Adicionar</span>
                   </Link>
                 </Button>
                 <Button
@@ -272,7 +266,8 @@ function RootComponent() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label="Menu da conta"
+                      className="min-h-11 px-2"
+                      aria-label={displayName || session.user.email ? `Menu da conta de ${displayName ?? session.user.email}` : "Menu da conta"}
                       title="Menu da conta"
                     >
                       <CircleUser />
@@ -282,30 +277,28 @@ function RootComponent() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
-                    <DropdownMenuItem asChild className="md:hidden">
-                      <Link to="/painel">Painel</Link>
-                    </DropdownMenuItem>
-                    {session.user.email?.toLowerCase() === OWNER_EMAIL && (
-                      <DropdownMenuItem asChild className="md:hidden">
-                        <Link to="/admins">Admins</Link>
-                      </DropdownMenuItem>
-                    )}
                     {isAdmin && (
                       <DropdownMenuItem asChild className="cursor-pointer rounded-lg px-3 py-2.5">
                         <Link to="/relatos">Erros reportados</Link>
                       </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem asChild className="cursor-pointer rounded-lg px-3 py-2.5">
-                      <Link to="/comunidade">Comunidade</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem className="cursor-pointer rounded-lg px-3 py-2.5" onSelect={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}>
+                    <DropdownMenuItem
+                      className="cursor-pointer rounded-lg px-3 py-2.5"
+                      onSelect={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}
+                    >
                       Guia do Usuário / Tutorial
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem className="cursor-pointer rounded-lg px-3 py-2.5" onSelect={() => void switchAccount()}>
+                    <DropdownMenuItem
+                      className="cursor-pointer rounded-lg px-3 py-2.5"
+                      onSelect={() => void switchAccount()}
+                    >
                       Trocar conta
                     </DropdownMenuItem>
-                    <DropdownMenuItem className="cursor-pointer rounded-lg px-3 py-2.5" onSelect={() => void signOut()}>
+                    <DropdownMenuItem
+                      className="cursor-pointer rounded-lg px-3 py-2.5"
+                      onSelect={() => void signOut()}
+                    >
                       Sair
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -315,21 +308,45 @@ function RootComponent() {
           )}
         </nav>
       </header>
+      {session && (
+        <nav className="bottom-nav" aria-label="Navegação principal">
+          <Link to="/painel" className="bn-item">
+            <LayoutDashboard aria-hidden="true" />
+            <span>Painel</span>
+          </Link>
+          <Link to="/banco-publico" className="bn-item" aria-label="Banco Público">
+            <Globe aria-hidden="true" />
+            <span>Público</span>
+          </Link>
+          <Link to="/" className="bn-item" activeOptions={{ exact: true }}>
+            <Library aria-hidden="true" />
+            <span>Meu Banco</span>
+          </Link>
+          <Link to="/area-estudo" className="bn-item" aria-label="Área de Estudo">
+            <GraduationCap aria-hidden="true" />
+            <span>Estudo</span>
+          </Link>
+        </nav>
+      )}
       <main
+        id="conteudo"
+        tabIndex={-1}
         data-session={session ? "" : undefined}
         className={`app-container mx-auto px-4 pb-12 lg:px-6 ${session && wide ? "max-w-7xl" : "max-w-3xl"}`}
       >
-        {session && (
-          <nav className="bottom-nav" aria-label="Navegação principal">
-            <Link to="/banco-publico" className="bn-item"><Globe /><span>Público</span></Link>
-            <Link to="/" className="bn-item" activeOptions={{ exact: true }}><Library /><span>Meu Banco</span></Link>
-            <Link to="/erros" className="bn-item"><TriangleAlert /><span>Erros</span></Link>
-            <Link to="/flashcards" className="bn-item"><Layers /><span>Flashcards</span></Link>
-            <Link to="/area-estudo" className="bn-item"><GraduationCap /><span>Estudo</span></Link>
-            <Link to="/simulado" className="bn-item"><Target /><span>Simulado</span></Link>
-          </nav>
+        {isCallback ? (
+          <Outlet />
+        ) : !ready ? (
+          <p className="py-16 text-center text-muted-foreground">Carregando…</p>
+        ) : session ? (
+          <>
+            <ReturnToApp />
+            <TutorialDialog />
+            <Outlet />
+          </>
+        ) : (
+          <AuthForm />
         )}
-        {isCallback ? <Outlet /> : !ready ? <p className="py-16 text-center text-muted-foreground">Carregando…</p> : session ? <><ReturnToApp /><TutorialDialog /><Outlet /></> : <AuthForm />}
       </main>
       <Toaster richColors position="top-center" />
     </QueryClientProvider>

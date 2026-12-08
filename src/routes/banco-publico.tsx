@@ -1,9 +1,9 @@
 import { QTYPES, TIPO_DB, questionType } from "@/lib/store";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { SwipeList } from "@/components/SwipeList";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Pencil, Trash2, Shuffle } from "lucide-react";
+import { ChevronDown, Pencil, Search, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PAGE_SIZE, parsePublicSearch, type PublicFilters } from "@/lib/public-query";
 import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
@@ -11,8 +11,8 @@ import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
-import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
-import { FilterPanel } from "@/components/FilterPanel";
+import { normKey, QuestionCard } from "@/components/QuestionCard";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
@@ -20,7 +20,6 @@ import { QuestionToCard } from "@/components/QuestionToCard";
 import { DuplicateChecker } from "@/components/DuplicateChecker";
 import { PublicTagPicker } from "@/components/PublicTagPicker";
 import { MAX_PUBLIC_TAGS, publicTagKey } from "@/lib/public-tags";
-
 
 export const Route = createFileRoute("/banco-publico")({
   head: () => ({
@@ -49,14 +48,96 @@ const PSORTS = {
 
 const STATUS = ["Todas", "Não respondidas", "Respondidas", "Acertadas", "Erradas"] as const;
 
-function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+type FacetField = "area" | "subject" | "banca" | "tipo" | "ano";
+
+function PublicFacet({
+  label,
+  selected,
+  options,
+  counts,
+  onChange,
+  onClear,
+}: {
+  label: string;
+  selected: string[];
+  options: readonly string[];
+  counts?: Record<string, number>;
+  onChange: (value: string) => void;
+  onClear: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const term = normKey(query);
+  const uniqueOptions = new Map<string, string>();
+  for (const option of [...selected, ...options]) {
+    const key = normKey(option);
+    if (!uniqueOptions.has(key)) uniqueOptions.set(key, option);
+  }
+  const visible = [...uniqueOptions.entries()].filter(([key]) => key.includes(term));
+  const title = selected.length ? `${label} (${selected.length})` : label;
+
   return (
-    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-      {label}
-      <select className="rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground" value={value} onChange={(e) => onChange(e.target.value)}>
-        {["Todos", ...options].map((o) => <option key={o}>{o}</option>)}
-      </select>
-    </label>
+    <Popover
+      onOpenChange={(open) => {
+        if (!open) setQuery("");
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button variant="outline" className="min-h-11 w-full justify-between gap-2">
+          <span>{title}</span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        collisionPadding={12}
+        aria-label={label}
+        className="grid max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[var(--radix-popover-content-available-width)] gap-2 p-3"
+      >
+        <input
+          className="field"
+          type="search"
+          aria-label={`Buscar em ${label.toLowerCase()}`}
+          placeholder={`Buscar em ${label.toLowerCase()}…`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <div
+          className="max-h-60 min-h-0 overflow-y-auto overscroll-contain"
+          role="group"
+          aria-label={`Opções de ${label.toLowerCase()}`}
+        >
+          {visible.map(([, option]) => (
+            <label
+              key={option}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"
+            >
+              <input
+                type="checkbox"
+                checked={selected.includes(option)}
+                className="size-4 shrink-0 accent-primary"
+                onChange={() => onChange(option)}
+              />
+              <span className="min-w-0 flex-1 break-words">{option}</span>
+              {counts?.[option] !== undefined && (
+                <span className="shrink-0 text-muted-foreground">
+                  {counts[option].toLocaleString("pt-BR")}
+                </span>
+              )}
+            </label>
+          ))}
+          {visible.length === 0 && (
+            <p className="px-2 py-3 text-sm text-muted-foreground" role="status">
+              Nenhuma opção encontrada.
+            </p>
+          )}
+        </div>
+        {selected.length > 0 && (
+          <button type="button" className="quiet-action justify-self-start" onClick={onClear}>
+            Limpar seleção
+          </button>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -74,244 +155,652 @@ function BancoPublico() {
   const navigate = Route.useNavigate();
   const bank = usePublicBank(sp);
   const { questions, attempts, isAdmin } = bank;
-  const { area, subject, banca, tipo, ano, tags, status, sort, page } = sp;
-  const update = (patch: Partial<typeof sp>) => { setSel(new Set()); void navigate({ search: prev => ({ ...prev, ...patch, page: patch.page ?? 0 }) }); };
-  const toggleField = (field: 'area' | 'subject' | 'banca' | 'tipo' | 'ano', value: string) => {
+  const { area, subject, banca, tipo, ano, tags, status, sort, page, q } = sp;
+  const update = (patch: Partial<typeof sp>) => {
+    setSel(new Set());
+    void navigate({ search: (prev) => ({ ...prev, ...patch, page: patch.page ?? 0 }) });
+  };
+  const setFacet = (field: FacetField, values: string[]) => {
+    update({ [field]: values, ...(field === "area" ? { subject: [] } : {}) });
+  };
+  const toggleField = (field: FacetField, value: string) => {
     const values = sp[field];
-    const next = value === 'Todos' ? [] : values.includes(value) ? values.filter(x => x !== value) : [...values, value];
-    update({ [field]: next, ...(field === 'area' ? { subject: [] } : {}) });
+    setFacet(
+      field,
+      values.includes(value) ? values.filter((item) => item !== value) : [...values, value],
+    );
   };
   const selectedTagKeys = new Set(tags.map(publicTagKey));
   const toggleTag = (tag: string) => {
     const key = publicTagKey(tag);
-    if (selectedTagKeys.has(key)) update({ tags: tags.filter((value) => publicTagKey(value) !== key) });
+    if (selectedTagKeys.has(key))
+      update({ tags: tags.filter((value) => publicTagKey(value) !== key) });
     else if (tags.length < MAX_PUBLIC_TAGS) update({ tags: [...tags, tag] });
   };
   const [search, setSearch] = useState(sp.search);
+  const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => setSearch(sp.search), [sp.search]);
-  useEffect(() => { const timer = setTimeout(() => { if (search !== sp.search) void navigate({ search: prev => ({ ...prev, search, page: 0 }), replace: true }); }, 350); return () => clearTimeout(timer); }, [search, sp.search, navigate]);
-  const [groupBy, setGroupBy] = useState<'nenhum' | 'area' | 'assunto' | 'instituicao' | 'ano'>('nenhum');
-  const [editing, setEditing] = useState<PublicQuestion | 'new' | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (search !== sp.search)
+        void navigate({ search: (prev) => ({ ...prev, search, page: 0 }), replace: true });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search, sp.search, navigate]);
+  const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "instituicao" | "ano">(
+    "nenhum",
+  );
+  const [editing, setEditing] = useState<PublicQuestion | "new" | null>(null);
   const [round, setRound] = useState(0);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const filtersKey = JSON.stringify(sp);
   const list = questions;
-    const PAGE = PAGE_SIZE;
-  const pages = Math.max(1, Math.ceil(bank.total / PAGE));
+  const pages = Math.max(1, Math.ceil(bank.total / PAGE_SIZE));
   const cur = Math.min(page, pages - 1);
   const paged = questions;
-  useEffect(() => { if (bank.ready && !bank.isFetching && page >= pages) void navigate({ search: prev => ({ ...prev, page: pages - 1 }), replace: true }); }, [bank.ready, bank.isFetching, page, pages, navigate]);
-  const handleShuffle = () => { setGroupBy('nenhum'); update({ sort: 'random', seed: crypto.randomUUID() }); };
-  const go = (p: number) => { update({ page: Math.min(Math.max(p, 0), pages - 1) }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const metaValues = (kind: string) => [...new Set(bank.meta.filter(m => m.kind === kind && (kind !== 'subject' || !area.length || area.includes(m.parent))).map(m => m.value))].sort();
+  useEffect(() => {
+    if (bank.ready && !bank.isFetching && page >= pages)
+      void navigate({ search: (prev) => ({ ...prev, page: pages - 1 }), replace: true });
+  }, [bank.ready, bank.isFetching, page, pages, navigate]);
+  const handleShuffle = () => {
+    setGroupBy("nenhum");
+    update({ sort: "random", seed: crypto.randomUUID() });
+  };
+  const go = (p: number) => {
+    update({ page: Math.min(Math.max(p, 0), pages - 1) });
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  };
+  const metaValues = (kind: string) =>
+    [
+      ...new Set(
+        bank.meta
+          .filter(
+            (m) =>
+              m.kind === kind && (kind !== "subject" || !area.length || area.includes(m.parent)),
+          )
+          .map((m) => m.value),
+      ),
+    ].sort();
   const metaCounts = (kind: string): Record<string, number> => {
     const out: Record<string, number> = {};
     for (const m of bank.meta) {
       if (m.kind !== kind) continue;
-      if (kind === 'subject' && area.length && !area.includes(m.parent)) continue;
+      if (kind === "subject" && area.length && !area.includes(m.parent)) continue;
       out[m.value] = (out[m.value] ?? 0) + Number(m.n);
     }
     return out;
   };
-  const pager = pages > 1 && <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-    <Button variant="outline" size="sm" disabled={cur === 0 || bank.isFetching} onClick={() => go(cur - 1)}>← Anterior</Button>
-    <label className="flex items-center gap-2">Página <input aria-label="Página" type="number" min={1} max={pages} value={cur + 1} className="tag-input w-20" onChange={e => go(Number(e.target.value) - 1)} /> de {pages}</label>
-    <Button variant="outline" size="sm" disabled={cur >= pages - 1 || bank.isFetching} onClick={() => go(cur + 1)}>Próxima →</Button>
-    <span className="text-muted-foreground">{bank.total.toLocaleString('pt-BR')} questões</span>
-  </div>;
+  const pager = pages > 1 && (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-2 text-sm">
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={cur === 0 || bank.isFetching}
+        onClick={() => go(cur - 1)}
+      >
+        ← Anterior
+      </Button>
+      <label className="flex items-center gap-2">
+        Página{" "}
+        <input
+          aria-label="Página"
+          type="number"
+          min={1}
+          max={pages}
+          value={cur + 1}
+          className="tag-input w-20"
+          onChange={(e) => go(Number(e.target.value) - 1)}
+        />{" "}
+        de {pages}
+      </label>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={cur >= pages - 1 || bank.isFetching}
+        onClick={() => go(cur + 1)}
+      >
+        Próxima →
+      </Button>
+    </div>
+  );
 
   const groups = useMemo(() => {
     if (groupBy === "nenhum") return [["Todas", paged]] as [string, typeof paged][];
     const m = new Map<string, typeof paged>();
     paged.forEach((q) => {
-      const k = groupBy === "area" ? q.area : groupBy === "assunto" ? q.subject : groupBy === "instituicao" ? (q.instituicao ?? "Sem instituição") : (q.ano ? String(q.ano) : "Sem ano");
+      const k =
+        groupBy === "area"
+          ? q.area
+          : groupBy === "assunto"
+            ? q.subject
+            : groupBy === "instituicao"
+              ? (q.instituicao ?? "Sem instituição")
+              : q.ano
+                ? String(q.ano)
+                : "Sem ano";
       m.set(k, [...(m.get(k) ?? []), q]);
     });
-    return [...m.entries()].sort((a, b) => groupBy === "ano" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0]));
+    return [...m.entries()].sort((a, b) =>
+      groupBy === "ano" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0]),
+    );
   }, [paged, groupBy]);
 
   const right = bank.stats?.right ?? 0;
   const done = bank.stats?.done ?? 0;
 
+  const typeLabels = new Map<string, string>(QTYPES.map((label) => [TIPO_DB[label], label]));
+  const activeFilters = [
+    ...area.map((value) => ({
+      key: `area:${value}`,
+      label: "Área",
+      value,
+      remove: () => toggleField("area", value),
+    })),
+    ...subject.map((value) => ({
+      key: `subject:${value}`,
+      label: "Assunto",
+      value,
+      remove: () => toggleField("subject", value),
+    })),
+    ...banca.map((value) => ({
+      key: `banca:${value}`,
+      label: "Instituição",
+      value,
+      remove: () => toggleField("banca", value),
+    })),
+    ...tipo.map((value) => ({
+      key: `tipo:${value}`,
+      label: "Tipo",
+      value: typeLabels.get(value) ?? value,
+      remove: () => toggleField("tipo", value),
+    })),
+    ...ano.map((value) => ({
+      key: `ano:${value}`,
+      label: "Ano",
+      value,
+      remove: () => toggleField("ano", value),
+    })),
+    ...tags.map((value) => ({
+      key: `tag:${publicTagKey(value)}`,
+      label: "Tag",
+      value,
+      remove: () => toggleTag(value),
+    })),
+    ...(status !== STATUS[0]
+      ? [
+          {
+            key: "status",
+            label: "Situação",
+            value: status === "review" ? "Em revisão" : status,
+            remove: () => update({ status: STATUS[0] }),
+          },
+        ]
+      : []),
+    ...(q
+      ? [
+          {
+            key: "q",
+            label: "Questão",
+            value: "Questão específica",
+            remove: () => update({ q: "" }),
+          },
+        ]
+      : []),
+  ];
+  const moreFilters =
+    banca.length + tipo.length + ano.length + tags.length + Number(status !== STATUS[0]);
+  const clearFilters = () => {
+    searchInput.current?.focus();
+    setSearch("");
+    update({
+      search: "",
+      area: [],
+      subject: [],
+      banca: [],
+      tipo: [],
+      ano: [],
+      tags: [],
+      status: STATUS[0],
+      q: "",
+    });
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">Banco Público</h1>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {isAdmin && <button className="btn-primary" onClick={() => setEditing("new")}>Adicionar questão</button>}
-          {isAdmin && <DuplicateChecker onDone={() => setRound((r) => r + 1)} />}
-          {done > 0 && <button className="chip" onClick={() => { if (confirm("Apagar todo o seu progresso no banco público?")) { void bank.reset(); setRound((r) => r + 1); } }}>Resetar progresso</button>}
-        </div>
-      </div>
-
-      <dl className="paper-card grid grid-cols-3 divide-x divide-border py-3 tabular-nums">
-        {[
-          ["Questões", bank.stats?.total ?? bank.total],
-          ["Respondidas", done],
-          ["Acertos", right],
-        ].map(([label, value]) => (
-          <div key={label} className="min-w-0 px-3 sm:px-4">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="mt-1 font-display text-xl">
-              {typeof value === "number" ? value.toLocaleString("pt-BR") : value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      {isAdmin && <JsonImporter publicTags title="Importar JSON no Banco Público" existing={questions} onImport={async (items) => { await bank.saveMany(items.map((q) => ({ ...q, images: q.images ?? [] }))); }} />}
-      {editing === "new" && <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />}
-
-      <FilterPanel className="paper-card grid gap-3 p-4" active={area.length + tipo.length + subject.length + banca.length + ano.length + tags.length + (status !== STATUS[0] ? 1 : 0)}
-        top={
-          <label className="block text-sm text-muted-foreground">
-            Buscar questões
-            <input
-              className="field mt-1 block"
-              placeholder="Buscar no enunciado…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </label>
-        }
-      >
-        <div>
-          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Área</p>
-          <SubjectFilter subjects={metaValues("area")} multi={area} counts={metaCounts("area")} onChange={(v) => { toggleField("area", v); }} />
-        </div>
-        <div>
-          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Tipo</p>
-          <SubjectFilter subjects={QTYPES} multi={tipo.map(t => Object.entries(TIPO_DB).find(([, v]) => v === t)?.[0] ?? t)} onChange={v => toggleField("tipo", TIPO_DB[v as keyof typeof TIPO_DB] ?? v)} />
-        </div>
-        <div>
-          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Assunto</p>
-          <SubjectFilter subjects={metaValues("subject")} multi={subject} counts={metaCounts("subject")} onChange={v => toggleField("subject", v)} />
-        </div>
-        <div>
-          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Instituição</p>
-          <SubjectFilter subjects={metaValues("institution")} multi={banca} counts={metaCounts("institution")} onChange={v => toggleField("banca", v)} />
-        </div>
-        <div>
-          <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Ano</p>
-          <SubjectFilter subjects={metaValues("ano").reverse()} multi={ano} counts={metaCounts("ano")} onChange={v => toggleField("ano", v)} />
-        </div>
-        <PublicTagPicker tags={tags} onChange={(tags) => update({ tags })} areas={area} subjects={subject} />
-        <div className="flex flex-wrap gap-2">
-          {STATUS.map((s) => <button key={s} className={cn("chip", status === s && "chip-active")} onClick={() => update({ status: s })}>{s}</button>)}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Agrupar:</span>
-          {(["nenhum", "area", "assunto", "instituicao", "ano"] as const).map((g) => (
-            <button key={g} onClick={() => setGroupBy(g)} className={cn("chip", groupBy === g && "chip-active")}>
-              {g === "nenhum" ? "Sem grupos" : g === "area" ? "Por área" : g === "assunto" ? "Por assunto" : g === "instituicao" ? "Por instituição" : "Por ano"}
-            </button>
+    <div className="mx-auto w-full max-w-4xl space-y-5 pb-4 sm:space-y-7">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+        <h1 className="study-title">Banco Público</h1>
+        <dl className="flex gap-5 text-sm tabular-nums sm:gap-6">
+          {([
+            ["Questões", bank.stats?.total ?? bank.total],
+            ["Respondidas", done],
+            ["Acertos", right],
+          ] as const).map(([label, value]) => (
+            <div key={label} className="flex flex-wrap items-baseline gap-x-1.5">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="font-medium">{value.toLocaleString("pt-BR")}</dd>
+            </div>
           ))}
-        </div>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Ordenar:</span>
-          <select className="chip bg-background" value={sort} onChange={(e) => { if (e.target.value === 'random') handleShuffle(); else update({ sort: e.target.value as keyof typeof PSORTS }); }}>
-            {Object.entries(PSORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            <option value="random">Aleatória</option>
-          </select>
-        </label>
-      </FilterPanel>
-      <Button variant="outline" size="sm" onClick={handleShuffle} disabled={list.length < 2} aria-label="Embaralhar questões" title="Embaralhar questões"><Shuffle /><span>Embaralhar</span></Button>
+        </dl>
+      </header>
 
-      {isAdmin && sel.size > 0 && <PublicBulkBar ids={[...sel]} total={list.length} onAll={() => setSel(new Set(list.map((q) => q.id)))} onDone={() => setSel(new Set())} update={bank.updateMany} remove={bank.removeMany} />}
-
-      {bank.error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive bg-destructive-soft p-4 text-destructive"
-        >
-          <span>{bank.error.message}</span>
-          <Button variant="outline" onClick={() => void bank.retry()}>
-            Tentar novamente
-          </Button>
+      {(isAdmin || done > 0) && (
+        <div className="flex flex-wrap gap-2">
+          {isAdmin && (
+            <Button variant="outline" onClick={() => setEditing("new")}>
+              Adicionar questão
+            </Button>
+          )}
+          {isAdmin && <DuplicateChecker onDone={() => setRound((r) => r + 1)} />}
+          {done > 0 && (
+            <button
+              type="button"
+              className="quiet-action"
+              onClick={() => {
+                if (confirm("Apagar todo o seu progresso no banco público?")) {
+                  void bank.reset();
+                  setRound((r) => r + 1);
+                }
+              }}
+            >
+              Resetar progresso
+            </button>
+          )}
         </div>
       )}
-      {bank.isFetching && bank.ready && <p role="status" className="text-sm text-muted-foreground">Atualizando…</p>}
-      {!bank.ready && !bank.error && <p role="status" className="status-panel">Carregando questões…</p>}
-      {bank.ready && list.length === 0 && !bank.error && <p className="status-panel">Nenhuma questão encontrada.</p>}
-      {bank.ready && list.length > 0 && (() => {
-        let n = cur * PAGE;
-        return (
-          <>
-            {pager}
-            {groups.map(([name, qs]) => (
-              <details key={name} open className="group-section mx-auto max-w-3xl">
-                {groupBy !== "nenhum" && (
-                  <summary className="group-summary">
-                    <span className="font-display text-2xl">{name}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
-                    </span>
-                  </summary>
-                )}
-                <SwipeList className="mt-4 space-y-6" offset={n} grandTotal={bank.total} resetKey={`${cur}-${groupBy}-${sort}-${filtersKey}`} {...(groupBy === "nenhum" ? { page: cur, totalPages: pages, onNextPage: () => go(cur + 1), onPrevPage: () => go(cur - 1) } : {})}>
-                  {qs.map((q) => renderQuestion(q, ++n))}
-                </SwipeList>
-              </details>
-            ))}
-            {pager}
-          </>
-        );
-      })()}
+      {isAdmin && (
+        <details className="border-b border-border pb-2">
+          <summary className="min-h-11 cursor-pointer rounded-sm py-2 text-sm font-medium">
+            Importar JSON no Banco Público
+          </summary>
+          <JsonImporter
+            publicTags
+            title="Importar questões por JSON"
+            existing={questions}
+            onImport={async (items) => {
+              await bank.saveMany(items.map((q) => ({ ...q, images: q.images ?? [] })));
+            }}
+          />
+        </details>
+      )}
+      {editing === "new" && (
+        <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />
+      )}
+
+      <section
+        className="public-filters grid gap-3 border-b border-border pb-3"
+        aria-label="Busca e filtros"
+      >
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,auto)] sm:items-end">
+          <div className="min-w-0">
+            <label htmlFor="public-search" className="sr-only">
+              Buscar questões
+            </label>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute start-3 top-3.5 size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <input
+                id="public-search"
+                ref={searchInput}
+                className="field block ps-9 pe-12"
+                placeholder="Buscar no enunciado…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute end-0 top-0 size-11"
+                  aria-label="Limpar busca"
+                  onClick={() => {
+                    setSearch("");
+                    update({ search: "" });
+                    searchInput.current?.focus();
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:contents">
+            <PublicFacet
+              label="Área"
+              options={metaValues("area")}
+              selected={area}
+              counts={metaCounts("area")}
+              onChange={(value) => toggleField("area", value)}
+              onClear={() => setFacet("area", [])}
+            />
+            <PublicFacet
+              label="Assunto"
+              options={metaValues("subject")}
+              selected={subject}
+              counts={metaCounts("subject")}
+              onChange={(value) => toggleField("subject", value)}
+              onClear={() => setFacet("subject", [])}
+            />
+          </div>
+        </div>
+        {(activeFilters.length > 0 || search) && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <ul className="contents" aria-label="Filtros ativos">
+              {activeFilters.map(({ key, label, value, remove }) => (
+                <li key={key} className="max-w-full">
+                  <button
+                    type="button"
+                    className="chip chip-active inline-flex min-h-11 max-w-full items-center gap-2 text-start"
+                    onClick={(event) => {
+                      const next = event.currentTarget.parentElement?.nextElementSibling?.querySelector("button");
+                      (next ?? searchInput.current)?.focus();
+                      remove();
+                    }}
+                    aria-label={`Remover filtro ${label.toLowerCase()}: ${value}`}
+                  >
+                    <span className="min-w-0 break-words">{value}</span>
+                    <X className="size-4 shrink-0" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="quiet-action underline underline-offset-4"
+              onClick={clearFilters}
+            >
+              Limpar filtros
+            </button>
+          </div>
+        )}
+        <details className="group min-w-0">
+          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontal className="size-4" aria-hidden="true" /> Mais filtros
+            {moreFilters > 0 && ` (${moreFilters})`}
+            <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="grid min-w-0 gap-4 border-t border-border pt-3">
+            <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
+              <PublicFacet
+                label="Tipo"
+                options={QTYPES}
+                selected={tipo.map((value) => typeLabels.get(value) ?? value)}
+                onChange={(value) =>
+                  toggleField("tipo", TIPO_DB[value as keyof typeof TIPO_DB] ?? value)
+                }
+                onClear={() => setFacet("tipo", [])}
+              />
+              <PublicFacet
+                label="Instituição"
+                options={metaValues("institution")}
+                selected={banca}
+                counts={metaCounts("institution")}
+                onChange={(value) => toggleField("banca", value)}
+                onClear={() => setFacet("banca", [])}
+              />
+              <PublicFacet
+                label="Ano"
+                options={metaValues("ano").reverse()}
+                selected={ano}
+                counts={metaCounts("ano")}
+                onChange={(value) => toggleField("ano", value)}
+                onClear={() => setFacet("ano", [])}
+              />
+            </div>
+            <PublicTagPicker
+              tags={tags}
+              onChange={(tags) => update({ tags })}
+              areas={area}
+              subjects={subject}
+            />
+            <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+              Situação da resposta
+              <select
+                className="field"
+                value={status}
+                onChange={(e) => update({ status: e.target.value as PublicFilters["status"] })}
+              >
+                {STATUS.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+                {status === "review" && <option value="review">Em revisão</option>}
+              </select>
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <section className="min-w-0 space-y-4" aria-labelledby="public-results">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
+            <h2 id="public-results" className="study-section-title">
+              Questões
+            </h2>
+            {bank.ready && !bank.error && (
+              <p className="mt-1 text-sm text-muted-foreground" role="status">
+                {bank.isFetching
+                  ? "Atualizando…"
+                  : `${bank.total.toLocaleString("pt-BR")} ${bank.total === 1 ? "resultado" : "resultados"}`}
+              </p>
+            )}
+          </div>
+          <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:w-auto">
+            <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+              Ordenar
+              <select
+                className="field max-w-44 text-sm"
+                value={sort}
+                onChange={(e) => {
+                  if (e.target.value === "random") handleShuffle();
+                  else update({ sort: e.target.value as keyof typeof PSORTS });
+                }}
+              >
+                {Object.entries(PSORTS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+                <option value="random">Aleatória</option>
+              </select>
+            </label>
+            <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+              Agrupar
+              <select
+                className="field max-w-40 text-sm"
+                value={groupBy}
+                onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}
+              >
+                <option value="nenhum">Sem grupos</option>
+                <option value="area">Por área</option>
+                <option value="assunto">Por assunto</option>
+                <option value="instituicao">Por instituição</option>
+                <option value="ano">Por ano</option>
+              </select>
+            </label>
+            <Button
+              variant="ghost"
+              className="size-11 px-0 sm:w-auto sm:px-3"
+              onClick={handleShuffle}
+              disabled={list.length < 2}
+              aria-label="Embaralhar questões"
+              title="Embaralhar questões"
+            >
+              <Shuffle aria-hidden="true" />
+              <span className="hidden sm:inline">Embaralhar</span>
+            </Button>
+          </div>
+        </div>
+
+        {isAdmin && sel.size > 0 && (
+          <PublicBulkBar
+            ids={[...sel]}
+            total={list.length}
+            onAll={() => setSel(new Set(list.map((q) => q.id)))}
+            onDone={() => setSel(new Set())}
+            update={bank.updateMany}
+            remove={bank.removeMany}
+          />
+        )}
+
+        {bank.error && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive bg-destructive-soft p-4 text-destructive"
+          >
+            <span>{bank.error.message}</span>
+            <Button variant="outline" onClick={() => void bank.retry()}>
+              Tentar novamente
+            </Button>
+          </div>
+        )}
+        {!bank.ready && !bank.error && (
+          <p role="status" className="status-panel">
+            Carregando questões…
+          </p>
+        )}
+        {bank.ready && list.length === 0 && !bank.error && (
+          <p className="status-panel">Nenhuma questão encontrada.</p>
+        )}
+        {bank.ready &&
+          list.length > 0 &&
+          (() => {
+            let n = cur * PAGE_SIZE;
+            return (
+              <>
+                {pager && <div className="hidden md:block">{pager}</div>}
+                {groups.map(([name, qs]) => {
+                  const questionList = (
+                    <SwipeList
+                      className="space-y-5"
+                      offset={n}
+                      grandTotal={bank.total}
+                      resetKey={`${cur}-${groupBy}-${sort}-${filtersKey}`}
+                      {...(groupBy === "nenhum"
+                        ? {
+                            page: cur,
+                            totalPages: pages,
+                            onNextPage: () => go(cur + 1),
+                            onPrevPage: () => go(cur - 1),
+                          }
+                        : {})}
+                    >
+                      {qs.map((question) => renderQuestion(question, ++n))}
+                    </SwipeList>
+                  );
+                  return groupBy === "nenhum" ? (
+                    <div key={name}>{questionList}</div>
+                  ) : (
+                    <details key={name} open className="group-section space-y-3">
+                      <summary className="group-summary">
+                        <span className="font-display text-xl">{name}</span>
+                        <span className="text-sm text-muted-foreground">
+                          {qs.length} {qs.length === 1 ? "questão" : "questões"} ·{" "}
+                          {qs.filter((question) => attempts[question.id]?.correct).length} acertos
+                        </span>
+                      </summary>
+                      {questionList}
+                    </details>
+                  );
+                })}
+                {pager}
+              </>
+            );
+          })()}
+      </section>
     </div>
   );
 
   function renderQuestion(q: PublicQuestion, i: number) {
-        const a = attempts[q.id];
-        return (
-          <div key={q.id + round} className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {isAdmin && <input type="checkbox" aria-label="Selecionar questão" className="h-4 w-4 accent-primary" checked={sel.has(q.id)} onChange={(e) => setSel((p) => { const n = new Set(p); if (e.target.checked) n.add(q.id); else n.delete(q.id); return n; })} />}
-              {q.instituicao && <span className="tag">{q.instituicao}</span>}
-              {q.ano && <span className="tag">{q.ano}</span>}
-              {q.tags.map((tag) => {
-                const key = publicTagKey(tag);
-                const active = selectedTagKeys.has(key);
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={cn("chip max-w-full break-all text-left", active && "chip-active")}
-                    aria-pressed={active}
-                    disabled={!active && tags.length >= MAX_PUBLIC_TAGS}
-                    onClick={() => toggleTag(tag)}
-                  >
-                    {tag}
-                  </button>
-                );
+    const attempt = attempts[q.id];
+    const metadata = q.instituicao || q.ano ? (
+      <div className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+        {q.instituicao && <span>{q.instituicao}</span>}
+        {q.ano && <span>{q.ano}</span>}
+      </div>
+    ) : null;
+    const actions = (isAdmin || q.tags.length > 0 || attempt) ? (
+      <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-2 text-sm">
+        {isAdmin && (
+          <label className="grid size-11 cursor-pointer place-items-center">
+            <input
+              type="checkbox"
+              aria-label="Selecionar questão"
+              className="size-4 accent-primary"
+              checked={sel.has(q.id)}
+              onChange={(event) => setSel((previous) => {
+                const next = new Set(previous);
+                if (event.target.checked) next.add(q.id);
+                else next.delete(q.id);
+                return next;
               })}
-          {a && (
-            <span className={cn("tag", a.correct ? "text-success" : "text-destructive")}>
-              {a.correct ? "✓ Acertou" : "✗ Errou"}
-            </span>
-          )}
-          {a && (
+            />
+          </label>
+        )}
+        {q.tags.map((tag) => {
+          const key = publicTagKey(tag);
+          const active = selectedTagKeys.has(key);
+          return (
             <button
-              className="text-primary-text underline"
-              onClick={() => {
-                void bank.reset([q.id]);
-                setRound((r) => r + 1);
-              }}
+              key={key}
+              type="button"
+              className={cn("quiet-action max-w-full break-words text-start underline decoration-border underline-offset-4", active && "text-primary-text")}
+              aria-pressed={active}
+              disabled={!active && tags.length >= MAX_PUBLIC_TAGS}
+              onClick={() => toggleTag(tag)}
             >
-              Refazer
+              {tag}
             </button>
-          )}
-              {isAdmin && (
-                <span className="ml-auto flex gap-3">
-                  <button aria-label="Editar" onClick={() => setEditing(q)}><Pencil className="h-4 w-4" /></button>
-                  <button aria-label="Excluir" onClick={() => confirm("Excluir esta questão do banco público?") && bank.remove(q.id).catch((e) => toast.error(e.message))}><Trash2 className="h-4 w-4" /></button>
-                </span>
-              )}
-            </div>
-            {editing !== "new" && editing?.id === q.id ? <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} /> : <QuestionCard q={q} index={i} attempt={a} onAnswer={(l, ms, resp) => void bank.answer(q, l, resp, ms)} highlights={hls[q.id] ?? []} onHighlights={(h) => saveHl(q.id, h)} reportable />}
-          </div>
-        );
+          );
+        })}
+        {attempt && (
+          <button type="button" className="quiet-action text-primary-text underline underline-offset-4"
+            onClick={() => { void bank.reset([q.id]); setRound((r) => r + 1); }}>
+            Refazer
+          </button>
+        )}
+        {isAdmin && (
+          <span className="ms-auto flex gap-2">
+            <Button variant="ghost" size="icon" className="size-11" aria-label="Editar questão" onClick={() => setEditing(q)}>
+              <Pencil aria-hidden="true" />
+            </Button>
+            <Button variant="ghost" size="icon" className="size-11" aria-label="Excluir questão"
+              onClick={() => confirm("Excluir esta questão do banco público?") && bank.remove(q.id).catch((e) => toast.error(e.message))}>
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </span>
+        )}
+      </div>
+    ) : null;
+
+    return (
+      <div key={q.id + round} className="min-w-0">
+        {editing !== "new" && editing?.id === q.id ? (
+          <>
+            <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} />
+            {actions}
+          </>
+        ) : (
+          <QuestionCard
+            q={q}
+            index={i}
+            attempt={attempt}
+            onAnswer={(selected, ms, response) => void bank.answer(q, selected, response, ms)}
+            highlights={hls[q.id] ?? []}
+            onHighlights={(h) => saveHl(q.id, h)}
+            reportable
+            publicMetadata={metadata}
+            publicActions={actions}
+          />
+        )}
+      </div>
+    );
   }
 }
 
@@ -349,17 +838,17 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
     <div className="paper-card space-y-3 p-5">
       <h2 className="font-display text-2xl">{q ? "Editar questão" : "Nova questão pública"}</h2>
       <div className="grid grid-cols-2 gap-3">
-        <input className={inp} placeholder="Área" value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} />
-        <input className={inp} placeholder="Disciplina/assunto *" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
-        <input className={inp} placeholder="Instituição" value={f.instituicao} onChange={(e) => setF({ ...f, instituicao: e.target.value })} />
-        <input className={inp} placeholder="Ano" inputMode="numeric" value={f.ano} onChange={(e) => setF({ ...f, ano: e.target.value })} />
+        <input className={inp} aria-label="Área" placeholder="Área" value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} />
+        <input className={inp} aria-label="Disciplina ou assunto" placeholder="Disciplina/assunto *" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
+        <input className={inp} aria-label="Instituição" placeholder="Instituição" value={f.instituicao} onChange={(e) => setF({ ...f, instituicao: e.target.value })} />
+        <input className={inp} aria-label="Ano" placeholder="Ano" inputMode="numeric" value={f.ano} onChange={(e) => setF({ ...f, ano: e.target.value })} />
       </div>
       <PublicTagPicker tags={tags} onChange={setTags} editable disabled={busy} />
-      <textarea className={inp} rows={4} placeholder="Enunciado *" value={f.statement} onChange={(e) => setF({ ...f, statement: e.target.value })} />
+      <textarea className={inp} rows={4} aria-label="Enunciado" placeholder="Enunciado *" value={f.statement} onChange={(e) => setF({ ...f, statement: e.target.value })} />
       <InsertTableButton onInsert={(t) => setF((x) => ({ ...x, statement: x.statement + t }))} />
       <div><p className="mb-1 text-xs text-muted-foreground">Imagens</p><ImagePicker images={images} onChange={setImages} /></div>
       <TypeFields tipo={tipo} onTipo={setTipo} texts={texts} onTexts={setTexts} answer={answer} onAnswer={setAnswer} />
-      <textarea className={inp} rows={3} placeholder={tipo === "Discursivas" ? "Resposta modelo" : "Comentário/explicação (opcional)"} value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
+      <textarea className={inp} rows={3} aria-label={tipo === "Discursivas" ? "Resposta modelo" : "Comentário ou explicação"} placeholder={tipo === "Discursivas" ? "Resposta modelo" : "Comentário/explicação (opcional)"} value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
       <InsertTableButton onInsert={(t) => setF((x) => ({ ...x, explanation: x.explanation + t }))} />
       <div className="flex flex-wrap gap-2">
         <button className="btn-primary" disabled={busy} onClick={submit}>{busy ? "Salvando…" : "Salvar"}</button>
