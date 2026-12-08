@@ -1,11 +1,13 @@
 import type { NewQuestion as ExtractedQuestion } from "@/lib/extract.functions";
 
+import { parsePublicImportTags } from "./public-tags";
+
 const LETTERS = "ABCDEFGHIJ";
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 export const TF_OPTIONS = [{ letter: "C", text: "Certo" }, { letter: "E", text: "Errado" }];
 
 /** Accepts an array of questions or { questions: [...] }. Options may be strings or { letter, text }. */
-export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
+export function parseQuestionsJson(raw: string, { publicTags = false } = {}): ExtractedQuestion[] {
   let data: unknown;
   try { data = JSON.parse(raw); } catch { throw new Error("Arquivo JSON inválido."); }
   const list = Array.isArray(data) ? data : (data as { questions?: unknown })?.questions;
@@ -17,6 +19,10 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
     const rawAns = q?.answer ?? q?.resposta;
     const type = str(q?.type ?? q?.tipo).toLowerCase().replace(/[^a-z]/g, "");
     const isTF = ["vf", "tf", "ce", "certoerrado", "certoouerrado", "verdadeiroefalso", "verdadeirooufalso", "truefalse"].includes(type) || (!rawOpts.length && (typeof rawAns === "boolean" || /^(v|f|c|e|certo|errado|verdadeiro|falso|true|false)$/i.test(str(rawAns))));
+    const rawTags = publicTags && q?.tags === null ? null : q?.tags ?? q?.etiquetas;
+    const tags = publicTags
+      ? parsePublicImportTags(rawTags, i + 1)
+      : (Array.isArray(rawTags) ? rawTags : []).map(str).filter(Boolean);
     let answer: string | null;
     let options: { letter: string; text: string }[];
     const items: unknown[] = Array.isArray(q?.afirmacoes ?? q?.afirmações ?? q?.statements) ? (q.afirmacoes ?? q.afirmações ?? q.statements) : [];
@@ -24,7 +30,7 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
     const isDisc = ["discursiva", "discursive", "essay", "aberta"].includes(type);
     if (isDisc) {
       if (!statement) throw new Error(`Questão ${i + 1}: precisa de enunciado.`);
-      out.push({ images: [], tags: [], area: str(q?.area ?? q?.área) || "Geral", subject: str(q?.subject ?? q?.assunto) || str(q?.area ?? q?.área) || "Geral", statement, options: [], answer: null, explanation: str(q?.resposta_modelo ?? q?.model_answer ?? q?.explicacao ?? q?.explanation) || null });
+      out.push({ images: [], tags, area: str(q?.area ?? q?.área) || "Geral", subject: str(q?.subject ?? q?.assunto) || str(q?.area ?? q?.área) || "Geral", statement, options: [], answer: null, explanation: str(q?.resposta_modelo ?? q?.model_answer ?? q?.explicacao ?? q?.explanation) || null });
       return;
     }
     if (items.length || (["vf", "verdadeirooufalso", "verdadeiroefalso"].includes(type) && rawOpts.length >= 4 && seq.length === rawOpts.length)) {
@@ -48,7 +54,6 @@ export function parseQuestionsJson(raw: string): ExtractedQuestion[] {
     const area = str(q?.area ?? q?.área) || "Geral";
     const rawImgs = q?.images ?? q?.imagens ?? q?.image ?? q?.imagem;
     const images = (Array.isArray(rawImgs) ? rawImgs : rawImgs ? [rawImgs] : []).map(str).filter((u: string) => /^(https?:|data:image\/)/.test(u));
-    const tags = (Array.isArray(q?.tags ?? q?.etiquetas) ? (q.tags ?? q.etiquetas) : []).map(str).filter(Boolean);
     out.push({ images, tags, area, subject: str(q?.subject ?? q?.assunto) || area, statement, options, answer, explanation: str(q?.explanation ?? q?.explicacao ?? q?.explicação) || null });
   });
   if (!out.length) throw new Error("Nenhuma questão no arquivo.");
@@ -67,7 +72,7 @@ export function parseQuestionsMeta(raw: string): { instituicao: string | null; a
 }
 
 export const JSON_TEMPLATE = [
-  { tipo: "fechada", instituicao: "USP", ano: 2024, area: "Cardiologia", assunto: "Hipertensão arterial", enunciado: "Qual…?", alternativas: ["…", "…", "…", "…"], resposta: "B", explicacao: "…" },
+  { tipo: "fechada", instituicao: "USP", ano: 2024, area: "Cardiologia", assunto: "Hipertensão arterial", tags: ["Hipertensão resistente"], enunciado: "Qual…?", alternativas: ["…", "…", "…", "…"], resposta: "B", explicacao: "…" },
   { tipo: "certo_errado", instituicao: "Cebraspe", ano: 2024, area: "Clínica Médica", assunto: "Diabetes", enunciado: "A afirmação…", resposta: "C", explicacao: "…" },
   { tipo: "verdadeiro_falso", instituicao: "ENARE", ano: 2024, area: "Pediatria", assunto: "Aleitamento", enunciado: "Julgue:", afirmacoes: ["…", "…", "…", "…"], resposta: "VFVF", explicacao: "…" },
   { tipo: "discursiva", instituicao: "UNICAMP", ano: 2024, area: "Cirurgia Geral", assunto: "Apendicite", enunciado: "Explique…", resposta_modelo: "…" },

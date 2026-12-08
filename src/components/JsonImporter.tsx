@@ -1,21 +1,23 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { JSON_TEMPLATE, parseQuestionsJson, parseQuestionsMeta } from "@/lib/json-import";
+import { MAX_PUBLIC_TAG_LENGTH, MAX_PUBLIC_TAGS } from "@/lib/public-tags";
 import { questionType } from "@/lib/store";
 import { splitNew } from "@/lib/duplicates";
 import type { NewQuestion } from "@/lib/extract.functions";
 
 export type ImportItem = NewQuestion & { instituicao: string | null; ano: number | null };
 
-export function JsonImporter({ onImport, existing = [], title = "Importar arquivo JSON" }: { onImport: (items: ImportItem[], fileName: string) => Promise<unknown>; existing?: { statement: string; options?: unknown; answer?: string | null }[]; title?: string }) {
+export function JsonImporter({ onImport, existing = [], title = "Importar arquivo JSON", publicTags = false }: { onImport: (items: ImportItem[], fileName: string) => Promise<unknown>; existing?: { statement: string; options?: unknown; answer?: string | null }[]; title?: string; publicTags?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<{ name: string; items: ImportItem[]; repeated: ImportItem[] } | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function onFile(file: File) {
+    setPreview(null);
     try {
       const raw = await file.text();
-      const qs = parseQuestionsJson(raw);
+      const qs = parseQuestionsJson(raw, { publicTags });
       const meta = parseQuestionsMeta(raw);
       const { fresh, repeated } = splitNew(qs.map((q, i) => ({ ...q, ...(meta[i] ?? { instituicao: null, ano: null }) })), existing);
       setPreview({ name: file.name, items: fresh, repeated });
@@ -51,6 +53,7 @@ export function JsonImporter({ onImport, existing = [], title = "Importar arquiv
     <div className="paper-card min-w-0 space-y-3 p-4 sm:p-6">
       <h2 className="font-display text-2xl">{title}</h2>
       <p className="text-sm text-muted-foreground">Envie uma lista de questões (múltipla escolha, Certo ou Errado, V/F ou discursiva). Você verá uma prévia antes de salvar.</p>
+      {publicTags && <p className="text-sm text-muted-foreground">Opcional: inclua <code>tags</code> em cada questão, como uma lista de até {MAX_PUBLIC_TAGS} textos de até {MAX_PUBLIC_TAG_LENGTH} caracteres.</p>}
       <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary" disabled={saving} onClick={() => input.current?.click()}>Enviar JSON</button>
@@ -83,6 +86,7 @@ export function JsonImporter({ onImport, existing = [], title = "Importar arquiv
               <li key={i} className="rounded bg-muted p-2">
                 <p className="text-xs text-muted-foreground">{i + 1}. {questionType(q)} · {q.area} · {q.subject}{q.instituicao ? ` · ${q.instituicao}` : ""}{q.ano ? ` · ${q.ano}` : ""}</p>
                 <p className="line-clamp-2">{q.statement}</p>
+                {publicTags && !!q.tags?.length && <p className="break-words text-xs text-muted-foreground">Tags: {q.tags.join(" · ")}</p>}
               </li>
             ))}
           </ul>

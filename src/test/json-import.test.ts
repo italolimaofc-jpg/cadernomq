@@ -50,3 +50,35 @@ describe("new question types", () => {
     expect(q!.explanation).toBe("Porque sim");
   });
 });
+
+describe("tags no JSON do Banco Público", () => {
+  const parse = (questions: unknown[]) => parseQuestionsJson(JSON.stringify({ questions }), { publicTags: true });
+  const fechada = { enunciado: "Qual o diagnóstico?", alternativas: ["A", "B"], resposta: "A" };
+
+  it("leva tags normalizadas para todos os tipos e aceita o alias etiquetas", () => {
+    expect(parse([
+      { ...fechada, tags: ["  Crise   asmática ", "crise asmatica", "Controle"] },
+      { tipo: "certo_errado", enunciado: "Afirmação clínica", resposta: "C", etiquetas: ["Semiologia"] },
+      { tipo: "vf", enunciado: "Julgue", afirmacoes: ["a", "b", "c", "d"], resposta: "VFVF", tags: ["Tratamento"] },
+      { tipo: "discursiva", enunciado: "Explique", resposta_modelo: "Modelo", tags: ["Diagnóstico diferencial"] },
+      fechada,
+    ]).map(q => q.tags)).toEqual([
+      ["Crise asmática", "Controle"], ["Semiologia"], ["Tratamento"], ["Diagnóstico diferencial"], [],
+    ]);
+  });
+
+  it("rejeita lista malformada com o número da questão", () => {
+    for (const tags of ["Asma", null, [12], [null]]) {
+      expect(() => parse([fechada, { ...fechada, tags }])).toThrow(/Questão 2:.*lista de textos/);
+    }
+  });
+
+  it("valida tamanho após normalização e contagem após deduplicação", () => {
+    const dez = Array.from({ length: 10 }, (_, index) => `Tema ${index}`);
+    expect(parse([{ ...fechada, tags: [...dez, "tema 0"] }])[0]!.tags).toEqual(dez);
+    expect(() => parse([{ ...fechada, tags: [...dez, "Outra"] }])).toThrow(/até 10 tags/);
+    expect(() => parse([{ ...fechada, tags: ["   "] }])).toThrow(/1 a 40 caracteres/);
+    expect(() => parse([{ ...fechada, tags: ["x".repeat(41)] }])).toThrow(/1 a 40 caracteres/);
+    expect(parse([{ ...fechada, tags: ["  " + "é".repeat(40) + "   "] }])[0]!.tags).toEqual(["é".repeat(40)]);
+  });
+});

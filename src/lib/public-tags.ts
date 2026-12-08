@@ -26,6 +26,28 @@ export function parsePublicTags(labels: string[]) {
   return [...selected.values()];
 }
 
+/** Validate an import before showing its preview or writing any batch. */
+export function parsePublicImportTags(value: unknown, questionNumber: number): string[] {
+  if (value === undefined) return [];
+  const prefix = `Questão ${questionNumber}:`;
+  if (!Array.isArray(value) || value.some(tag => typeof tag !== "string")) {
+    throw new Error(`${prefix} "tags" deve ser uma lista de textos.`);
+  }
+  const labels = new Map<string, string>();
+  for (const raw of value) {
+    const label = cleanPublicTag(raw);
+    const key = publicTagKey(label);
+    if (!key || [...label].length > MAX_PUBLIC_TAG_LENGTH) {
+      throw new Error(`${prefix} cada tag deve ter de 1 a ${MAX_PUBLIC_TAG_LENGTH} caracteres.`);
+    }
+    if (!labels.has(key)) labels.set(key, label);
+  }
+  if (labels.size > MAX_PUBLIC_TAGS) {
+    throw new Error(`${prefix} use até ${MAX_PUBLIC_TAGS} tags distintas.`);
+  }
+  return [...labels.values()];
+}
+
 export function publicTagArrayFilter(tags: string[]) {
   // Quote each element for PostgreSQL array input, including commas and braces in labels.
   const quoted = tags.map((tag) => '"' + publicTagKey(tag).replace(/["\\]/g, "\\$&") + '"');

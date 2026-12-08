@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Database } from '@/integrations/supabase/types';
 import { PAGE_SIZE, parsePublicSearch, cleanSearch, type PublicFilters, type BankStats } from './public-query';
-import { isMissingPublicTagSchema, PUBLIC_TAGS_UNAVAILABLE, publicTagArrayFilter } from "./public-tags";
+import { isMissingPublicTagSchema, parsePublicImportTags, PUBLIC_TAGS_UNAVAILABLE, publicTagArrayFilter } from "./public-tags";
 import { getReviewCfg, nextStreak } from "./review";
 import { publicReviewKey, type PublicReviewTopic } from "./public-review";
 import { dashboardPublicEventsKey } from "./use-dashboard-public-events";
@@ -11,6 +11,34 @@ import { pushHist, grade, questionType, TIPO_DB, useStore, type Attempt, type Qu
 
 export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string; tags: string[] };
 export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo" | "tags"> & { tags?: string[] };
+
+/** Only inserts new questions. RLS continues to enforce the administrator role. */
+export async function insertPublicQuestions(inputs: PublicInput[]) {
+  // Validate the entire file before sending the first batch.
+  const rows = inputs.map((input, index) => ({
+    area: input.area || "Geral",
+    subject: input.subject,
+    statement: input.statement,
+    options: input.options,
+    answer: input.answer ?? "",
+    explanation: input.explanation,
+    instituicao: input.instituicao,
+    ano: input.ano,
+    images: input.images ?? [],
+    tipo: TIPO_DB[questionType(input)],
+    tags: parsePublicImportTags(input.tags, index + 1),
+  }));
+  for (let i = 0; i < rows.length; i += 100) {
+    const batch = rows.slice(i, i + 100);
+    // A fully untagged batch can still use the previous schema. Mixed batches
+    // supply empty arrays explicitly, avoiding NULL for omitted row fields.
+    const payload = batch.some(row => row.tags.length) ? batch : batch.map(({ tags: _tags, ...row }) => row);
+    const { error } = await supabase.from("public_questions").insert(payload);
+    if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
+    if (error?.code === "23514" && error.message.includes("tag")) throw new Error(error.message);
+    if (error) throw new Error("Não foi possível importar (apenas administradores podem alterar o banco público).");
+  }
+}
 
 type Meta = { kind: string; value: string; parent: string; n: number };
 type DbRow = Omit<Database['public']['Tables']['public_questions']['Row'], 'tags' | 'tag_keys'> & { tags?: string[] };
@@ -218,13 +246,8 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     await load();
   }, [load]);
   const saveMany = useCallback(async (inputs: PublicInput[]) => {
-    // The public insert trigger applies the same institution aliases as the migration.
-    const rows = inputs.map((input) => ({ area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images ?? [], tipo: TIPO_DB[questionType(input)] }));
-    for (let i = 0; i < rows.length; i += 100) {
-      const { error } = await supabase.from("public_questions").insert(rows.slice(i, i + 100));
-      if (error) { await load(); throw new Error("Não foi possível importar (apenas administradores podem alterar o banco público)."); }
-    }
-    await load();
+    try { await insertPublicQuestions(inputs); }
+    finally { await load(); }
   }, [load]);
   const remove = useCallback(async (id: string) => {
     const { error } = await supabase.from("public_questions").delete().eq("id", id);

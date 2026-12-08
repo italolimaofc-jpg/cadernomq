@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchPublicPage, pickSimulado } from "@/lib/public-bank";
+import { fetchPublicPage, insertPublicQuestions, pickSimulado } from "@/lib/public-bank";
 import { parsePublicSearch } from "@/lib/public-query";
+import { parseQuestionsJson } from "@/lib/json-import";
 import { PUBLIC_TAGS_UNAVAILABLE } from "@/lib/public-tags";
 
 const transport = vi.hoisted(() => vi.fn<typeof fetch>());
@@ -99,5 +100,57 @@ describe("Banco Público durante a atualização do banco de dados", () => {
       "/rest/v1/rpc/search_public_tags",
       "/rest/v1/rpc/search_public_tags",
     ]);
+  });
+});
+
+describe("importação com tags no Banco Público", () => {
+  const file = [
+    { enunciado: "Caso de asma", alternativas: ["a", "b"], resposta: "B", tags: ["  Crise   asmática ", "crise asmatica"] },
+    { tipo: "discursiva", enunciado: "Explique o diagnóstico", tags: ["Diagnóstico diferencial"] },
+    { enunciado: "Questão sem tag", alternativas: ["a", "b"], resposta: "B" },
+  ];
+  const parsed = () => parseQuestionsJson(JSON.stringify(file), { publicTags: true })
+    .map(q => ({ ...q, images: q.images ?? [], instituicao: null, ano: null }));
+
+  it("manda as tags ao INSERT junto das questões novas sem enviar IDs ou upsert", async () => {
+    transport.mockImplementation(async (input, init) => {
+      expect(endpoint(input).pathname).toBe("/rest/v1/public_questions");
+      expect(init?.method).toBe("POST");
+      const rows = JSON.parse(String(init?.body));
+      expect(rows.map((row: { tags: string[] }) => row.tags)).toEqual([
+        ["Crise asmática"], ["Diagnóstico diferencial"], [],
+      ]);
+      expect(rows[1].tipo).toBe("discursiva");
+      expect(rows.every((row: object) => !("id" in row))).toBe(true);
+      return new Response(null, { status: 201 });
+    });
+    await insertPublicQuestions(parsed());
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("não envia a coluna tags para um lote inteiramente sem tags", async () => {
+    transport.mockImplementation(async (_input, init) => {
+      expect(JSON.parse(String(init?.body))[0]).not.toHaveProperty("tags");
+      return new Response(null, { status: 201 });
+    });
+    await insertPublicQuestions(parsed().slice(2));
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("não grava lote anterior se uma questão posterior tem tag inválida", async () => {
+    const first = parsed()[0]!;
+    await expect(insertPublicQuestions([
+      ...Array.from({ length: 100 }, () => first),
+      { ...first, tags: ["x".repeat(41)] },
+    ])).rejects.toThrow(/Questão 101:.*1 a 40/);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("informa a indisponibilidade do esquema sem descartar tags e repetir o INSERT", async () => {
+    transport.mockResolvedValue(Response.json(
+      { code: "PGRST204", message: "Could not find the tags column in the schema cache" }, { status: 400 },
+    ));
+    await expect(insertPublicQuestions(parsed())).rejects.toThrow(PUBLIC_TAGS_UNAVAILABLE);
+    expect(transport).toHaveBeenCalledTimes(1);
   });
 });
