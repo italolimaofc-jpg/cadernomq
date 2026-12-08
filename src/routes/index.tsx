@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { SwipeList } from "@/components/SwipeList";
 import { useServerFn } from "@tanstack/react-start";
@@ -11,16 +11,23 @@ import { useAiSettings } from "@/lib/use-ai-settings";
 import type { ExtractedQuestion } from "@/lib/extract.functions";
 import { uploadImage } from "@/lib/images";
 import { downloadJson, downloadTaxonomy } from "@/lib/export";
-import { filterQuestions, sortQuestions, SORTS, STATUSES, type Sort, type Status } from "@/lib/filters";
+import {
+  filterQuestions,
+  sortQuestions,
+  SORTS,
+  STATUSES,
+  type Sort,
+  type Status,
+} from "@/lib/filters";
 import { EditQuestionDialog } from "@/components/EditQuestionDialog";
 import { BulkBar } from "@/components/BulkBar";
 import type { Question } from "@/lib/store";
 import { QTYPES, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { DuplicateCleaner } from "@/components/DuplicateCleaner";
-import { QuestionCard, SubjectFilter } from "@/components/QuestionCard";
-import { FilterPanel } from "@/components/FilterPanel";
-import { Shuffle } from "lucide-react";
+import { QuestionCard } from "@/components/QuestionCard";
+import { FacetPicker } from "@/components/FacetPicker";
+import { ArrowUpRight, ChevronDown, Plus, Shuffle, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { orderByIds, shuffle } from "@/lib/shuffle";
 
@@ -28,7 +35,11 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Caderno de Questões — resolva questões do seu PDF" },
-      { name: "description", content: "Envie um PDF de prova e resolva as questões, filtre por assunto e revise seus erros." },
+      {
+        name: "description",
+        content:
+          "Envie um PDF de prova e resolva as questões, filtre por assunto e revise seus erros.",
+      },
       { property: "og:title", content: "Caderno de Questões" },
       { property: "og:description", content: "Transforme PDFs de provas em questões interativas." },
       { property: "og:type", content: "website" },
@@ -86,6 +97,25 @@ function Index() {
   const answered = questions.filter((q) => attempts[q.id]).length;
   const right = questions.filter((q) => attempts[q.id]?.correct).length;
 
+  const activeFilters =
+    area !== "Todos" || picked.length > 0 || types.length > 0 || status !== "Todas";
+  function changeArea(next: string) {
+    setArea(next);
+    setPicked([]);
+  }
+  function toggleSubject(subject: string) {
+    setPicked((current) =>
+      current.includes(subject)
+        ? current.filter((value) => value !== subject)
+        : [...current, subject],
+    );
+  }
+  function clearFilters() {
+    changeArea("Todos");
+    setTypes([]);
+    setStatus("Todas");
+  }
+
   async function onFile(file: File) {
     try {
       setBusy("Lendo o PDF…");
@@ -94,23 +124,37 @@ function Index() {
       const qs: ExtractedQuestion[] = [];
       for (const [i, batch] of batches.entries()) {
         setBusy(`Identificando questões · lote ${i + 1} de ${batches.length}…`);
-        const timer = setInterval(() => setProgress((p) => p + (25 + 70 * (i + 1) / batches.length - p) * 0.04), 500);
-        try { qs.push(...await extract({ data: { ...batch, byok: ai.byok } })); }
-        finally { clearInterval(timer); }
+        const timer = setInterval(
+          () => setProgress((p) => p + (25 + (70 * (i + 1)) / batches.length - p) * 0.04),
+          500,
+        );
+        try {
+          qs.push(...(await extract({ data: { ...batch, byok: ai.byok } })));
+        } finally {
+          clearInterval(timer);
+        }
       }
       setProgress(100);
       if (!qs.length) throw new Error("Nenhuma questão encontrada no PDF.");
       const pageUrls = new Map<number, string>();
       if (withImages) {
-        const pages = [...new Set(qs.flatMap((q) => q.hasImage && q.page ? [q.page] : []))];
+        const pages = [...new Set(qs.flatMap((q) => (q.hasImage && q.page ? [q.page] : [])))];
         if (pages.length) {
           setBusy("Salvando as imagens das páginas…");
           const blobs = await renderPages(file, pages);
           for (const [n, b] of blobs) pageUrls.set(n, await uploadImage(b));
         }
       }
-      const r = await addQuestions(qs.map(({ page, hasImage, ...q }) => { const image = page ? pageUrls.get(page) : null; return { ...q, images: hasImage && image ? [image] : [] }; }), file.name);
-      toast.success(`${r.added} questões adicionadas${r.skipped ? `; ${r.skipped} repetidas ignoradas` : ""}`);
+      const r = await addQuestions(
+        qs.map(({ page, hasImage, ...q }) => {
+          const image = page ? pageUrls.get(page) : null;
+          return { ...q, images: hasImage && image ? [image] : [] };
+        }),
+        file.name,
+      );
+      toast.success(
+        `${r.added} questões adicionadas${r.skipped ? `; ${r.skipped} repetidas ignoradas` : ""}`,
+      );
     } catch (e) {
       ai.reportError(e);
     } finally {
@@ -120,260 +164,380 @@ function Index() {
   }
 
   return (
-    <div className="space-y-6">
-      <section className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <header>
-          <h1 className="page-title">Meu Banco</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {questions.length} questões · {answered} respondidas · {right} acertos
+    <div className="mx-auto min-w-0 max-w-4xl space-y-5 sm:space-y-7">
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <h1 className="study-title">Meu Banco</h1>
+          <p className="mt-2 text-sm tabular-nums text-muted-foreground">
+            {questions.length.toLocaleString("pt-BR")} questões · {answered} respondidas · {right}{" "}
+            acertos
           </p>
-        </header>
-        <details className="paper-card min-w-0 p-3 sm:p-4">
-          <summary className="cursor-pointer font-semibold">Importar e gerenciar questões</summary>
-          <div className="mt-3 flex flex-col gap-3 border-t border-border pt-3">
-            <input
-              ref={input}
-              type="file"
-              accept="application/pdf"
-              hidden
-              onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
-            />
+        </div>
+        <Button asChild variant="outline" className="min-h-11">
+          <Link to="/adicionar">
+            <Plus aria-hidden="true" /> Adicionar questão
+          </Link>
+        </Button>
+      </header>
+      <details className="group min-w-0 border-b border-border pb-2">
+        <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
+          Importar e gerenciar questões{" "}
+          <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="grid min-w-0 gap-3 border-t border-border py-3 sm:justify-items-start">
+          <input
+            ref={input}
+            type="file"
+            accept="application/pdf"
+            hidden
+            onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
+          />
+          <button
+            type="button"
+            className="btn-primary justify-self-start"
+            disabled={!!busy || !ai.canUse}
+            onClick={() => input.current?.click()}
+          >
+            {busy ? "Processando…" : "Enviar PDF"}
+          </button>
+          <AiSettings settings={ai} />
+          <div
+            className="flex flex-wrap gap-2 text-sm"
+            role="group"
+            aria-label="Conteúdo extraído do PDF"
+          >
             <button
-              className="btn-primary"
-              disabled={!!busy || !ai.canUse}
-              onClick={() => input.current?.click()}
+              type="button"
+              aria-pressed={!withImages}
+              className={cn("chip min-h-11", !withImages && "chip-active")}
+              onClick={() => setWithImages(false)}
             >
-              {busy ? "Processando…" : "Enviar PDF"}
+              Só texto
             </button>
-            <AiSettings settings={ai} />
-            <div className="flex flex-wrap gap-2 text-xs">
-              <button
-                className={cn("chip", !withImages && "chip-active")}
-                onClick={() => setWithImages(false)}
-              >
-                Só texto
-              </button>
-              <button
-                className={cn("chip", withImages && "chip-active")}
-                onClick={() => setWithImages(true)}
-              >
-                Com imagens
-              </button>
-            </div>
-            {busy && (
-              <div
-                className="progress-track"
-                role="progressbar"
-                aria-valuenow={Math.round(progress)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div className="progress-fill" style={{ width: `${progress}%` }} />
-              </div>
-            )}
-            {busy && (
-              <p role="status" className="text-sm text-muted-foreground">
-                {Math.round(progress)}% · {busy}
-              </p>
-            )}
-            {questions.length > 0 && !busy && (
-              <button
-                className="self-start text-xs text-muted-foreground underline"
-                onClick={() => downloadJson(questions, tags)}
-              >
-                Exportar banco (JSON)
-              </button>
-            )}
-            {questions.length > 0 && !busy && (
-              <DuplicateCleaner
-                questions={questions}
-                keepScore={(q) =>
-                  (attempts[q.id] ? 2 : 0) +
-                  (notes[q.id] || tags[q.id]?.length || highlights[q.id]?.length ? 1 : 0)
-                }
-                remove={deleteQuestions}
-              />
-            )}
-            {questions.length > 0 && !busy && (
-              <button
-                className="self-start text-xs text-muted-foreground underline"
-                onClick={() => confirm("Apagar todas as questões?") && clearAll()}
-              >
-                Apagar tudo
-              </button>
-            )}
+            <button
+              type="button"
+              aria-pressed={withImages}
+              className={cn("chip min-h-11", withImages && "chip-active")}
+              onClick={() => setWithImages(true)}
+            >
+              Com imagens
+            </button>
           </div>
-        </details>
-      </section>
+          {busy && (
+            <div
+              className="progress-track"
+              role="progressbar"
+              aria-label="Extração de questões do PDF"
+              aria-valuenow={Math.round(progress)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div className="progress-fill" style={{ width: `${progress}%` }} />
+            </div>
+          )}
+          {busy && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {Math.round(progress)}% · {busy}
+            </p>
+          )}
+          {questions.length > 0 && !busy && (
+            <button
+              type="button"
+              className="quiet-action ps-0 underline underline-offset-4"
+              onClick={() => downloadJson(questions, tags)}
+            >
+              Exportar banco (JSON)
+            </button>
+          )}
+          {questions.length > 0 && !busy && (
+            <DuplicateCleaner
+              questions={questions}
+              keepScore={(q) =>
+                (attempts[q.id] ? 2 : 0) +
+                (notes[q.id] || tags[q.id]?.length || highlights[q.id]?.length ? 1 : 0)
+              }
+              remove={deleteQuestions}
+            />
+          )}
+          {questions.length > 0 && !busy && (
+            <button
+              type="button"
+              className="quiet-action ps-0 underline underline-offset-4"
+              onClick={() => confirm("Apagar todas as questões?") && clearAll()}
+            >
+              Apagar tudo
+            </button>
+          )}
+        </div>
+      </details>
 
       {questions.length > 0 ? (
         <>
-          <FilterPanel
-            className="paper-card grid gap-4 p-4 sm:grid-cols-2"
-            active={
-              (area !== "Todos" ? 1 : 0) +
-              types.length +
-              picked.length +
-              (status !== "Todas" ? 1 : 0)
-            }
+          <section
+            aria-label="Filtrar questões"
+            className="grid min-w-0 gap-2 border-b border-border pb-3"
           >
-            <div className="min-w-0 space-y-2">
-              <p className="text-xs text-muted-foreground">Área</p>
-              <SubjectFilter
-                subjects={areas}
-                value={area}
-                onChange={(a) => {
-                  setArea(a);
-                  setPicked([]);
-                }}
+            <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:max-w-xl">
+              <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                Área
+                <select
+                  className="field text-sm"
+                  value={area}
+                  onChange={(event) => changeArea(event.target.value)}
+                >
+                  <option value="Todos">Todas as áreas</option>
+                  {areas
+                    .filter((value) => value !== "Todos")
+                    .map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                </select>
+              </label>
+              <FacetPicker
+                label="Assunto"
+                selected={picked}
+                options={subjects}
+                onChange={toggleSubject}
+                onClear={() => setPicked([])}
               />
             </div>
-            <div className="min-w-0 space-y-2">
-              <p className="text-xs text-muted-foreground">Tipo</p>
-              <SubjectFilter
-                subjects={QTYPES}
-                multi={types}
-                onChange={(t) =>
-                  setTypes((p) =>
-                    t === "Todos" ? [] : p.includes(t) ? p.filter((x) => x !== t) : [...p, t],
-                  )
-                }
-              />
-            </div>
-            <div className="min-w-0 space-y-2">
-              <p className="text-xs text-muted-foreground">Assunto</p>
-              <SubjectFilter
-                subjects={subjects}
-                multi={picked}
-                onChange={(s) =>
-                  setPicked((p) =>
-                    s === "Todos" ? [] : p.includes(s) ? p.filter((x) => x !== s) : [...p, s],
-                  )
-                }
-              />
-            </div>
-            <div className="min-w-0 space-y-2">
-              <p className="text-xs text-muted-foreground">Status</p>
-              <div className="flex flex-wrap gap-2 text-sm">
-                {STATUSES.map((s) => (
+            {activeFilters && (
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {picked.map((subject) => (
                   <button
-                    key={s}
-                    onClick={() => setStatus(s)}
-                    className={cn("chip", status === s && "chip-active")}
+                    type="button"
+                    key={subject}
+                    className="chip chip-active inline-flex min-h-11 max-w-full items-center gap-2 text-start"
+                    aria-label={`Remover assunto: ${subject}`}
+                    onClick={() => toggleSubject(subject)}
                   >
-                    {s}
+                    {subject} <X className="size-4 shrink-0" aria-hidden="true" />
                   </button>
                 ))}
-              </div>
-            </div>
-          </FilterPanel>
-          <div className="question-toolbar text-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground">Agrupar:</span>
-              {(["nenhum", "area", "assunto", "pdf", "etiqueta"] as const).map((g) => (
                 <button
-                  key={g}
-                  onClick={() => setGroupBy(g)}
-                  className={cn("chip", groupBy === g && "chip-active")}
+                  type="button"
+                  className="quiet-action ps-0 underline underline-offset-4"
+                  onClick={clearFilters}
                 >
-                  {g === "nenhum"
-                    ? "Sem grupos"
-                    : g === "area"
-                      ? "Por área"
-                      : g === "assunto"
-                        ? "Por assunto"
-                        : g === "pdf"
-                          ? "Por PDF"
-                          : "Por etiqueta"}
+                  Limpar filtros
                 </button>
-              ))}
+              </div>
+            )}
+            <details className="group">
+              <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
+                <SlidersHorizontal className="size-4" aria-hidden="true" /> Mais filtros
+                {types.length + Number(status !== "Todas") > 0 &&
+                  ` (${types.length + Number(status !== "Todas")})`}
+                <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="grid min-w-0 grid-cols-2 items-end gap-2 border-t border-border pt-3 sm:max-w-xl">
+                <FacetPicker
+                  label="Tipo"
+                  options={QTYPES}
+                  selected={types}
+                  onChange={(type) =>
+                    setTypes((current) =>
+                      current.includes(type)
+                        ? current.filter((value) => value !== type)
+                        : [...current, type],
+                    )
+                  }
+                  onClear={() => setTypes([])}
+                />
+                <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                  Situação da resposta
+                  <select
+                    className="field text-sm"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as Status)}
+                  >
+                    {STATUSES.map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </details>
+          </section>
+
+          <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
+              <h2 className="study-section-title">Questões</h2>
+              <p role="status" className="text-sm text-muted-foreground">
+                {list.length} {list.length === 1 ? "resultado" : "resultados"}
+              </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <label className="flex items-center gap-2">
-                <span className="text-muted-foreground">Ordenar:</span>
+            <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:w-auto">
+              <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                Ordenar
                 <select
-                  className="chip bg-background"
+                  className="field max-w-44 text-sm"
                   value={shuffledIds ? "random" : sort}
-                  onChange={(e) => {
-                    if (e.target.value === "random") handleShuffle();
+                  onChange={(event) => {
+                    if (event.target.value === "random") handleShuffle();
                     else {
                       setRandomOrder(null);
-                      setSort(e.target.value as Sort);
-                      setShuffleRound((r) => r + 1);
+                      setSort(event.target.value as Sort);
+                      setShuffleRound((round) => round + 1);
                     }
                   }}
                 >
-                  {Object.entries(SORTS).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
+                  {Object.entries(SORTS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
                     </option>
                   ))}
                   <option value="random">Aleatória</option>
                 </select>
               </label>
+              <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                Agrupar
+                <select
+                  className="field max-w-40 text-sm"
+                  value={groupBy}
+                  onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}
+                >
+                  <option value="nenhum">Sem grupos</option>
+                  <option value="area">Por área</option>
+                  <option value="assunto">Por assunto</option>
+                  <option value="pdf">Por PDF</option>
+                  <option value="etiqueta">Por etiqueta</option>
+                </select>
+              </label>
               <Button
-                variant="outline"
-                size="sm"
+                variant="ghost"
+                className="size-11 px-0 sm:w-auto sm:px-3"
                 onClick={handleShuffle}
                 disabled={list.length < 2}
                 aria-label="Embaralhar questões"
                 title="Embaralhar questões"
               >
-                <Shuffle />
-                <span>Embaralhar</span>
+                <Shuffle aria-hidden="true" />
+                <span className="hidden sm:inline">Embaralhar</span>
               </Button>
-              <button className="chip" onClick={() => setSel(new Set(list.map((q) => q.id)))}>
+            </div>
+          </div>
+          <details className="group border-b border-border pb-2">
+            <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
+              Seleção e exportação{" "}
+              <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="flex min-w-0 flex-wrap gap-2 pt-2">
+              <Button
+                variant="outline"
+                type="button"
+                disabled={!list.length}
+                onClick={() => setSel(new Set(list.map((q) => q.id)))}
+              >
                 Selecionar todas ({list.length})
-              </button>
+              </Button>
               {list.length > 0 && (
-                <button
-                  className="chip"
+                <Button
+                  variant="ghost"
+                  type="button"
                   onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}
                 >
                   Exportar filtradas
-                </button>
+                </Button>
               )}
-              <button className="chip" onClick={() => downloadTaxonomy(questions)}>
+              <Button variant="ghost" type="button" onClick={() => downloadTaxonomy(questions)}>
                 Exportar assuntos/áreas
-              </button>
+              </Button>
             </div>
-          </div>
+          </details>
           {sel.size > 0 && <BulkBar ids={[...sel]} onDone={() => setSel(new Set())} />}
           {editing && <EditQuestionDialog q={editing} onClose={() => setEditing(null)} />}
           <div className="mx-auto max-w-3xl space-y-6">
             {!list.length && (
               <p className="status-panel">Nenhuma questão encontrada com estes filtros.</p>
             )}
-            {groups.map(([name, qs]) => (
-              <details key={name} open className="group-section">
-                {groupBy !== "nenhum" && (
-                  <summary className="group-summary">
-                    <GroupCheck ids={qs.map((q) => q.id)} sel={sel} onChange={(ids, v) => setSel((p) => { const n = new Set(p); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; })} />
-                    <span className="font-display text-2xl">{groupBy === "etiqueta" && name !== "Sem etiqueta" ? `#${name}` : name}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {qs.length} {qs.length === 1 ? "questão" : "questões"} · {qs.filter((q) => attempts[q.id]?.correct).length} acertos
-                    </span>
-                  </summary>
-                )}
-                <SwipeList className="mt-4 space-y-6" resetKey={`${filtersKey}-${sort}-${shuffleRound}`}>
+            {groups.map(([name, qs]) => {
+              const questionList = (
+                <SwipeList
+                  className="space-y-5"
+                  resetKey={`${filtersKey}-${sort}-${shuffleRound}-${groupBy}`}
+                >
                   {qs.map((q, i) => (
-                    <QuestionCard key={q.id} q={q} index={i + 1} attempt={attempts[q.id]} onAnswer={(l, ms, resp) => answer(q, l, ms, resp)} note={notes[q.id]} onNote={(t) => setNote(q.id, t)} tags={tags[q.id] ?? []} onTags={(t) => setTags(q.id, t)} selected={sel.has(q.id)} onSelect={(v) => toggle(q.id, v)} onEdit={() => setEditing(q)} highlights={highlights[q.id] ?? []} onHighlights={(h) => setHighlights(q.id, h)} />
+                    <QuestionCard
+                      key={q.id}
+                      q={q}
+                      index={i + 1}
+                      attempt={attempts[q.id]}
+                      onAnswer={(l, ms, resp) => answer(q, l, ms, resp)}
+                      note={notes[q.id]}
+                      onNote={(t) => setNote(q.id, t)}
+                      tags={tags[q.id] ?? []}
+                      onTags={(t) => setTags(q.id, t)}
+                      selected={sel.has(q.id)}
+                      onSelect={(v) => toggle(q.id, v)}
+                      onEdit={() => setEditing(q)}
+                      highlights={highlights[q.id] ?? []}
+                      onHighlights={(h) => setHighlights(q.id, h)}
+                    />
                   ))}
                 </SwipeList>
-              </details>
-            ))}
+              );
+              return groupBy === "nenhum" ? (
+                <div key={name}>{questionList}</div>
+              ) : (
+                <div key={name} className="relative">
+                  <label className="absolute start-0 top-0 grid size-11 cursor-pointer place-items-center">
+                    <GroupCheck
+                      ids={qs.map((q) => q.id)}
+                      sel={sel}
+                      onChange={(ids, checked) =>
+                        setSel((previous) => {
+                          const next = new Set(previous);
+                          ids.forEach((id) => (checked ? next.add(id) : next.delete(id)));
+                          return next;
+                        })
+                      }
+                    />
+                  </label>
+                  <details open className="group-section space-y-3">
+                    <summary className="group-summary min-h-11 ps-12">
+                      <span className="font-display text-xl">
+                        {groupBy === "etiqueta" && name !== "Sem etiqueta" ? `#${name}` : name}
+                      </span>
+                      <span className="text-sm text-muted-foreground">
+                        {qs.length} {qs.length === 1 ? "questão" : "questões"} ·{" "}
+                        {qs.filter((q) => attempts[q.id]?.correct).length} acertos
+                      </span>
+                    </summary>
+                    {questionList}
+                  </details>
+                </div>
+              );
+            })}
           </div>
         </>
       ) : (
-        <p className="status-panel mx-auto max-w-3xl">
-          Nenhuma questão ainda. Envie seu primeiro PDF.
-        </p>
+        <div className="space-y-2 border-b border-border pb-5">
+          <h2 className="study-section-title">Seu banco ainda está vazio</h2>
+          <p className="text-muted-foreground">
+            Cadastre uma questão ou importe de um PDF ou JSON.
+          </p>
+          <Link
+            to="/adicionar"
+            className="quiet-action ps-0 text-primary-text underline underline-offset-4"
+          >
+            Cadastrar ou importar JSON <ArrowUpRight className="size-4" aria-hidden="true" />
+          </Link>
+        </div>
       )}
     </div>
   );
 }
 
-function GroupCheck({ ids, sel, onChange }: { ids: string[]; sel: Set<string>; onChange: (ids: string[], v: boolean) => void }) {
+function GroupCheck({
+  ids,
+  sel,
+  onChange,
+}: {
+  ids: string[];
+  sel: Set<string>;
+  onChange: (ids: string[], v: boolean) => void;
+}) {
   const n = ids.filter((i) => sel.has(i)).length;
   return (
     <input
@@ -381,8 +545,9 @@ function GroupCheck({ ids, sel, onChange }: { ids: string[]; sel: Set<string>; o
       className="h-4 w-4 accent-primary"
       aria-label="Selecionar grupo"
       checked={n > 0 && n === ids.length}
-      ref={(el) => { if (el) el.indeterminate = n > 0 && n < ids.length; }}
-      onClick={(e) => e.stopPropagation()}
+      ref={(el) => {
+        if (el) el.indeterminate = n > 0 && n < ids.length;
+      }}
       onChange={(e) => onChange(ids, e.target.checked)}
     />
   );

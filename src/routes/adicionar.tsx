@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { JsonImporter } from "@/components/JsonImporter";
 import { validateQuestion, type DraftType } from "@/lib/validate";
@@ -10,6 +10,8 @@ import { ImagePicker } from "@/components/ImagePicker";
 import PROMPT from "@/assets/prompt-json-import.txt?raw";
 import { AiSettings } from "@/components/ByokDialog";
 import { useAiSettings } from "@/lib/use-ai-settings";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FileJson, Plus } from "lucide-react";
 
 export const Route = createFileRoute("/adicionar")({
   head: () => ({
@@ -43,18 +45,45 @@ function Adicionar() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const built = buildOptions(tipo, opts, answer);
-    const err = validateQuestion({ statement, subject: subject || area || "Geral", options: built.options, answer: built.answer ?? "", tipo });
-    if (err) { toast.error(err); return; }
+    const err = validateQuestion({
+      statement,
+      subject: subject || area || "Geral",
+      options: built.options,
+      answer: built.answer ?? "",
+      tipo,
+    });
+    if (err) {
+      toast.error(err);
+      return;
+    }
     const { options } = built;
     setSaving(true);
     try {
       const r = await addQuestions(
-        [{ area: area.trim() || "Geral", subject: subject.trim() || area.trim() || "Geral", statement: statement.trim(), options, answer: built.answer, explanation: explanation.trim() || null, images }],
+        [
+          {
+            area: area.trim() || "Geral",
+            subject: subject.trim() || area.trim() || "Geral",
+            statement: statement.trim(),
+            options,
+            answer: built.answer,
+            explanation: explanation.trim() || null,
+            images,
+          },
+        ],
         "Adicionadas manualmente",
       );
-      if (!r.added) { toast.error("Essa questão já existe no seu banco."); return; }
+      if (!r.added) {
+        toast.error("Essa questão já existe no seu banco.");
+        return;
+      }
       toast.success("Questão adicionada");
-      setStatement(""); setExplanation(""); setImages([]); const b = blankFor(tipo); setOpts(b.texts); setAnswer(b.answer);
+      setStatement("");
+      setExplanation("");
+      setImages([]);
+      const b = blankFor(tipo);
+      setOpts(b.texts);
+      setAnswer(b.answer);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar");
     } finally {
@@ -63,59 +92,136 @@ function Adicionar() {
   }
 
   return (
-    <form onSubmit={save} className="mx-auto max-w-2xl space-y-6">
-      <h1 className="page-title">Adicionar questão</h1>
-      <AiSettings settings={ai} />
-      <JsonImporter existing={questions} onImport={(items, name) => addQuestions(items, name)} />
-      <div className="paper-card space-y-3 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="font-display text-2xl">Prompt para gerar o JSON com IA</p>
-          <button type="button" className="chip" onClick={() => navigator.clipboard.writeText(PROMPT).then(() => toast.success("Prompt copiado"), () => toast.error("Não foi possível copiar"))}>Copiar prompt</button>
-        </div>
-        <p className="text-sm text-muted-foreground">1. Copie o prompt. 2. Cole numa IA junto com o PDF. 3. Salve a resposta como arquivo .json. 4. Envie acima. Prefira lotes de até 30 questões.</p>
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-xs text-muted-foreground">{PROMPT}</pre>
-      </div>
-      <h2 className="font-display text-2xl">Cadastro manual</h2>
-      <div className="paper-card space-y-5 p-4 sm:p-6">
-        <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Área</span>
-          <input
-            className="field"
-            list="areas"
-            value={area}
-            onChange={(e) => setArea(e.target.value)}
-            placeholder="Ex.: Cardiologia"
+    <div className="mx-auto min-w-0 max-w-2xl space-y-4">
+      <header className="border-b border-border pb-4">
+        <Link to="/" className="quiet-action ps-0 underline underline-offset-4">
+          ← Meu Banco
+        </Link>
+        <h1 className="study-title">Adicionar questão</h1>
+      </header>
+      <Tabs defaultValue="manual" className="min-w-0 space-y-3">
+        <TabsList
+          aria-label="Como adicionar questões"
+          className="grid w-full grid-cols-2 overflow-visible sm:flex"
+        >
+          <TabsTrigger value="manual" className="gap-2 px-2">
+            <Plus className="size-4" aria-hidden="true" /> Cadastro manual
+          </TabsTrigger>
+          <TabsTrigger value="json" className="gap-2 px-2">
+            <FileJson className="size-4" aria-hidden="true" /> Importar JSON
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="manual" className="min-w-0">
+          <form onSubmit={save} className="space-y-4">
+            <div className="grid min-w-0 grid-cols-2 gap-2">
+              <label className="block">
+                <span className="mb-1 block text-sm text-muted-foreground">Área</span>
+                <input
+                  className="field"
+                  list="areas"
+                  value={area}
+                  onChange={(e) => setArea(e.target.value)}
+                  placeholder="Ex.: Cardiologia"
+                />
+                <datalist id="areas">
+                  {areas.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-sm text-muted-foreground">Assunto</span>
+                <input
+                  className="field"
+                  list="subjects"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="Ex.: Hipertensão arterial"
+                />
+                <datalist id="subjects">
+                  {subjects.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              </label>
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="question-statement" className="block text-sm text-muted-foreground">
+                Enunciado
+              </label>
+              <textarea
+                id="question-statement"
+                className="field block"
+                rows={5}
+                value={statement}
+                onChange={(e) => setStatement(e.target.value)}
+              />
+              <InsertTableButton onInsert={(t) => setStatement((v) => v + t)} />
+            </div>
+            <div>
+              <span className="mb-1 block text-sm text-muted-foreground">Imagens (opcional)</span>
+              <ImagePicker images={images} onChange={setImages} />
+            </div>
+            <TypeFields
+              tipo={tipo}
+              onTipo={setTipo}
+              texts={opts}
+              onTexts={setOpts}
+              answer={answer}
+              onAnswer={setAnswer}
+            />
+            <div className="space-y-1">
+              <label htmlFor="question-explanation" className="block text-sm text-muted-foreground">
+                {tipo === "Discursivas" ? "Resposta modelo" : "Explicação (opcional)"}
+              </label>
+              <textarea
+                id="question-explanation"
+                className="field block"
+                rows={3}
+                value={explanation}
+                onChange={(e) => setExplanation(e.target.value)}
+              />
+              <InsertTableButton onInsert={(t) => setExplanation((v) => v + t)} />
+            </div>
+            <button type="submit" className="btn-primary min-h-11" disabled={saving}>
+              {saving ? "Salvando…" : "Salvar questão"}
+            </button>
+          </form>
+        </TabsContent>
+        <TabsContent value="json" className="min-w-0 space-y-4">
+          <JsonImporter
+            existing={questions}
+            onImport={(items, name) => addQuestions(items, name)}
           />
-          <datalist id="areas">{areas.map((s) => <option key={s} value={s} />)}</datalist>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Assunto</span>
-          <input
-            className="field"
-            list="subjects"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            placeholder="Ex.: Hipertensão arterial"
-          />
-          <datalist id="subjects">{subjects.map((s) => <option key={s} value={s} />)}</datalist>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Enunciado</span>
-          <textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} />
-          <InsertTableButton onInsert={(t) => setStatement((v) => v + t)} />
-        </label>
-        <div>
-          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Imagens (opcional)</span>
-          <ImagePicker images={images} onChange={setImages} />
-        </div>
-        <TypeFields tipo={tipo} onTipo={setTipo} texts={opts} onTexts={setOpts} answer={answer} onAnswer={setAnswer} />
-        <label className="block">
-          <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">{tipo === "Discursivas" ? "Resposta modelo" : "Explicação (opcional)"}</span>
-          <textarea className="note-box" rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
-          <InsertTableButton onInsert={(t) => setExplanation((v) => v + t)} />
-        </label>
-        <button className="btn-primary" disabled={saving}>{saving ? "Salvando…" : "Salvar questão"}</button>
-      </div>
-    </form>
+          <details className="border-y border-border py-2">
+            <summary className="min-h-11 cursor-pointer rounded-sm py-2 font-medium">
+              Prompt para gerar JSON com IA
+            </summary>
+            <div className="space-y-3 pb-2">
+              <p className="text-sm text-muted-foreground">
+                Use o prompt com seu PDF em uma ferramenta de IA. Salve a resposta em .json e envie
+                o arquivo. Prefira lotes de até 30 questões.
+              </p>
+              <button
+                type="button"
+                className="chip min-h-11"
+                onClick={() =>
+                  navigator.clipboard.writeText(PROMPT).then(
+                    () => toast.success("Prompt copiado"),
+                    () => toast.error("Não foi possível copiar"),
+                  )
+                }
+              >
+                Copiar prompt
+              </button>
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-sm text-muted-foreground">
+                {PROMPT}
+              </pre>
+            </div>
+          </details>
+          <AiSettings settings={ai} />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 }

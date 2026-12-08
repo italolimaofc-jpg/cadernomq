@@ -57,7 +57,7 @@ export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (de
         <button type="button" className="btn-primary" disabled={saving} onClick={() => input.current?.click()}>Enviar JSON</button>
         <button type="button" className="chip" onClick={downloadTemplate}>Baixar modelo .json</button>
       </div>
-      <textarea className="note-box" rows={3} placeholder='Ou cole aqui: { "deck": "...", "cards": [...] }' value={pasted} onChange={(e) => setPasted(e.target.value)} />
+      <textarea aria-label="Conteúdo JSON dos flashcards" className="note-box" rows={3} placeholder='Ou cole aqui: { "deck": "...", "cards": [...] }' value={pasted} onChange={(e) => setPasted(e.target.value)} />
       {pasted.trim() && <button type="button" className="chip" onClick={() => parse(pasted)}>Pré-visualizar conteúdo colado</button>}
       <details className="rounded border border-border p-3">
         <summary className="cursor-pointer text-sm font-medium">Prompt para gerar flashcards com IA externa</summary>
