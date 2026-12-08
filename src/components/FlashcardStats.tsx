@@ -36,10 +36,16 @@ export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
         <h3 className="mb-2 text-sm font-semibold">Domínio dos cartões</h3>
         <ResponsiveContainer width="100%" height={220}>
           <PieChart>
-            <Pie data={pie} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80} stroke="var(--card)" strokeWidth={2}>{pie.map((p) => <Cell key={p.name} fill={p.c} />)}</Pie>
+            <Pie data={pie} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80} stroke="var(--card)" strokeWidth={2}>{pie.map((p) => <Cell key={p.name} fill={p.c} aria-label={`${p.name}: ${p.value}`} />)}</Pie>
             <Tooltip {...tip} /><Legend />
           </PieChart>
         </ResponsiveContainer>
+        <details className="text-sm text-muted-foreground">
+          <summary className="min-h-11 cursor-pointer py-2">Ver dados do gráfico</summary>
+          <ul className="space-y-1">
+            {pie.map((item) => <li key={item.name}>{item.name}: {item.value}</li>)}
+          </ul>
+        </details>
       </div>
       <div className="min-w-0 border-t border-border pt-3">
         <h3 className="mb-2 text-sm font-semibold">Revisões nos próximos 7 dias</h3>
@@ -51,6 +57,12 @@ export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
             <Bar dataKey="cartões" fill="var(--info-text)" />
           </BarChart>
         </ResponsiveContainer>
+        <details className="text-sm text-muted-foreground">
+          <summary className="min-h-11 cursor-pointer py-2">Ver agenda em texto</summary>
+          <ul className="space-y-1">
+            {days.map((day) => <li key={day.name}>{day.name}: {day.cartões}</li>)}
+          </ul>
+        </details>
       </div>
       <div className="min-w-0 border-t border-border pt-3 md:col-span-2">
         <h3 className="mb-2 text-sm font-semibold">Evolução por disciplina</h3>
@@ -64,6 +76,12 @@ export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
             <Bar dataKey="dominados" name="Dominados" fill="var(--success)" />
           </BarChart>
         </ResponsiveContainer>
+        <details className="text-sm text-muted-foreground">
+          <summary className="min-h-11 cursor-pointer py-2">Ver evolução em texto</summary>
+          <ul className="space-y-1">
+            {areas.map((area) => <li key={area.name}>{area.name}: {area.dominados} de {area.total} dominados</li>)}
+          </ul>
+        </details>
       </div>
     </div>
   );

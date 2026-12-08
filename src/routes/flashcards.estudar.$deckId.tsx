@@ -53,8 +53,8 @@ function Estudar() {
   const touch = useRef<number | null>(null);
   const cardButton = useRef<HTMLButtonElement>(null);
   const finishedHeading = useRef<HTMLHeadingElement>(null);
-  const promptId = useId();
-  const answerId = useId();
+  const frontId = useId();
+  const backId = useId();
   const keys = useRef<{ rate: (r: Rating) => void; go: (n: number) => void; idx: number; len: number; flipped: boolean; pre: Rating | null; finished: boolean; flip: () => void; setPre: (r: Rating | null) => void; setFlipped: (v: boolean) => void } | null>(null);
 
   useEffect(() => {
@@ -176,26 +176,27 @@ function Estudar() {
               <button
                 ref={cardButton}
                 type="button"
-                aria-label={flipped ? "Mostrar frente do cartão" : "Virar cartão"}
-                aria-describedby={flipped ? answerId : promptId}
+                aria-labelledby={flipped ? backId : frontId}
                 onClick={() => setFlipped((v) => !v)}
                 className="fc-card3d rounded-xl focus-visible:outline-offset-[-3px]"
                 data-flipped={flipped}
                 data-instant={instant}
               >
-                <div className="fc-face" aria-hidden={flipped}>
+                <div id={frontId} className="fc-face" aria-hidden={flipped}>
+                  <span className="sr-only">Virar cartão. </span>
                     <p className="text-xs font-semibold text-muted-foreground">
                       Frente do cartão
                     </p>
-                    <p id={promptId} className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
+                    <p className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
                   {img && imgSide === "front" && <img src={img} alt="" className="max-h-56 rounded" />}
                   <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                 </div>
-                <div className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
+                <div id={backId} className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
+                  <span className="sr-only">Mostrar frente do cartão. </span>
                     <p className="text-xs font-semibold text-primary-text">
                       Resposta
                     </p>
-                    <p id={answerId} className="reading max-w-prose whitespace-pre-wrap">{card.back}</p>
+                    <p className="reading max-w-prose whitespace-pre-wrap">{card.back}</p>
                   {img && imgSide === "back" && <img src={img} alt="" className="max-h-56 rounded" />}
                   <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                 </div>

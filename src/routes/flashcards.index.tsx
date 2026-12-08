@@ -217,7 +217,7 @@ function FlashcardsHome() {
                   >
                     <div className="min-w-0">
                       <p className="font-display text-xl font-semibold">{d.name}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">{d.area} · {d.subject} · {dc.length} cartões{dueN ? ` · ${dueN} para revisar` : ""}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{d.area} · {d.subject} · {dc.length} {dc.length === 1 ? "cartão" : "cartões"}{dueN ? ` · ${dueN} para revisar` : ""}</p>
                     </div>
                     <div className="col-start-1 row-start-2 w-full max-w-32 sm:col-start-auto sm:row-start-auto">
                       <div className="progress-track"><div className="progress-fill" style={{ width: dc.length ? `${(done / dc.length) * 100}%` : 0 }} /></div>
