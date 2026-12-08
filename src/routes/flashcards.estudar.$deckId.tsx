@@ -1,6 +1,6 @@
 import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
@@ -53,8 +53,6 @@ function Estudar() {
   const touch = useRef<number | null>(null);
   const cardButton = useRef<HTMLButtonElement>(null);
   const finishedHeading = useRef<HTMLHeadingElement>(null);
-  const frontId = useId();
-  const backId = useId();
   const keys = useRef<{ rate: (r: Rating) => void; go: (n: number) => void; idx: number; len: number; flipped: boolean; pre: Rating | null; finished: boolean; flip: () => void; setPre: (r: Rating | null) => void; setFlipped: (v: boolean) => void } | null>(null);
 
   useEffect(() => {
@@ -176,13 +174,12 @@ function Estudar() {
               <button
                 ref={cardButton}
                 type="button"
-                aria-labelledby={flipped ? backId : frontId}
                 onClick={() => setFlipped((v) => !v)}
                 className="fc-card3d rounded-xl focus-visible:outline-offset-[-3px]"
                 data-flipped={flipped}
                 data-instant={instant}
               >
-                <div id={frontId} className="fc-face" aria-hidden={flipped}>
+                <div className="fc-face" aria-hidden={flipped}>
                   <span className="sr-only">Virar cartão. </span>
                     <p className="text-xs font-semibold text-muted-foreground">
                       Frente do cartão
@@ -191,7 +188,7 @@ function Estudar() {
                   {img && imgSide === "front" && <img src={img} alt="" className="max-h-56 rounded" />}
                   <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                 </div>
-                <div id={backId} className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
+                <div className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
                   <span className="sr-only">Mostrar frente do cartão. </span>
                     <p className="text-xs font-semibold text-primary-text">
                       Resposta
