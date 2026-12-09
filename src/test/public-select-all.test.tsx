@@ -58,14 +58,14 @@ describe("Selecionar todos no Banco Público", () => {
   it("inclui resultados de outras páginas e salva no caderno sem ações de admin", async () => {
     const { rerender } = render(<Page />);
     fireEvent.click(screen.getByRole("button", { name: "Selecionar desta página (1)" }));
-    expect(screen.getByText("1 selecionada(s)")).toBeInTheDocument();
+    expect(screen.getByText("1 questão selecionada")).toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Selecionar todos (26)" })); });
     expect(state.fetch).toHaveBeenCalledWith(state.search, "u1", expect.any(AbortSignal));
-    expect(screen.getByText("3 selecionada(s)")).toBeInTheDocument();
+    expect(screen.getByText("3 questões selecionadas")).toBeInTheDocument();
     state.search = { ...state.search, page: 1 };
     rerender(<Page />);
     expect(screen.getByRole("checkbox", { name: "Questão" })).toBeChecked();
-    expect(screen.queryByRole("button", { name: "Excluir" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Excluir do banco" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Nova área" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Salvar em caderno" }));
     const dialog = screen.getByRole("dialog", { name: "Salvar em caderno" });
@@ -92,6 +92,7 @@ describe("Selecionar todos no Banco Público", () => {
     render(<Page />);
     expect(screen.queryByRole("button", { name: /Selecionar todos/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Selecionar desta página (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar em lote" }));
     expect(screen.getByRole("textbox", { name: "Nova área" })).toBeInTheDocument();
   });
 });
