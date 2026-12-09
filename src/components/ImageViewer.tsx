@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { registerNativeBack } from "@/lib/native-back";
 import { cn } from "@/lib/utils";
 
-export type GalleryImage = { src: string; alt: string };
+export type GalleryImage = { src: string; alt: string; caption?: string };
 export type GalleryRequest = { images: readonly GalleryImage[]; index: number; opener: HTMLElement };
 
 export function ImageViewer({ request, title, onClose }: {
@@ -20,6 +20,7 @@ export function ImageViewer({ request, title, onClose }: {
   const failed = state?.failed ?? false;
   const images = request?.images ?? [];
   const src = images[index]?.src;
+  const caption = images[index]?.caption;
   const open = !!src;
   const opener = useRef<HTMLElement | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -101,6 +102,9 @@ export function ImageViewer({ request, title, onClose }: {
               )}
             </div>
           </div>
+          {caption && (
+            <p className="max-h-24 shrink-0 overflow-auto px-4 py-2 text-center text-sm text-muted-foreground [overflow-wrap:anywhere]">{caption}</p>
+          )}
           <footer className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-border px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
             {images.length > 1 && (
               <Button type="button" variant="outline" size="icon" className="size-11" aria-label="Imagem anterior" disabled={index === 0} onClick={() => show(index - 1)}>

@@ -156,7 +156,7 @@ export function QuestionCard({
         <div className="reading whitespace-pre-line">
           <TextWithTables text={q.statement} hl={hl} field="s" />
         </div>
-      {q.images?.length > 0 && <QuestionImages images={q.images} questionNumber={index} />}
+      {q.images?.length > 0 && <QuestionImages images={q.images} questionNumber={index} presentation={q.imagePresentation} />}
       {type === "V/F" && <VFItems q={q} hl={hl} done={done} selected={selected} onSubmit={(seq) => submit(seq)} />}
       {(type === "Fechadas" || type === "Certo ou Errado") && <ul className="mt-5 space-y-2">
         {q.options.map((o) => {

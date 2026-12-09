@@ -6,6 +6,7 @@ import { isMissingPublicTagSchema, parsePublicImportTags, PUBLIC_TAGS_UNAVAILABL
 import { getReviewCfg, nextStreak } from "./review";
 import { publicReviewKey, type PublicReviewTopic } from "./public-review";
 import { dashboardPublicEventsKey } from "./use-dashboard-public-events";
+import { parseQuestionImagePresentation } from "./question-image-presentation";
 import { supabase } from "@/integrations/supabase/client";
 import { pushHist, grade, questionType, TIPO_DB, useStore, type Attempt, type Question } from "./store";
 
@@ -41,10 +42,10 @@ export async function insertPublicQuestions(inputs: PublicInput[]) {
 }
 
 type Meta = { kind: string; value: string; parent: string; n: number };
-type DbRow = Omit<Database['public']['Tables']['public_questions']['Row'], 'tags' | 'tag_keys'> & { tags?: string[] };
+type DbRow = Omit<Database['public']['Tables']['public_questions']['Row'], 'tags' | 'tag_keys' | 'image_presentation'> & { tags?: string[]; image_presentation?: unknown };
 type AnswerRow = Database['public']['Tables']['user_answers']['Row'];
 export function mapPublicQuestion(r: DbRow): PublicQuestion {
-  return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation, images: r.images ?? [], instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo, tags: r.tags ?? [] };
+  return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation, images: r.images ?? [], imagePresentation: parseQuestionImagePresentation(r.image_presentation, r.images?.length ?? 0), instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo, tags: r.tags ?? [] };
 }
 function mapAttempt(a: AnswerRow): Attempt {
   return { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as NonNullable<Attempt['result']> } : {}), ...((a.detail as object | null) ?? {}) };
@@ -238,7 +239,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     });
   }, [qc, uid]);
   const save = useCallback(async (input: PublicInput, id?: string) => {
-    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, ...(input.tags === undefined ? {} : { tags: input.tags }), tipo: TIPO_DB[questionType(input)] };
+    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, ...(input.imagePresentation === undefined ? {} : { image_presentation: parseQuestionImagePresentation(input.imagePresentation, input.images.length) ?? {} }), ...(input.tags === undefined ? {} : { tags: input.tags }), tipo: TIPO_DB[questionType(input)] };
     const { error } = id ? await supabase.from("public_questions").update(row as never).eq("id", id) : await supabase.from("public_questions").insert(row as never);
     if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
     if (error?.code === "23514" && error.message.includes("tag")) throw new Error(error.message);

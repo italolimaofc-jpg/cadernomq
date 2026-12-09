@@ -7,7 +7,9 @@ import type { NewQuestion as ExtractedQuestion } from "./extract.functions";
 import { resolveImage } from "./images";
 import { getReviewCfg, nextStreak } from "./review";
 
-export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[]; difficulty?: string | null };
+import type { QuestionImagePresentation } from "./question-image-presentation";
+
+export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[]; imagePresentation?: QuestionImagePresentation; difficulty?: string | null };
 export const DIFFICULTIES = ["Fácil", "Média", "Difícil"] as const;
 /** ms = total time spent on the question across attempts (each attempt capped at 15 min). */
 /** selected: letter (fechada/C-E), V/F sequence, or self-assessment (discursiva). response: typed answer for discursivas. */

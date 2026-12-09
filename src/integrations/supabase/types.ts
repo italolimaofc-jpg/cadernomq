@@ -233,6 +233,7 @@ export type Database = {
           created_by: string
           explanation: string | null
           id: string
+          image_presentation: NonNullable<Json>
           images: string[]
           instituicao: string | null
           institution_filter: string | null
@@ -253,6 +254,7 @@ export type Database = {
           created_by?: string
           explanation?: string | null
           id?: string
+          image_presentation?: NonNullable<Json>
           images?: string[]
           instituicao?: string | null
           institution_filter?: never
@@ -272,6 +274,7 @@ export type Database = {
           created_by?: string
           explanation?: string | null
           id?: string
+          image_presentation?: NonNullable<Json>
           images?: string[]
           instituicao?: string | null
           institution_filter?: never
