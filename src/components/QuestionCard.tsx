@@ -94,17 +94,6 @@ export function QuestionCard({
     >
       <header className={cn("mb-4", publicMetadata !== undefined && "question-header")}>
         <div className="flex flex-wrap items-center gap-2">
-          {onSelect && (
-            <label className="grid size-11 cursor-pointer place-items-center">
-              <input
-                type="checkbox"
-                className="size-4 accent-primary"
-                aria-label="Selecionar questão"
-                checked={!!checked}
-                onChange={(e) => onSelect(e.target.checked)}
-              />
-            </label>
-          )}
           <span className="mr-1 font-display text-xl tabular-nums" aria-label={`Questão ${index}`}>
             {String(index).padStart(2, "0")}
           </span>
@@ -267,6 +256,19 @@ export function QuestionCard({
         </div>
       )}
       {deep && <DeepenSheet q={q} open={deep} onOpenChange={setDeep} trigger={deepenButton} />}
+      {onSelect && (
+        <footer className="mt-2 flex justify-end">
+          <label className="grid size-11 cursor-pointer place-items-center">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              aria-label="Selecionar questão"
+              checked={!!checked}
+              onChange={(e) => onSelect(e.target.checked)}
+            />
+          </label>
+        </footer>
+      )}
     </article>
   );
 }

@@ -209,10 +209,16 @@ export function useNotebookActions(userId: string) {
     saveQuestions: async (id: string, bank: NotebookBank, questionIds: readonly string[]) => {
       const { rows, onConflict } = notebookBatchRows(userId, id, bank, questionIds);
       if (!rows.length) return;
-      // One insert for the whole selection; RLS checks each link. Existing links stay unchanged.
-      const { error } = await supabase.from("question_notebook_items" as never)
-        .upsert(rows as never, { onConflict, ignoreDuplicates: true });
-      if (error) {
+      // Bound request size for whole-bank selections; existing links stay unchanged on retry.
+      const batchSize = 500;
+      for (let offset = 0; offset < rows.length; offset += batchSize) {
+        const { error } = await supabase.from("question_notebook_items" as never)
+          .upsert(rows.slice(offset, offset + batchSize) as never, { onConflict, ignoreDuplicates: true });
+        if (!error) continue;
+        if (offset > 0) {
+          await refresh();
+          throw new Error("Parte da seleção foi salva. Tente novamente para concluir, sem duplicar questões.");
+        }
         if (error.code === "42501" || error.code === "23503") {
           throw new Error("O caderno ou uma das questões não está mais disponível. Confira a seleção e tente de novo.");
         }

@@ -52,19 +52,99 @@ function mapAttempt(a: AnswerRow): Attempt {
   return { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as NonNullable<Attempt['result']> } : {}), ...((a.detail as object | null) ?? {}) };
 }
 export type PublicPage = { questions: PublicQuestion[]; attempts: Record<string, Attempt>; total: number };
+function publicQuestionsQuery(columns: "*" | "id", filters: PublicFilters, count?: "exact") {
+  let query = supabase.from('public_questions').select(columns, count ? { count } : {});
+  if (filters.area.length) query = query.in('area', filters.area);
+  if (filters.subject.length) query = query.in('subject', filters.subject);
+  if (filters.banca.length) query = query.in('institution_filter', filters.banca);
+  if (filters.ano.length) query = query.in('ano', filters.ano.map(Number));
+  if (filters.tipo.length) query = query.in('tipo', filters.tipo);
+  if (filters.tags.length) query = query.contains('tag_keys', publicTagArrayFilter(filters.tags));
+  if (filters.q) query = query.eq('id', filters.q);
+  const term = cleanSearch(filters.search);
+  if (term.length >= 3) query = query.ilike('statement', `%${term}%`);
+  return query;
+}
+
+const SELECTION_BATCH_SIZE = 500;
+type SelectionAnswer = Pick<AnswerRow, 'question_id' | 'correct' | 'detail'>;
+
+function selectionMatchesStatus(filters: PublicFilters, answer?: SelectionAnswer) {
+  switch (filters.status) {
+    case 'Todas': return true;
+    case 'Respondidas': return !!answer;
+    case 'Não respondidas': return !answer;
+    case 'Acertadas': return answer?.correct === true;
+    case 'Erradas': return answer?.correct === false;
+    case 'review': {
+      if (!answer) return false;
+      const detail = answer.detail;
+      if (detail && typeof detail === 'object' && !Array.isArray(detail) && 'streak' in detail) {
+        return detail['streak'] != null && Number(detail['streak']) < filters.goal;
+      }
+      return answer.correct === false;
+    }
+  }
+}
+
+async function collectSelectionRows<T>(
+  load: (after: string | undefined) => PromiseLike<{ data: T[] | null; error: unknown }>,
+  idOf: (row: T) => string,
+  signal: AbortSignal,
+) {
+  const rows: T[] = [];
+  let after: string | undefined;
+  while (true) {
+    signal.throwIfAborted();
+    const { data, error } = await load(after);
+    signal.throwIfAborted();
+    if (error || !data) throw error ?? new Error('Resposta vazia.');
+    if (!data.length) return rows;
+    rows.push(...data);
+    after = idOf(data[data.length - 1]!);
+  }
+}
+
+/** Read IDs only, using the same public filters as the paginated list. */
+export async function fetchAllPublicSelectionIds(filters: PublicFilters, userId: string, signal: AbortSignal) {
+  try {
+    if (filters.sort === 'random' || filters.sort === 'resp' || filters.status !== 'Todas') {
+      await requirePublicTagFilters(filters.tags);
+      // The advanced listing compares the year as text in PostgreSQL.
+      if (filters.ano.length) {
+        const ano = filters.ano.filter(year => String(Number(year)) === year && Number.isInteger(Number(year)));
+        if (!ano.length) return [];
+        filters = { ...filters, ano };
+      }
+    }
+    const [questions, answers] = await Promise.all([
+      collectSelectionRows<{ id: string }>(after => {
+        const query = publicQuestionsQuery('id', filters).order('id').limit(SELECTION_BATCH_SIZE);
+        return (after ? query.gt('id', after) : query).abortSignal(signal).returns<{ id: string }[]>();
+      }, row => row.id, signal),
+      filters.status === 'Todas' ? [] : collectSelectionRows<SelectionAnswer>(after => {
+        const query = supabase.from('user_answers')
+          .select('question_id,correct,detail').eq('user_id', userId).eq('bank', 'public')
+          .order('question_id').limit(SELECTION_BATCH_SIZE);
+        return (after ? query.gt('question_id', after) : query).abortSignal(signal);
+      }, row => row.question_id, signal),
+    ]);
+    const byQuestion = new Map(answers.map(answer => [answer.question_id, answer]));
+    return questions.filter(row => selectionMatchesStatus(filters, byQuestion.get(row.id))).map(row => row.id);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    if (filters.tags.length && error && typeof error === 'object' && 'code' in error && 'message' in error
+        && typeof error.code === 'string' && typeof error.message === 'string'
+        && isMissingPublicTagSchema({ code: error.code, message: error.message })) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
+    if (error instanceof Error && error.message === PUBLIC_TAGS_UNAVAILABLE) throw error;
+    throw new Error('Não foi possível selecionar todos os resultados. Tente novamente.');
+  }
+}
+
 export async function fetchPublicPage(filters: PublicFilters): Promise<PublicPage> {
   if (filters.status === 'Todas' && filters.sort !== 'random' && filters.sort !== 'resp') {
     // Read the available columns while the database and frontend versions are rolling out.
-    let query = supabase.from('public_questions').select('*', { count: 'exact' });
-    if (filters.area.length) query = query.in('area', filters.area);
-    if (filters.subject.length) query = query.in('subject', filters.subject);
-    if (filters.banca.length) query = query.in('institution_filter', filters.banca);
-    if (filters.ano.length) query = query.in('ano', filters.ano.map(Number));
-    if (filters.tipo.length) query = query.in('tipo', filters.tipo);
-    if (filters.tags.length) query = query.contains('tag_keys', publicTagArrayFilter(filters.tags));
-    if (filters.q) query = query.eq('id', filters.q);
-    const term = cleanSearch(filters.search);
-    if (term.length >= 3) query = query.ilike('statement', `%${term}%`);
+    let query = publicQuestionsQuery('*', filters, 'exact');
     const column = filters.sort.startsWith('ano-') ? 'ano' : filters.sort === 'area' ? 'area' : filters.sort === 'assunto' ? 'subject' : filters.sort === 'instituicao' ? 'institution_filter' : 'created_at';
     query = query.order(column, { ascending: !['padrao', 'ano-desc'].includes(filters.sort), nullsFirst: false }).order('created_at', { ascending: false }).order('id');
     const { data, error, count } = await query.range(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE - 1).returns<DbRow[]>();
