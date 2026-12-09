@@ -9,7 +9,7 @@ import { getReviewCfg, nextStreak } from "./review";
 
 import type { QuestionImagePresentation } from "./question-image-presentation";
 
-export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[]; imagePresentation?: QuestionImagePresentation; difficulty?: string | null };
+export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[]; banca?: string | null; ano?: number | null; imagePresentation?: QuestionImagePresentation; difficulty?: string | null };
 export const DIFFICULTIES = ["Fácil", "Média", "Difícil"] as const;
 /** ms = total time spent on the question across attempts (each attempt capped at 15 min). */
 /** selected: letter (fechada/C-E), V/F sequence, or self-assessment (discursiva). response: typed answer for discursivas. */
@@ -54,7 +54,7 @@ type Row = {
   id: string; source: string; area: string; subject: string; statement: string;
   options: unknown; answer: string | null; explanation: string | null;
   attempt: unknown; note: string | null; tags: string[]; images: string[] | null;
-  difficulty: string | null; highlights: string[] | null;
+  difficulty: string | null; highlights: string[] | null; banca?: string | null; ano?: number | null;
 };
 
 export async function retryPrivateBank() {
@@ -74,7 +74,7 @@ export async function retryPrivateBank() {
     const attempts: State["attempts"] = {}, notes: State["notes"] = {};
     const tags: State["tags"] = {}, highlights: State["highlights"] = {};
     for (const r of (data ?? []) as Row[]) {
-      questions.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [], difficulty: r.difficulty });
+      questions.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [], difficulty: r.difficulty, banca: r.banca ?? null, ano: r.ano ?? null });
       if (r.highlights?.length) highlights[r.id] = r.highlights;
       if (r.attempt) attempts[r.id] = r.attempt as Attempt;
       if (r.note) notes[r.id] = r.note;
@@ -195,7 +195,7 @@ export function useStore() {
   const { accountVersion } = session;
   const s = useSyncExternalStore(subscribe, () => state, () => initialBank);
 
-  const addQuestions = useCallback(async (all: ExtractedQuestion[], source: string) => {
+  const addQuestions = useCallback(async (all: (ExtractedQuestion & { instituicao?: string | null; ano?: number | null })[], source: string) => {
     if (auth.accountVersion !== accountVersion) throw new Error("A conta mudou durante a importação.");
     if (state.bankStatus !== "ready" || !auth.session) throw new Error("O Meu Banco ainda não está disponível.");
     const userId = auth.session.user.id;
@@ -205,8 +205,8 @@ export function useStore() {
     if (auth.accountVersion !== accountVersion) throw new Error("A conta mudou durante a importação.");
     const { data, error } = await supabase
       .from("questions")
-      .insert(qs.map((q, i) => ({ user_id: userId, source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation, images: imgs[i]!, tags: q.tags ?? [] })))
-      .select("id, source, area, subject, statement, options, answer, explanation, images, difficulty");
+      .insert(qs.map((q, i) => ({ user_id: userId, source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation, images: imgs[i]!, tags: q.tags ?? [], ...(q.instituicao ? { banca: q.instituicao } : {}), ...(q.ano != null && Number.isInteger(q.ano) && q.ano > 0 && q.ano <= 9999 ? { ano: q.ano } : {}) })))
+      .select("id, source, area, subject, statement, options, answer, explanation, images, difficulty, banca, ano");
     if (error) throw new Error("Não foi possível salvar as questões.");
     const added = (data ?? []) as Question[];
     if (auth.accountVersion !== accountVersion) return { added: added.length, skipped: repeated.length };
