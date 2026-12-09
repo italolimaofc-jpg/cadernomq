@@ -83,6 +83,7 @@ it("centraliza a largura de leitura apenas em tela cheia", () => {
   expect(page).toHaveClass("mx-auto", "max-w-4xl");
   fireEvent.click(within(dialog).getByRole("button", { name: "Tela cheia" }));
   expect(page).toHaveClass("mx-auto", "lg:w-[clamp(60rem,70%,84rem)]", "lg:max-w-[calc(100%_-_4rem)]");
+  expect(page?.parentElement).toHaveClass("[scrollbar-gutter:stable_both-edges]");
   fireEvent.click(within(dialog).getByRole("button", { name: "Sair da tela cheia" }));
   expect(page).toHaveClass("mx-auto", "max-w-4xl");
 });

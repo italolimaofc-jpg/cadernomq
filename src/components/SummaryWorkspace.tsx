@@ -87,7 +87,10 @@ export function SummaryWorkspace({
               </Button>
             </div>
           </header>
-          <div ref={viewport} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+          <div ref={viewport} className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain",
+            fullscreen && reading && "[scrollbar-gutter:stable_both-edges]",
+          )}>
             <div className={cn(
               "mx-auto min-w-0 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:pt-9",
               fullscreen
