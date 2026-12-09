@@ -74,7 +74,7 @@ function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSum
       {notebooks.map(notebook => <li key={notebook.id} className="min-w-0">
         <Link to="/caderno/$id" params={{ id: notebook.id }} state={{ fromNotebookGallery: true }}
           className="block h-full min-w-0 overflow-hidden rounded-xl border border-border bg-card text-card-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <SavedNotebookCover userId={uid} id={notebook.id} revision={notebook.coverRevision} />
+          <SavedNotebookCover userId={uid} id={notebook.id} revision={notebook.coverRevision} isDefault={notebook.isDefault} />
           <div className="space-y-1 p-3 sm:p-4">
             <h2 className="font-semibold [overflow-wrap:anywhere]">{notebook.name}</h2>
             <p className="text-sm text-muted-foreground">{questionCountLabel(notebook.questionCount)}</p>
