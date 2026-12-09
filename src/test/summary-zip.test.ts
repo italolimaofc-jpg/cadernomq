@@ -101,3 +101,32 @@ it("mantém legenda editável e fonte em campos separados ao importar uma figura
   expect(missing.content).toContain("Imagem pendente: Imagem de teste");
   expect(missing.content).toContain("Comparação com o exame anterior");
 });
+
+it("importa um ZIP com 250 imagens distintas, na ordem do HTML", async () => {
+  const paths = Array.from({ length: 250 }, (_, i) => `imagens/figura-${i + 1}.png`);
+  const archive = await packageOf({
+    "resumo.html": "<h1>Resumo longo</h1>" + paths.map((path, i) =>
+      `<figure><img src="${path}" alt="Figura ${i + 1}"><figcaption>Legenda ${i + 1}</figcaption></figure>`).join(""),
+    ...Object.fromEntries(paths.map(path => [path, png])),
+  });
+  const upload = vi.fn().mockResolvedValue(signed);
+  const progress = vi.fn();
+  const result = await importSummaryZip(archive, { upload, onProgress: progress });
+
+  expect(result).toMatchObject({ title: "Resumo longo", placed: 250, missing: 0 });
+  expect(upload).toHaveBeenCalledTimes(250);
+  expect(progress).toHaveBeenLastCalledWith({ done: 250, total: 250 });
+  const content = new DOMParser().parseFromString(result.content, "text/html");
+  expect([...content.images].map(img => img.alt)).toEqual(paths.map((_, i) => `Figura ${i + 1}`));
+  expect(content.querySelector("figure:last-child figcaption")?.textContent).toBe("Legenda 250");
+});
+
+it("rejeita 251 referências antes de começar a enviar imagens", async () => {
+  const archive = await packageOf({
+    "resumo.html": '<img src="imagens/figura.png">'.repeat(251),
+    "imagens/figura.png": png,
+  });
+  const upload = vi.fn();
+  await expect(importSummaryZip(archive, { upload })).rejects.toThrow("até 250 referências a imagens");
+  expect(upload).not.toHaveBeenCalled();
+});
