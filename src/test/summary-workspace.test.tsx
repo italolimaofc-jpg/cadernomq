@@ -41,6 +41,7 @@ it("expande e recolhe o mesmo editor, sem perder texto nem fechar por clique ext
   expect(summary).toHaveAttribute("data-fullscreen", "true");
   const page = text.closest('[class*="px-[clamp"]');
   expect(page).toHaveClass("px-[clamp(1rem,5vw,6rem)]");
+  expect(page).not.toHaveClass("lg:w-[clamp(60rem,70%,84rem)]");
   expect(within(summary).getByRole("textbox", { name: "Conteúdo do resumo" })).toBe(text);
   fireEvent.keyDown(document, { key: "Escape" });
   expect(summary).toHaveAttribute("data-fullscreen", "false");
@@ -63,4 +64,26 @@ it("pede confirmação ao fechar um novo rascunho alterado e devolve o foco", as
   fireEvent.click(screen.getByRole("button", { name: "Fechar resumo" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   await waitFor(() => expect(opener).toHaveFocus());
+});
+
+it("centraliza a largura de leitura apenas em tela cheia", () => {
+  function Reader() {
+    const [full, setFull] = useState(false);
+    return (
+      <SummaryWorkspace open reading fullscreen={full} title="Resumo" onFullscreenChange={setFull}
+        onClose={() => {}} onRestoreFocus={() => {}}>
+        <h2>Texto do resumo</h2>
+      </SummaryWorkspace>
+    );
+  }
+  render(<Reader />);
+  const dialog = screen.getByRole("dialog", { name: "Resumo" });
+  const text = within(dialog).getByRole("heading", { name: "Texto do resumo" });
+  const page = text.parentElement?.parentElement;
+  expect(page).toHaveClass("mx-auto", "max-w-4xl");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Tela cheia" }));
+  expect(page).toHaveClass("mx-auto", "lg:w-[clamp(60rem,70%,84rem)]", "lg:max-w-[calc(100%_-_4rem)]");
+  expect(page?.parentElement).toHaveClass("lg:[scrollbar-gutter:stable_both-edges]");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Sair da tela cheia" }));
+  expect(page).toHaveClass("mx-auto", "max-w-4xl");
 });

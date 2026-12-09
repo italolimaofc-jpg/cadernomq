@@ -263,6 +263,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
         title={preview?.title ?? "Prévia do resumo"}
         description="Prévia do resumo da Comunidade. Ler não copia o resumo para sua conta."
         fullscreen={fullscreen}
+        reading
         onFullscreenChange={setFullscreen}
         outlineOpen={outlineOpen}
         onOutlineChange={setOutlineOpen}

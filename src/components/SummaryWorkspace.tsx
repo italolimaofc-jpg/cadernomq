@@ -7,13 +7,14 @@ import { cn } from "@/lib/utils";
 import { SummaryOutline } from "./SummaryOutline";
 
 export function SummaryWorkspace({
-  open, fullscreen, title, description = "Resumo aberto dentro da Área de Estudo.", wide, outlineOpen = false, onOutlineChange, onFullscreenChange, onClose, onRestoreFocus, actions, children,
+  open, fullscreen, title, description = "Resumo aberto dentro da Área de Estudo.", wide, reading = false, outlineOpen = false, onOutlineChange, onFullscreenChange, onClose, onRestoreFocus, actions, children,
 }: {
   open: boolean;
   fullscreen: boolean;
   title: string;
   description?: string;
   wide?: boolean;
+  reading?: boolean;
   outlineOpen?: boolean;
   onOutlineChange?: (value: boolean) => void;
   onFullscreenChange: (value: boolean) => void;
@@ -86,11 +87,17 @@ export function SummaryWorkspace({
               </Button>
             </div>
           </header>
-          <div ref={viewport} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+          <div ref={viewport} className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain",
+            fullscreen && reading && "lg:[scrollbar-gutter:stable_both-edges]",
+          )}>
             <div className={cn(
               "mx-auto min-w-0 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:pt-9",
               fullscreen
-                ? "max-w-none px-[clamp(1rem,5vw,6rem)]"
+                ? cn(
+                    "px-[clamp(1rem,5vw,6rem)]",
+                    reading && "lg:w-[clamp(60rem,70%,84rem)] lg:max-w-[calc(100%_-_4rem)] lg:px-0",
+                  )
                 : cn("px-4 sm:px-8", wide || outlineOpen ? "max-w-[96rem]" : "max-w-4xl"),
               outlineOpen && "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-6",
             )}>
