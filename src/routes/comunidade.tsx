@@ -7,7 +7,12 @@ import { Button } from "@/components/ui/button";
 import { SummaryReader } from "@/components/SummaryReader";
 import { SummaryWorkspace } from "@/components/SummaryWorkspace";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { summaryExcerpt } from "@/lib/summary-content";
+import { useQuery } from "@tanstack/react-query";
+import { useStore } from "@/lib/store";
+import {
+  SUMMARY_PAGE_SIZE, matchesCommunitySummary, useInvalidateSummaryCatalog,
+  useSummaryCatalog, useSummaryDetail, useSummaryExcerpts,
+} from "@/lib/summary-catalog";
 
 export const Route = createFileRoute("/comunidade")({
   head: () => ({
@@ -24,22 +29,44 @@ export const Route = createFileRoute("/comunidade")({
 });
 
 type ItemInfo = { id: string; title: string; area: string; subject: string; user_id: string; extra: string };
-type PublicSummary = ItemInfo & { kind: "summary"; content: string; copies: null };
+type PublicSummary = ItemInfo & { kind: "summary"; copies: null };
 type Item = PublicSummary | (ItemInfo & { kind: "deck"; copies: number | null });
 
 function CommunityPage() {
+  const { session } = useStore();
+  const userId = session?.user.id ?? null;
+  return <CommunityCatalog key={userId} userId={userId} />;
+}
+
+function CommunityCatalog({ userId }: { userId: string | null }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<"summary" | "deck">("summary");
-  const [items, setItems] = useState<Item[]>([]);
-  const [authors, setAuthors] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const catalog = useSummaryCatalog(userId);
+  const invalidateCatalog = useInvalidateSummaryCatalog(userId);
+  const decks = useQuery({
+    queryKey: ["community-decks", userId],
+    enabled: !!userId && tab === "deck",
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.from("flashcard_decks")
+        .select("id,name,description,area,subject,user_id,copies_count")
+        .eq("is_public", true).order("created_at", { ascending: false }).limit(300).abortSignal(signal);
+      if (error) throw error;
+      return data.map((x) => ({
+        id: x.id, kind: "deck" as const, title: x.name, area: x.area, subject: x.subject,
+        user_id: x.user_id, copies: x.copies_count, extra: x.description ?? "",
+      }));
+    },
+  });
   const [q, setQ] = useState("");
+  const [term, setTerm] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
   const [area, setArea] = useState("");
   const [subject, setSubject] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const copying = useRef(false);
   const [preview, setPreview] = useState<PublicSummary | null>(null);
+  const detail = useSummaryDetail(userId, preview?.id ?? null, true);
   const [fullscreen, setFullscreen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const previewOpener = useRef<HTMLButtonElement>(null);
@@ -52,30 +79,51 @@ function CommunityPage() {
   }
 
   useEffect(() => {
-    void (async () => {
-      const [s, d] = await Promise.all([
-        supabase.from("summaries").select("id,title,area,subject,user_id,content").eq("is_public", true).order("created_at", { ascending: false }).limit(300),
-        supabase.from("flashcard_decks").select("id,name,description,area,subject,user_id,copies_count").eq("is_public", true).order("created_at", { ascending: false }).limit(300),
-      ]);
-      const list: Item[] = [
-        ...(s.data ?? []).map((x) => ({ id: x.id, kind: "summary" as const, title: x.title, area: x.area, subject: x.subject, user_id: x.user_id, copies: null, content: x.content, extra: summaryExcerpt(x.content) })),
-        ...(d.data ?? []).map((x) => ({ id: x.id, kind: "deck" as const, title: x.name, area: x.area, subject: x.subject, user_id: x.user_id, copies: x.copies_count, extra: x.description ?? "" })),
-      ];
-      setItems(list);
-      const ids = [...new Set(list.map((i) => i.user_id))];
-      if (ids.length) {
-        const { data } = await supabase.rpc("community_authors", { p_ids: ids });
-        setAuthors(Object.fromEntries((data ?? []).map((a) => [a.id, a.display_name ?? "Estudante"])));
-      }
-      setLoading(false);
-    })();
-  }, []);
+    const timer = setTimeout(() => setTerm(q.trim().toLowerCase()), 250);
+    return () => clearTimeout(timer);
+  }, [q]);
 
-  const ofTab = items.filter((i) => i.kind === tab);
-  const areas = useMemo(() => [...new Set(ofTab.map((i) => i.area))].sort(), [ofTab]);
-  const subjects = useMemo(() => [...new Set(ofTab.filter((i) => !area || i.area === area).map((i) => i.subject))].sort(), [ofTab, area]);
-  const term = q.trim().toLowerCase();
-  const shown = ofTab.filter((i) => (!area || i.area === area) && (!subject || i.subject === subject) && (!term || `${i.title} ${i.extra}`.toLowerCase().includes(term)));
+  const publicSummaries = useMemo(() => (catalog.data ?? [])
+    .filter(row => row.is_public)
+    .sort((a, b) => a.created_at > b.created_at ? -1 : a.created_at < b.created_at ? 1 : a.id.localeCompare(b.id)),
+    [catalog.data]);
+  const ofTab = tab === "summary" ? publicSummaries : decks.data ?? [];
+  const areas = [...new Set(ofTab.map((i) => i.area))].sort();
+  const subjects = [...new Set(ofTab.filter((i) => !area || i.area === area).map((i) => i.subject))].sort();
+  const matchesTopic = (item: { area: string; subject: string }) =>
+    (!area || item.area === area) && (!subject || item.subject === subject);
+  const topicSummaries = publicSummaries.filter(matchesTopic);
+  const searchExcerpts = useSummaryExcerpts(userId, topicSummaries, true, tab === "summary" && !!term);
+  const matchingSummaries = term
+    ? topicSummaries.filter(row => matchesCommunitySummary(row, searchExcerpts.data?.[row.id] ?? "", term))
+    : topicSummaries;
+  const filterKey = JSON.stringify([area, subject, term]);
+  const [pagination, setPagination] = useState({ filterKey, page: 0 });
+  const pages = Math.max(1, Math.ceil(matchingSummaries.length / SUMMARY_PAGE_SIZE));
+  const page = Math.min(pagination.filterKey === filterKey ? pagination.page : 0, pages - 1);
+  const pageRows = matchingSummaries.slice(page * SUMMARY_PAGE_SIZE, (page + 1) * SUMMARY_PAGE_SIZE);
+  const pageExcerpts = useSummaryExcerpts(userId, pageRows, true, tab === "summary" && !term);
+  const summaryExcerpts = term ? searchExcerpts.data : pageExcerpts.data;
+  const shown: Item[] = tab === "summary"
+    ? pageRows.map(row => ({ ...row, kind: "summary", copies: null, extra: summaryExcerpts?.[row.id] ?? "" }))
+    : (decks.data ?? []).filter(i => matchesTopic(i) && (i.title + " " + i.extra).toLowerCase().includes(term));
+  const total = tab === "summary" ? matchingSummaries.length : shown.length;
+  const searchPending = tab === "summary" && !!term && topicSummaries.length > 0 && searchExcerpts.isPending;
+  const listQuery = tab === "summary" ? catalog : decks;
+  const loading = listQuery.isPending || searchPending;
+  const error = listQuery.isError ? listQuery : tab === "summary" && !!term && searchExcerpts.isError ? searchExcerpts : null;
+
+  const authorIds = [...new Set(shown.map(i => i.user_id))].sort();
+  const { data: authors = {} } = useQuery({
+    queryKey: ["community-authors", userId, authorIds],
+    enabled: !!userId && !loading && !error && authorIds.length > 0,
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.rpc("community_authors", { p_ids: authorIds }).abortSignal(signal);
+      if (error) throw error;
+      return Object.fromEntries(data.map(a => [a.id, a.display_name ?? "Estudante"]));
+    },
+  });
 
   async function fork(i: Item) {
     if (copying.current) return;
@@ -87,6 +135,7 @@ function CommunityPage() {
         if (error) throw error;
         toast.success("Resumo copiado para seu caderno");
         setPreview(null);
+        await invalidateCatalog();
         void navigate({ to: "/area-estudo", search: { tab: "resumo" } });
       } else {
         const { data, error } = await supabase.rpc("fork_deck", { target_deck_id: i.id });
@@ -147,7 +196,7 @@ function CommunityPage() {
         <TabsContent value={tab} className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-x-3">
             <p role="status" className="text-sm text-muted-foreground">
-              {loading ? "Carregando materiais…" : `${shown.length} ${shown.length === 1 ? "resultado" : "resultados"}`}
+              {loading ? "Carregando materiais…" : error ? "" : `${total} ${total === 1 ? "resultado" : "resultados"}`}
             </p>
             {filtered && <button type="button" className="quiet-action underline underline-offset-4" onClick={() => {
               searchInput.current?.focus();
@@ -156,7 +205,19 @@ function CommunityPage() {
               setSubject("");
             }}>Limpar filtros</button>}
           </div>
-          {!loading && (!shown.length ? (
+          {error && (
+            <div role="alert" className="status-panel">
+              Não foi possível carregar os materiais.
+              <Button variant="outline" className="ms-2" onClick={() => void error.refetch()}>Tentar novamente</Button>
+            </div>
+          )}
+          {tab === "summary" && !term && pageExcerpts.isError && (
+            <div role="alert" className="status-panel">
+              Não foi possível carregar as prévias dos resumos.
+              <Button variant="outline" className="ms-2" onClick={() => void pageExcerpts.refetch()}>Tentar novamente</Button>
+            </div>
+          )}
+          {!loading && !error && (!shown.length ? (
             <p className="border-y border-border py-5 text-muted-foreground">
               {filtered ? "Nenhum material corresponde aos filtros." : "Ainda não há materiais compartilhados nesta aba."}
             </p>
@@ -188,6 +249,13 @@ function CommunityPage() {
               ))}
             </ul>
           ))}
+          {!loading && !error && tab === "summary" && pages > 1 && (
+            <nav className="flex flex-wrap items-center justify-between gap-2" aria-label="Paginação de resumos">
+              <Button variant="outline" className="min-h-10" disabled={page === 0} onClick={() => setPagination({ filterKey, page: page - 1 })}>Anterior</Button>
+              <span className="text-sm text-muted-foreground">Página {page + 1}</span>
+              <Button variant="outline" className="min-h-10" disabled={page + 1 >= pages} onClick={() => setPagination({ filterKey, page: page + 1 })}>Próxima</Button>
+            </nav>
+          )}
         </TabsContent>
       </Tabs>
       <SummaryWorkspace
@@ -199,8 +267,8 @@ function CommunityPage() {
         outlineOpen={outlineOpen}
         onOutlineChange={setOutlineOpen}
         onClose={() => setPreview(null)}
-        onRestoreFocus={() => previewOpener.current?.focus({ preventScroll: true })}
-        actions={preview && (
+        onRestoreFocus={() => (previewOpener.current?.isConnected ? previewOpener.current : searchInput.current)?.focus({ preventScroll: true })}
+        actions={preview && detail.data && (
           <Button type="button" className="min-h-11" disabled={busy !== null}
             aria-label="Copiar para meu caderno" onClick={() => void fork(preview)}>
             <Copy aria-hidden="true" />
@@ -213,7 +281,14 @@ function CommunityPage() {
             <p className="mb-4 break-words text-xs text-muted-foreground">
               Prévia · {authors[preview.user_id] ?? "Estudante"} · {preview.area} · {preview.subject}
             </p>
-            <SummaryReader content={preview.content} fullWidth={fullscreen} />
+            {detail.isError ? (
+              <div role="alert" className="status-panel">
+                Não foi possível abrir o resumo.
+                <Button variant="outline" className="ms-2" onClick={() => void detail.refetch()}>Tentar novamente</Button>
+              </div>
+            ) : detail.data ? (
+              <SummaryReader content={detail.data.content} fullWidth={fullscreen} />
+            ) : <p role="status" className="status-panel">Carregando resumo…</p>}
           </>
         )}
       </SummaryWorkspace>
