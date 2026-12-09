@@ -175,7 +175,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
     "/painel",
     "/simulado",
     "/caderno",
-  ].includes(pathname.replace(/\/$/, "") || "/");
+  ].includes(pathname.replace(/\/$/, "") || "/") || pathname.startsWith("/caderno/");
 
   async function switchAccount() {
     await supabase.auth.signOut({ scope: "local" });

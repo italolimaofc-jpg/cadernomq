@@ -4,6 +4,20 @@ import { supabase } from "@/integrations/supabase/client";
 export type NotebookBank = "public" | "private";
 export type NotebookQuestionRef = { bank: NotebookBank; questionId: string };
 export type Notebook = { id: string; name: string; isDefault: boolean; questions: NotebookQuestionRef[] };
+export type NotebookSummary = Omit<Notebook, "questions"> & {
+  questionCount: number;
+  coverRevision: string | null;
+};
+export type NotebookDetail = Notebook & Pick<NotebookSummary, "coverRevision">;
+export type NotebookCoverChange = { mime: string; base64: string } | null | undefined;
+
+export function notebookSearch(value: string) {
+  return value.trim().normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
+}
+
+export function questionCountLabel(count: number) {
+  return count + (count === 1 ? " questão" : " questões");
+}
 
 export function sameNotebookQuestion(a: NotebookQuestionRef, b: NotebookQuestionRef) {
   return a.bank === b.bank && a.questionId === b.questionId;
@@ -33,6 +47,19 @@ export function notebookBatchRows(userId: string, notebookId: string, bank: Note
 const keyOf = (userId: string) => ["question-notebooks", userId] as const;
 const invalidPayload = () => new Error("Não foi possível carregar os cadernos da sua conta.");
 
+function parseQuestionRefs(data: unknown[]): NotebookQuestionRef[] {
+  const keys = new Set<string>();
+  return data.map(ref => {
+    if (!ref || typeof ref !== "object" || !("bank" in ref) || !("questionId" in ref) ||
+        (ref.bank !== "public" && ref.bank !== "private") ||
+        typeof ref.questionId !== "string" || !ref.questionId) throw invalidPayload();
+    const key = ref.bank + ":" + ref.questionId;
+    if (keys.has(key)) throw invalidPayload();
+    keys.add(key);
+    return { bank: ref.bank, questionId: ref.questionId };
+  });
+}
+
 export function parseNotebookPayload(data: unknown): Notebook[] {
   if (!Array.isArray(data)) throw invalidPayload();
   const ids = new Set<string>();
@@ -43,36 +70,91 @@ export function parseNotebookPayload(data: unknown): Notebook[] {
       throw invalidPayload();
     }
     ids.add(row.id);
-    const keys = new Set<string>();
-    const questions: NotebookQuestionRef[] = [];
-    for (const ref of row.questions) {
-      if (!ref || (ref.bank !== "public" && ref.bank !== "private") ||
-          typeof ref.questionId !== "string" || !ref.questionId) throw invalidPayload();
-      const key = ref.bank + ":" + ref.questionId;
-      if (keys.has(key)) throw invalidPayload();
-      keys.add(key);
-      questions.push({ bank: ref.bank, questionId: ref.questionId });
-    }
-    result.push({ id: row.id, name: row.name, isDefault: row.isDefault, questions });
+    result.push({ id: row.id, name: row.name, isDefault: row.isDefault, questions: parseQuestionRefs(row.questions) });
   }
   if (result.filter(row => row.isDefault).length !== 1) throw invalidPayload();
   return result;
 }
 
-// The SQL migration owns the RPC signatures. Generated Supabase types update with the backend.
-type NotebookRpc = "notebook_list" | "notebook_create" | "notebook_rename" | "notebook_delete" | "notebook_set_question";
+function parseCard(data: unknown): Omit<NotebookSummary, "questionCount"> {
+  if (!data || typeof data !== "object" ||
+      !("id" in data) || typeof data.id !== "string" || !data.id ||
+      !("name" in data) || typeof data.name !== "string" || !data.name ||
+      !("isDefault" in data) || typeof data.isDefault !== "boolean" ||
+      !("coverRevision" in data) || (data.coverRevision !== null && typeof data.coverRevision !== "string")) {
+    throw invalidPayload();
+  }
+  return { id: data.id, name: data.name, isDefault: data.isDefault, coverRevision: data.coverRevision };
+}
 
-async function rpc(name: NotebookRpc, userId: string, args: Record<string, string | boolean> = {}, signal?: AbortSignal) {
+function parseGallery(data: unknown): NotebookSummary[] {
+  if (!Array.isArray(data)) throw invalidPayload();
+  return data.map(row => {
+    const card = parseCard(row);
+    if (!Number.isSafeInteger(row.questionCount) || row.questionCount < 0) throw invalidPayload();
+    return { ...card, questionCount: row.questionCount };
+  });
+}
+
+// The SQL migration owns the RPC signatures. Generated Supabase types update with the backend.
+type NotebookRpc = "notebook_list" | "notebook_create" | "notebook_delete" | "notebook_set_question" |
+  "notebook_gallery" | "notebook_detail" | "notebook_cover" | "notebook_save_card";
+
+async function rpc(name: NotebookRpc, userId: string, args: Record<string, string | boolean | null> = {}, signal?: AbortSignal) {
   const request = supabase.rpc(name as never, { p_user_id: userId, ...args } as never);
   const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) {
     if (error.code === "23505") throw new Error("Já existe um caderno com esse nome.");
+    if (name === "notebook_save_card" && ["22023", "23514"].includes(error.code)) {
+      throw new Error("Confira o nome e escolha uma imagem PNG, JPEG ou WebP válida de até 2 MB.");
+    }
     if (error.code === "42501" || error.code === "23503") {
       throw new Error("Não foi possível acessar este caderno ou questão com sua conta.");
     }
     throw new Error("Não foi possível sincronizar seus cadernos. Verifique a conexão e tente de novo.");
   }
   return data as unknown;
+}
+
+export function useNotebookGallery(userId: string) {
+  return useQuery({
+    queryKey: [...keyOf(userId), "gallery"],
+    queryFn: async ({ signal }) => parseGallery(await rpc("notebook_gallery", userId, {}, signal)),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useNotebookDetail(userId: string, id: string) {
+  return useQuery({
+    queryKey: [...keyOf(userId), "detail", id],
+    queryFn: async ({ signal }): Promise<NotebookDetail | null> => {
+      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return null;
+      const row = await rpc("notebook_detail", userId, { p_notebook_id: id }, signal);
+      if (row === null) return null;
+      const card = parseCard(row);
+      if (typeof row !== "object" || !row || !("questions" in row) || !Array.isArray(row.questions)) {
+        throw invalidPayload();
+      }
+      return { ...card, questions: parseQuestionRefs(row.questions) };
+    },
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useNotebookCover(userId: string, id: string, revision: string | null) {
+  return useQuery({
+    queryKey: ["question-notebook-cover", userId, id, revision],
+    enabled: !!revision,
+    queryFn: async ({ signal }) => {
+      const image = await rpc("notebook_cover", userId, { p_notebook_id: id, p_revision: revision }, signal);
+      return typeof image === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(image) ? image : null;
+    },
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
 }
 
 export function useNotebooks(userId: string) {
@@ -89,7 +171,7 @@ export function useNotebooks(userId: string) {
 
 export function useNotebookActions(userId: string) {
   const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: keyOf(userId), exact: true });
+  const refresh = () => client.invalidateQueries({ queryKey: keyOf(userId) });
   return {
     create: async (value: string, question?: NotebookQuestionRef) => {
       const id = await rpc("notebook_create", userId, {
@@ -100,9 +182,17 @@ export function useNotebookActions(userId: string) {
       await refresh();
       return id;
     },
-    rename: async (id: string, value: string) => {
-      await rpc("notebook_rename", userId, { p_notebook_id: id, p_name: validName(value) });
+    saveCard: async (id: string | null, name: string | null, cover: NotebookCoverChange) => {
+      const savedId = await rpc("notebook_save_card", userId, {
+        p_notebook_id: id,
+        p_name: name === null ? null : validName(name),
+        p_change_cover: cover !== undefined,
+        p_cover_mime: cover?.mime ?? null,
+        p_cover_base64: cover?.base64 ?? null,
+      });
+      if (typeof savedId !== "string" || !savedId) throw invalidPayload();
       await refresh();
+      return savedId;
     },
     remove: async (id: string) => {
       await rpc("notebook_delete", userId, { p_notebook_id: id });

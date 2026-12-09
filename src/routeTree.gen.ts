@@ -21,6 +21,7 @@ import { Route as PainelRouteImport } from './routes/painel'
 import { Route as RelatosRouteImport } from './routes/relatos'
 import { Route as SimuladoRouteImport } from './routes/simulado'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as CadernoIdRouteImport } from './routes/caderno_.$id'
 import { Route as FlashcardsIndexRouteImport } from './routes/flashcards.index'
 import { Route as FlashcardsDeckIdRouteImport } from './routes/flashcards.$deckId'
 import { Route as FlashcardsIaRouteImport } from './routes/flashcards.ia'
@@ -87,6 +88,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CadernoIdRoute = CadernoIdRouteImport.update({
+  id: '/caderno_/$id',
+  path: '/caderno/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FlashcardsIndexRoute = FlashcardsIndexRouteImport.update({
   id: '/flashcards/',
   path: '/flashcards/',
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/relatos': typeof RelatosRoute
   '/simulado': typeof SimuladoRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/caderno/$id': typeof CadernoIdRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
   '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/relatos': typeof RelatosRoute
   '/simulado': typeof SimuladoRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/caderno/$id': typeof CadernoIdRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
   '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/relatos': typeof RelatosRoute
   '/simulado': typeof SimuladoRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/caderno_/$id': typeof CadernoIdRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
   '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/relatos'
     | '/simulado'
     | '/auth/callback'
+    | '/caderno/$id'
     | '/flashcards/$deckId'
     | '/flashcards/ia'
     | '/flashcards/novo'
@@ -205,6 +215,7 @@ export interface FileRouteTypes {
     | '/relatos'
     | '/simulado'
     | '/auth/callback'
+    | '/caderno/$id'
     | '/flashcards/$deckId'
     | '/flashcards/ia'
     | '/flashcards/novo'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/relatos'
     | '/simulado'
     | '/auth/callback'
+    | '/caderno_/$id'
     | '/flashcards/$deckId'
     | '/flashcards/ia'
     | '/flashcards/novo'
@@ -244,6 +256,7 @@ export interface RootRouteChildren {
   RelatosRoute: typeof RelatosRoute
   SimuladoRoute: typeof SimuladoRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  CadernoIdRoute: typeof CadernoIdRoute
   FlashcardsDeckIdRoute: typeof FlashcardsDeckIdRoute
   FlashcardsIaRoute: typeof FlashcardsIaRoute
   FlashcardsNovoRoute: typeof FlashcardsNovoRoute
@@ -337,6 +350,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/caderno_/$id': {
+      id: '/caderno_/$id'
+      path: '/caderno/$id'
+      fullPath: '/caderno/$id'
+      preLoaderRoute: typeof CadernoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/flashcards/': {
       id: '/flashcards/'
       path: '/flashcards'
@@ -388,6 +408,7 @@ const rootRouteChildren: RootRouteChildren = {
   RelatosRoute: RelatosRoute,
   SimuladoRoute: SimuladoRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  CadernoIdRoute: CadernoIdRoute,
   FlashcardsDeckIdRoute: FlashcardsDeckIdRoute,
   FlashcardsIaRoute: FlashcardsIaRoute,
   FlashcardsNovoRoute: FlashcardsNovoRoute,
