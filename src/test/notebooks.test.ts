@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notebookName, parseNotebookPayload, sameNotebookQuestion } from "@/lib/notebooks";
+import { notebookBatchRows, notebookName, parseNotebookPayload, sameNotebookQuestion } from "@/lib/notebooks";
 
 describe("cadernos da conta", () => {
   const pub = { bank: "public", questionId: "q1" } as const;
@@ -22,5 +22,18 @@ describe("cadernos da conta", () => {
   it("normaliza espaços sem cortar o nome", () => {
     expect(notebookName("  Uma   revisão ")).toBe("Uma revisão");
     expect(notebookName("x".repeat(61))).toHaveLength(61);
+  });
+  it("prepara a seleção sem duplicatas e usa a coluna do banco correto", () => {
+    expect(notebookBatchRows("conta", "caderno", "public", ["q1", "q1", "q2"])).toEqual({
+      onConflict: "notebook_id,public_question_id",
+      rows: [
+        { user_id: "conta", notebook_id: "caderno", public_question_id: "q1" },
+        { user_id: "conta", notebook_id: "caderno", public_question_id: "q2" },
+      ],
+    });
+    expect(notebookBatchRows("conta", "caderno", "private", ["q1"])).toEqual({
+      onConflict: "notebook_id,private_question_id",
+      rows: [{ user_id: "conta", notebook_id: "caderno", private_question_id: "q1" }],
+    });
   });
 });

@@ -93,8 +93,10 @@ function BancoPublico() {
   useEffect(() => setSearch(sp.search), [sp.search]);
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (search !== sp.search)
+      if (search !== sp.search) {
+        setSel(new Set());
         void navigate({ search: (prev) => ({ ...prev, search, page: 0 }), replace: true });
+      }
     }, 350);
     return () => clearTimeout(timer);
   }, [search, sp.search, navigate]);
@@ -105,6 +107,7 @@ function BancoPublico() {
   const [round, setRound] = useState(0);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const filtersKey = JSON.stringify(sp);
+  useEffect(() => setSel(new Set()), [filtersKey]);
   const list = questions;
   const pages = Math.max(1, Math.ceil(bank.total / PAGE_SIZE));
   const cur = Math.min(page, pages - 1);
@@ -549,14 +552,17 @@ function BancoPublico() {
           </div>
         </div>
 
-        {isAdmin && sel.size > 0 && (
+        {list.length > 0 && !bank.isPlaceholderData && (
+          <Button type="button" variant="outline" className="min-h-11"
+            onClick={() => setSel(new Set(list.map(question => question.id)))}>
+            Selecionar desta página ({list.length})
+          </Button>
+        )}
+        {sel.size > 0 && (
           <PublicBulkBar
             ids={[...sel]}
-            total={list.length}
-            onAll={() => setSel(new Set(list.map((q) => q.id)))}
             onDone={() => setSel(new Set())}
-            update={bank.updateMany}
-            remove={bank.removeMany}
+            adminActions={isAdmin ? { update: bank.updateMany, remove: bank.removeMany } : undefined}
           />
         )}
 
@@ -638,22 +644,6 @@ function BancoPublico() {
     ) : null;
     const actions = (isAdmin || q.tags.length > 0 || attempt) ? (
       <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-2 text-sm">
-        {isAdmin && (
-          <label className="grid size-11 cursor-pointer place-items-center">
-            <input
-              type="checkbox"
-              aria-label="Selecionar questão"
-              className="size-4 accent-primary"
-              checked={sel.has(q.id)}
-              onChange={(event) => setSel((previous) => {
-                const next = new Set(previous);
-                if (event.target.checked) next.add(q.id);
-                else next.delete(q.id);
-                return next;
-              })}
-            />
-          </label>
-        )}
         {q.tags.map((tag) => {
           const key = publicTagKey(tag);
           const active = selectedTagKeys.has(key);
@@ -702,6 +692,13 @@ function BancoPublico() {
             q={q}
             index={i}
             attempt={attempt}
+            selected={sel.has(q.id)}
+            onSelect={checked => setSel(previous => {
+              if (bank.isPlaceholderData) return previous;
+              const next = new Set(previous);
+              if (checked) next.add(q.id); else next.delete(q.id);
+              return next;
+            })}
             onAnswer={(selected, ms, response) => void bank.answer(q, selected, response, ms)}
             highlights={hls[q.id] ?? []}
             onHighlights={(h) => saveHl(q.id, h)}

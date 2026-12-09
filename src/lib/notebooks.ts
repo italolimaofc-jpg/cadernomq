@@ -22,6 +22,14 @@ function validName(value: string) {
   return name;
 }
 
+export function notebookBatchRows(userId: string, notebookId: string, bank: NotebookBank, ids: readonly string[]) {
+  const column = bank === "public" ? "public_question_id" : "private_question_id";
+  return {
+    onConflict: `notebook_id,${column}`,
+    rows: [...new Set(ids)].map(id => ({ user_id: userId, notebook_id: notebookId, [column]: id })),
+  };
+}
+
 const keyOf = (userId: string) => ["question-notebooks", userId] as const;
 const invalidPayload = () => new Error("Não foi possível carregar os cadernos da sua conta.");
 
@@ -98,6 +106,20 @@ export function useNotebookActions(userId: string) {
     },
     remove: async (id: string) => {
       await rpc("notebook_delete", userId, { p_notebook_id: id });
+      await refresh();
+    },
+    saveQuestions: async (id: string, bank: NotebookBank, questionIds: readonly string[]) => {
+      const { rows, onConflict } = notebookBatchRows(userId, id, bank, questionIds);
+      if (!rows.length) return;
+      // One insert for the whole selection; RLS checks each link. Existing links stay unchanged.
+      const { error } = await supabase.from("question_notebook_items" as never)
+        .upsert(rows as never, { onConflict, ignoreDuplicates: true });
+      if (error) {
+        if (error.code === "42501" || error.code === "23503") {
+          throw new Error("O caderno ou uma das questões não está mais disponível. Confira a seleção e tente de novo.");
+        }
+        throw new Error("Não foi possível salvar a seleção. Tente novamente.");
+      }
       await refresh();
     },
     setQuestion: async (id: string, ref: NotebookQuestionRef, saved: boolean) => {
