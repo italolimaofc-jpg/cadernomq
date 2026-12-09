@@ -8,6 +8,7 @@ import {
   Plus,
   Ellipsis,
   BookOpenCheck,
+  NotebookPen,
   LayoutDashboard,
 } from "lucide-react";
 import {
@@ -173,6 +174,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
     "/flashcards",
     "/painel",
     "/simulado",
+    "/caderno",
   ].includes(pathname.replace(/\/$/, "") || "/");
 
   async function switchAccount() {
@@ -216,6 +218,9 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                 </Link>
                 <Link to="/" className="nav-link" activeOptions={{ exact: true }}>
                   Meu Banco
+                </Link>
+                <Link to="/caderno" className="nav-link">
+                  Caderno
                 </Link>
                 <Link to="/area-estudo" className="nav-link">
                   Área de Estudo
@@ -334,6 +339,10 @@ function App({ queryClient }: { queryClient: QueryClient }) {
           <Link to="/" className="bn-item" activeOptions={{ exact: true }}>
             <Library aria-hidden="true" />
             <span>Meu Banco</span>
+          </Link>
+          <Link to="/caderno" className="bn-item">
+            <NotebookPen aria-hidden="true" />
+            <span>Caderno</span>
           </Link>
           <Link to="/area-estudo" className="bn-item" aria-label="Área de Estudo">
             <GraduationCap aria-hidden="true" />

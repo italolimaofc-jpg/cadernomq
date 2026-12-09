@@ -27,6 +27,7 @@ import { QTYPES, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { DuplicateCleaner } from "@/components/DuplicateCleaner";
 import { QuestionCard } from "@/components/QuestionCard";
+import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { FacetPicker } from "@/components/FacetPicker";
 import { ArrowUpRight, ChevronDown, Plus, Shuffle, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -467,6 +468,7 @@ function Index() {
                       key={q.id}
                       q={q}
                       index={i + 1}
+                      notebookAction={<SaveQuestionToNotebook bank="private" questionId={q.id} />}
                       attempt={attempts[q.id]}
                       onAnswer={(l, ms, resp) => answer(q, l, ms, resp)}
                       note={notes[q.id]}

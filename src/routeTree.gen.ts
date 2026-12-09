@@ -14,6 +14,7 @@ import { Route as AdicionarRouteImport } from './routes/adicionar'
 import { Route as AdminsRouteImport } from './routes/admins'
 import { Route as AreaEstudoRouteImport } from './routes/area-estudo'
 import { Route as BancoPublicoRouteImport } from './routes/banco-publico'
+import { Route as CadernoRouteImport } from './routes/caderno'
 import { Route as ComunidadeRouteImport } from './routes/comunidade'
 import { Route as ErrosRouteImport } from './routes/erros'
 import { Route as PainelRouteImport } from './routes/painel'
@@ -49,6 +50,11 @@ const AreaEstudoRoute = AreaEstudoRouteImport.update({
 const BancoPublicoRoute = BancoPublicoRouteImport.update({
   id: '/banco-publico',
   path: '/banco-publico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CadernoRoute = CadernoRouteImport.update({
+  id: '/caderno',
+  path: '/caderno',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ComunidadeRoute = ComunidadeRouteImport.update({
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/admins': typeof AdminsRoute
   '/area-estudo': typeof AreaEstudoRoute
   '/banco-publico': typeof BancoPublicoRoute
+  '/caderno': typeof CadernoRoute
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/admins': typeof AdminsRoute
   '/area-estudo': typeof AreaEstudoRoute
   '/banco-publico': typeof BancoPublicoRoute
+  '/caderno': typeof CadernoRoute
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/admins': typeof AdminsRoute
   '/area-estudo': typeof AreaEstudoRoute
   '/banco-publico': typeof BancoPublicoRoute
+  '/caderno': typeof CadernoRoute
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/admins'
     | '/area-estudo'
     | '/banco-publico'
+    | '/caderno'
     | '/comunidade'
     | '/erros'
     | '/painel'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/admins'
     | '/area-estudo'
     | '/banco-publico'
+    | '/caderno'
     | '/comunidade'
     | '/erros'
     | '/painel'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/admins'
     | '/area-estudo'
     | '/banco-publico'
+    | '/caderno'
     | '/comunidade'
     | '/erros'
     | '/painel'
@@ -225,6 +237,7 @@ export interface RootRouteChildren {
   AdminsRoute: typeof AdminsRoute
   AreaEstudoRoute: typeof AreaEstudoRoute
   BancoPublicoRoute: typeof BancoPublicoRoute
+  CadernoRoute: typeof CadernoRoute
   ComunidadeRoute: typeof ComunidadeRoute
   ErrosRoute: typeof ErrosRoute
   PainelRoute: typeof PainelRoute
@@ -273,6 +286,13 @@ declare module '@tanstack/react-router' {
       path: '/banco-publico'
       fullPath: '/banco-publico'
       preLoaderRoute: typeof BancoPublicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/caderno': {
+      id: '/caderno'
+      path: '/caderno'
+      fullPath: '/caderno'
+      preLoaderRoute: typeof CadernoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/comunidade': {
@@ -361,6 +381,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminsRoute: AdminsRoute,
   AreaEstudoRoute: AreaEstudoRoute,
   BancoPublicoRoute: BancoPublicoRoute,
+  CadernoRoute: CadernoRoute,
   ComunidadeRoute: ComunidadeRoute,
   ErrosRoute: ErrosRoute,
   PainelRoute: PainelRoute,

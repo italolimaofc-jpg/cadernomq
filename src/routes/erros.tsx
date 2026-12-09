@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { ChevronDown, Settings2 } from "lucide-react";
 import { QuestionCard } from "@/components/QuestionCard";
+import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { useReviewClock } from "@/lib/dashboard-today";
 
 type ReviewSearch = ReviewFilter & { bank?: "privado" | "publico"; ready?: boolean };
@@ -356,6 +357,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
                         fresh
                         q={q}
                         index={(bank === "publico" ? page * PAGE_SIZE : 0) + i + 1}
+                        notebookAction={<SaveQuestionToNotebook bank={bank === "publico" ? "public" : "private"} questionId={q.id} />}
                         onAnswer={(l, ms, resp) => answer(q, l, ms, resp)}
                         {...(bank === "privado"
                           ? {

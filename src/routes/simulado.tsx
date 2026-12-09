@@ -3,8 +3,10 @@ import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, RotateCcw, X } from "lucide-react";
 import { SwipeList } from "@/components/SwipeList";
-import { isCorrect, useStore, type Question } from "@/lib/store";
-import { buildSimulado } from "@/lib/simulado";
+import { grade, useSession, useStore, type Question } from "@/lib/store";
+import { buildSimulado, filterSimuladoQuestions } from "@/lib/simulado";
+import { isSimuladoExpired, readSimuladoDrafts, removeSimuladoDraft, saveSimuladoDraft, type SimuladoDraft } from "@/lib/simulado-draft";
+import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { usePublicBank, pickSimulado, usePublicSimuladoTotal } from "@/lib/public-bank";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -36,6 +38,11 @@ const toggleSelection = (selected: string[], value: string) =>
   selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value];
 
 function Simulado() {
+  const { session, accountVersion } = useSession();
+  return session ? <SimuladoAccount key={accountVersion} owner={session.user.id} /> : null;
+}
+
+function SimuladoAccount({ owner }: { owner: string }) {
   const priv = useStore();
   const pub = usePublicBank({}, false);
   const [busy, setBusy] = useState(false);
@@ -47,12 +54,53 @@ function Simulado() {
   const privateUnavailable = bank === "privado" && priv.bankStatus !== "ready";
   const setTags = (next: string[]) => void navigate({ search: { tags: next } });
   const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
-  const answer = (q: Question, l: string, ms = 0, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp, ms).catch(e => toast.error(e.message)));
+  const answer = (source: SimuladoDraft["source"], q: Question, l: string, ms = 0, resp?: string) =>
+    source === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp, ms).catch(e => toast.error(e.message));
   const [areas, setAreas] = useState<string[]>([]);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [count, setCount] = useState(10);
-  const [exam, setExam] = useState<Question[] | null>(null);
-  const [res, setRes] = useState<Record<string, boolean>>({});
+  const [institutions, setInstitutions] = useState<string[]>([]);
+  const [years, setYears] = useState<string[]>([]);
+  const [draft, setDraft] = useState<SimuladoDraft | null>(null);
+  const [saved, setSaved] = useState<SimuladoDraft[]>([]);
+  const [storageError, setStorageError] = useState(false);
+  const current = useRef<SimuladoDraft | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    function load() {
+      try { setSaved(readSimuladoDrafts(window.localStorage, owner)); }
+      catch { setStorageError(true); }
+    }
+    load();
+    window.addEventListener("storage", load);
+    window.addEventListener("focus", load);
+    const refresh = window.setInterval(load, 60_000);
+    return () => {
+      mounted.current = false;
+      window.clearInterval(refresh);
+      window.removeEventListener("storage", load);
+      window.removeEventListener("focus", load);
+    };
+  }, [owner]);
+
+  function updateDraft(next: SimuladoDraft | null) {
+    current.current = next;
+    setDraft(next);
+    if (!next) return true;
+    try {
+      saveSimuladoDraft(window.localStorage, owner, next);
+      setSaved(readSimuladoDrafts(window.localStorage, owner));
+      setStorageError(false);
+      return true;
+    } catch { setStorageError(true); return false; }
+  }
+
+  function openDraft(next: SimuladoDraft | null) {
+    focusHeading.current = true;
+    updateDraft(next);
+    window.scrollTo(0, 0);
+  }
   const heading = useRef<HTMLHeadingElement>(null);
   const focusHeading = useRef(false);
   useEffect(() => {
@@ -60,7 +108,7 @@ function Simulado() {
       heading.current?.focus();
       focusHeading.current = false;
     }
-  }, [exam]);
+  }, [draft?.id]);
 
   function selectAreas(next: string[]) {
     setAreas(next);
@@ -72,27 +120,49 @@ function Simulado() {
     () => bank === "publico" ? [...new Set(pub.meta.filter(m => m.kind === "subject" && (!areas.length || areas.includes(m.parent))).map(m => m.value))].sort() : [...new Set(questions.filter((q) => !areas.length || areas.includes(q.area)).map((q) => q.subject))].sort(),
     [questions, areas, bank, pub.meta],
   );
+  const allInstitutions = useMemo(() => bank === "publico"
+    ? pub.meta.filter(m => m.kind === "institution").map(m => m.value).sort((a, b) => a.localeCompare(b, "pt-BR"))
+    : [...new Set(questions.flatMap(q => q.banca ? [q.banca] : []))].sort((a, b) => a.localeCompare(b, "pt-BR")),
+  [questions, bank, pub.meta]);
+  const allYears = useMemo(() => (bank === "publico"
+    ? pub.meta.filter(m => m.kind === "ano").map(m => m.value)
+    : [...new Set(questions.flatMap(q => q.ano == null ? [] : [String(q.ano)]))]).sort((a, b) => Number(b) - Number(a)),
+  [questions, bank, pub.meta]);
   const filters = parsePublicSearch({
     area: areas,
     subject: subjects,
+    banca: institutions,
+    ano: years,
     tags,
     status: unanswered ? 'Não respondidas' : 'Todas',
   });
-  const countByTags = bank === 'publico' && tags.length > 0;
-  const taggedTotal = usePublicSimuladoTotal(filters, countByTags);
-  const available = countByTags ? taggedTotal.data ?? 0 : bank === 'publico' ? pub.meta.filter(m => m.kind === 'subject' && (!areas.length || areas.includes(m.parent)) && (!subjects.length || subjects.includes(m.value))).reduce((n, m) => n + Number(m.n), 0) : buildSimulado(questions, areas, subjects, Infinity).length;
+  const countRemotely = bank === "publico" && !!(tags.length || institutions.length || years.length || unanswered);
+  const remoteTotal = usePublicSimuladoTotal(filters, countRemotely);
+  const available = countRemotely ? remoteTotal.data ?? 0 : bank === "publico"
+    ? pub.meta.filter(m => m.kind === "subject" && (!areas.length || areas.includes(m.parent)) && (!subjects.length || subjects.includes(m.value))).reduce((n, m) => n + Number(m.n), 0)
+    : filterSimuladoQuestions(questions, areas, subjects, institutions, years).length;
   async function generate() {
     setBusy(true);
     try {
-      const rows = bank === 'publico' ? await pickSimulado(filters, count, unanswered) : buildSimulado(questions, areas, subjects, count);
-      if (!rows.length) { toast.info('Nenhuma questão disponível para este simulado.'); return; }
-      focusHeading.current = true;
-      setExam(rows); setRes({}); window.scrollTo(0, 0);
-    } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível gerar o simulado.'); } finally { setBusy(false); }
+      const size = Math.max(1, Math.floor(Math.min(count, available)));
+      const rows = bank === "publico"
+        ? await pickSimulado(filters, size, unanswered)
+        : buildSimulado(questions, areas, subjects, size, Math.random, institutions, years);
+      if (!mounted.current) return;
+      if (!rows.length) { toast.info("Nenhuma questão disponível para este simulado."); return; }
+      openDraft({
+        version: 1, id: crypto.randomUUID(), updatedAt: Date.now(), source: bank, exam: rows, attempts: {},
+        settings: { areas, subjects, institutions, years, tags, unanswered: bank === "publico" && unanswered },
+      });
+    } catch (e) {
+      if (mounted.current) toast.error(e instanceof Error ? e.message : "Não foi possível gerar o simulado.");
+    } finally { if (mounted.current) setBusy(false); }
   }
 
-  if (exam) {
-    const done = Object.keys(res).length;
+  if (draft) {
+    const { exam, attempts } = draft;
+    const res = Object.fromEntries(Object.entries(attempts).map(([id, attempt]) => [id, attempt.correct]));
+    const done = Object.keys(attempts).length;
     const right = Object.values(res).filter(Boolean).length;
     return (
       <div className="mx-auto max-w-3xl space-y-5">
@@ -105,16 +175,36 @@ function Simulado() {
             </p>
           </div>
           <Button type="button" variant="outline" onClick={() => {
-            focusHeading.current = true;
-            setExam(null);
-            setRes({});
+            if (done !== exam.length && !updateDraft({ ...draft, updatedAt: Date.now() }) &&
+                !window.confirm("Este simulado não pôde ser salvo. Deseja sair mesmo assim?")) return;
+            openDraft(null);
           }}>
-            <RotateCcw aria-hidden="true" /> Novo simulado
+            <RotateCcw aria-hidden="true" /> {done === exam.length ? "Novo simulado" : "Pausar simulado"}
           </Button>
         </header>
+        {storageError && <p role="alert" className="text-sm text-muted-foreground">Não foi possível salvar este progresso neste navegador. Não feche a página se quiser continuar.</p>}
         <SwipeList className="space-y-6">
           {exam.map((q, i) => (
-            <div key={q.id}><QuestionCard fresh q={q} index={i + 1} onAnswer={(l, ms, resp) => { answer(q, l, ms, resp); setRes((r) => ({ ...r, [q.id]: isCorrect(q, l) })); }} /></div>
+            <div key={q.id}>
+              <QuestionCard key={attempts[q.id] ? "respondida" : "pendente"} q={q} index={i + 1} attempt={attempts[q.id]}
+                notebookAction={<SaveQuestionToNotebook bank={draft.source === "publico" ? "public" : "private"} questionId={q.id} />}
+                onAnswer={(selected, ms, response) => {
+                  const previous = current.current;
+                  if (!previous || previous.id !== draft.id || previous.attempts[q.id]) return;
+                  answer(previous.source, q, selected, ms, response);
+                  updateDraft({
+                    ...previous, updatedAt: Date.now(),
+                    attempts: { ...previous.attempts, [q.id]: { selected, ...(response === undefined ? {} : { response }), correct: grade(q, selected).correct, at: Date.now() } },
+                  });
+                }} />
+              {attempts[q.id] && <button type="button" className="quiet-action mt-2" onClick={() => {
+                const previous = current.current;
+                if (!previous || previous.id !== draft.id) return;
+                const next = { ...previous.attempts };
+                delete next[q.id];
+                updateDraft({ ...previous, attempts: next, updatedAt: Date.now() });
+              }}>Tentar de novo</button>}
+            </div>
           ))}
         </SwipeList>
         {done === exam.length && <SimuladoCards exam={exam} res={res} />}
@@ -126,8 +216,46 @@ function Simulado() {
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="border-b border-border pb-4">
         <h1 ref={heading} tabIndex={-1} className="study-title">Criar simulado</h1>
-        <p className="mt-2 text-muted-foreground">Escolha o banco e os temas para praticar.</p>
+        <p className="mt-2 text-muted-foreground">Escolha o banco e os temas para praticar. Simulados incompletos ficam salvos neste navegador por 24 horas desde a última atividade.</p>
       </header>
+
+      {storageError && <p role="alert" className="text-sm text-muted-foreground">Não foi possível acessar os simulados salvos neste navegador.</p>}
+      {saved.length > 0 && (
+        <section className="paper-card space-y-2 p-4" aria-labelledby="simulados-pendentes">
+          <h2 id="simulados-pendentes" className="study-section-title">Simulados em andamento</h2>
+          <p className="text-sm text-muted-foreground">Salvos neste navegador por 24 horas desde a última atividade.</p>
+          <ul className="divide-y divide-border">
+            {saved.map(item => {
+              const labels = [...item.settings.areas, ...item.settings.subjects, ...item.settings.institutions, ...item.settings.years, ...item.settings.tags];
+              return <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="min-w-0">
+                  <p className="font-medium">{item.source === "publico" ? "Banco Público" : "Meu Banco"} · {Object.keys(item.attempts).length}/{item.exam.length} respondidas</p>
+                  <p className="break-words text-sm text-muted-foreground">{new Date(item.updatedAt).toLocaleString("pt-BR")}{labels.length ? ` · ${labels.join(", ")}` : ""}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" disabled={busy || (item.source === "privado" && priv.bankStatus !== "ready")} onClick={() => {
+                    if (isSimuladoExpired(item)) {
+                      toast.info("Este simulado expirou após 24 horas sem atividade.");
+                      try { setSaved(readSimuladoDrafts(window.localStorage, owner)); }
+                      catch { setStorageError(true); }
+                      return;
+                    }
+                    openDraft({ ...item, updatedAt: Date.now() });
+                  }}>Continuar</Button>
+                  <Button type="button" variant="ghost" disabled={busy} onClick={() => {
+                    if (!window.confirm("Remover este simulado em andamento? As respostas do banco serão mantidas.")) return;
+                    try {
+                      removeSimuladoDraft(window.localStorage, owner, item.id);
+                      setSaved(readSimuladoDrafts(window.localStorage, owner));
+                      setStorageError(false);
+                    } catch { setStorageError(true); }
+                  }}>Remover</Button>
+                </div>
+              </li>;
+            })}
+          </ul>
+        </section>
+      )}
 
       <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:gap-8">
         <section className="min-w-0 space-y-4" aria-labelledby="simulado-questoes">
@@ -138,6 +266,8 @@ function Simulado() {
                 onClick={() => {
                   setBank(value);
                   selectAreas([]);
+                  setInstitutions([]);
+                  setYears([]);
                   if (value === "privado" && tags.length) setTags([]);
                 }}>
                 {value === "privado" ? "Meu Banco" : "Banco Público"}
@@ -149,25 +279,28 @@ function Simulado() {
               onChange={(value) => selectAreas(toggleSelection(areas, value))} onClear={() => selectAreas([])} />
             <FacetPicker disabled={privateUnavailable} label="Assunto" selected={subjects} options={allSubjects}
               onChange={(value) => setSubjects(toggleSelection(subjects, value))} onClear={() => setSubjects([])} />
+            <FacetPicker disabled={privateUnavailable || !allInstitutions.length} label="Instituição" selected={institutions} options={allInstitutions}
+              onChange={(value) => setInstitutions(toggleSelection(institutions, value))} onClear={() => setInstitutions([])} />
+            <FacetPicker disabled={privateUnavailable || !allYears.length} label="Ano" selected={years} options={allYears}
+              onChange={(value) => setYears(toggleSelection(years, value))} onClear={() => setYears([])} />
           </div>
-          {(areas.length > 0 || subjects.length > 0) && (
-            <ul aria-label="Área e assunto selecionados" className="flex flex-wrap gap-2">
-              {areas.map((value) => (
-                <li key={value} className="max-w-full">
+          {bank === "privado" && !privateUnavailable && (!allInstitutions.length || !allYears.length) &&
+            <p className="text-sm text-muted-foreground">Ano e instituição ficam disponíveis quando constam nas questões do Meu Banco.</p>}
+          {(areas.length > 0 || subjects.length > 0 || institutions.length > 0 || years.length > 0) && (
+            <ul aria-label="Filtros selecionados" className="flex flex-wrap gap-2">
+              {[
+                { label: "área", values: areas, change: selectAreas },
+                { label: "assunto", values: subjects, change: setSubjects },
+                { label: "instituição", values: institutions, change: setInstitutions },
+                { label: "ano", values: years, change: setYears },
+              ].flatMap(({ label, values, change }) => values.map((value) => (
+                <li key={`${label}:${value}`} className="max-w-full">
                   <button type="button" className="chip chip-active inline-flex min-h-11 items-center gap-2 text-start"
-                    aria-label={`Remover área: ${value}`} onClick={() => selectAreas(toggleSelection(areas, value))}>
+                    aria-label={`Remover ${label}: ${value}`} onClick={() => change(toggleSelection(values, value))}>
                     {value} <X className="size-4 shrink-0" aria-hidden="true" />
                   </button>
                 </li>
-              ))}
-              {subjects.map((value) => (
-                <li key={value} className="max-w-full">
-                  <button type="button" className="chip chip-active inline-flex min-h-11 items-center gap-2 text-start"
-                    aria-label={`Remover assunto: ${value}`} onClick={() => setSubjects(toggleSelection(subjects, value))}>
-                    {value} <X className="size-4 shrink-0" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+              )))}
             </ul>
           )}
           {bank === "publico" && (
@@ -195,15 +328,15 @@ function Simulado() {
               <PrivateBankStatus status={priv.bankStatus} className="text-sm text-muted-foreground" />
             </div>
           ) : <p id="exam-availability" role="status" className="text-sm text-muted-foreground">
-            {countByTags && taggedTotal.isPending ? "Contando questões…" :
-              countByTags && taggedTotal.isError ? "A quantidade disponível não pôde ser consultada." :
+            {countRemotely && remoteTotal.isPending ? "Contando questões…" :
+              countRemotely && remoteTotal.isError ? "A quantidade disponível não pôde ser consultada." :
               `${available.toLocaleString("pt-BR")} ${available === 1 ? "questão disponível" : "questões disponíveis"}`}
           </p>}
-          {countByTags && taggedTotal.isError && (
-            taggedTotal.error.message === PUBLIC_TAGS_UNAVAILABLE ? (
+          {countRemotely && remoteTotal.isError && (
+            remoteTotal.error.message === PUBLIC_TAGS_UNAVAILABLE ? (
               <p role="status" className="text-sm text-muted-foreground">{PUBLIC_TAGS_UNAVAILABLE}</p>
             ) : (
-              <button type="button" className="quiet-action" onClick={() => void taggedTotal.refetch()}>
+              <button type="button" className="quiet-action" onClick={() => void remoteTotal.refetch()}>
                 Tentar contar questões novamente
               </button>
             )

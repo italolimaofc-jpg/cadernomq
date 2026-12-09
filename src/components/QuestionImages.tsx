@@ -6,7 +6,7 @@ import { ImageViewer, type GalleryRequest } from "./ImageViewer";
 export function QuestionImages({ images, questionNumber, presentation }: {
   images: readonly string[];
   questionNumber: number;
-  presentation?: QuestionImagePresentation;
+  presentation?: QuestionImagePresentation | undefined;
 }) {
   const [request, setRequest] = useState<GalleryRequest | null>(null);
   const captionId = useId();

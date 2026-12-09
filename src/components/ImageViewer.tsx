@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { registerNativeBack } from "@/lib/native-back";
 import { cn } from "@/lib/utils";
 
-export type GalleryImage = { src: string; alt: string; caption?: string };
+export type GalleryImage = { src: string; alt: string; caption?: string | undefined };
 export type GalleryRequest = { images: readonly GalleryImage[]; index: number; opener: HTMLElement };
 
 export function ImageViewer({ request, title, onClose }: {
