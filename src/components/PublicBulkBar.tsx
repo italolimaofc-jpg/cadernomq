@@ -1,41 +1,140 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { CheckSquare, ChevronDown, SlidersHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { SaveNotebookBatch } from "@/components/SaveNotebookBatch";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 type Patch = { area?: string; subject?: string; instituicao?: string | null; ano?: number | null };
-
 type AdminActions = { update: (ids: string[], patch: Patch) => Promise<void>; remove: (ids: string[]) => Promise<void> };
+
+const EMPTY_FIELDS = { area: "", subject: "", instituicao: "", ano: "" };
+const FIELDS = [
+  { name: "area", label: "Nova área" },
+  { name: "subject", label: "Novo assunto" },
+  { name: "instituicao", label: "Instituição" },
+  { name: "ano", label: "Ano" },
+] as const;
 
 /** Notebook links are personal; database mutations on the bank remain admin-only. */
 export function PublicBulkBar({ ids, onDone, adminActions }: {
   ids: string[]; onDone: () => void; adminActions: AdminActions | undefined;
 }) {
-  const [v, setV] = useState({ area: "", subject: "", instituicao: "", ano: "" });
-  const run = async (fn: () => Promise<void>, msg: string) => {
-    try { await fn(); toast.success(msg); } catch (e) { toast.error(e instanceof Error ? e.message : "Erro"); }
+  const panelId = useId();
+  const headingId = useId();
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState(EMPTY_FIELDS);
+  const [busy, setBusy] = useState<"update" | "remove" | null>(null);
+  const count = ids.length;
+  const hasChanges = Object.values(v).some(value => value.trim());
+
+  const apply = async () => {
+    if (!adminActions || busy || !count || !hasChanges) return;
+    const patch: Patch = {};
+    if (v.area.trim()) patch.area = v.area.trim();
+    if (v.subject.trim()) patch.subject = v.subject.trim();
+    if (v.instituicao.trim()) patch.instituicao = v.instituicao.trim();
+    if (v.ano.trim()) {
+      const year = Number(v.ano);
+      if (!Number.isInteger(year) || year < 1 || year > 9999) {
+        toast.error("Informe um ano válido.");
+        return;
+      }
+      patch.ano = year;
+    }
+    setBusy("update");
+    try {
+      await adminActions.update(ids, patch);
+      setV(EMPTY_FIELDS);
+      toast.success("Questões atualizadas.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar as questões.");
+    } finally {
+      setBusy(null);
+    }
   };
-  const field = (k: keyof typeof v, ph: string, patch: () => Patch, msg: string) => adminActions && (
-    <>
-      <input
-        className="tag-input w-28"
-        aria-label={ph}
-        placeholder={ph}
-        value={v[k]}
-        onChange={(e) => setV({ ...v, [k]: e.target.value })}
-      />
-      <button className="chip" disabled={!v[k].trim()} onClick={() => run(() => adminActions.update(ids, patch()), msg).then(() => setV((p) => ({ ...p, [k]: "" })))}>Aplicar</button>
-    </>
-  );
+
+  const remove = async () => {
+    if (!adminActions || busy || !count || !confirm(
+      count === 1
+        ? "Excluir a questão selecionada do Banco Público?"
+        : `Excluir ${count} questões selecionadas do Banco Público?`,
+    )) return;
+    setBusy("remove");
+    try {
+      await adminActions.remove(ids);
+      toast.success(count === 1 ? "Questão excluída." : "Questões excluídas.");
+      onDone();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível excluir as questões.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
-    <div className="paper-card mx-auto flex max-w-3xl flex-wrap items-center gap-2 p-3 text-sm">
-      <span className="font-semibold">{ids.length} selecionada(s)</span>
-      <SaveNotebookBatch bank="public" ids={ids} />
-      {field("area", "Nova área", () => ({ area: v.area.trim() }), "Área alterada")}
-      {field("subject", "Novo assunto", () => ({ subject: v.subject.trim() }), "Assunto alterado")}
-      {field("instituicao", "Instituição", () => ({ instituicao: v.instituicao.trim() }), "Instituição alterada")}
-      {field("ano", "Ano", () => ({ ano: Number(v.ano) || null }), "Ano alterado")}
-      {adminActions && <button className="chip text-destructive" onClick={() => confirm(`Excluir ${ids.length} questão(ões) do banco público?`) && run(() => adminActions.remove(ids), "Questões excluídas").then(onDone)}>Excluir</button>}
-      <button className="ml-auto text-muted-foreground underline" onClick={onDone}>Limpar seleção</button>
-    </div>
+    <section aria-label="Ações da seleção" className="paper-card min-w-0 overflow-hidden text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-3 sm:px-4">
+        <p role="status" className="flex items-center gap-2 font-semibold tabular-nums">
+          <CheckSquare className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
+          {count.toLocaleString("pt-BR")} {count === 1 ? "questão selecionada" : "questões selecionadas"}
+        </p>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <SaveNotebookBatch bank="public" ids={ids} />
+          {adminActions && (
+            <Button type="button" variant="outline" className="min-h-11"
+              aria-expanded={open} aria-controls={panelId} disabled={!!busy}
+              onClick={() => setOpen(prev => !prev)}>
+              <SlidersHorizontal aria-hidden="true" />
+              Editar em lote
+              <ChevronDown aria-hidden="true" className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+            </Button>
+          )}
+          <Button type="button" variant="ghost" size="sm" className="min-h-11 text-muted-foreground"
+            disabled={!!busy} onClick={onDone}>
+            Limpar seleção
+          </Button>
+        </div>
+      </div>
+      {adminActions && (
+        <div id={panelId} hidden={!open} className="border-t border-border bg-background/40 p-3 sm:p-4">
+          {open && (
+            <form aria-labelledby={headingId} className="space-y-4" onSubmit={event => {
+              event.preventDefault();
+              void apply();
+            }}>
+              <div>
+                <h3 id={headingId} className="font-semibold">Editar dados das questões</h3>
+                <p className="mt-1 text-muted-foreground">Campos em branco mantêm os valores atuais.</p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {FIELDS.map(({ name, label }) => (
+                  <label key={name} className="grid min-w-0 gap-1.5 font-medium">
+                    {label}
+                    <Input
+                      value={v[name]}
+                      disabled={!!busy}
+                      onChange={event => setV(previous => ({ ...previous, [name]: event.target.value }))}
+                      {...(name === "ano" ? { type: "number", inputMode: "numeric", min: 1, max: 9999, step: 1 } as const : {})}
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                <Button type="button" variant="ghost" className="min-h-11 text-destructive hover:text-destructive"
+                  disabled={!!busy} onClick={() => void remove()}>
+                  <Trash2 aria-hidden="true" />
+                  {busy === "remove" ? "Excluindo…" : "Excluir do banco"}
+                </Button>
+                <Button type="submit" className="min-h-11" disabled={!!busy || !hasChanges}>
+                  {busy === "update" ? "Aplicando…" : "Aplicar alterações"}
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
