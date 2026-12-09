@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store";
 import { SummaryReader } from "@/components/SummaryReader";
 import { Button } from "@/components/ui/button";
-import { SummaryEditor, type Summary, type SummaryEditorHandle } from "@/components/SummaryEditor";
+import { SummaryEditor, type SummaryEditorHandle } from "@/components/SummaryEditor";
 import { SummaryWorkspace } from "@/components/SummaryWorkspace";
 import {
   DropdownMenu,
@@ -16,7 +16,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { summaryExcerpt } from "@/lib/summary-content";
+import { useQuery } from "@tanstack/react-query";
+import {
+  SUMMARY_PAGE_SIZE, useInvalidateSummaryCatalog, useSummaryCatalog, useSummaryDetail, useSummaryExcerpts,
+  type SummaryMetadata,
+} from "@/lib/summary-catalog";
 import { discardSummaryDraft, newSummaryDraftId, readSummaryDraft, summaryDraftKey, writeSummaryDraft, type SummaryDraft } from "@/lib/summary-draft";
 
 type Tab = "resumo" | "flashcards" | "questoes";
@@ -45,10 +49,9 @@ export const Route = createFileRoute("/area-estudo")({
 
 const sel = "field text-sm";
 const byName = (a: string, b: string) => a.localeCompare(b, "pt-BR");
-const summaryColumns = "id,user_id,title,area,subject,content,is_public,created_at,updated_at";
 const dateInPtBr = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
 
-function SummaryBadges({ summary }: { summary: Summary }) {
+function SummaryBadges({ summary }: { summary: SummaryMetadata }) {
   return (
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
       <span>{summary.area}</span>
@@ -61,13 +64,14 @@ function SummaryBadges({ summary }: { summary: Summary }) {
 function SummaryRow({
   summary,
   own,
+  excerpt,
   onOpen,
 }: {
-  summary: Summary;
+  summary: SummaryMetadata;
   own: boolean;
+  excerpt: string | undefined;
   onOpen: () => void;
 }) {
-  const preview = useMemo(() => summaryExcerpt(summary.content), [summary.content]);
   const lastUpdate = new Date(summary.updated_at);
   return (
     <button
@@ -80,7 +84,7 @@ function SummaryRow({
       <span className="grid min-w-0 flex-1 gap-1.5">
         <span className="break-words font-display text-xl font-semibold">{summary.title}</span>
         <SummaryBadges summary={summary} />
-        <span className="line-clamp-2 break-words text-sm text-muted-foreground">{preview || "Sem prévia de texto."}</span>
+        <span className="line-clamp-2 break-words text-sm text-muted-foreground">{excerpt === "" ? "Sem prévia de texto." : excerpt ?? " "}</span>
         <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
           {own && <span>Você</span>}
           {Number.isFinite(lastUpdate.getTime()) && (
@@ -95,16 +99,44 @@ function SummaryRow({
 function AreaEstudo() {
   const { session } = useStore();
   const userId = session?.user.id ?? null;
+  return <StudyCatalog key={userId} userId={userId} />;
+}
+
+function StudyCatalog({ userId }: { userId: string | null }) {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const tab: Tab = search.tab ?? "resumo";
 
-  const [summaries, setSummaries] = useState<Summary[]>([]);
-  const [decks, setDecks] = useState<Deck[]>([]);
-  const [meta, setMeta] = useState<MetaRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const catalog = useSummaryCatalog(userId);
+  const invalidateCatalog = useInvalidateSummaryCatalog(userId);
+  const deckQuery = useQuery({
+    queryKey: ["study-decks", userId],
+    enabled: !!userId,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.from("flashcard_decks").select("id,name,description,area,subject")
+        .eq("user_id", userId!).order("name").abortSignal(signal);
+      if (error) throw error;
+      return data as Deck[];
+    },
+  });
+  const metaQuery = useQuery({
+    queryKey: ["public-meta", userId],
+    enabled: !!userId,
+    staleTime: 10 * 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.rpc("get_public_filter_meta").abortSignal(signal);
+      if (error) throw error;
+      return data as MetaRow[];
+    },
+  });
+  const summaries = catalog.data ?? [];
+  const decks = deckQuery.data ?? [];
+  const meta = metaQuery.data ?? [];
+  const loading = catalog.isPending || deckQuery.isPending || metaQuery.isPending;
   const [copying, setCopying] = useState(false);
-  const [selectedSummary, setSelectedSummary] = useState<Summary | null>(null);
+  const [selectedSummary, setSelectedSummary] = useState<{ id: string; title?: string } | null>(null);
+  const detail = useSummaryDetail(userId, selectedSummary?.id ?? null);
   const [editing, setEditing] = useState<"new" | "edit" | null>(null);
   const [draftInfo, setDraftInfo] = useState<{ owner: string; value: SummaryDraft | null } | null>(null);
   const [openedDraft, setOpenedDraft] = useState<{ owner: string; value: SummaryDraft | null } | null>(null);
@@ -124,9 +156,8 @@ function AreaEstudo() {
   }, [refreshDraft, userId]);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const requestId = useRef(0);
+  const filterKey = JSON.stringify([search.area, search.subject, debouncedQuery]);
+  const [pagination, setPagination] = useState({ filterKey, page: 0 });
   const [fullscreen, setFullscreen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const editor = useRef<SummaryEditorHandle>(null);
@@ -204,9 +235,9 @@ function AreaEstudo() {
     }
   }
 
-  function openSummary(summary: Summary, edit = false) {
+  function openSummary(summary: SummaryMetadata, edit = false) {
     opener.current = document.getElementById(`resumo-card-${summary.id}`);
-    setSelectedSummary(summary);
+    setSelectedSummary({ id: summary.id, title: summary.title });
     setEditing(edit ? "edit" : null);
     setFullscreen(false);
     setOutlineOpen(false);
@@ -235,51 +266,24 @@ function AreaEstudo() {
   }
 
   function closeWorkspace() {
-    if (editing) { void editor.current?.requestClose(); return; }
+    if (editing && editor.current) { void editor.current.requestClose(); return; }
     if (!copying) {
+      setEditing(null);
       setSelectedSummary(null);
       setFullscreen(false);
     }
   }
 
   useEffect(() => {
-    const timer = setTimeout(() => { setDebouncedQuery(query.trim()); setPage(0); }, 300);
+    const timer = setTimeout(() => setDebouncedQuery(query.trim().toLowerCase()), 300);
     return () => clearTimeout(timer);
   }, [query]);
-
-  useEffect(() => { setPage(0); }, [search.area, search.subject]);
 
   useEffect(() => {
     if (userId && search.area && search.subject) {
       saveLastStudyTopic(userId, { area: search.area, subject: search.subject, tab });
     }
   }, [userId, search.area, search.subject, tab]);
-
-  const load = useCallback(async () => {
-    if (!userId) return;
-    const request = ++requestId.current;
-    setLoading(true);
-    let summariesQuery = supabase.from("summaries")
-      .select(summaryColumns)
-      .order("title").order("id").range(page * 25, page * 25 + 25);
-    if (search.area) summariesQuery = summariesQuery.eq("area", search.area);
-    if (search.subject) summariesQuery = summariesQuery.eq("subject", search.subject);
-    if (debouncedQuery) summariesQuery = summariesQuery.ilike("title", `%${debouncedQuery.replace(/[%_]/g, "\\$&")}%`);
-    const [s, d, m] = await Promise.all([
-      summariesQuery,
-      supabase.from("flashcard_decks").select("id,name,description,area,subject").eq("user_id", userId ?? "").order("name"),
-      supabase.rpc("get_public_filter_meta"),
-    ]);
-    if (request !== requestId.current) return;
-    if (s.error || d.error || m.error) toast.error("Não foi possível carregar todos os conteúdos. Tente novamente.");
-    setHasMore((s.data?.length ?? 0) > 25);
-    setSummaries((s.data ?? []).slice(0, 25) as Summary[]);
-    setDecks((d.data ?? []) as Deck[]);
-    setMeta(((m.data ?? []) as MetaRow[]).map((r) => ({ ...r, n: Number(r.n) })));
-    setLoading(false);
-  }, [userId, search.area, search.subject, page, debouncedQuery]);
-
-  useEffect(() => { void load(); }, [load]);
 
   const setSearch = (patch: Partial<Search>) => {
     setSelectedSummary(null);
@@ -303,30 +307,32 @@ function AreaEstudo() {
   }, [meta, summaries, decks, search.area]);
 
   const matches = (a: string, s: string) => (!search.area || a === search.area) && (!search.subject || s === search.subject);
-  const visibleSummaries = summaries.filter((x) => matches(x.area, x.subject));
+  const filteredSummaries = summaries.filter((x) =>
+    matches(x.area, x.subject) && x.title.toLowerCase().includes(debouncedQuery));
+  const pages = Math.max(1, Math.ceil(filteredSummaries.length / SUMMARY_PAGE_SIZE));
+  const page = Math.min(pagination.filterKey === filterKey ? pagination.page : 0, pages - 1);
+  const visibleSummaries = filteredSummaries.slice(page * SUMMARY_PAGE_SIZE, (page + 1) * SUMMARY_PAGE_SIZE);
+  const excerpts = useSummaryExcerpts(userId, visibleSummaries, false, tab === "resumo");
   const visibleDecks = decks.filter((x) => matches(x.area, x.subject));
-  const current = selectedSummary;
+  const current = detail.data;
+  const resourceError = catalog.isError || deckQuery.isError || metaQuery.isError;
   const isAuthor = !!current && current.user_id === userId;
 
   const publicCount = useMemo(() => {
     if (search.subject) {
-      return meta.filter((r) => r.kind === "subject" && r.value === search.subject && (!search.area || r.parent === search.area)).reduce((t, r) => t + r.n, 0);
+      return meta.filter((r) => r.kind === "subject" && r.value === search.subject && (!search.area || r.parent === search.area)).reduce((t, r) => t + Number(r.n), 0);
     }
-    if (search.area) return meta.filter((r) => r.kind === "area" && r.value === search.area).reduce((t, r) => t + r.n, 0);
+    if (search.area) return meta.filter((r) => r.kind === "area" && r.value === search.area).reduce((t, r) => t + Number(r.n), 0);
     return null;
   }, [meta, search.area, search.subject]);
 
   async function refreshSelected(id: string) {
-    const [, result] = await Promise.all([
-      load(),
-      supabase.from("summaries").select(summaryColumns).eq("id", id).maybeSingle(),
-    ]);
-    if (result.error || !result.data) {
-      setSelectedSummary(null);
-      toast.error("Não foi possível abrir o resumo. Procure-o na lista.");
-      return;
+    if (id === selectedSummary?.id) {
+      await Promise.all([detail.refetch(), invalidateCatalog()]);
+    } else {
+      setSelectedSummary({ id });
+      await invalidateCatalog();
     }
-    setSelectedSummary(result.data);
   }
 
   async function fork(summaryId: string) {
@@ -394,7 +400,18 @@ function AreaEstudo() {
           </p>
         )}
 
-      {(!loading || summaries.length > 0) && tab === "resumo" && (
+        {resourceError && (
+          <div role="alert" className="status-panel">
+            Não foi possível carregar todos os conteúdos.
+            <Button variant="outline" className="ms-2" onClick={() => {
+              if (catalog.isError) void catalog.refetch();
+              if (deckQuery.isError) void deckQuery.refetch();
+              if (metaQuery.isError) void metaQuery.refetch();
+            }}>Tentar novamente</Button>
+          </div>
+        )}
+
+      {tab === "resumo" && (
         <TabsContent value="resumo" className="min-w-0 space-y-3">
           <h2 className="study-section-title">Resumos</h2>
           <div className="flex flex-wrap items-end justify-between gap-2">
@@ -431,7 +448,13 @@ function AreaEstudo() {
               <Button type="button" variant="ghost" className="min-h-10" onClick={discardDraft}>Descartar rascunho</Button>
             </section>
           )}
-                  {visibleSummaries.length ? (
+                  {excerpts.isError && (
+                    <div role="alert" className="status-panel">
+                      Não foi possível carregar as prévias dos resumos.
+                      <Button variant="outline" className="ms-2" onClick={() => void excerpts.refetch()}>Tentar novamente</Button>
+                    </div>
+                  )}
+                  {catalog.isPending || (catalog.isError && !catalog.data) ? null : visibleSummaries.length ? (
                       <ul
                         className="divide-y divide-border border-y border-border"
                         aria-label="Resumos encontrados"
@@ -441,6 +464,7 @@ function AreaEstudo() {
                             <SummaryRow
                               summary={summary}
                               own={summary.user_id === userId}
+                              excerpt={excerpts.data?.[summary.id]}
                               onOpen={() => openSummary(summary)}
                             />
                             <DropdownMenu>
@@ -493,17 +517,17 @@ function AreaEstudo() {
                         Nenhum resumo salvo para este filtro ainda. {localDraft ? "Você pode retomar o rascunho acima." : "Crie o primeiro em “+ Novo resumo”."}
                     </p>
                   )}
-                  {(page > 0 || hasMore) && (
+                  {pages > 1 && (
                     <nav className="flex flex-wrap items-center justify-between gap-2" aria-label="Paginação de resumos">
-                      <Button variant="outline" className="min-h-10" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
+                      <Button variant="outline" className="min-h-10" disabled={page === 0} onClick={() => setPagination({ filterKey, page: page - 1 })}>Anterior</Button>
                       <span className="text-sm text-muted-foreground">Página {page + 1}</span>
-                      <Button variant="outline" className="min-h-10" disabled={!hasMore} onClick={() => setPage((p) => p + 1)}>Próxima</Button>
+                      <Button variant="outline" className="min-h-10" disabled={page + 1 >= pages} onClick={() => setPagination({ filterKey, page: page + 1 })}>Próxima</Button>
                     </nav>
                   )}
         </TabsContent>
       )}
 
-      {!loading && tab === "flashcards" && (
+      {!deckQuery.isPending && !deckQuery.isError && tab === "flashcards" && (
           <TabsContent value="flashcards" className="min-w-0 space-y-3">
             <h2 className="study-section-title">Baralhos do tema</h2>
             {visibleDecks.length === 0 ? (
@@ -529,7 +553,7 @@ function AreaEstudo() {
           </TabsContent>
         )}
 
-      {!loading && tab === "questoes" && (
+      {!metaQuery.isPending && !metaQuery.isError && tab === "questoes" && (
           <TabsContent value="questoes" className="min-w-0 space-y-3">
           <h2 className="study-section-title">Questões do tema</h2>
           <p className="text-muted-foreground">
@@ -551,8 +575,8 @@ function AreaEstudo() {
         )}
       </Tabs>
       <SummaryWorkspace
-        open={tab === "resumo" && !!(editing || current)}
-        title={editing === "new" ? restoreDraft ? "Rascunho de resumo" : "Novo resumo" : editing ? "Editar resumo" : current?.title ?? "Resumo"}
+        open={tab === "resumo" && !!(editing || selectedSummary)}
+        title={editing === "new" ? restoreDraft ? "Rascunho de resumo" : "Novo resumo" : editing ? "Editar resumo" : current?.title ?? selectedSummary?.title ?? "Resumo"}
         fullscreen={fullscreen}
         outlineOpen={outlineOpen}
         onOutlineChange={setOutlineOpen}
@@ -567,13 +591,20 @@ function AreaEstudo() {
             onClick={() => void fork(current.id)}>{copying ? "Copiando…" : "Copiar"}</Button>
         ))}
       >
-        {editing ? (
+        {editing !== "new" && !current && selectedSummary ? (
+          detail.isError ? (
+            <div role="alert" className="status-panel">
+              Não foi possível abrir o resumo.
+              <Button variant="outline" className="ms-2" onClick={() => void detail.refetch()}>Tentar novamente</Button>
+            </div>
+          ) : <p role="status" className="status-panel">Carregando resumo…</p>
+        ) : editing ? (
           <SummaryEditor
             key={editing === "edit" ? current?.id : `new:${userId ?? ""}:${restoreDraft?.id ?? ""}`}
             ref={editor}
             fullWidth={fullscreen}
             onShowOutline={() => setOutlineOpen(true)}
-            summary={editing === "edit" ? current : null}
+            summary={editing === "edit" ? current ?? null : null}
             draftOwner={editing === "new" ? userId ?? undefined : undefined}
             localDraft={editing === "new" ? restoreDraft : null}
             defaultArea={search.area}
@@ -583,7 +614,7 @@ function AreaEstudo() {
               setEditing(null);
               setFullscreen(false);
               refreshDraft();
-              void load();
+              if (editing === "edit") void invalidateCatalog();
             }}
             onSaved={async (id) => { await refreshSelected(id); refreshDraft(); setEditing(null); }}
             onDeleted={async () => {
@@ -591,7 +622,7 @@ function AreaEstudo() {
               setSelectedSummary(null);
               setEditing(null);
               setFullscreen(false);
-              await load();
+              await invalidateCatalog();
             }}
           />
         ) : current && (
