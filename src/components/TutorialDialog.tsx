@@ -7,24 +7,30 @@ import { Button } from "@/components/ui/button";
 export const TUTORIAL_KEY = "caderno_tutorial_v1_seen";
 export const OPEN_TUTORIAL_EVENT = "caderno:open-tutorial";
 
+const TUTORIAL_MEDIA_VERSION = "2";
+
+function tutorialMedia(lessonId: string, format: "webp" | "mp4") {
+  return `/tutorial/${lessonId}.${format}?v=${TUTORIAL_MEDIA_VERSION}`;
+}
+
 const LESSONS = [
   {
     id: "banco-publico", icon: BookOpen, title: "Filtrar e responder questões", to: "/banco-publico",
     destination: "Abrir Banco Público",
     image: "Tela do Banco Público com os filtros de Área e Assunto.",
-    steps: ["Abra o Banco Público. No celular, toque em Filtros.", "Escolha a área e o assunto que quer praticar.", "Selecione uma alternativa e leia a correção. Use Revisar erros para retomar o que errou."],
+    steps: ["Abra Banco Público na navegação. No celular, toque em Público.", "Use os filtros Área e Assunto. Outros filtros ficam em Mais filtros.", "Selecione uma alternativa e leia a correção. Para retomar o que errou, abra Mais → Revisar erros."],
   },
   {
     id: "importar-json", icon: Download, title: "Como importar questões", to: "/adicionar",
     destination: "Abrir Adicionar questão",
     image: "Prévia de importação exibindo a área e o assunto das questões.",
-    steps: ["Exporte o JSON no Triagem. No Caderno, abra Adicionar questão.", "Clique em Enviar JSON e selecione o arquivo exportado.", "Confira o total, a área e o assunto na prévia. Se estiver tudo certo, clique em Confirmar importação."],
+    steps: ["Exporte o JSON no Triagem. No Caderno, abra Adicionar questão.", "Abra a aba Importar JSON, clique em Enviar JSON e selecione o arquivo do Triagem.", "Confira o total, a área e o assunto na prévia. Se estiver tudo certo, clique em Confirmar importação."],
   },
   {
     id: "area-estudo", icon: GraduationCap, title: "Estudar um assunto", to: "/area-estudo",
     destination: "Abrir Área de Estudo",
-    image: "Tela da Área de Estudo com as abas Resumo, Flashcards e Questões.",
-    steps: ["Abra Área de Estudo e escolha a área e o assunto.", "Use as abas para alternar entre Resumo, Flashcards e Questões do tema."],
+    image: "Nova lista de resumos na Área de Estudo, filtrada por tema.",
+    steps: ["Abra Área de Estudo (Estudo no celular) e escolha Área e Assunto.", "Em Resumo, selecione um item da lista para abri-lo.", "Em Flashcards, toque em Iniciar estudo. Na aba Questões, use Abrir no Banco Público."],
   },
 ] as const;
 
@@ -60,15 +66,15 @@ export function TutorialDialog() {
       <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl gap-4 overflow-y-auto p-4 sm:p-6">
         <DialogHeader className="pr-7">
           <DialogTitle>{lesson?.title ?? "Guia do Usuário"}</DialogTitle>
-          <DialogDescription>{lesson ? "Demonstração com dados de exemplo. O vídeo não tem áudio." : "Escolha o que quer aprender. Cada aula tem uma demonstração e um passo a passo."}</DialogDescription>
+          <DialogDescription>{lesson ? "Demonstração com dados de exemplo. O vídeo tem instruções na tela e sons suaves de clique." : "Escolha o que quer aprender. Cada aula tem uma demonstração e um passo a passo."}</DialogDescription>
         </DialogHeader>
         {lesson ? (
           <section key={lesson.id} aria-label={lesson.title} className="min-w-0 space-y-3">
             {playing ? (
-              <video controls playsInline autoPlay preload="metadata" poster={`/tutorial/${lesson.id}.webp`} src={`/tutorial/${lesson.id}.mp4`} aria-label={`Vídeo: ${lesson.title}`} className="w-full rounded-lg border border-border bg-background" />
+              <video controls playsInline autoPlay preload="metadata" poster={tutorialMedia(lesson.id, "webp")} src={tutorialMedia(lesson.id, "mp4")} aria-label={`Vídeo: ${lesson.title}`} className="w-full rounded-lg border border-border bg-background" />
             ) : (
               <figure className="space-y-2">
-                <img src={`/tutorial/${lesson.id}.webp`} alt={lesson.image} width={1024} height={576} className="h-auto w-full rounded-lg border border-border" />
+                <img src={tutorialMedia(lesson.id, "webp")} alt={lesson.image} width={1024} height={576} className="h-auto w-full rounded-lg border border-border" />
                 <Button type="button" variant="outline" className="min-h-10 gap-2" onClick={() => setPlaying(true)}>
                   <CirclePlay aria-hidden="true" /> Assistir ao vídeo
                 </Button>
