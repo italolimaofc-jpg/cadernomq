@@ -12,6 +12,7 @@ import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
 import { QuestionCard } from "@/components/QuestionCard";
+import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { FacetPicker } from "@/components/FacetPicker";
 import { parseQuestionImagePresentation, type QuestionImagePresentation } from "@/lib/question-image-presentation";
 import { ImagePicker } from "@/components/ImagePicker";
@@ -704,6 +705,7 @@ function BancoPublico() {
             onAnswer={(selected, ms, response) => void bank.answer(q, selected, response, ms)}
             highlights={hls[q.id] ?? []}
             onHighlights={(h) => saveHl(q.id, h)}
+            notebookAction={<SaveQuestionToNotebook bank="public" questionId={q.id} />}
             reportable
             publicMetadata={metadata}
             publicActions={actions}

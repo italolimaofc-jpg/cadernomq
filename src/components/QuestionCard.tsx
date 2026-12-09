@@ -30,6 +30,7 @@ export function QuestionCard({
   reportable,
   publicMetadata,
   publicActions,
+  notebookAction,
 }: {
   q: Question;
   index: number;
@@ -48,6 +49,7 @@ export function QuestionCard({
   reportable?: boolean;
   publicMetadata?: ReactNode;
   publicActions?: ReactNode;
+  notebookAction?: ReactNode;
 }) {
   const hl = highlights ?? [];
   const [card, setCard] = useState(false);
@@ -123,8 +125,9 @@ export function QuestionCard({
               {q.difficulty}
             </span>
           )}
-          {((hl.length > 0 && onHighlights) || onEdit) && (
+          {((hl.length > 0 && onHighlights) || onEdit || notebookAction) && (
             <div className="ml-auto flex">
+              {notebookAction}
               {hl.length > 0 && onHighlights && (
                 <Button
                   variant="ghost"
