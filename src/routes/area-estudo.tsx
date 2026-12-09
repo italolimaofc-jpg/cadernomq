@@ -581,6 +581,7 @@ function StudyCatalog({ userId }: { userId: string | null }) {
         outlineOpen={outlineOpen}
         onOutlineChange={setOutlineOpen}
         wide={!!editing}
+        reading={!editing}
         onFullscreenChange={setFullscreen}
         onClose={closeWorkspace}
         onRestoreFocus={restoreFocus}
