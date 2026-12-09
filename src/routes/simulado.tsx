@@ -5,7 +5,7 @@ import { ArrowRight, RotateCcw, X } from "lucide-react";
 import { SwipeList } from "@/components/SwipeList";
 import { grade, useSession, useStore, type Question } from "@/lib/store";
 import { buildSimulado, filterSimuladoQuestions } from "@/lib/simulado";
-import { readSimuladoDrafts, removeSimuladoDraft, saveSimuladoDraft, type SimuladoDraft } from "@/lib/simulado-draft";
+import { isSimuladoExpired, readSimuladoDrafts, removeSimuladoDraft, saveSimuladoDraft, type SimuladoDraft } from "@/lib/simulado-draft";
 import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { usePublicBank, pickSimulado, usePublicSimuladoTotal } from "@/lib/public-bank";
 import { Button } from "@/components/ui/button";
@@ -74,18 +74,26 @@ function SimuladoAccount({ owner }: { owner: string }) {
     }
     load();
     window.addEventListener("storage", load);
-    return () => { mounted.current = false; window.removeEventListener("storage", load); };
+    window.addEventListener("focus", load);
+    const refresh = window.setInterval(load, 60_000);
+    return () => {
+      mounted.current = false;
+      window.clearInterval(refresh);
+      window.removeEventListener("storage", load);
+      window.removeEventListener("focus", load);
+    };
   }, [owner]);
 
   function updateDraft(next: SimuladoDraft | null) {
     current.current = next;
     setDraft(next);
-    if (!next) return;
+    if (!next) return true;
     try {
       saveSimuladoDraft(window.localStorage, owner, next);
       setSaved(readSimuladoDrafts(window.localStorage, owner));
       setStorageError(false);
-    } catch { setStorageError(true); }
+      return true;
+    } catch { setStorageError(true); return false; }
   }
 
   function openDraft(next: SimuladoDraft | null) {
@@ -167,7 +175,8 @@ function SimuladoAccount({ owner }: { owner: string }) {
             </p>
           </div>
           <Button type="button" variant="outline" onClick={() => {
-            if (done !== exam.length && storageError && !window.confirm("Este simulado não pôde ser salvo. Deseja sair mesmo assim?")) return;
+            if (done !== exam.length && !updateDraft({ ...draft, updatedAt: Date.now() }) &&
+                !window.confirm("Este simulado não pôde ser salvo. Deseja sair mesmo assim?")) return;
             openDraft(null);
           }}>
             <RotateCcw aria-hidden="true" /> {done === exam.length ? "Novo simulado" : "Pausar simulado"}
@@ -207,14 +216,14 @@ function SimuladoAccount({ owner }: { owner: string }) {
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="border-b border-border pb-4">
         <h1 ref={heading} tabIndex={-1} className="study-title">Criar simulado</h1>
-        <p className="mt-2 text-muted-foreground">Escolha o banco e os temas para praticar.</p>
+        <p className="mt-2 text-muted-foreground">Escolha o banco e os temas para praticar. Simulados incompletos ficam salvos neste navegador por 24 horas desde a última atividade.</p>
       </header>
 
       {storageError && <p role="alert" className="text-sm text-muted-foreground">Não foi possível acessar os simulados salvos neste navegador.</p>}
       {saved.length > 0 && (
         <section className="paper-card space-y-2 p-4" aria-labelledby="simulados-pendentes">
           <h2 id="simulados-pendentes" className="study-section-title">Simulados em andamento</h2>
-          <p className="text-sm text-muted-foreground">Salvos automaticamente neste navegador.</p>
+          <p className="text-sm text-muted-foreground">Salvos neste navegador por 24 horas desde a última atividade.</p>
           <ul className="divide-y divide-border">
             {saved.map(item => {
               const labels = [...item.settings.areas, ...item.settings.subjects, ...item.settings.institutions, ...item.settings.years, ...item.settings.tags];
@@ -224,7 +233,15 @@ function SimuladoAccount({ owner }: { owner: string }) {
                   <p className="break-words text-sm text-muted-foreground">{new Date(item.updatedAt).toLocaleString("pt-BR")}{labels.length ? ` · ${labels.join(", ")}` : ""}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" disabled={busy || (item.source === "privado" && priv.bankStatus !== "ready")} onClick={() => openDraft(item)}>Continuar</Button>
+                  <Button type="button" variant="outline" disabled={busy || (item.source === "privado" && priv.bankStatus !== "ready")} onClick={() => {
+                    if (isSimuladoExpired(item)) {
+                      toast.info("Este simulado expirou após 24 horas sem atividade.");
+                      try { setSaved(readSimuladoDrafts(window.localStorage, owner)); }
+                      catch { setStorageError(true); }
+                      return;
+                    }
+                    openDraft({ ...item, updatedAt: Date.now() });
+                  }}>Continuar</Button>
                   <Button type="button" variant="ghost" disabled={busy} onClick={() => {
                     if (!window.confirm("Remover este simulado em andamento? As respostas do banco serão mantidas.")) return;
                     try {

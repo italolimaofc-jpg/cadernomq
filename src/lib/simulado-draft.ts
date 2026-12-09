@@ -39,11 +39,18 @@ export type SimuladoDraft = {
   settings: z.infer<typeof settingsSchema>;
 };
 
+export const SIMULADO_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function isSimuladoExpired(draft: Pick<SimuladoDraft, "updatedAt">, now = Date.now()) {
+  return now - draft.updatedAt >= SIMULADO_TTL_MS;
+}
+
 const prefix = (owner: string) => `caderno:simulado:v1:${encodeURIComponent(owner)}:`;
 const scopedKey = (owner: string, id: string) => prefix(owner) + id;
 
-export function readSimuladoDrafts(storage: Storage, owner: string): SimuladoDraft[] {
+export function readSimuladoDrafts(storage: Storage, owner: string, now = Date.now()): SimuladoDraft[] {
   const list: SimuladoDraft[] = [];
+  const expired: string[] = [];
   const start = prefix(owner);
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
@@ -52,6 +59,7 @@ export function readSimuladoDrafts(storage: Storage, owner: string): SimuladoDra
       const data = draftSchema.safeParse(JSON.parse(storage.getItem(key) ?? "null"));
       if (!data.success || scopedKey(owner, data.data.id) !== key) continue;
       const draft = data.data;
+      if (isSimuladoExpired(draft, now)) { expired.push(key); continue; }
       const ids = new Set(draft.exam.map(q => q.id));
       const attempts = Object.fromEntries(Object.entries(draft.attempts).filter(([id]) => ids.has(id))
         .map(([id, { response, ...attempt }]) => [id, { ...attempt, ...(response === undefined ? {} : { response }) }]));
@@ -66,12 +74,16 @@ export function readSimuladoDrafts(storage: Storage, owner: string): SimuladoDra
       // A damaged record should not hide other saved simulados.
     }
   }
+  // Remove only this account’s expired records after walking storage keys.
+  for (const key of expired) {
+    try { storage.removeItem(key); } catch { /* do not show an expired record if removal is blocked */ }
+  }
   return list.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export function saveSimuladoDraft(storage: Storage, owner: string, draft: SimuladoDraft) {
   const key = scopedKey(owner, draft.id);
-  if (Object.keys(draft.attempts).length === draft.exam.length) storage.removeItem(key);
+  if (draft.exam.every(q => Object.hasOwn(draft.attempts, q.id))) storage.removeItem(key);
   else storage.setItem(key, JSON.stringify(draft));
 }
 

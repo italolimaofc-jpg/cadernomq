@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSimulado, filterSimuladoQuestions } from "@/lib/simulado";
-import { readSimuladoDrafts, removeSimuladoDraft, saveSimuladoDraft, type SimuladoDraft } from "@/lib/simulado-draft";
+import { readSimuladoDrafts, removeSimuladoDraft, saveSimuladoDraft, SIMULADO_TTL_MS, type SimuladoDraft } from "@/lib/simulado-draft";
 import type { Question } from "@/lib/store";
 
 const question: Question = {
@@ -16,7 +16,8 @@ const sample: SimuladoDraft = {
   settings: { areas: [], subjects: ["Asma"], institutions: [], years: [], tags: [], unanswered: true },
 };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); vi.useFakeTimers(); vi.setSystemTime(100); });
+afterEach(() => vi.useRealTimers());
 
 describe("rascunhos de simulado", () => {
   it("mantém ordem, respostas, banco e filtros separados por conta", () => {
@@ -36,6 +37,25 @@ describe("rascunhos de simulado", () => {
       ...sample, attempts: { ...sample.attempts, "q-2": { selected: "B", correct: false, at: 11 } },
     });
     expect(readSimuladoDrafts(localStorage, "conta-a")).toEqual([]);
+  });
+
+  it("vence com 24 horas completas, limpa só a conta lida e renova a partir da última atividade", () => {
+    saveSimuladoDraft(localStorage, "conta-a", sample);
+    saveSimuladoDraft(localStorage, "conta-b", sample);
+    vi.setSystemTime(sample.updatedAt + SIMULADO_TTL_MS - 1);
+    expect(readSimuladoDrafts(localStorage, "conta-a")).toEqual([sample]);
+    expect(localStorage.length).toBe(2);
+
+    const renewed = { ...sample, updatedAt: Date.now() };
+    saveSimuladoDraft(localStorage, "conta-a", renewed);
+    vi.setSystemTime(sample.updatedAt + SIMULADO_TTL_MS);
+    expect(readSimuladoDrafts(localStorage, "conta-b")).toEqual([]);
+    expect(readSimuladoDrafts(localStorage, "conta-a")).toEqual([renewed]);
+    expect(localStorage.length).toBe(1);
+
+    vi.setSystemTime(renewed.updatedAt + SIMULADO_TTL_MS);
+    expect(readSimuladoDrafts(localStorage, "conta-a")).toEqual([]);
+    expect(localStorage.length).toBe(0);
   });
 
   it("ignora simulado danificado e respostas que não pertencem à prova", () => {
