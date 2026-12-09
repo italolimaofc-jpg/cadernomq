@@ -1,5 +1,4 @@
-import { accountQueryKey, useAccountProfile } from "@/lib/account";
-import { useIsAdmin } from "@/lib/reports";
+import { accountQueryKey, useAccountProfile, useAdminRole } from "@/lib/account";
 import {
   BookOpen,
   CircleUser,
@@ -159,7 +158,7 @@ function RootComponent() {
 function App({ queryClient }: { queryClient: QueryClient }) {
   const { ready, session, accountVersion } = useSession();
   const { data: displayName } = useAccountProfile();
-  const isAdmin = useIsAdmin(session?.user.id);
+  const { data: isAdmin } = useAdminRole();
   useEffect(() => () => {
     queryClient.removeQueries({ queryKey: accountQueryKey(accountVersion) });
   }, [accountVersion, queryClient]);

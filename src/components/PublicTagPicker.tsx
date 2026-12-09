@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useStore } from "@/lib/store";
+import { useSession } from "@/lib/store";
 import {
   cleanPublicTag,
   collectPublicTagOptions,
@@ -34,7 +34,7 @@ export function PublicTagPicker({
   subjects?: string[];
 }) {
   const inputId = useId();
-  const { session } = useStore();
+  const { session } = useSession();
   const [draft, setDraft] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [term, setTerm] = useState("");

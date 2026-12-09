@@ -8,7 +8,8 @@ import { publicReviewKey, type PublicReviewTopic } from "./public-review";
 import { dashboardPublicEventsKey } from "./use-dashboard-public-events";
 import { parseQuestionImagePresentation } from "./question-image-presentation";
 import { supabase } from "@/integrations/supabase/client";
-import { pushHist, grade, questionType, TIPO_DB, useStore, type Attempt, type Question } from "./store";
+import { useAdminRole } from "./account";
+import { pushHist, grade, questionType, TIPO_DB, useSession, type Attempt, type Question } from "./store";
 
 export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string; tags: string[] };
 export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo" | "tags"> & { tags?: string[] };
@@ -115,7 +116,7 @@ export async function pickSimulado(filters: PublicFilters, n: number, unanswered
   return fetchQuestionsByIds(data ?? []);
 }
 export function usePublicSimuladoTotal(filters: PublicFilters, enabled: boolean) {
-  const { session } = useStore();
+  const { session } = useSession();
   return useQuery({
     queryKey: ['public-page', session?.user.id, 'simulado-total', filters],
     enabled: !!session && enabled,
@@ -129,7 +130,7 @@ export function usePublicSimuladoTotal(filters: PublicFilters, enabled: boolean)
   });
 }
 export function usePublicStats() {
-  const { session } = useStore();
+  const { session } = useSession();
   return useQuery({ queryKey: ['public-stats', session?.user.id], enabled: !!session, queryFn: async () => {
     const { data, error } = await supabase.rpc('public_bank_stats');
     if (error) throw new Error('Não foi possível carregar o desempenho.');
@@ -151,7 +152,7 @@ async function fetchReadyReviewPage(ids: readonly string[], total: number, userI
 }
 
 export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true, readyIds?: readonly string[]) {
-  const { session } = useStore();
+  const { session } = useSession();
   const uid = session?.user.id;
   const filters = parsePublicSearch(input);
   const qc = useQueryClient();
@@ -169,11 +170,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     if (error) throw new Error('Não foi possível carregar os filtros.');
     return (data ?? []) as unknown as Meta[];
   }, staleTime: 10 * 60_000 });
-  const roles = useQuery({ queryKey: ['public-admin', uid], enabled: !!uid, queryFn: async () => {
-    const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', uid ?? '');
-    if (error) throw error;
-    return !!data?.some(r => r.role === 'admin');
-  }, staleTime: 60_000 });
+  const roles = useAdminRole();
   const stats = usePublicStats();
   const [local, setLocal] = useState<Record<string, Attempt | null>>({});
   useEffect(() => setLocal({}), [uid]);

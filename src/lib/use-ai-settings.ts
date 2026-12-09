@@ -1,27 +1,23 @@
 import { useEffect, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
-import { useStore } from "./store";
-import { getAiAccess } from "./ai-access.functions";
+import { useAdminRole } from "./account";
+import { useSession } from "./store";
 import { getByok, aiErrorMessage, type Byok } from "./byok";
 import { toast } from "sonner";
 export function useAiSettings() {
-  const { session } = useStore();
+  const { session, accountVersion } = useSession();
   const userId = session?.user.id;
-  const access = useServerFn(getAiAccess);
-  const [byok, setConfig] = useState<Byok | null>(null);
-  const [isAdmin, setAdmin] = useState(false);
-  const [ready, setReady] = useState(false);
+  const { data: isAdmin = false, isPending } = useAdminRole();
+  const [settings, setSettings] = useState<{ version: number; byok: Byok | null }>();
+  const byok = settings?.version === accountVersion ? settings.byok : null;
+  const ready = settings?.version === accountVersion && !isPending;
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    let active = true;
-    setAdmin(false); setReady(false);
-    const refresh = () => setConfig(userId ? getByok(userId) : null);
+    const refresh = () => setSettings({ version: accountVersion, byok: userId ? getByok(userId) : null });
     refresh();
     window.addEventListener("cmq:byok-change", refresh);
     window.addEventListener("storage", refresh);
-    if (userId) void access().then((r) => { if (active) setAdmin(r.isAdmin); }).catch(() => {}).finally(() => { if (active) setReady(true); });
-    return () => { active = false; window.removeEventListener("cmq:byok-change", refresh); window.removeEventListener("storage", refresh); };
-  }, [userId, access]);
+    return () => { window.removeEventListener("cmq:byok-change", refresh); window.removeEventListener("storage", refresh); };
+  }, [userId, accountVersion]);
   const reportError = (error: unknown) => {
     toast.error(aiErrorMessage(error));
     const message = error instanceof Error ? error.message : "";

@@ -2,8 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useStore } from "@/lib/store";
-import { useIsAdmin } from "@/lib/reports";
+import { useAdminRole } from "@/lib/account";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/relatos")({
@@ -24,8 +23,7 @@ type R = { id: string; question_id: string; user_email: string | null; category:
 type Q = { id: string; statement: string; subject: string; answer: string };
 
 function Relatos() {
-  const { session } = useStore();
-  const isAdmin = useIsAdmin(session?.user.id);
+  const { data: isAdmin, isPending, isError } = useAdminRole();
   const [st, setSt] = useState("pendente");
   const [list, setList] = useState<R[]>([]);
   const [qs, setQs] = useState<Record<string, Q>>({});
@@ -48,6 +46,8 @@ function Relatos() {
     void load();
   }
 
+  if (isPending) return <p role="status" className="py-16 text-center text-muted-foreground">Verificando acesso…</p>;
+  if (isError) return <p role="alert" className="py-16 text-center text-muted-foreground">Não foi possível verificar o acesso.</p>;
   if (!isAdmin) return <p className="py-16 text-center text-muted-foreground">Página disponível apenas para administradores.</p>;
   return (
     <div className="space-y-6">

@@ -15,7 +15,7 @@ vi.mock("@/integrations/supabase/client", async () => {
     }),
   };
 });
-vi.mock("@/lib/store", () => ({ useStore: () => ({ session: { user: { id: "user" } } }) }));
+vi.mock("@/lib/store", () => ({ useSession: () => ({ session: { user: { id: "user" } } }) }));
 
 const rows = [
   { id: "a", area: "Pediatria", subject: "Asma", tags: ["Crise asmática grave", "Corticoide sistêmico"] },
