@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { QuestionCard } from "@/components/QuestionCard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DEFAULT_NOTEBOOK_ID, createNotebook, deleteNotebook, renameNotebook, setNotebookQuestion, useNotebooks, type Notebook, type NotebookQuestionRef } from "@/lib/notebooks";
+import { useNotebookActions, useNotebooks, type Notebook, type NotebookQuestionRef } from "@/lib/notebooks";
 import { usePublicBank } from "@/lib/public-bank";
 import { retryPrivateBank, useSession, useStore } from "@/lib/store";
 
@@ -19,17 +19,32 @@ type DialogMode = "create" | "rename" | "delete";
 
 function Caderno() {
   const uid = useSession().session?.user.id;
-  return uid ? <NotebookShelf key={uid} uid={uid} /> : null;
+  return uid ? <AccountNotebooks key={uid} uid={uid} /> : null;
 }
 
-function NotebookShelf({ uid }: { uid: string }) {
-  const notebooks = useNotebooks(uid);
-  const [selectedId, setSelectedId] = useState(DEFAULT_NOTEBOOK_ID);
+function AccountNotebooks({ uid }: { uid: string }) {
+  const query = useNotebooks(uid);
+  if (query.data) return <NotebookShelf uid={uid} notebooks={query.data} />;
+  return <div className="mx-auto min-w-0 max-w-6xl space-y-4">
+    <h1 className="study-title">Caderno</h1>
+    {query.isError ? <div className="status-panel space-y-2">
+      <p role="alert">Não foi possível carregar os cadernos da sua conta.</p>
+      <Button type="button" variant="outline" className="min-h-11" onClick={() => void query.refetch()}>Tentar novamente</Button>
+    </div> : <p role="status" className="status-panel">Carregando seus cadernos…</p>}
+  </div>;
+}
+
+function NotebookShelf({ uid, notebooks }: { uid: string; notebooks: Notebook[] }) {
+  const actions = useNotebookActions(uid);
+  const defaultId = notebooks.find(item => item.isDefault)?.id ?? notebooks[0]!.id;
+  const [selectedId, setSelectedId] = useState(defaultId);
   const [page, setPage] = useState(0);
   const [dialog, setDialog] = useState<DialogMode | null>(null);
+  const [dialogTarget, setDialogTarget] = useState<Notebook | null>(null);
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const selected = notebooks.find(item => item.id === selectedId) ?? notebooks[0]!;
+  const selected = notebooks.find(item => item.id === selectedId) ?? notebooks.find(item => item.id === defaultId)!;
   const pages = Math.max(1, Math.ceil(selected.questions.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages - 1);
   const refs = selected.questions.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
@@ -37,14 +52,14 @@ function NotebookShelf({ uid }: { uid: string }) {
   function open(mode: DialogMode) {
     setName(mode === "rename" ? selected.name : "");
     setError("");
+    setDialogTarget(mode === "rename" || mode === "delete" ? selected : null);
     setDialog(mode);
   }
 
-  function remove(notebook: Notebook, ref: NotebookQuestionRef) {
+  async function remove(notebook: Notebook, ref: NotebookQuestionRef) {
     try {
-      const next = setNotebookQuestion(uid, notebook.id, ref, false);
-      const updated = next?.find(item => item.id === notebook.id);
-      if (updated) setPage(Math.min(currentPage, Math.max(0, Math.ceil(updated.questions.length / PAGE_SIZE) - 1)));
+      await actions.setQuestion(notebook.id, ref, false);
+      setPage(previous => Math.min(previous, Math.max(0, Math.ceil((notebook.questions.length - 1) / PAGE_SIZE) - 1)));
       toast.success("Questão removida do caderno.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível remover a questão.");
@@ -56,7 +71,7 @@ function NotebookShelf({ uid }: { uid: string }) {
       <div className="min-w-0 space-y-2">
         <h1 className="study-title">Caderno</h1>
         <p className="text-muted-foreground">Organize e revise as questões que você salvou.</p>
-        <p className="text-sm text-muted-foreground">Seus cadernos ficam nesta conta, neste navegador.</p>
+        <p className="text-sm text-muted-foreground">Seus cadernos ficam salvos na sua conta para usar em outros dispositivos.</p>
       </div>
       <Button type="button" className="min-h-11" onClick={() => open("create")}>
         <Plus aria-hidden="true" /> Novo caderno
@@ -85,10 +100,10 @@ function NotebookShelf({ uid }: { uid: string }) {
             <p className="text-sm text-muted-foreground">{selected.questions.length} {selected.questions.length === 1 ? "questão" : "questões"}</p>
           </div>
           <div className="flex gap-1">
-            <Button type="button" size="icon" variant="ghost" aria-label="Renomear caderno" title="Renomear caderno" className="size-11" onClick={() => open("rename")}>
+            {!selected.isDefault && <Button type="button" size="icon" variant="ghost" aria-label="Renomear caderno" title="Renomear caderno" className="size-11" onClick={() => open("rename")}>
               <Pencil aria-hidden="true" />
-            </Button>
-            {selected.id !== DEFAULT_NOTEBOOK_ID && <Button type="button" size="icon" variant="ghost" aria-label="Excluir caderno" title="Excluir caderno" className="size-11" onClick={() => open("delete")}>
+            </Button>}
+            {!selected.isDefault && <Button type="button" size="icon" variant="ghost" aria-label="Excluir caderno" title="Excluir caderno" className="size-11" onClick={() => open("delete")}>
               <Trash2 aria-hidden="true" />
             </Button>}
           </div>
@@ -96,7 +111,7 @@ function NotebookShelf({ uid }: { uid: string }) {
         {refs.length === 0 ? (
           <p className="status-panel text-muted-foreground">Ainda não há questões aqui. Durante a resolução, use o marcador “Salvar questão em caderno”.</p>
         ) : (
-          <NotebookEntries key={selected.id} refs={refs} page={currentPage} remove={ref => remove(selected, ref)} />
+          <NotebookEntries key={selected.id} refs={refs} page={currentPage} remove={ref => void remove(selected, ref)} />
         )}
         {pages > 1 && <nav className="flex flex-wrap items-center justify-between gap-2" aria-label="Páginas do caderno">
           <Button type="button" variant="outline" className="min-h-11" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ChevronLeft aria-hidden="true" /> Anterior</Button>
@@ -106,28 +121,32 @@ function NotebookShelf({ uid }: { uid: string }) {
       </section>
     </div>
 
-    <Dialog open={dialog !== null} onOpenChange={open => { if (!open) setDialog(null); }}>
+    <Dialog open={dialog !== null} onOpenChange={open => { if (!open && !saving) setDialog(null); }}>
       <DialogContent className="max-w-[min(28rem,calc(100%-2rem))]">
         <DialogHeader>
           <DialogTitle>{dialog === "delete" ? "Excluir caderno" : dialog === "rename" ? "Renomear caderno" : "Novo caderno"}</DialogTitle>
-          <DialogDescription>{dialog === "delete" ? `Excluir “${selected.name}” não apaga as questões dos bancos.` : "Escolha um nome para organizar suas questões."}</DialogDescription>
+          <DialogDescription>{dialog === "delete" ? `Excluir “${dialogTarget?.name ?? ""}” não apaga as questões dos bancos.` : "Escolha um nome para organizar suas questões."}</DialogDescription>
         </DialogHeader>
-        <form className="space-y-3" onSubmit={event => {
+        <form className="space-y-3" onSubmit={async event => {
           event.preventDefault();
+          if (saving || !dialog) return;
+          setSaving(true);
           try {
-            if (dialog === "delete") {
-              deleteNotebook(uid, selected.id);
-              setSelectedId(DEFAULT_NOTEBOOK_ID);
+            if (dialog === "delete" && dialogTarget) {
+              await actions.remove(dialogTarget.id);
+              setSelectedId(defaultId);
               setPage(0);
-            } else if (dialog === "rename") {
-              renameNotebook(uid, selected.id, name);
+            } else if (dialog === "rename" && dialogTarget) {
+              await actions.rename(dialogTarget.id, name);
             } else if (dialog === "create") {
-              setSelectedId(createNotebook(uid, name));
+              setSelectedId(await actions.create(name));
               setPage(0);
             }
             setDialog(null);
           } catch (err) {
             setError(err instanceof Error ? err.message : "Não foi possível atualizar o caderno.");
+          } finally {
+            setSaving(false);
           }
         }}>
           {dialog !== "delete" && <label className="grid gap-1 text-sm">
@@ -136,9 +155,9 @@ function NotebookShelf({ uid }: { uid: string }) {
           </label>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => setDialog(null)}>Cancelar</Button>
-            <Button type="submit" variant={dialog === "delete" ? "destructive" : "default"} className="min-h-11">
-              {dialog === "delete" ? "Excluir caderno" : dialog === "rename" ? "Salvar nome" : "Criar caderno"}
+            <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={() => setDialog(null)}>Cancelar</Button>
+            <Button type="submit" variant={dialog === "delete" ? "destructive" : "default"} className="min-h-11" disabled={saving}>
+              {saving ? "Salvando…" : dialog === "delete" ? "Excluir caderno" : dialog === "rename" ? "Salvar nome" : "Criar caderno"}
             </Button>
           </div>
         </form>
@@ -169,7 +188,7 @@ function NotebookQuestions({ refs, page, remove, publicBank }: EntriesProps & { 
       const isPublic = ref.bank === "public";
       const question = isPublic ? publicQuestions.get(ref.questionId) : privateQuestions.get(ref.questionId);
       const bankName = isPublic ? "Banco Público" : "Meu Banco";
-      const loading = isPublic ? !publicBank?.ready && !publicBank?.error : privateBank.bankStatus === "loading";
+      const loading = isPublic ? (!publicBank?.ready || publicBank.isPlaceholderData) && !publicBank?.error : privateBank.bankStatus === "loading";
       const error = isPublic ? !publicBank?.ready && !!publicBank?.error : privateBank.bankStatus === "error";
       const action = <Button type="button" size="icon" variant="ghost" aria-label="Remover do caderno" title="Remover do caderno" className="size-11"
         onClick={() => remove(ref)}><Bookmark aria-hidden="true" className="fill-current" /></Button>;

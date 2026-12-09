@@ -1,128 +1,110 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 
 export type NotebookBank = "public" | "private";
 export type NotebookQuestionRef = { bank: NotebookBank; questionId: string };
-export type Notebook = { id: string; name: string; questions: NotebookQuestionRef[] };
-
-export const DEFAULT_NOTEBOOK_ID = "saved";
-const defaultNotebook: Notebook = { id: DEFAULT_NOTEBOOK_ID, name: "Questões salvas", questions: [] };
-const empty: Notebook[] = [defaultNotebook];
-const prefix = "cadernomq:notebooks:v1:";
-const listeners = new Set<() => void>();
-const snapshots = new Map<string, { raw: string | null; notebooks: Notebook[] }>();
+export type Notebook = { id: string; name: string; isDefault: boolean; questions: NotebookQuestionRef[] };
 
 export function sameNotebookQuestion(a: NotebookQuestionRef, b: NotebookQuestionRef) {
   return a.bank === b.bank && a.questionId === b.questionId;
 }
 
 export function notebookName(value: string) {
-  return value.trim().replace(/\s+/g, " ").slice(0, 60);
+  return value.trim().replace(/\s+/g, " ");
 }
 
-export function readNotebooks(raw: string | null): Notebook[] {
-  if (raw === null) return empty;
-  try {
-    const data: unknown = JSON.parse(raw);
-    if (!Array.isArray(data)) return empty;
-    const ids = new Set<string>();
-    const notebooks: Notebook[] = [];
-    for (const notebook of data) {
-      if (!notebook || typeof notebook.id !== "string" || !notebook.id || ids.has(notebook.id) ||
-        typeof notebook.name !== "string" || !notebookName(notebook.name) || !Array.isArray(notebook.questions)) continue;
-      ids.add(notebook.id);
-      const keys = new Set<string>();
-      const questions: NotebookQuestionRef[] = [];
-      for (const ref of notebook.questions) {
-        if (!ref || (ref.bank !== "public" && ref.bank !== "private") ||
-          typeof ref.questionId !== "string" || !ref.questionId.trim()) continue;
-        const key = ref.bank + ":" + ref.questionId;
-        if (keys.has(key)) continue;
-        keys.add(key);
-        questions.push({ bank: ref.bank, questionId: ref.questionId });
-      }
-      notebooks.push({ id: notebook.id, name: notebookName(notebook.name), questions });
-    }
-    return ids.has(DEFAULT_NOTEBOOK_ID) ? notebooks : [defaultNotebook, ...notebooks];
-  } catch {
-    return empty;
-  }
-}
-
-function readAccount(userId: string) {
-  try {
-    const raw = window.localStorage.getItem(prefix + userId);
-    const cached = snapshots.get(userId);
-    if (cached?.raw === raw) return cached.notebooks;
-    const notebooks = readNotebooks(raw);
-    snapshots.set(userId, { raw, notebooks });
-    return notebooks;
-  } catch {
-    return empty;
-  }
-}
-
-export function updateNotebooks(userId: string, update: (notebooks: Notebook[]) => Notebook[]) {
-  if (!userId) throw new Error("Entre na sua conta para usar o Caderno.");
-  const next = update(readAccount(userId));
-  const raw = JSON.stringify(next);
-  try {
-    window.localStorage.setItem(prefix + userId, raw);
-  } catch {
-    throw new Error("Não foi possível salvar neste navegador.");
-  }
-  snapshots.set(userId, { raw, notebooks: next });
-  listeners.forEach(listener => listener());
-  return next;
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  const fromOtherTab = (event: StorageEvent) => {
-    if (event.key === null || event.key.startsWith(prefix)) listener();
-  };
-  window.addEventListener("storage", fromOtherTab);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", fromOtherTab);
-  };
-}
-
-export function useNotebooks(userId?: string) {
-  const get = useCallback(() => userId ? readAccount(userId) : empty, [userId]);
-  return useSyncExternalStore(subscribe, get, () => empty);
-}
-
-function validateName(notebooks: Notebook[], value: string, exclude?: string) {
+function validName(value: string) {
   const name = notebookName(value);
-  if (!name) throw new Error("Informe um nome para o caderno.");
-  if (notebooks.some(item => item.id !== exclude && item.name.localeCompare(name, "pt-BR", { sensitivity: "base" }) === 0)) {
-    throw new Error("Já existe um caderno com esse nome.");
+  if (!name || [...name].length > 60) throw new Error("Informe um nome de 1 a 60 caracteres.");
+  if (name.toLocaleLowerCase("pt-BR") === "questões salvas") {
+    throw new Error("Esse nome é reservado ao caderno padrão.");
   }
   return name;
 }
 
-export function createNotebook(userId: string, value: string, question?: NotebookQuestionRef) {
-  const id = crypto.randomUUID();
-  updateNotebooks(userId, notebooks => [...notebooks, {
-    id, name: validateName(notebooks, value), questions: question ? [question] : [],
-  }]);
-  return id;
+const keyOf = (userId: string) => ["question-notebooks", userId] as const;
+const invalidPayload = () => new Error("Não foi possível carregar os cadernos da sua conta.");
+
+export function parseNotebookPayload(data: unknown): Notebook[] {
+  if (!Array.isArray(data)) throw invalidPayload();
+  const ids = new Set<string>();
+  const result: Notebook[] = [];
+  for (const row of data) {
+    if (!row || typeof row.id !== "string" || !row.id || ids.has(row.id) ||
+        typeof row.name !== "string" || !row.name || typeof row.isDefault !== "boolean" || !Array.isArray(row.questions)) {
+      throw invalidPayload();
+    }
+    ids.add(row.id);
+    const keys = new Set<string>();
+    const questions: NotebookQuestionRef[] = [];
+    for (const ref of row.questions) {
+      if (!ref || (ref.bank !== "public" && ref.bank !== "private") ||
+          typeof ref.questionId !== "string" || !ref.questionId) throw invalidPayload();
+      const key = ref.bank + ":" + ref.questionId;
+      if (keys.has(key)) throw invalidPayload();
+      keys.add(key);
+      questions.push({ bank: ref.bank, questionId: ref.questionId });
+    }
+    result.push({ id: row.id, name: row.name, isDefault: row.isDefault, questions });
+  }
+  if (result.filter(row => row.isDefault).length !== 1) throw invalidPayload();
+  return result;
 }
 
-export function renameNotebook(userId: string, id: string, value: string) {
-  updateNotebooks(userId, items => items.map(item => item.id === id ? { ...item, name: validateName(items, value, id) } : item));
+// The SQL migration owns the RPC signatures. Generated Supabase types update with the backend.
+type NotebookRpc = "notebook_list" | "notebook_create" | "notebook_rename" | "notebook_delete" | "notebook_set_question";
+
+async function rpc(name: NotebookRpc, userId: string, args: Record<string, string | boolean> = {}, signal?: AbortSignal) {
+  const request = supabase.rpc(name as never, { p_user_id: userId, ...args } as never);
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) {
+    if (error.code === "23505") throw new Error("Já existe um caderno com esse nome.");
+    if (error.code === "42501" || error.code === "23503") {
+      throw new Error("Não foi possível acessar este caderno ou questão com sua conta.");
+    }
+    throw new Error("Não foi possível sincronizar seus cadernos. Verifique a conexão e tente de novo.");
+  }
+  return data as unknown;
 }
 
-export function deleteNotebook(userId: string, id: string) {
-  if (id === DEFAULT_NOTEBOOK_ID) return;
-  updateNotebooks(userId, items => items.filter(item => item.id !== id));
+export function useNotebooks(userId: string) {
+  return useQuery({
+    queryKey: keyOf(userId),
+    queryFn: async ({ signal }) => parseNotebookPayload(await rpc("notebook_list", userId, {}, signal)),
+    enabled: !!userId,
+    staleTime: 30_000,
+    gcTime: 60_000,
+    refetchOnWindowFocus: "always",
+    retry: false,
+  });
 }
 
-export function setNotebookQuestion(userId: string, id: string, ref: NotebookQuestionRef, saved: boolean) {
-  return updateNotebooks(userId, items => items.map(item => {
-    if (item.id !== id) return item;
-    const has = item.questions.some(q => sameNotebookQuestion(q, ref));
-    if (has === saved) return item;
-    return { ...item, questions: saved ? [...item.questions, ref] : item.questions.filter(q => !sameNotebookQuestion(q, ref)) };
-  }));
+export function useNotebookActions(userId: string) {
+  const client = useQueryClient();
+  const refresh = () => client.invalidateQueries({ queryKey: keyOf(userId), exact: true });
+  return {
+    create: async (value: string, question?: NotebookQuestionRef) => {
+      const id = await rpc("notebook_create", userId, {
+        p_name: validName(value),
+        ...(question ? { p_bank: question.bank, p_question_id: question.questionId } : {}),
+      });
+      if (typeof id !== "string" || !id) throw invalidPayload();
+      await refresh();
+      return id;
+    },
+    rename: async (id: string, value: string) => {
+      await rpc("notebook_rename", userId, { p_notebook_id: id, p_name: validName(value) });
+      await refresh();
+    },
+    remove: async (id: string) => {
+      await rpc("notebook_delete", userId, { p_notebook_id: id });
+      await refresh();
+    },
+    setQuestion: async (id: string, ref: NotebookQuestionRef, saved: boolean) => {
+      await rpc("notebook_set_question", userId, {
+        p_notebook_id: id, p_bank: ref.bank, p_question_id: ref.questionId, p_saved: saved,
+      });
+      await refresh();
+    },
+  };
 }

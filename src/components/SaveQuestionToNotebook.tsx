@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { createNotebook, sameNotebookQuestion, setNotebookQuestion, useNotebooks, type NotebookBank } from "@/lib/notebooks";
+import { sameNotebookQuestion, useNotebookActions, useNotebooks, type NotebookBank } from "@/lib/notebooks";
 import { useSession } from "@/lib/store";
 
 export function SaveQuestionToNotebook({ bank, questionId }: { bank: NotebookBank; questionId: string }) {
@@ -14,7 +14,10 @@ export function SaveQuestionToNotebook({ bank, questionId }: { bank: NotebookBan
 }
 
 function SaveAction({ uid, bank, questionId }: { uid: string; bank: NotebookBank; questionId: string }) {
-  const notebooks = useNotebooks(uid);
+  const query = useNotebooks(uid);
+  const notebooks = query.data ?? [];
+  const actions = useNotebookActions(uid);
+  const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -27,24 +30,31 @@ function SaveAction({ uid, bank, questionId }: { uid: string; bank: NotebookBank
   return <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="icon" variant="ghost" className="size-11" aria-label={label} title={label}>
+        <Button type="button" size="icon" variant="ghost" className="size-11" aria-label={label} title={label} disabled={saving}>
           <Bookmark aria-hidden="true" className={saved ? "fill-current text-primary-text" : ""} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)]">
         <DropdownMenuLabel>Salvar em caderno</DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {query.isPending && <p role="status" className="px-2 py-2 text-sm">Carregando cadernos…</p>}
+        {query.isError && <DropdownMenuItem onSelect={event => { event.preventDefault(); void query.refetch(); }}>
+          Tentar carregar cadernos novamente
+        </DropdownMenuItem>}
         <div className="max-h-64 overflow-y-auto">
           {notebooks.map(notebook => {
             const checked = contains(notebook.questions);
             return <DropdownMenuItem key={notebook.id} className="min-h-10 gap-2"
               aria-label={(checked ? "Remover de " : "Salvar em ") + notebook.name}
-              onSelect={() => {
+              onSelect={async () => {
+                setSaving(true);
                 try {
-                  setNotebookQuestion(uid, notebook.id, ref, !checked);
+                  await actions.setQuestion(notebook.id, ref, !checked);
                   toast.success(checked ? "Questão removida do caderno." : "Questão salva no caderno.");
                 } catch (error) {
                   toast.error(error instanceof Error ? error.message : "Não foi possível atualizar o caderno.");
+                } finally {
+                  setSaving(false);
                 }
               }}>
               <span className="min-w-0 flex-1 break-words">{notebook.name}</span>
@@ -53,7 +63,7 @@ function SaveAction({ uid, bank, questionId }: { uid: string; bank: NotebookBank
           })}
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="min-h-10 gap-2" onSelect={() => {
+        <DropdownMenuItem className="min-h-10 gap-2" disabled={!query.data} onSelect={() => {
           setName("");
           setError("");
           setCreating(true);
@@ -62,20 +72,24 @@ function SaveAction({ uid, bank, questionId }: { uid: string; bank: NotebookBank
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    <Dialog open={creating} onOpenChange={setCreating}>
+    <Dialog open={creating} onOpenChange={open => { if (!saving) setCreating(open); }}>
       <DialogContent className="max-w-[min(28rem,calc(100%-2rem))]">
         <DialogHeader>
           <DialogTitle>Novo caderno</DialogTitle>
           <DialogDescription>Esta questão será salva no novo caderno.</DialogDescription>
         </DialogHeader>
-        <form className="space-y-3" onSubmit={event => {
+        <form className="space-y-3" onSubmit={async event => {
           event.preventDefault();
+          if (saving) return;
+          setSaving(true);
           try {
-            createNotebook(uid, name, ref);
+            await actions.create(name, ref);
             setCreating(false);
             toast.success("Caderno criado e questão salva.");
           } catch (error) {
             setError(error instanceof Error ? error.message : "Não foi possível criar o caderno.");
+          } finally {
+            setSaving(false);
           }
         }}>
           <label className="grid gap-1 text-sm">
@@ -84,7 +98,7 @@ function SaveAction({ uid, bank, questionId }: { uid: string; bank: NotebookBank
               onChange={event => { setName(event.target.value); setError(""); }} required />
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" className="min-h-11">Criar e salvar</Button>
+          <Button type="submit" className="min-h-11" disabled={saving}>{saving ? "Salvando…" : "Criar e salvar"}</Button>
         </form>
       </DialogContent>
     </Dialog>
