@@ -184,4 +184,34 @@ describe("cadernos com persistência na conta", () => {
       await rm(migrationsDir, { recursive: true, force: true });
     }
   });
+  it("salva uma seleção pública em uma operação e ignora vínculos repetidos", async () => {
+    const another = "30000000-0000-4000-8000-000000000002";
+    await db.query("INSERT INTO public.public_questions VALUES ($1)", [another]);
+    await as(alice, async () => {
+      const created = await db.query<{ id: string }>("SELECT public.notebook_create($1,$2) AS id", [alice, "Lote público"]);
+      const id = created.rows[0]!.id;
+      const insert = `INSERT INTO public.question_notebook_items (user_id, notebook_id, public_question_id)
+        VALUES ($1,$2,$3), ($1,$2,$4) ON CONFLICT (notebook_id, public_question_id) DO NOTHING`;
+      await db.query(insert, [alice, id, publicItem, another]);
+      await db.query(insert, [alice, id, publicItem, another]);
+      const found = (await list(alice)).find(row => row.id === id);
+      expect(found?.questions).toHaveLength(2);
+      expect(found?.questions).toEqual(expect.arrayContaining([
+        { bank: "public", questionId: publicItem }, { bank: "public", questionId: another },
+      ]));
+    });
+  });
+
+  it("não grava parcialmente um lote que inclui questão particular de outra conta", async () => {
+    await as(alice, async () => {
+      const created = await db.query<{ id: string }>("SELECT public.notebook_create($1,$2) AS id", [alice, "Lote particular"]);
+      const id = created.rows[0]!.id;
+      const insert = `INSERT INTO public.question_notebook_items (user_id, notebook_id, private_question_id)
+        VALUES ($1,$2,$3), ($1,$2,$4) ON CONFLICT (notebook_id, private_question_id) DO NOTHING`;
+      await expect(db.query(insert, [alice, id, itemA, itemB])).rejects.toThrow("row-level security");
+      expect((await list(alice)).find(row => row.id === id)?.questions).toEqual([]);
+      await db.query(insert, [alice, id, itemA, itemA]);
+      expect((await list(alice)).find(row => row.id === id)?.questions).toEqual([{ bank: "private", questionId: itemA }]);
+    });
+  });
 });

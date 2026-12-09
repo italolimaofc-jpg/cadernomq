@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { DIFFICULTIES, useStore } from "@/lib/store";
+import { SaveNotebookBatch } from "@/components/SaveNotebookBatch";
 import { downloadJson } from "@/lib/export";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -18,6 +19,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
   return (
     <div className="paper-card mx-auto flex max-w-3xl flex-wrap items-center gap-2 p-3 text-sm">
       <span className="font-semibold">{ids.length} selecionada(s)</span>
+      <SaveNotebookBatch bank="private" ids={ids} />
       <input
         className="tag-input w-32"
         aria-label="Nova área"
