@@ -44,7 +44,8 @@ export function notebookBatchRows(userId: string, notebookId: string, bank: Note
   };
 }
 
-const keyOf = (userId: string) => ["question-notebooks", userId] as const;
+export const notebookQueryKey = (userId: string) => ["question-notebooks", userId] as const;
+export const notebookCommunityKey = (userId: string) => ["notebook-community", userId] as const;
 const invalidPayload = () => new Error("Não foi possível carregar os cadernos da sua conta.");
 
 function parseQuestionRefs(data: unknown[]): NotebookQuestionRef[] {
@@ -98,12 +99,16 @@ function parseGallery(data: unknown): NotebookSummary[] {
 
 // The SQL migration owns the RPC signatures. Generated Supabase types update with the backend.
 type NotebookRpc = "notebook_list" | "notebook_create" | "notebook_delete" | "notebook_set_question" |
-  "notebook_gallery" | "notebook_detail" | "notebook_cover" | "notebook_save_card";
+  "notebook_gallery" | "notebook_detail" | "notebook_cover" | "notebook_save_card" |
+  "notebook_publication_status" | "notebook_publish" | "notebook_unpublish" |
+  "notebook_community_catalog" | "notebook_community_preview" | "notebook_community_cover" | "notebook_community_copy";
 
-async function rpc(name: NotebookRpc, userId: string, args: Record<string, string | boolean | null> = {}, signal?: AbortSignal) {
+export async function notebookRpc(name: NotebookRpc, userId: string, args: Record<string, string | boolean | number | null> = {}, signal?: AbortSignal) {
   const request = supabase.rpc(name as never, { p_user_id: userId, ...args } as never);
   const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) {
+    if (error.code === "P0002") throw new Error("Caderno indisponível na Comunidade.");
+    if (error.code === "40001") throw new Error("O caderno ou a publicação mudou. Confira os dados atualizados.");
     if (error.code === "23505") throw new Error("Já existe um caderno com esse nome.");
     if (name === "notebook_save_card" && ["22023", "23514"].includes(error.code)) {
       throw new Error("Confira o nome e escolha uma imagem PNG, JPEG ou WebP válida de até 2 MB.");
@@ -118,8 +123,8 @@ async function rpc(name: NotebookRpc, userId: string, args: Record<string, strin
 
 export function useNotebookGallery(userId: string) {
   return useQuery({
-    queryKey: [...keyOf(userId), "gallery"],
-    queryFn: async ({ signal }) => parseGallery(await rpc("notebook_gallery", userId, {}, signal)),
+    queryKey: [...notebookQueryKey(userId), "gallery"],
+    queryFn: async ({ signal }) => parseGallery(await notebookRpc("notebook_gallery", userId, {}, signal)),
     staleTime: 30_000,
     retry: false,
   });
@@ -127,10 +132,10 @@ export function useNotebookGallery(userId: string) {
 
 export function useNotebookDetail(userId: string, id: string) {
   return useQuery({
-    queryKey: [...keyOf(userId), "detail", id],
+    queryKey: [...notebookQueryKey(userId), "detail", id],
     queryFn: async ({ signal }): Promise<NotebookDetail | null> => {
       if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return null;
-      const row = await rpc("notebook_detail", userId, { p_notebook_id: id }, signal);
+      const row = await notebookRpc("notebook_detail", userId, { p_notebook_id: id }, signal);
       if (row === null) return null;
       const card = parseCard(row);
       if (typeof row !== "object" || !row || !("questions" in row) || !Array.isArray(row.questions)) {
@@ -143,14 +148,17 @@ export function useNotebookDetail(userId: string, id: string) {
   });
 }
 
+export function notebookCoverSource(image: unknown) {
+  return typeof image === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(image) ? image : null;
+}
+
 export function useNotebookCover(userId: string, id: string, revision: string | null) {
   return useQuery({
     queryKey: ["question-notebook-cover", userId, id, revision],
     enabled: !!revision,
-    queryFn: async ({ signal }) => {
-      const image = await rpc("notebook_cover", userId, { p_notebook_id: id, p_revision: revision }, signal);
-      return typeof image === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(image) ? image : null;
-    },
+    queryFn: async ({ signal }) => notebookCoverSource(await notebookRpc("notebook_cover", userId, {
+      p_notebook_id: id, p_revision: revision,
+    }, signal)),
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
@@ -159,8 +167,8 @@ export function useNotebookCover(userId: string, id: string, revision: string | 
 
 export function useNotebooks(userId: string) {
   return useQuery({
-    queryKey: keyOf(userId),
-    queryFn: async ({ signal }) => parseNotebookPayload(await rpc("notebook_list", userId, {}, signal)),
+    queryKey: notebookQueryKey(userId),
+    queryFn: async ({ signal }) => parseNotebookPayload(await notebookRpc("notebook_list", userId, {}, signal)),
     enabled: !!userId,
     staleTime: 30_000,
     gcTime: 60_000,
@@ -171,10 +179,10 @@ export function useNotebooks(userId: string) {
 
 export function useNotebookActions(userId: string) {
   const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: keyOf(userId) });
+  const refresh = () => client.invalidateQueries({ queryKey: notebookQueryKey(userId) });
   return {
     create: async (value: string, question?: NotebookQuestionRef) => {
-      const id = await rpc("notebook_create", userId, {
+      const id = await notebookRpc("notebook_create", userId, {
         p_name: validName(value),
         ...(question ? { p_bank: question.bank, p_question_id: question.questionId } : {}),
       });
@@ -183,7 +191,7 @@ export function useNotebookActions(userId: string) {
       return id;
     },
     saveCard: async (id: string | null, name: string | null, cover: NotebookCoverChange) => {
-      const savedId = await rpc("notebook_save_card", userId, {
+      const savedId = await notebookRpc("notebook_save_card", userId, {
         p_notebook_id: id,
         p_name: name === null ? null : validName(name),
         p_change_cover: cover !== undefined,
@@ -195,8 +203,8 @@ export function useNotebookActions(userId: string) {
       return savedId;
     },
     remove: async (id: string) => {
-      await rpc("notebook_delete", userId, { p_notebook_id: id });
-      await refresh();
+      await notebookRpc("notebook_delete", userId, { p_notebook_id: id });
+      await Promise.all([refresh(), client.invalidateQueries({ queryKey: notebookCommunityKey(userId) })]);
     },
     saveQuestions: async (id: string, bank: NotebookBank, questionIds: readonly string[]) => {
       const { rows, onConflict } = notebookBatchRows(userId, id, bank, questionIds);
@@ -213,7 +221,7 @@ export function useNotebookActions(userId: string) {
       await refresh();
     },
     setQuestion: async (id: string, ref: NotebookQuestionRef, saved: boolean) => {
-      await rpc("notebook_set_question", userId, {
+      await notebookRpc("notebook_set_question", userId, {
         p_notebook_id: id, p_bank: ref.bank, p_question_id: ref.questionId, p_saved: saved,
       });
       await refresh();

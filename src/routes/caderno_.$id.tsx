@@ -3,6 +3,7 @@ import { ArrowLeft, Bookmark, ChevronLeft, ChevronRight, Pencil, Trash2 } from "
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NotebookDialog } from "@/components/NotebookDialog";
+import { NotebookPublishing } from "@/components/NotebookPublishing";
 import { QuestionCard } from "@/components/QuestionCard";
 import { Button } from "@/components/ui/button";
 import { questionCountLabel, useNotebookActions, useNotebookDetail, type NotebookDetail, type NotebookQuestionRef } from "@/lib/notebooks";
@@ -87,6 +88,7 @@ function NotebookQuestionsPage({ uid, notebook, onDelete }: { uid: string; noteb
           </Button>}
         </div>
       </header>
+      <NotebookPublishing userId={uid} id={notebook.id} />
       {refs.length === 0 ? (
         <p className="status-panel text-muted-foreground">Ainda não há questões aqui. Durante a resolução, use o marcador “Salvar questão em caderno”.</p>
       ) : <NotebookEntries refs={refs} page={currentPage} remove={ref => void remove(ref)} />}

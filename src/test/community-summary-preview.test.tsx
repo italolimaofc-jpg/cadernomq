@@ -13,7 +13,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     return Object.assign(response, { abortSignal: () => response });
   } },
 }));
-vi.mock("@/lib/store", () => ({ useStore: () => ({ session: { user: { id: "me" } } }) }));
+vi.mock("@/lib/store", () => ({ useSession: () => ({ session: { user: { id: "me" } } }) }));
 vi.mock("@/lib/summary-excerpts.functions", () => ({ getSummaryExcerpts: getExcerpts }));
 vi.mock("@tanstack/react-start", async original => ({
   ...(await original<typeof import("@tanstack/react-start")>()), useServerFn: (fn: unknown) => fn,
