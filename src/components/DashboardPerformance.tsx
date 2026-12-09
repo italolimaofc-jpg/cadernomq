@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
-import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   type DashboardArea, type DashboardDay, type DashboardPerformance, type DashboardTopic,
 } from "@/lib/dashboard-performance";
 import { rankReview, type ReviewTopic } from "@/lib/review-ranking";
 import { cn } from "@/lib/utils";
+
+const DashboardPerformanceChart = lazy(() => import("./DashboardPerformanceChart"));
 
 export type DashboardBank = "privado" | "publico";
 const format = new Intl.NumberFormat("pt-BR");
@@ -163,17 +164,9 @@ export function DashboardPerformanceView({ stats, tagRows }: { stats: DashboardP
       <h3 className="font-semibold">Volume e aproveitamento</h3>
       <p className="text-sm text-muted-foreground">Barras: respostas. Linha: percentual de acertos. Só aparecem datas com atividade.</p>
       <div className="h-56 min-w-0 sm:h-64" aria-hidden="true">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={chart} margin={{ top: 6, right: 2, bottom: 2, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="var(--border)" />
-            <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 10 }} stroke="var(--muted-foreground)" minTickGap={14} />
-            <YAxis yAxisId="volume" width={30} allowDecimals={false} tick={{ fontSize: 10 }} stroke="var(--muted-foreground)" />
-            <YAxis yAxisId="accuracy" orientation="right" width={35} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} tick={{ fontSize: 10 }} stroke="var(--muted-foreground)" />
-            <Tooltip labelFormatter={(v) => shortDate(String(v))} contentStyle={{ background: "var(--card)", borderColor: "var(--border)", color: "var(--foreground)" }} />
-            <Bar yAxisId="volume" dataKey="total" name="Respostas" fill="var(--muted-foreground)" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-            <Line yAxisId="accuracy" dataKey="accuracy" name="Aproveitamento (%)" stroke="var(--primary-text)" strokeWidth={2} dot={chart.length < 8} isAnimationActive={false} />
-          </ComposedChart>
-        </ResponsiveContainer>
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando gráfico…</p>}>
+          <DashboardPerformanceChart chart={chart} formatDate={shortDate} />
+        </Suspense>
       </div>
       <details className="text-sm text-muted-foreground">
         <summary className="min-h-10 cursor-pointer py-2">Ver dados do gráfico</summary>
