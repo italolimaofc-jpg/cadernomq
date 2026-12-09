@@ -185,7 +185,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
                   answer(previous.source, q, selected, ms, response);
                   updateDraft({
                     ...previous, updatedAt: Date.now(),
-                    attempts: { ...previous.attempts, [q.id]: { selected, response, correct: grade(q, selected).correct, at: Date.now() } },
+                    attempts: { ...previous.attempts, [q.id]: { selected, ...(response === undefined ? {} : { response }), correct: grade(q, selected).correct, at: Date.now() } },
                   });
                 }} />
               {attempts[q.id] && <button type="button" className="quiet-action mt-2" onClick={() => {

@@ -53,9 +53,14 @@ export function readSimuladoDrafts(storage: Storage, owner: string): SimuladoDra
       if (!data.success || scopedKey(owner, data.data.id) !== key) continue;
       const draft = data.data;
       const ids = new Set(draft.exam.map(q => q.id));
-      const attempts = Object.fromEntries(Object.entries(draft.attempts).filter(([id]) => ids.has(id)));
+      const attempts = Object.fromEntries(Object.entries(draft.attempts).filter(([id]) => ids.has(id))
+        .map(([id, { response, ...attempt }]) => [id, { ...attempt, ...(response === undefined ? {} : { response }) }]));
       if (ids.size === draft.exam.length && Object.keys(attempts).length < draft.exam.length) {
-        list.push({ ...draft, attempts });
+        const exam = draft.exam.map(({ banca, ano, imagePresentation, ...q }) => ({
+          ...q, ...(banca === undefined ? {} : { banca }), ...(ano === undefined ? {} : { ano }),
+          ...(imagePresentation === undefined ? {} : { imagePresentation }),
+        }));
+        list.push({ ...draft, exam, attempts });
       }
     } catch {
       // A damaged record should not hide other saved simulados.
