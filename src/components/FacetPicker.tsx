@@ -9,6 +9,7 @@ export function FacetPicker({
   selected,
   options,
   counts,
+  disabled,
   onChange,
   onClear,
 }: {
@@ -16,6 +17,7 @@ export function FacetPicker({
   selected: string[];
   options: readonly string[];
   counts?: Record<string, number>;
+  disabled?: boolean;
   onChange: (value: string) => void;
   onClear: () => void;
 }) {
@@ -36,7 +38,7 @@ export function FacetPicker({
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="outline" className="min-h-11 w-full justify-between gap-2">
+        <Button variant="outline" disabled={disabled} className="min-h-11 w-full justify-between gap-2">
           <span>{title}</span>
           <ChevronDown aria-hidden="true" />
         </Button>

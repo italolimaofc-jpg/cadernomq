@@ -10,7 +10,7 @@ import {
 import { useFlashcards } from "@/lib/flashcards";
 import { reviewTopicIsReady, usePublicReviewTopics } from "@/lib/public-review";
 import { DEFAULT_CFG, getReviewCfg, inReview, waitMs } from "@/lib/review";
-import { useStore } from "@/lib/store";
+import { retryPrivateBank, useStore } from "@/lib/store";
 
 function StudyAction({
   title,
@@ -56,7 +56,7 @@ const actionClass =
 const primaryActionClass = "btn-primary min-h-11 gap-2 text-sm";
 
 export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
-  const { questions, attempts, session } = useStore();
+  const { questions, attempts, session, bankStatus } = useStore();
   const userId = session?.user.id;
   const { cards, ready: cardsReady } = useFlashcards();
   const now = useReviewClock();
@@ -74,11 +74,13 @@ export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
   const ready =
     bank === "publico"
       ? pub.data?.filter((row) => reviewTopicIsReady(row, cfg.gapH, now)).length
-      : questions.filter(
-          (q) => inReview(attempts[q.id], cfg.goal) && waitMs(attempts[q.id], cfg.gapH, now) === 0,
-        ).length;
+      : bankStatus === "ready"
+        ? questions.filter(
+            (q) => inReview(attempts[q.id], cfg.goal) && waitMs(attempts[q.id], cfg.gapH, now) === 0,
+          ).length
+        : undefined;
   const due = cards.filter((card) => isScheduledCardDue(card.next_due, now)).length;
-  const reviewError = bank === "publico" && pub.isError;
+  const reviewError = bank === "publico" ? pub.isError : bankStatus === "error";
   const hasReady = !!ready && !reviewError;
 
   const arrow = <ArrowRight className="size-4 shrink-0" aria-hidden="true" />;
@@ -102,7 +104,7 @@ export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
       }
     >
       {reviewError ? (
-        <button type="button" className={actionClass} onClick={() => void pub.refetch()}>
+        <button type="button" className={actionClass} onClick={() => void (bank === "publico" ? pub.refetch() : retryPrivateBank())}>
           Recarregar
         </button>
       ) : (

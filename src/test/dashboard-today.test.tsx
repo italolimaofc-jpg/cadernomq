@@ -22,6 +22,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/lib/store", () => ({
   useStore: () => ({
     session: { user: { id: "test-user" } },
+    bankStatus: "ready",
     questions: [{ id: "a" }, { id: "b" }, { id: "c" }],
     attempts: {
       a: { correct: false },

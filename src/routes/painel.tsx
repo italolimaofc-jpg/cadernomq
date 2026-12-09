@@ -1,7 +1,8 @@
+import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Layers3 } from "lucide-react";
-import { useStore, type Question, type Attempt } from "@/lib/store";
+import { retryPrivateBank, useStore, type Question, type Attempt } from "@/lib/store";
 import { usePublicReviewTopics } from "@/lib/public-review";
 import { DEFAULT_CFG, getReviewCfg, inReview } from "@/lib/review";
 import {
@@ -107,10 +108,12 @@ function Painel() {
     () => priv.questions.filter((q) => inReview(priv.attempts[q.id], goal)),
     [priv.questions, priv.attempts, goal],
   );
-  const pendingState =
-    isPublic && pubQueue.isError ? "error" : isPublic && !pubQueue.data ? "loading" : "ready";
-  const statsState =
-    isPublic && pubEvents.isError ? "error" : isPublic && !pubEvents.data ? "loading" : "ready";
+  const pendingState = isPublic
+    ? (pubQueue.isError ? "error" : !pubQueue.data ? "loading" : "ready")
+    : priv.bankStatus;
+  const statsState = isPublic
+    ? (pubEvents.isError ? "error" : !pubEvents.data ? "loading" : "ready")
+    : priv.bankStatus;
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl space-y-8 pb-5 sm:space-y-10">
@@ -158,7 +161,9 @@ function Painel() {
               ))}
             </div>
           </div>
-          {statsState === "loading" ? (
+          {!isPublic && priv.bankStatus !== "ready" ? (
+            <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
+          ) : statsState === "loading" ? (
             <p className="py-4 text-sm text-muted-foreground" role="status">
               Carregando desempenho…
             </p>
@@ -219,7 +224,11 @@ function Painel() {
             <p className="mb-2 text-sm text-muted-foreground">
               Metas diárias e planejamento do Meu Banco.
             </p>
-            <PainelHome questions={priv.questions} attempts={priv.attempts} />
+            {priv.bankStatus === "ready" ? (
+              <PainelHome questions={priv.questions} attempts={priv.attempts} />
+            ) : (
+              <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
+            )}
           </div>
         )}
         {tools === "cards" && (
@@ -229,7 +238,7 @@ function Painel() {
               bank={bank}
               rows={isPublic ? (pubQueue.data ?? []) : privateQueue}
               status={pendingState}
-              onRetry={() => void pubQueue.refetch()}
+              onRetry={() => void (isPublic ? pubQueue.refetch() : retryPrivateBank())}
             />
           </div>
         )}

@@ -1,3 +1,4 @@
+import { accountQueryKey, useAccountProfile } from "@/lib/account";
 import { useIsAdmin } from "@/lib/reports";
 import {
   BookOpen,
@@ -30,7 +31,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -39,7 +40,7 @@ import { AuthForm } from "@/components/AuthForm";
 import { ReturnToApp } from "@/components/ReturnToApp";
 import { NativeRuntime } from "@/components/NativeRuntime";
 import { TutorialDialog, OPEN_TUTORIAL_EVENT } from "@/components/TutorialDialog";
-import { useStore } from "@/lib/store";
+import { useSession } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
 
 function NotFoundComponent() {
@@ -148,8 +149,20 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const { ready, session, displayName } = useStore();
+  return (
+    <QueryClientProvider client={queryClient}>
+      <App queryClient={queryClient} />
+    </QueryClientProvider>
+  );
+}
+
+function App({ queryClient }: { queryClient: QueryClient }) {
+  const { ready, session, accountVersion } = useSession();
+  const { data: displayName } = useAccountProfile();
   const isAdmin = useIsAdmin(session?.user.id);
+  useEffect(() => () => {
+    queryClient.removeQueries({ queryKey: accountQueryKey(accountVersion) });
+  }, [accountVersion, queryClient]);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isCallback = pathname === "/auth/callback";
   const wide = [
@@ -180,7 +193,7 @@ function RootComponent() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <>
       <NativeRuntime />
       <a href="#conteudo" className="skip-link">
         Ir para o conteúdo
@@ -340,16 +353,16 @@ function RootComponent() {
         ) : !ready ? (
           <p className="py-16 text-center text-muted-foreground">Carregando…</p>
         ) : session ? (
-          <>
+          <Fragment key={accountVersion}>
             <ReturnToApp />
             <TutorialDialog />
             <Outlet />
-          </>
+          </Fragment>
         ) : (
           <AuthForm />
         )}
       </main>
       <Toaster richColors position="top-center" />
-    </QueryClientProvider>
+    </>
   );
 }

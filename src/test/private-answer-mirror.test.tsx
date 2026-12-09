@@ -1,10 +1,11 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { useStore } from "@/lib/store";
+import { retryPrivateBank, useStore } from "@/lib/store";
 
-const { transport, toastError, userId, questionId, secondId } = vi.hoisted(() => ({
+const { transport, toastError, authEvents, userId, questionId, secondId } = vi.hoisted(() => ({
   transport: vi.fn<typeof fetch>(),
   toastError: vi.fn(),
+  authEvents: {} as { emit?: (event: string, session: unknown) => void },
   userId: "10000000-0000-4000-8000-000000000001",
   questionId: "20000000-0000-4000-8000-000000000001",
   secondId: "20000000-0000-4000-8000-000000000002",
@@ -21,8 +22,10 @@ vi.mock("@/integrations/supabase/client", async () => {
     supabase: {
       from: client.from.bind(client),
       auth: {
-        onAuthStateChange: (listen: (event: string, session: unknown) => void) =>
-          listen("INITIAL_SESSION", { user: { id: userId } }),
+        onAuthStateChange: (listen: (event: string, session: unknown) => void) => {
+          authEvents.emit = listen;
+          listen("INITIAL_SESSION", { user: { id: userId } });
+        },
       },
     },
   };
@@ -47,8 +50,6 @@ it("persiste respostas privadas e serializa a remoção do espelho com novas ten
     const url = new URL(String(input));
     const table = url.pathname.split("/").at(-1)!;
     const method = init?.method ?? "GET";
-    if (method === "GET" && table === "profiles")
-      return Response.json([{ display_name: "Estudante" }]);
     if (method === "GET" && table === "questions") {
       return Response.json(
         [questionId, secondId].map((id) => ({
@@ -80,7 +81,7 @@ it("persiste respostas privadas e serializa a remoção do espelho com novas ten
   });
 
   const { result } = renderHook(() => useStore());
-  await waitFor(() => expect(result.current.ready).toBe(true));
+  await waitFor(() => expect(result.current.bankStatus).toBe("ready"));
   const [question] = result.current.questions;
   if (!question) throw new Error("A questão de teste não foi carregada.");
 
@@ -144,4 +145,42 @@ it("persiste respostas privadas e serializa a remoção do espelho com novas ten
     if (method === "DELETE" && table === "user_answers")
       expect(query.get("bank")).toBe("eq.private");
   }
+});
+
+it("publica a sessão antes do Meu Banco e descarta a resposta da conta anterior", async () => {
+  const first = { user: { id: "10000000-0000-4000-8000-000000000002" } };
+  const second = { user: { id: "10000000-0000-4000-8000-000000000003" } };
+  let finishFirst!: (response: Response) => void;
+  const firstRequest = new Promise<Response>((resolve) => { finishFirst = resolve; });
+  const privateReads = vi.fn();
+  transport.mockImplementation(async (input, init) => {
+    const account = new URL(String(input)).searchParams.get("user_id");
+    privateReads(account, init?.signal);
+    if (account === "eq." + first.user.id) return firstRequest;
+    if (privateReads.mock.calls.length === 2) return Response.json({ message: "falha fictícia" }, { status: 403 });
+    return Response.json([]);
+  });
+
+  const { result } = renderHook(() => useStore());
+  act(() => authEvents.emit?.("SIGNED_IN", first));
+  expect(result.current).toMatchObject({ ready: true, session: first, bankStatus: "loading", questions: [] });
+  await waitFor(() => expect(privateReads).toHaveBeenCalledTimes(1));
+  act(() => authEvents.emit?.("SIGNED_IN", first));
+  act(() => authEvents.emit?.("TOKEN_REFRESHED", first));
+  expect(privateReads).toHaveBeenCalledTimes(1);
+
+  act(() => authEvents.emit?.("SIGNED_IN", second));
+  expect(result.current).toMatchObject({ session: second, bankStatus: "loading", questions: [] });
+  await waitFor(() => expect(result.current.bankStatus).toBe("error"));
+  expect(privateReads.mock.calls[0]?.[1]?.aborted).toBe(true);
+  await act(async () => {
+    finishFirst(Response.json([{ id: questionId }]));
+    await firstRequest;
+  });
+  expect(result.current).toMatchObject({ session: second, bankStatus: "error", questions: [] });
+  await act(retryPrivateBank);
+  expect(result.current).toMatchObject({ session: second, bankStatus: "ready", questions: [] });
+
+  act(() => authEvents.emit?.("SIGNED_OUT", null));
+  expect(result.current).toMatchObject({ ready: true, session: null, questions: [] });
 });

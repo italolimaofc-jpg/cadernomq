@@ -1,5 +1,5 @@
 import { splitNew } from "@/lib/duplicates";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useCallback, useSyncExternalStore } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,9 +19,7 @@ export type Hist = { at: number; c: boolean; s: string; ms?: number };
 export const pushHist = (prev: Attempt | undefined, h: Hist): Hist[] => [...(prev?.hist ?? (prev ? [{ at: prev.at, c: prev.correct, s: prev.selected }] : [])), h].slice(-50);
 export const MAX_MS = 15 * 60_000;
 type State = {
-  ready: boolean;
-  session: Session | null;
-  displayName: string | null;
+  bankStatus: "loading" | "error" | "ready";
   questions: Question[];
   attempts: Record<string, Attempt>;
   notes: Record<string, string>;
@@ -30,13 +28,26 @@ type State = {
 };
 
 const blank = { questions: [], attempts: {}, notes: {}, tags: {}, highlights: {} };
-let state: State = { ready: false, session: null, displayName: null, ...blank };
+const initialBank: State = { bankStatus: "loading", ...blank };
+const initialAuth = { ready: false, session: null as Session | null, accountVersion: 0 };
+let state = initialBank;
+let auth = initialAuth;
+let pendingBank: AbortController | undefined;
 const listeners = new Set<() => void>();
 let started = false;
 
+function publish() {
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
 function set(p: Partial<State>) {
   state = { ...state, ...p };
-  listeners.forEach((l) => l());
+  publish();
 }
 
 type Row = {
@@ -46,30 +57,54 @@ type Row = {
   difficulty: string | null; highlights: string[] | null;
 };
 
-async function load(session: Session | null) {
-  if (!session) return set({ ready: true, session: null, displayName: null, ...blank });
-  set({ session });
-  const [{ data: rows }, { data: prof }] = await Promise.all([
-    supabase.from("questions").select("*").order("created_at"),
-    supabase.from("profiles").select("display_name").eq("id", session.user.id).maybeSingle(),
-  ]);
-  const qs: Question[] = [], attempts: State["attempts"] = {}, notes: State["notes"] = {}, tags: State["tags"] = {}, highlights: State["highlights"] = {};
-  for (const r of (rows ?? []) as Row[]) {
-    qs.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [], difficulty: r.difficulty });
-    if (r.highlights?.length) highlights[r.id] = r.highlights;
-    if (r.attempt) attempts[r.id] = r.attempt as Attempt;
-    if (r.note) notes[r.id] = r.note;
-    if (r.tags?.length) tags[r.id] = r.tags;
+export async function retryPrivateBank() {
+  const userId = auth.session?.user.id;
+  if (!userId || pendingBank || state.bankStatus === "ready") return;
+
+  const request = new AbortController();
+  pendingBank = request;
+  set({ bankStatus: "loading" });
+  try {
+    const { data, error } = await supabase.from("questions").select("*")
+      .eq("user_id", userId).order("created_at").abortSignal(request.signal);
+    if (request.signal.aborted) return;
+    if (error) throw error;
+
+    const questions: Question[] = [];
+    const attempts: State["attempts"] = {}, notes: State["notes"] = {};
+    const tags: State["tags"] = {}, highlights: State["highlights"] = {};
+    for (const r of (data ?? []) as Row[]) {
+      questions.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [], difficulty: r.difficulty });
+      if (r.highlights?.length) highlights[r.id] = r.highlights;
+      if (r.attempt) attempts[r.id] = r.attempt as Attempt;
+      if (r.note) notes[r.id] = r.note;
+      if (r.tags?.length) tags[r.id] = r.tags;
+    }
+    set({ bankStatus: "ready", questions, attempts, notes, tags, highlights });
+  } catch {
+    if (!request.signal.aborted) set({ bankStatus: "error" });
+  } finally {
+    if (pendingBank === request) pendingBank = undefined;
   }
-  set({ ready: true, displayName: prof?.display_name ?? null, questions: qs, attempts, notes, tags, highlights });
 }
 
 function start() {
   if (started) return;
   started = true;
-  supabase.auth.onAuthStateChange((event, session) => {
-    if (event === "TOKEN_REFRESHED") return set({ session });
-    if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") void load(session);
+  supabase.auth.onAuthStateChange((_event, session) => {
+    const changed = auth.session?.user.id !== session?.user.id;
+    const accountVersion = auth.accountVersion + Number(changed);
+    auth = { ready: true, session, accountVersion };
+    if (changed) {
+      pendingBank?.abort();
+      pendingBank = undefined;
+      state = initialBank;
+      // Start the request outside Supabase's auth callback.
+      if (session) setTimeout(() => {
+        if (auth.accountVersion === accountVersion) void retryPrivateBank();
+      }, 0);
+    }
+    publish();
   });
   // Long-lived login: refresh the token whenever the app/tab comes back, and hourly.
   if (typeof window !== "undefined") {
@@ -91,7 +126,7 @@ const progressWrites = new Map<string, Promise<void>>();
 
 function writePrivateProgress(userId: string, write: () => Promise<void>) {
   const previous = progressWrites.get(userId) ?? Promise.resolve();
-  const result = previous.then(() => state.session?.user.id === userId ? write() : undefined);
+  const result = previous.then(() => auth.session?.user.id === userId ? write() : undefined);
   const settled = result.catch(() => {});
   progressWrites.set(userId, settled);
   void settled.then(() => {
@@ -149,33 +184,39 @@ export function isCorrect(q: Question, selected: string) {
   return grade(q, selected).correct;
 }
 
+export function useSession() {
+  const snapshot = useSyncExternalStore(subscribe, () => auth, () => initialAuth);
+  useEffect(start, []);
+  return snapshot;
+}
+
 export function useStore() {
-  const [s, setS] = useState<State>(state);
-  useEffect(() => {
-    const sync = () => setS(state);
-    listeners.add(sync);
-    start();
-    sync();
-    return () => void listeners.delete(sync);
-  }, []);
+  const session = useSession();
+  const { accountVersion } = session;
+  const s = useSyncExternalStore(subscribe, () => state, () => initialBank);
 
   const addQuestions = useCallback(async (all: ExtractedQuestion[], source: string) => {
+    if (auth.accountVersion !== accountVersion) throw new Error("A conta mudou durante a importação.");
+    if (state.bankStatus !== "ready" || !auth.session) throw new Error("O Meu Banco ainda não está disponível.");
+    const userId = auth.session.user.id;
     const { fresh: qs, repeated } = splitNew(all, state.questions);
     if (!qs.length) return { added: 0, skipped: repeated.length };
     const imgs = await Promise.all(qs.map((q) => Promise.all((q.images ?? []).map(resolveImage))));
+    if (auth.accountVersion !== accountVersion) throw new Error("A conta mudou durante a importação.");
     const { data, error } = await supabase
       .from("questions")
-      .insert(qs.map((q, i) => ({ source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation, images: imgs[i]!, tags: q.tags ?? [] })))
+      .insert(qs.map((q, i) => ({ user_id: userId, source, area: q.area, subject: q.subject, statement: q.statement, options: q.options, answer: q.answer, explanation: q.explanation, images: imgs[i]!, tags: q.tags ?? [] })))
       .select("id, source, area, subject, statement, options, answer, explanation, images, difficulty");
     if (error) throw new Error("Não foi possível salvar as questões.");
     const added = (data ?? []) as Question[];
+    if (auth.accountVersion !== accountVersion) return { added: added.length, skipped: repeated.length };
     const t = { ...state.tags };
     added.forEach((q, i) => { if (qs[i]?.tags?.length) t[q.id] = qs[i]!.tags!; });
     set({ questions: [...state.questions, ...added], tags: t });
     return { added: added.length, skipped: repeated.length };
-  }, []);
+  }, [accountVersion]);
   const answer = useCallback((q: Question, selected: string, ms?: number, response?: string) => {
-    const userId = state.session?.user.id;
+    const userId = auth.session?.user.id;
     if (!userId) return;
     const g = grade(q, selected);
     const prevMs = state.attempts[q.id]?.ms;
@@ -186,7 +227,7 @@ export function useStore() {
       const { data, error } = await supabase.from("questions")
         .update({ attempt: a }).eq("id", q.id).eq("user_id", userId).select("id").maybeSingle();
       if (error || !data) throw new Error("Não foi possível salvar a resposta no Meu Banco.");
-      if (state.session?.user.id !== userId) return;
+      if (auth.session?.user.id !== userId) return;
       const { error: mirrorError } = await supabase.from("user_answers").upsert({
         user_id: userId,
         question_id: q.id,
@@ -202,7 +243,7 @@ export function useStore() {
     }).catch(reportProgressError);
   }, []);
   const reset = useCallback((ids: string[]) => {
-    const userId = state.session?.user.id;
+    const userId = auth.session?.user.id;
     if (!userId || !ids.length) return;
     const attempts = { ...state.attempts };
     ids.forEach((id) => delete attempts[id]);
@@ -232,32 +273,34 @@ export function useStore() {
   }, []);
   /** Edit fields of several questions at once. */
   const updateQuestions = useCallback(async (ids: string[], values: Partial<Omit<Question, "id">>) => {
+    if (auth.accountVersion !== accountVersion) throw new Error("A conta mudou durante a edição.");
     const { error } = await supabase.from("questions").update(values as never).in("id", ids);
     if (error) throw new Error("Não foi possível salvar as alterações.");
+    if (auth.accountVersion !== accountVersion) return;
     set({ questions: state.questions.map((q) => (ids.includes(q.id) ? { ...q, ...values } : q)) });
-  }, []);
+  }, [accountVersion]);
   const deleteQuestions = useCallback(async (ids: string[]) => {
-    const userId = state.session?.user.id;
+    const userId = auth.session?.user.id;
     if (!userId || !ids.length) return;
     await writePrivateProgress(userId, async () => {
       const { error } = await supabase.from("questions").delete().eq("user_id", userId).in("id", ids);
       if (error) throw new Error("Não foi possível excluir.");
-      if (state.session?.user.id === userId) {
+      if (auth.session?.user.id === userId) {
         set({ questions: state.questions.filter((q) => !ids.includes(q.id)) });
       }
       await removePrivateAnswers(userId, ids);
     });
   }, []);
   const clearAll = useCallback(async () => {
-    const userId = state.session?.user.id;
+    const userId = auth.session?.user.id;
     if (!userId) return;
     await writePrivateProgress(userId, async () => {
       const { error } = await supabase.from("questions").delete().eq("user_id", userId);
       if (error) throw new Error("Não foi possível apagar as questões do Meu Banco.");
-      if (state.session?.user.id === userId) set({ ...blank });
+      if (auth.session?.user.id === userId) set({ ...blank });
       await removePrivateAnswers(userId);
     }).catch(reportProgressError);
   }, []);
 
-  return { ...s, setHighlights, setNote, setTags, addQuestions, updateQuestions, deleteQuestions, answer, reset, clearAll };
+  return { ...s, ...session, setHighlights, setNote, setTags, addQuestions, updateQuestions, deleteQuestions, answer, reset, clearAll };
 }

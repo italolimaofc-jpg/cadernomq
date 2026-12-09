@@ -1,3 +1,4 @@
+import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { useServerFn } from "@tanstack/react-start";
 import { useAiSettings } from "@/lib/use-ai-settings";
 import { AiSettings } from "@/components/ByokDialog";
@@ -242,7 +243,9 @@ function FlashcardsHome() {
       <section className="space-y-3 border-t border-border pt-4" aria-labelledby="flashcards-errors">
         <h2 id="flashcards-errors" className="study-section-title">Aprenda com seus erros</h2>
         <AiSettings settings={ai} />
-        {ranking.length === 0 ? (
+        {store.bankStatus !== "ready" ? (
+          <PrivateBankStatus status={store.bankStatus} className="text-sm text-muted-foreground" />
+        ) : ranking.length === 0 ? (
           <p className="text-sm text-muted-foreground">Responda pelo menos 3 questões de um assunto para acompanhar seu aproveitamento aqui.</p>
         ) : (
           <ul className="divide-y divide-border border-y border-border">

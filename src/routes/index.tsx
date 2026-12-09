@@ -1,3 +1,4 @@
+import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { SwipeList } from "@/components/SwipeList";
@@ -50,7 +51,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, deleteQuestions, answer, clearAll } = useStore();
+  const { bankStatus, questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, deleteQuestions, answer, clearAll } = useStore();
   const [withImages, setWithImages] = useState(true);
   const [editing, setEditing] = useState<Question | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -161,6 +162,10 @@ function Index() {
       setBusy(null);
       if (input.current) input.current.value = "";
     }
+  }
+
+  if (bankStatus !== "ready") {
+    return <PrivateBankStatus status={bankStatus} className="py-16 text-center text-muted-foreground" />;
   }
 
   return (

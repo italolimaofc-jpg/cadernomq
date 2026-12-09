@@ -41,6 +41,7 @@ beforeEach(() => {
   localStorage.clear();
   mocks.useStore.mockReturnValue({
     session: { user: { id: "own-user" } },
+    bankStatus: "ready",
     questions: priv, attempts: { p1: wrong, p2: wrong, c1: wrong, p3: { correct: true, streak: 1 } },
     notes: {}, tags: {}, highlights: {},
   });

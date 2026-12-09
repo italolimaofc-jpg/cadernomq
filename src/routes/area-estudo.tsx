@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { toast } from "sonner";
 import { Ellipsis, FileArchive, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { useStore } from "@/lib/store";
+import { useSession } from "@/lib/store";
 import { SummaryReader } from "@/components/SummaryReader";
 import { Button } from "@/components/ui/button";
 import { SummaryEditor, type Summary, type SummaryEditorHandle } from "@/components/SummaryEditor";
@@ -93,7 +93,7 @@ function SummaryRow({
 }
 
 function AreaEstudo() {
-  const { session } = useStore();
+  const { session } = useSession();
   const userId = session?.user.id ?? null;
   const search = Route.useSearch();
   const navigate = Route.useNavigate();

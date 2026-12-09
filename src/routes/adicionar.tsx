@@ -1,3 +1,4 @@
+import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { JsonImporter } from "@/components/JsonImporter";
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/adicionar")({
 
 function Adicionar() {
   const ai = useAiSettings();
-  const { addQuestions, questions } = useStore();
+  const { bankStatus, addQuestions, questions } = useStore();
   const [subject, setSubject] = useState("");
   const [area, setArea] = useState("");
   const [statement, setStatement] = useState("");
@@ -89,6 +90,10 @@ function Adicionar() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (bankStatus !== "ready") {
+    return <PrivateBankStatus status={bankStatus} className="py-16 text-center text-muted-foreground" />;
   }
 
   return (

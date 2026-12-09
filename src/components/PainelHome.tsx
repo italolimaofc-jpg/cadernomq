@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Settings2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { useStore, type Question, type Attempt } from "@/lib/store";
+import type { Question, Attempt } from "@/lib/store";
+import { useAccountProfile } from "@/lib/account";
 import { useFlashcards } from "@/lib/flashcards";
 import { usePublicStats } from "@/lib/public-bank";
 import { cn } from "@/lib/utils";
@@ -13,7 +14,7 @@ const DEF: Cfg = { q: 30, made: 10, studied: 20, target: "", exam: "", planned: 
 const dk = (t: number | Date) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 export function PainelHome({ questions, attempts }: { questions: Question[]; attempts: Record<string, Attempt> }) {
-  const { displayName } = useStore();
+  const { data: displayName } = useAccountProfile();
   const publicStats = usePublicStats();
   const { cards } = useFlashcards();
   const [cfg, setCfg] = useState<Cfg>(DEF);

@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { useStore } from "@/lib/store";
+import { useSession } from "@/lib/store";
 import { OWNER_EMAIL } from "@/lib/owner";
 import { addAdmin, listAdmins, removeAdmin } from "@/lib/admins.functions";
 
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/admins")({
 });
 
 function Admins() {
-  const { session } = useStore();
+  const { session } = useSession();
   const isOwner = session?.user.email?.toLowerCase() === OWNER_EMAIL;
   const list = useServerFn(listAdmins), add = useServerFn(addAdmin), rm = useServerFn(removeAdmin);
   const [admins, setAdmins] = useState<{ id: string; email: string }[]>([]);

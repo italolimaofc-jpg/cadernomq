@@ -1,3 +1,4 @@
+import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, RotateCcw, X } from "lucide-react";
@@ -43,6 +44,7 @@ function Simulado() {
   const navigate = Route.useNavigate();
   const [bankChoice, setBank] = useState<"privado" | "publico">(tags.length ? "publico" : "privado");
   const bank = tags.length ? "publico" : bankChoice;
+  const privateUnavailable = bank === "privado" && priv.bankStatus !== "ready";
   const setTags = (next: string[]) => void navigate({ search: { tags: next } });
   const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
   const answer = (q: Question, l: string, ms = 0, resp?: string) => (bank === "privado" ? priv.answer(q, l, ms, resp) : void pub.answer(q as never, l, resp, ms).catch(e => toast.error(e.message)));
@@ -143,9 +145,9 @@ function Simulado() {
             ))}
           </div>
           <div className="grid min-w-0 grid-cols-2 gap-2">
-            <FacetPicker label="Área" selected={areas} options={allAreas}
+            <FacetPicker disabled={privateUnavailable} label="Área" selected={areas} options={allAreas}
               onChange={(value) => selectAreas(toggleSelection(areas, value))} onClear={() => selectAreas([])} />
-            <FacetPicker label="Assunto" selected={subjects} options={allSubjects}
+            <FacetPicker disabled={privateUnavailable} label="Assunto" selected={subjects} options={allSubjects}
               onChange={(value) => setSubjects(toggleSelection(subjects, value))} onClear={() => setSubjects([])} />
           </div>
           {(areas.length > 0 || subjects.length > 0) && (
@@ -183,16 +185,20 @@ function Simulado() {
           <h2 id="simulado-montar" className="study-section-title">Montar simulado</h2>
           <div className="space-y-1">
             <label htmlFor="exam-count" className="block text-sm text-muted-foreground">Número de questões</label>
-            <input id="exam-count" type="number" min={1}
+            <input id="exam-count" type="number" min={1} disabled={privateUnavailable}
               max={Math.max(1, bank === "publico" ? Math.min(200, available) : available)}
               aria-describedby="exam-availability" className="field w-24 tabular-nums" value={count}
               onChange={(e) => setCount(Math.max(1, Math.min(bank === "publico" ? 200 : available, Number(e.target.value) || 1)))} />
           </div>
-          <p id="exam-availability" role="status" className="text-sm text-muted-foreground">
+          {bank === "privado" && priv.bankStatus !== "ready" ? (
+            <div id="exam-availability">
+              <PrivateBankStatus status={priv.bankStatus} className="text-sm text-muted-foreground" />
+            </div>
+          ) : <p id="exam-availability" role="status" className="text-sm text-muted-foreground">
             {countByTags && taggedTotal.isPending ? "Contando questões…" :
               countByTags && taggedTotal.isError ? "A quantidade disponível não pôde ser consultada." :
               `${available.toLocaleString("pt-BR")} ${available === 1 ? "questão disponível" : "questões disponíveis"}`}
-          </p>
+          </p>}
           {countByTags && taggedTotal.isError && (
             taggedTotal.error.message === PUBLIC_TAGS_UNAVAILABLE ? (
               <p role="status" className="text-sm text-muted-foreground">{PUBLIC_TAGS_UNAVAILABLE}</p>

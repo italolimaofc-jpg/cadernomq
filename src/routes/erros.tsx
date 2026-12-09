@@ -1,3 +1,4 @@
+import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { SwipeList } from "@/components/SwipeList";
@@ -114,6 +115,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
     ? publicTopics.data.filter((q) => matchesReview(q, filter) && (!readyOnly || reviewTopicIsReady(q, cfg.gapH, now))).length
     : total;
   const loading = bank === "publico" && ((!pub.ready && !pub.error) || pub.isPlaceholderData || (readyOnly && !readyIds && !publicTopics.isError));
+  const privateUnavailable = bank === "privado" && priv.bankStatus !== "ready";
   const filtered = area !== undefined || subject !== undefined;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   useEffect(() => { if (bank === 'publico' && pub.ready && !pub.isFetching && !pub.isPlaceholderData && page >= pages) setPage(pages - 1); }, [bank, pub.ready, pub.isFetching, pub.isPlaceholderData, page, pages]);
@@ -122,11 +124,11 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
     <div className="mx-auto min-w-0 max-w-6xl space-y-5 sm:space-y-6">
       <header className="border-b border-border pb-4">
         <h1 className="study-title">Revisão de erros</h1>
-        <p role="status" className="mt-2 text-muted-foreground">
+        {!privateUnavailable && <p role="status" className="mt-2 text-muted-foreground">
           {loading
             ? "Carregando questões…"
             : `${reviewCount.toLocaleString("pt-BR")} ${reviewCount === 1 ? "questão para revisar" : "questões para revisar"}`}
-        </p>
+        </p>}
       </header>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-border">
         <div role="group" aria-label="Banco de revisão" className="flex flex-wrap">
@@ -188,6 +190,9 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
           </div>
         </details>
       </div>
+      {bank === "privado" && priv.bankStatus !== "ready" && (
+        <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
+      )}
       {pub.error && bank === "publico" && (
         <div
           role="alert"
@@ -264,7 +269,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
           </Button>
         )}
       </div>
-      {(bank === "privado" || (publicTopics.data && !publicTopics.isError)) && (
+      {!privateUnavailable && (bank === "privado" || (publicTopics.data && !publicTopics.isError)) && (
         <a
           href="#review-rank-title"
           className="quiet-action ps-0 underline underline-offset-4 lg:hidden"
@@ -272,7 +277,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
           Ver prioridades de revisão
         </a>
       )}
-      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-8">
+      {!privateUnavailable && <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-8">
         <section aria-labelledby="review-questions" className="min-w-0 space-y-4">
           <h2 id="review-questions" className="study-section-title">
             Questões da fila
@@ -390,7 +395,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
             <ReviewPriority key={bank} rows={rankingRows} value={filter} onChange={applyFilter} />
           )}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
