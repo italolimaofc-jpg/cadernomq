@@ -1,6 +1,10 @@
 // @vitest-environment node
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const db = new PGlite();
@@ -10,6 +14,8 @@ const itemA = "20000000-0000-4000-8000-000000000001";
 const itemB = "20000000-0000-4000-8000-000000000002";
 const publicItem = "30000000-0000-4000-8000-000000000001";
 type Listing = { id: string; name: string; isDefault: boolean; questions: { bank: string; questionId: string }[] };
+
+const migration = () => readFile(new URL("../../drizzle/migrations/0021_question_notebooks.sql", import.meta.url), "utf8");
 
 beforeAll(async () => {
   await db.exec(`
@@ -30,7 +36,7 @@ beforeAll(async () => {
   await db.query("INSERT INTO auth.users (id) VALUES ($1), ($2)", [alice, bob]);
   await db.query("INSERT INTO public.questions VALUES ($1, $2), ($3, $4)", [itemA, alice, itemB, bob]);
   await db.query("INSERT INTO public.public_questions VALUES ($1)", [publicItem]);
-  await db.exec(await readFile(new URL("../../drizzle/migrations/0021_question_notebooks.sql", import.meta.url), "utf8"));
+  await db.exec(await migration());
 }, 30_000);
 
 afterAll(async () => { await db.close(); });
@@ -122,6 +128,60 @@ describe("cadernos com persistência na conta", () => {
       await expect(db.query("SELECT * FROM public.question_notebooks")).rejects.toThrow("permission denied");
     } finally {
       await db.exec("RESET ROLE");
+    }
+  });
+  it("reaplica a 0021 sem alterar cadernos existentes", async () => {
+    const before = await as(alice, async () => {
+      await db.query("SELECT public.notebook_create($1,$2,$3,$4)", [alice, "Reaplicação", "public", publicItem]);
+      return list(alice);
+    });
+    await db.exec(await migration());
+    expect(await as(alice, () => list(alice))).toEqual(before);
+    await as(bob, async () => { await expect(list(alice)).rejects.toThrow("Conta inválida"); });
+  });
+
+  it("recusa objetos sem o marcador e não altera as tabelas existentes", async () => {
+    await expect(db.transaction(async (tx) => {
+      await tx.exec("COMMENT ON TABLE public.question_notebook_items IS NULL");
+      await tx.exec(await migration());
+    })).rejects.toThrow("instalação parcial ou não reconhecida");
+    await db.exec(await migration());
+  });
+
+  it("recusa reaplicação quando as políticas esperadas não estão ativas", async () => {
+    await expect(db.transaction(async (tx) => {
+      await tx.exec("ALTER TABLE public.question_notebooks DISABLE ROW LEVEL SECURITY");
+      await tx.exec(await migration());
+    })).rejects.toThrow("políticas esperadas");
+    await db.exec(await migration());
+  });
+  it("aceita as migrações formais depois das duas aplicações manuais, sem perder dados", async () => {
+    const migrationsDir = await mkdtemp(join(tmpdir(), "caderno-0021-"));
+    const imagesTag = "0020_public_question_image_presentation";
+    const notebooksTag = "0021_question_notebooks";
+    const existingImage = { layout: "side-by-side", captions: ["Legenda preservada"] };
+    try {
+      // Mesmo estado de produção: a coluna da 0020 já existe, mas o registro formal não.
+      await db.exec("ALTER TABLE public.public_questions ADD COLUMN image_presentation jsonb NOT NULL DEFAULT '{}'::jsonb");
+      await db.query("UPDATE public.public_questions SET image_presentation = $1::jsonb WHERE id = $2", [JSON.stringify(existingImage), publicItem]);
+      const saved = await as(alice, () => list(alice));
+      const entries = (JSON.parse(await readFile(new URL("../../drizzle/migrations/meta/_journal.json", import.meta.url), "utf8")) as {
+        entries: { tag: string; when: number }[];
+      }).entries.filter(entry => [imagesTag, notebooksTag].includes(entry.tag));
+      expect(entries.map(entry => entry.tag)).toEqual([imagesTag, notebooksTag]);
+      await mkdir(join(migrationsDir, "meta"));
+      await writeFile(join(migrationsDir, "meta", "_journal.json"), JSON.stringify({ entries }));
+      await writeFile(join(migrationsDir, imagesTag + ".sql"), await readFile(new URL("../../drizzle/migrations/" + imagesTag + ".sql", import.meta.url)));
+      await writeFile(join(migrationsDir, notebooksTag + ".sql"), await migration());
+
+      await migrate(drizzle(db), { migrationsFolder: migrationsDir });
+      const recorded = await db.query<{ created_at: string }>("SELECT created_at FROM drizzle.__drizzle_migrations ORDER BY created_at");
+      expect(recorded.rows.map(row => Number(row.created_at))).toEqual(entries.map(entry => entry.when));
+      const image = await db.query<{ image_presentation: unknown }>("SELECT image_presentation FROM public.public_questions WHERE id = $1", [publicItem]);
+      expect(image.rows[0]!.image_presentation).toEqual(existingImage);
+      expect(await as(alice, () => list(alice))).toEqual(saved);
+    } finally {
+      await rm(migrationsDir, { recursive: true, force: true });
     }
   });
 });
