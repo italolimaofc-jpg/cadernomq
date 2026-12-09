@@ -1,4 +1,4 @@
-import { QTYPES, TIPO_DB, questionType } from "@/lib/store";
+import { QTYPES, TIPO_DB, questionType, useSession } from "@/lib/store";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { SwipeList } from "@/components/SwipeList";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ChevronDown, Pencil, Search, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PAGE_SIZE, parsePublicSearch, type PublicFilters } from "@/lib/public-query";
-import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
+import { fetchAllPublicSelectionIds, usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { JsonImporter } from "@/components/JsonImporter";
@@ -65,10 +65,11 @@ function BancoPublico() {
   const sp = Route.useSearch();
   const navigate = Route.useNavigate();
   const bank = usePublicBank(sp);
+  const userId = useSession().session?.user.id;
   const { questions, attempts, isAdmin } = bank;
   const { area, subject, banca, tipo, ano, tags, status, sort, page, q } = sp;
   const update = (patch: Partial<typeof sp>) => {
-    setSel(new Set());
+    if (!(Object.keys(patch).every(key => key === "page") && allPages.current)) clearSelection();
     void navigate({ search: (prev) => ({ ...prev, ...patch, page: patch.page ?? 0 }) });
   };
   const setFacet = (field: FacetField, values: string[]) => {
@@ -94,7 +95,7 @@ function BancoPublico() {
   useEffect(() => {
     const timer = setTimeout(() => {
       if (search !== sp.search) {
-        setSel(new Set());
+        clearSelection();
         void navigate({ search: (prev) => ({ ...prev, search, page: 0 }), replace: true });
       }
     }, 350);
@@ -106,8 +107,56 @@ function BancoPublico() {
   const [editing, setEditing] = useState<PublicQuestion | "new" | null>(null);
   const [round, setRound] = useState(0);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const filtersKey = JSON.stringify(sp);
-  useEffect(() => setSel(new Set()), [filtersKey]);
+  const [lastingSelection, setLastingSelection] = useState(false);
+  const [selectingAll, setSelectingAll] = useState(false);
+  const allPages = useRef(false);
+  const selectionRequest = useRef<AbortController | null>(null);
+  const { page: _page, ...selectionFilters } = sp;
+  const filtersKey = JSON.stringify([userId, selectionFilters]);
+  const clearSelection = () => {
+    selectionRequest.current?.abort();
+    selectionRequest.current = null;
+    allPages.current = false;
+    setSelectingAll(false);
+    setLastingSelection(false);
+    setSel(new Set());
+  };
+  useEffect(() => {
+    clearSelection();
+    return () => { selectionRequest.current?.abort(); };
+  }, [filtersKey]);
+  useEffect(() => {
+    if (!allPages.current) setSel(new Set());
+  }, [page]);
+  const selectAllResults = async () => {
+    if (selectionRequest.current || !userId) return;
+    const request = new AbortController();
+    selectionRequest.current = request;
+    allPages.current = true;
+    setSelectingAll(true);
+    try {
+      const ids = await fetchAllPublicSelectionIds(sp, userId, request.signal);
+      if (request.signal.aborted) return;
+      if (!ids.length) {
+        allPages.current = lastingSelection;
+        toast.info("Não há resultados para selecionar.");
+        return;
+      }
+      setLastingSelection(true);
+      setSel(new Set(ids));
+    } catch (error) {
+      if (!request.signal.aborted) {
+        allPages.current = lastingSelection;
+        toast.error(error instanceof Error ? error.message : "Não foi possível selecionar todos os resultados.");
+      }
+    } finally {
+      request.abort();
+      if (selectionRequest.current === request) {
+        selectionRequest.current = null;
+        setSelectingAll(false);
+      }
+    }
+  };
   const list = questions;
   const pages = Math.max(1, Math.ceil(bank.total / PAGE_SIZE));
   const cur = Math.min(page, pages - 1);
@@ -365,7 +414,7 @@ function BancoPublico() {
                 className="field block ps-9 pe-12"
                 placeholder="Buscar no enunciado…"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { clearSelection(); setSearch(e.target.value); }}
               />
               {search && (
                 <Button
@@ -553,16 +602,35 @@ function BancoPublico() {
         </div>
 
         {list.length > 0 && !bank.isPlaceholderData && (
-          <Button type="button" variant="outline" className="min-h-11"
-            onClick={() => setSel(new Set(list.map(question => question.id)))}>
-            Selecionar desta página ({list.length})
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {!isAdmin && userId && (
+              <Button type="button" variant="outline" className="min-h-11"
+                disabled={selectingAll || bank.isFetching || !!bank.error || search !== sp.search}
+                onClick={() => void selectAllResults()}>
+                {selectingAll ? "Selecionando…" : `Selecionar todos (${bank.total.toLocaleString("pt-BR")})`}
+              </Button>
+            )}
+            {(isAdmin || bank.total > PAGE_SIZE) && (
+              <Button type="button" variant="outline" className="min-h-11"
+                disabled={selectingAll || search !== sp.search}
+                onClick={() => {
+                  allPages.current = false;
+                  setLastingSelection(false);
+                  setSel(new Set(list.map(question => question.id)));
+                }}>
+                Selecionar desta página ({list.length})
+              </Button>
+            )}
+          </div>
         )}
-        {sel.size > 0 && (
+        {selectingAll && <p role="status" className="text-sm text-muted-foreground">
+          Carregando a seleção de todas as páginas…
+        </p>}
+        {sel.size > 0 && !selectingAll && (
           <PublicBulkBar
             ids={[...sel]}
-            onDone={() => setSel(new Set())}
-            adminActions={isAdmin ? { update: bank.updateMany, remove: bank.removeMany } : undefined}
+            onDone={clearSelection}
+            adminActions={isAdmin && !lastingSelection ? { update: bank.updateMany, remove: bank.removeMany } : undefined}
           />
         )}
 
@@ -694,7 +762,7 @@ function BancoPublico() {
             attempt={attempt}
             selected={sel.has(q.id)}
             onSelect={checked => setSel(previous => {
-              if (bank.isPlaceholderData) return previous;
+              if (bank.isPlaceholderData || selectingAll) return previous;
               const next = new Set(previous);
               if (checked) next.add(q.id); else next.delete(q.id);
               return next;

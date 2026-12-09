@@ -1,0 +1,97 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parsePublicSearch } from "@/lib/public-query";
+import { Route } from "@/routes/banco-publico";
+
+const state = vi.hoisted(() => ({
+  search: {} as Record<string, unknown>,
+  isAdmin: false,
+  userId: "u1",
+  fetch: vi.fn(),
+  navigate: vi.fn(),
+  save: vi.fn(),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => ({
+    options,
+    useSearch: () => state.search,
+    useNavigate: () => state.navigate,
+  }),
+}));
+vi.mock("@/lib/store", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/store")>(),
+  useSession: () => ({ session: { user: { id: state.userId } } }),
+}));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/lib/public-bank", () => ({
+  fetchAllPublicSelectionIds: state.fetch,
+  usePublicBank: () => ({
+    ready: true, isAdmin: state.isAdmin, total: 26, meta: [], attempts: {},
+    questions: [{ id: state.search['page'] === 0 ? "first" : "last", tags: [], area: "Pediatria", subject: "Asma" }],
+  }),
+}));
+vi.mock("@/lib/notebooks", () => ({
+  useNotebooks: () => ({ data: [{ id: "my-notebook", name: "Questões salvas", isDefault: true }] }),
+  useNotebookActions: () => ({ saveQuestions: state.save }),
+}));
+vi.mock("@/components/SwipeList", () => ({ SwipeList: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock("@/components/QuestionCard", async importOriginal => ({
+  ...await importOriginal<typeof import("@/components/QuestionCard")>(),
+  QuestionCard: ({ selected }: { selected: boolean }) => <input type="checkbox" checked={selected} readOnly aria-label="Questão" />,
+}));
+vi.mock("@/components/JsonImporter", () => ({ JsonImporter: () => null }));
+vi.mock("@/components/PublicTagPicker", () => ({ PublicTagPicker: () => null }));
+vi.mock("@/components/SaveQuestionToNotebook", () => ({ SaveQuestionToNotebook: () => null }));
+vi.mock("@/components/DuplicateChecker", () => ({ DuplicateChecker: () => null }));
+
+describe("Selecionar todos no Banco Público", () => {
+  const Page = Route.options.component!;
+  beforeEach(() => {
+    state.search = parsePublicSearch({ area: ["Pediatria"], subject: ["Asma"] });
+    state.isAdmin = false;
+    state.userId = "u1";
+    state.fetch.mockReset().mockResolvedValue(["first", "middle", "last"]);
+    state.save.mockReset().mockResolvedValue(undefined);
+  });
+  afterEach(cleanup);
+
+  it("inclui resultados de outras páginas e salva no caderno sem ações de admin", async () => {
+    const { rerender } = render(<Page />);
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar desta página (1)" }));
+    expect(screen.getByText("1 selecionada(s)")).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Selecionar todos (26)" })); });
+    expect(state.fetch).toHaveBeenCalledWith(state.search, "u1", expect.any(AbortSignal));
+    expect(screen.getByText("3 selecionada(s)")).toBeInTheDocument();
+    state.search = { ...state.search, page: 1 };
+    rerender(<Page />);
+    expect(screen.getByRole("checkbox", { name: "Questão" })).toBeChecked();
+    expect(screen.queryByRole("button", { name: "Excluir" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Nova área" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar em caderno" }));
+    const dialog = screen.getByRole("dialog", { name: "Salvar em caderno" });
+    expect(dialog).toHaveTextContent("3 questões selecionadas");
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Salvar questões" })); });
+    expect(state.save).toHaveBeenCalledExactlyOnceWith("my-notebook", "public", ["first", "middle", "last"]);
+  });
+
+  it("descarta uma resposta atrasada se os filtros mudarem", async () => {
+    let finish!: (ids: string[]) => void;
+    state.fetch.mockReturnValue(new Promise<string[]>(resolve => { finish = resolve; }));
+    const { rerender } = render(<Page />);
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar todos (26)" }));
+    const signal = state.fetch.mock.calls[0]?.[2] as AbortSignal;
+    state.search = { ...state.search, subject: ["Bronquiolite"] };
+    rerender(<Page />);
+    expect(signal.aborted).toBe(true);
+    await act(async () => { finish(["first"]); });
+    expect(screen.queryByRole("button", { name: "Salvar em caderno" })).not.toBeInTheDocument();
+  });
+
+  it("mantém o fluxo original de administradores", () => {
+    state.isAdmin = true;
+    render(<Page />);
+    expect(screen.queryByRole("button", { name: /Selecionar todos/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar desta página (1)" }));
+    expect(screen.getByRole("textbox", { name: "Nova área" })).toBeInTheDocument();
+  });
+});
