@@ -26,12 +26,13 @@ describe("Guia do Usuário", () => {
     render(<TutorialDialog />);
     fireEvent.click(screen.getByRole("button", { name: "Como importar questões" }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("img")).toHaveAttribute("src", "/tutorial/importar-json.webp");
+    expect(within(dialog).getByRole("img")).toHaveAttribute("src", "/tutorial/importar-json.webp?v=2");
+    expect(within(dialog).getByText(/Abra a aba Importar JSON/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Confira o total, a área e o assunto/)).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "Abrir Adicionar questão" })).toHaveAttribute("href", "/adicionar");
     expect(dialog.querySelector("video")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Assistir ao vídeo" }));
-    expect(dialog.querySelector("video")).toHaveAttribute("src", "/tutorial/importar-json.mp4");
+    expect(dialog.querySelector("video")).toHaveAttribute("src", "/tutorial/importar-json.mp4?v=2");
     fireEvent.click(within(dialog).getByRole("button", { name: "Todas as aulas" }));
     expect(dialog.querySelector("video")).toBeNull();
     expect(within(dialog).getByRole("heading", { name: "Guia do Usuário" })).toBeInTheDocument();
