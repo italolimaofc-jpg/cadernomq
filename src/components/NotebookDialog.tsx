@@ -32,11 +32,20 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
   const [preview, setPreview] = useState<string>();
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  const pasteField = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const deleting = mode === "delete";
   const revision = deleting ? null : notebook?.coverRevision ?? null;
   const existingCover = useNotebookCover(userId, notebook?.id ?? "", revision);
   const hasCover = cover === undefined ? !!revision : !!cover;
+  const chooseCover = (file: File) => {
+    if (!NOTEBOOK_COVER_TYPES.includes(file.type) || file.size === 0 || file.size > NOTEBOOK_COVER_MAX_BYTES) {
+      setError("Escolha uma imagem PNG, JPEG ou WebP de até 2 MB.");
+      return;
+    }
+    setError("");
+    setCover(file);
+  };
 
   useEffect(() => {
     if (!cover) return;
@@ -47,7 +56,25 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !pending.current) onClose(); }}>
-      <DialogContent className="max-w-[min(28rem,calc(100%-2rem))]">
+      <DialogContent className="max-w-[min(28rem,calc(100%-2rem))]" onPaste={event => {
+        if (deleting || pending.current) return;
+        const files = Array.from(event.clipboardData.files ?? []);
+        const imageItems = Array.from(event.clipboardData.items ?? [])
+          .filter(item => item.kind === "file" && item.type.startsWith("image/"));
+        const imageFiles = [
+          ...files.filter(file => file.type.startsWith("image/")),
+          ...imageItems.flatMap(item => {
+            const file = item.getAsFile();
+            return file ? [file] : [];
+          }),
+        ];
+        if (!imageFiles.length && event.target !== pasteField.current) return;
+        event.preventDefault();
+        const supported = imageFiles.find(file => NOTEBOOK_COVER_TYPES.includes(file.type));
+        const file = supported ?? imageFiles[0];
+        if (file) chooseCover(file);
+        else setError("Copie uma imagem e cole neste campo.");
+      }}>
         <DialogHeader>
           <DialogTitle>{deleting ? "Excluir caderno" : mode === "edit" ? "Editar caderno" : "Novo caderno"}</DialogTitle>
           <DialogDescription>
@@ -83,7 +110,8 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
                 onChange={event => { setName(event.target.value); setError(""); }} maxLength={60} required />
             </label>
             <div className="overflow-hidden rounded-lg border border-border">
-              <NotebookCover src={cover === undefined ? existingCover.data : cover ? preview : null} />
+              <NotebookCover src={cover === undefined ? existingCover.data : cover ? preview : null}
+                isDefault={notebook?.isDefault ?? false} />
             </div>
             <label className="grid min-w-0 gap-1 text-sm">
               {hasCover ? "Trocar capa" : "Adicionar capa"}
@@ -92,18 +120,19 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
                 onChange={event => {
                   const file = event.target.files?.[0];
                   event.target.value = "";
-                  if (!file) return;
-                  if (!NOTEBOOK_COVER_TYPES.includes(file.type) || file.size === 0 || file.size > NOTEBOOK_COVER_MAX_BYTES) {
-                    setError("Escolha uma imagem PNG, JPEG ou WebP de até 2 MB.");
-                    return;
-                  }
-                  setError("");
-                  setCover(file);
+                  if (file) chooseCover(file);
                 }} />
             </label>
+            <label className="grid min-w-0 gap-1 text-sm">
+              Colar imagem
+              <input ref={pasteField} type="text" value="" autoComplete="off" spellCheck={false}
+                onChange={() => {}} placeholder="Ctrl+V, ⌘V ou use Colar"
+                className="field w-full min-w-0" aria-describedby="notebook-cover-help" />
+            </label>
             <p id="notebook-cover-help" className="text-xs text-muted-foreground">
-              PNG, JPEG ou WebP de até 2 MB.
+              Você também pode colar a imagem em qualquer lugar desta janela. PNG, JPEG ou WebP de até 2 MB.
             </p>
+            {cover && <p role="status" className="text-xs text-muted-foreground">Imagem pronta para salvar.</p>}
             {hasCover && <Button type="button" variant="outline" className="min-h-11"
               onClick={() => { setCover(null); setError(""); }}>Remover capa</Button>}
           </fieldset>}
