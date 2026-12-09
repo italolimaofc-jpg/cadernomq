@@ -436,7 +436,7 @@ function StudyCatalog({ userId }: { userId: string | null }) {
           </div>
           <p id="summary-zip-help" className="text-xs text-muted-foreground">
             {localDraft ? "Salve ou descarte o rascunho atual para importar outro."
-              : <>ZIP de até 40 MB com <code>resumo.html</code> e a pasta <code>imagens/</code>. Abre como rascunho privado.</>}
+              : <>ZIP de até 40 MB com <code>resumo.html</code> e a pasta <code>imagens/</code>. Aceita até 250 imagens e abre como rascunho privado.</>}
           </p>
           {zipStatus && <p role="status" className="status-panel">{zipStatus}</p>}
           {localDraft && (

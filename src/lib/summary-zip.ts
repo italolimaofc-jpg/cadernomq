@@ -12,7 +12,7 @@ const HTML_LIMIT = 2 * MiB;
 const IMAGE_LIMIT = 8 * MiB;
 const TOTAL_LIMIT = 48 * MiB;
 const ENTRY_LIMIT = 256;
-const FIGURE_LIMIT = 150;
+const FIGURE_LIMIT = 250;
 const UPLOAD_PARALLELISM = 3;
 
 type Progress = { done: number; total: number };
