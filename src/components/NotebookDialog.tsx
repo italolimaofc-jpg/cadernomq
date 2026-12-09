@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from "react";
+import { NotebookCover, NOTEBOOK_COVER_MAX_BYTES, NOTEBOOK_COVER_TYPES } from "@/components/NotebookCover";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useNotebookActions, useNotebookCover, type NotebookCoverChange, type NotebookDetail } from "@/lib/notebooks";
+
+type Props = {
+  userId: string;
+  mode: "create" | "edit" | "delete";
+  notebook?: NotebookDetail;
+  onClose: () => void;
+  onDelete?: () => void;
+};
+
+function readCover(file: File): Promise<NotebookCoverChange> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = typeof reader.result === "string" && reader.result.split(",")[1];
+      if (base64) resolve({ mime: file.type, base64 });
+      else reject(new Error("Não foi possível ler a imagem."));
+    };
+    reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Props) {
+  const actions = useNotebookActions(userId);
+  const [name, setName] = useState(notebook?.name ?? "");
+  const [cover, setCover] = useState<File | null>();
+  const [preview, setPreview] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const [error, setError] = useState("");
+  const deleting = mode === "delete";
+  const revision = deleting ? null : notebook?.coverRevision ?? null;
+  const existingCover = useNotebookCover(userId, notebook?.id ?? "", revision);
+  const hasCover = cover === undefined ? !!revision : !!cover;
+
+  useEffect(() => {
+    if (!cover) return;
+    const url = URL.createObjectURL(cover);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [cover]);
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !pending.current) onClose(); }}>
+      <DialogContent className="max-w-[min(28rem,calc(100%-2rem))]">
+        <DialogHeader>
+          <DialogTitle>{deleting ? "Excluir caderno" : mode === "edit" ? "Editar caderno" : "Novo caderno"}</DialogTitle>
+          <DialogDescription>
+            {deleting ? `Excluir “${notebook?.name}” mantém as questões nos bancos.` : "Personalize seu caderno com uma capa opcional."}
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={async event => {
+          event.preventDefault();
+          if (pending.current) return;
+          pending.current = true;
+          setSaving(true);
+          setError("");
+          try {
+            if (deleting && notebook) {
+              await actions.remove(notebook.id);
+              onDelete?.();
+            } else {
+              await actions.saveCard(notebook?.id ?? null, notebook?.isDefault ? null : name,
+                cover ? await readCover(cover) : cover);
+            }
+            onClose();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Não foi possível salvar o caderno.");
+          } finally {
+            pending.current = false;
+            setSaving(false);
+          }
+        }}>
+          {!deleting && <fieldset disabled={saving} className="min-w-0 space-y-3">
+            <label className="grid gap-1 text-sm">
+              Nome do caderno
+              <input className="field w-full" value={name} readOnly={notebook?.isDefault}
+                onChange={event => { setName(event.target.value); setError(""); }} maxLength={60} required />
+            </label>
+            <div className="overflow-hidden rounded-lg border border-border">
+              <NotebookCover src={cover === undefined ? existingCover.data : cover ? preview : null} />
+            </div>
+            <label className="grid min-w-0 gap-1 text-sm">
+              {hasCover ? "Trocar capa" : "Adicionar capa"}
+              <input type="file" accept={NOTEBOOK_COVER_TYPES.join(",")} aria-describedby="notebook-cover-help"
+                className="field w-full min-w-0"
+                onChange={event => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  if (!NOTEBOOK_COVER_TYPES.includes(file.type) || file.size === 0 || file.size > NOTEBOOK_COVER_MAX_BYTES) {
+                    setError("Escolha uma imagem PNG, JPEG ou WebP de até 2 MB.");
+                    return;
+                  }
+                  setError("");
+                  setCover(file);
+                }} />
+            </label>
+            <p id="notebook-cover-help" className="text-xs text-muted-foreground">
+              PNG, JPEG ou WebP de até 2 MB.
+            </p>
+            {hasCover && <Button type="button" variant="outline" className="min-h-11"
+              onClick={() => { setCover(null); setError(""); }}>Remover capa</Button>}
+          </fieldset>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={onClose}>Cancelar</Button>
+            <Button type="submit" variant={deleting ? "destructive" : "default"} className="min-h-11" disabled={saving}>
+              {saving ? "Salvando…" : deleting ? "Excluir caderno" : mode === "create" ? "Criar caderno" : "Salvar alterações"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -99,10 +99,6 @@ function start() {
       pendingBank?.abort();
       pendingBank = undefined;
       state = initialBank;
-      // Start the request outside Supabase's auth callback.
-      if (session) setTimeout(() => {
-        if (auth.accountVersion === accountVersion) void retryPrivateBank();
-      }, 0);
     }
     publish();
   });
@@ -190,10 +186,13 @@ export function useSession() {
   return snapshot;
 }
 
-export function useStore() {
+export function useStore(loadBank = true) {
   const session = useSession();
   const { accountVersion } = session;
   const s = useSyncExternalStore(subscribe, () => state, () => initialBank);
+  useEffect(() => {
+    if (loadBank && state.bankStatus === "loading") void retryPrivateBank();
+  }, [accountVersion, loadBank]);
 
   const addQuestions = useCallback(async (all: (ExtractedQuestion & { instituicao?: string | null; ano?: number | null })[], source: string) => {
     if (auth.accountVersion !== accountVersion) throw new Error("A conta mudou durante a importação.");

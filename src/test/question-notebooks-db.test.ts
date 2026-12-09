@@ -37,6 +37,7 @@ beforeAll(async () => {
   await db.query("INSERT INTO public.questions VALUES ($1, $2), ($3, $4)", [itemA, alice, itemB, bob]);
   await db.query("INSERT INTO public.public_questions VALUES ($1)", [publicItem]);
   await db.exec(await migration());
+  await db.exec(await readFile(new URL("../../drizzle/migrations/0022_notebook_gallery.sql", import.meta.url), "utf8"));
 }, 30_000);
 
 afterAll(async () => { await db.close(); });
@@ -54,6 +55,53 @@ async function list(uid: string) {
 }
 
 describe("cadernos com persistência na conta", () => {
+  it("isola a capa e os detalhes por conta e mantém a galeria sem referências a questões", async () => {
+    const gallery = "SELECT public.notebook_gallery($1) AS cards";
+    const detail = "SELECT public.notebook_detail($1,$2) AS notebook";
+    const cover = "SELECT public.notebook_cover($1,$2,$3) AS image";
+    const save = "SELECT public.notebook_save_card($1,$2,$3,$4,$5,$6) AS id";
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1kAAAAASUVORK5CYII=";
+    const dataUrl = "data:image/png;base64," + png;
+    const { id, revision } = await as(alice, async () => {
+      const created = await db.query<{ id: string }>(save, [alice, null, "Revisão com capa", true, "image/png", png]);
+      const id = created.rows[0]!.id;
+      await db.query("SELECT public.notebook_set_question($1,$2,$3,$4,true)", [alice, id, "private", itemA]);
+      const result = await db.query<{ cards: { id: string; coverRevision: string }[] }>(gallery, [alice]);
+      const card = result.rows[0]!.cards.find(row => row.id === id)!;
+      expect(card).toEqual({ id, name: "Revisão com capa", isDefault: false, coverRevision: expect.any(String), questionCount: 1 });
+      expect((await db.query(detail, [alice, id])).rows).toMatchObject([{
+        notebook: { questions: [{ bank: "private", questionId: itemA }] },
+      }]);
+      expect((await db.query(cover, [alice, id, card.coverRevision])).rows).toEqual([{ image: dataUrl }]);
+      return { id, revision: card.coverRevision };
+    });
+
+    await as(bob, async () => {
+      expect((await db.query(detail, [bob, id])).rows).toEqual([{ notebook: null }]);
+      expect((await db.query(cover, [bob, id, revision])).rows).toEqual([{ image: null }]);
+      expect((await db.query(cover, [alice, id, revision])).rows).toEqual([{ image: null }]);
+      expect((await db.query("SELECT image FROM public.question_notebook_covers WHERE notebook_id = $1", [id])).rows).toEqual([]);
+      await expect(db.query(save, [bob, id, null, true, null, null])).rejects.toThrow("Caderno indisponível");
+      await expect(db.query(gallery, [alice])).rejects.toThrow("Conta inválida");
+    });
+
+    await as(alice, async () => {
+      await expect(db.query(save, [alice, id, "Nome inválido para esta operação", true, "image/jpeg", png])).rejects.toThrow("check constraint");
+      expect((await db.query(detail, [alice, id])).rows).toMatchObject([{ notebook: { name: "Revisão com capa", coverRevision: revision } }]);
+      await db.query(save, [alice, id, "Revisão editada", true, "image/png", png]);
+      const edited = await db.query<{ notebook: { coverRevision: string } }>(detail, [alice, id]);
+      const next = edited.rows[0]!.notebook.coverRevision;
+      expect(next).not.toBe(revision);
+      expect((await db.query(cover, [alice, id, revision])).rows).toEqual([{ image: null }]);
+      expect((await db.query(cover, [alice, id, next])).rows).toEqual([{ image: dataUrl }]);
+      await db.query(save, [alice, id, null, true, null, null]);
+      expect((await db.query(detail, [alice, id])).rows).toMatchObject([{
+        notebook: { coverRevision: null, questions: [{ bank: "private", questionId: itemA }] },
+      }]);
+      await db.query("SELECT public.notebook_delete($1,$2)", [alice, id]);
+    });
+  });
+
   it("cria o padrão uma vez e mantém listas separadas por conta", async () => {
     const a = await as(alice, () => list(alice));
     expect(a).toMatchObject([{ name: "Questões salvas", isDefault: true, questions: [] }]);
