@@ -63,3 +63,27 @@ it("não muda o estado de uma questão respondida ao abrir e fechar a imagem", (
   expect(screen.getByText("Você acertou!")).toBeVisible();
   expect(answer).toHaveBeenCalledTimes(1);
 });
+
+it("limita a miniatura isolada e mantém uma coluna por padrão", () => {
+  render(<QuestionImages images={images.slice(0, 1)} questionNumber={7} />);
+  const group = screen.getByRole("group", { name: "Miniaturas da questão 7" });
+  expect(group).toHaveClass("grid-cols-1");
+  expect(group).not.toHaveClass("sm:grid-cols-2");
+  expect(group.querySelector("figure")).toHaveClass("md:max-w-[50%]");
+  expect(within(group).getByRole("img")).toHaveClass("max-w-full", "max-h-64", "object-contain");
+});
+
+it("mostra a disposição salva e as legendas sem oferecer edição a quem resolve", () => {
+  render(<QuestionImages images={images} questionNumber={7} presentation={{ layout: "side-by-side", captions: ["Primeiro corte", "Segundo corte"] }} />);
+  const group = screen.getByRole("group", { name: "Miniaturas da questão 7" });
+  expect(group).toHaveClass("grid-cols-1", "sm:grid-cols-2");
+  expect(within(group).getAllByRole("img").map(img => img.getAttribute("src"))).toEqual(images);
+  expect(within(group).getByRole("button", { name: "Abrir imagem 2 em tela cheia" })).toHaveAccessibleDescription("Segundo corte");
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+
+  fireEvent.click(within(group).getByRole("button", { name: "Abrir imagem 2 em tela cheia" }));
+  const viewer = screen.getByRole("dialog", { name: "Imagens da questão 7" });
+  expect(within(viewer).getByText("Segundo corte")).toBeVisible();
+  fireEvent.click(within(viewer).getByRole("button", { name: "Imagem anterior" }));
+  expect(within(viewer).getByText("Primeiro corte")).toBeVisible();
+});

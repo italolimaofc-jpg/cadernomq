@@ -13,6 +13,7 @@ import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
 import { QuestionCard } from "@/components/QuestionCard";
 import { FacetPicker } from "@/components/FacetPicker";
+import { parseQuestionImagePresentation, type QuestionImagePresentation } from "@/lib/question-image-presentation";
 import { ImagePicker } from "@/components/ImagePicker";
 import { cn } from "@/lib/utils";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
@@ -336,7 +337,7 @@ function BancoPublico() {
           />
         </details>
       )}
-      {editing === "new" && (
+      {isAdmin && editing === "new" && (
         <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />
       )}
 
@@ -690,7 +691,7 @@ function BancoPublico() {
 
     return (
       <div key={q.id + round} className="min-w-0">
-        {editing !== "new" && editing?.id === q.id ? (
+        {isAdmin && editing !== "new" && editing?.id === q.id ? (
           <>
             <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} />
             {actions}
@@ -723,6 +724,8 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
   const [texts, setTexts] = useState<string[]>(q && (initType === "Fechadas" || initType === "V/F") ? q.options.map((o) => o.text) : blankFor(initType).texts);
   const [answer, setAnswer] = useState(q?.answer ?? blankFor(initType).answer);
   const [images, setImages] = useState<string[]>(q?.images ?? []);
+  const [captions, setCaptions] = useState(q?.imagePresentation?.captions ?? []);
+  const [layout, setLayout] = useState<QuestionImagePresentation["layout"]>(q?.imagePresentation?.layout ?? "stacked");
   const [editedTags, setTags] = useState<string[]>();
   const tags = editedTags ?? q?.tags ?? [];
   const [busy, setBusy] = useState(false);
@@ -734,10 +737,13 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
     if (err) { toast.error(err); return; }
     setBusy(true);
     try {
+      const presentation = parseQuestionImagePresentation({ captions, layout }, images.length);
       await onSave({
         area: f.area.trim() || "Geral", subject: f.subject.trim(), instituicao: f.instituicao.trim() || null, ano: f.ano ? Number(f.ano) : null,
         statement: f.statement.trim(), answer: built.answer?.toUpperCase() ?? null, explanation: f.explanation.trim() || null,
-        options: built.options, images, ...(editedTags === undefined ? {} : { tags: editedTags }),
+        options: built.options, images,
+        imagePresentation: presentation ?? (q?.imagePresentation ? { layout: "stacked", captions: [] } : undefined),
+        ...(editedTags === undefined ? {} : { tags: editedTags }),
       }, q?.id);
       toast.success("Questão salva");
       onClose();
@@ -755,7 +761,20 @@ function PublicForm({ q, onClose, onSave }: { q: PublicQuestion | null; onClose:
       <PublicTagPicker tags={tags} onChange={setTags} editable disabled={busy} />
       <textarea className={inp} rows={4} aria-label="Enunciado" placeholder="Enunciado *" value={f.statement} onChange={(e) => setF({ ...f, statement: e.target.value })} />
       <InsertTableButton onInsert={(t) => setF((x) => ({ ...x, statement: x.statement + t }))} />
-      <div><p className="mb-1 text-xs text-muted-foreground">Imagens</p><ImagePicker images={images} onChange={setImages} /></div>
+      <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">Imagens</p>
+        <ImagePicker images={images} onChange={setImages} captions={captions} onCaptionsChange={setCaptions} />
+        {images.length > 1 && (
+          <label className="block max-w-xs space-y-1 text-sm">
+            <span>Disposição das imagens</span>
+            <select className={`${inp} min-h-11`} value={layout} onChange={e => setLayout(e.target.value === "side-by-side" ? "side-by-side" : "stacked")}>
+              <option value="stacked">Uma abaixo da outra</option>
+              <option value="side-by-side">Lado a lado</option>
+            </select>
+            <span className="block text-xs text-muted-foreground">Em telas estreitas, as imagens ficam uma abaixo da outra.</span>
+          </label>
+        )}
+      </div>
       <TypeFields tipo={tipo} onTipo={setTipo} texts={texts} onTexts={setTexts} answer={answer} onAnswer={setAnswer} />
       <textarea className={inp} rows={3} aria-label={tipo === "Discursivas" ? "Resposta modelo" : "Comentário ou explicação"} placeholder={tipo === "Discursivas" ? "Resposta modelo" : "Comentário/explicação (opcional)"} value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
       <InsertTableButton onInsert={(t) => setF((x) => ({ ...x, explanation: x.explanation + t }))} />

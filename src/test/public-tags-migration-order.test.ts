@@ -40,7 +40,9 @@ it("executa tags e sua migração de disparo após 0016 e permite ativar as padr
     const folder = join(root, "migrations");
     const journal = join(folder, "meta", "_journal.json");
     await cp(migrations, folder, { recursive: true });
-    const release = JSON.parse(await readFile(journal, "utf8"));
+    const current = JSON.parse(await readFile(journal, "utf8"));
+    // Replay the historical tags release without applying newer migrations.
+    const release = { ...current, entries: current.entries.slice(0, 19) };
     const base = release.entries.slice(0, 17);
     const [tags, trigger] = release.entries.slice(17);
     expect(base.map((e: { idx: number }) => e.idx)).toEqual(
