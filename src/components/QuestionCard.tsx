@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, Eraser, Layers, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
-import { TextWithTables, hasTable } from "./RichText";
-import { RichMessage } from "./RichMessage";
+import { TextWithTables } from "./RichText";
+import { QuestionCommentContent } from "./QuestionCommentContent";
 import { QuestionToCard } from "./QuestionToCard";
 import { DeepenSheet } from "./DeepenSheet";
 import { ReportButton } from "./ReportButton";
@@ -283,9 +283,7 @@ function QuestionComment({ text }: { text: string }) {
         {open ? "Ocultar comentários" : "Mostrar comentários"}
       </button>
       <div id={contentId} hidden={!open} className="mt-1 min-w-0 text-muted-foreground">
-        {open && (hasTable(text)
-          ? <RichMessage text={text} />
-          : <p className="reading whitespace-pre-line wrap-break-word">{text}</p>)}
+        {open && <QuestionCommentContent text={text} />}
       </div>
     </div>
   );
