@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, type Question, type Result } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, Eraser, Layers, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, Eraser, Layers, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 import { TextWithTables, hasTable } from "./RichText";
 import { RichMessage } from "./RichMessage";
@@ -181,8 +181,9 @@ export function QuestionCard({
       </HighlightZone>
       {type === "Discursivas" && <Discursive q={q} done={done} attempt={fresh ? undefined : attempt} onSubmit={(r, text) => submit(r, text)} />}
       {done && (
-        <div className="mt-5 border-t border-border pt-4" role="status">
+        <div className="mt-5 border-t border-border pt-4">
           <p
+            role="status"
             className={cn(
               "flex items-center gap-2 font-semibold",
               g?.result === "acertou"
@@ -201,17 +202,9 @@ export function QuestionCard({
               : type === "V/F" && g ? `${g.hits} de ${g.total} afirmações corretas${g.correct ? " — você acertou!" : ""}`
               : g?.correct ? "Você acertou!" : `Resposta correta: ${q.answer ?? "não informada"}`}
           </p>
-          {q.explanation &&
-            type !== "Discursivas" &&
-            (hasTable(q.explanation) ? (
-              <div className="mt-2 text-muted-foreground">
-                <RichMessage text={q.explanation} />
-              </div>
-            ) : (
-              <p className="reading mt-2 whitespace-pre-line text-muted-foreground">
-                {q.explanation}
-              </p>
-            ))}
+          {type !== "Discursivas" && q.explanation?.trim() && (
+            <QuestionComment key={q.id} text={q.explanation} />
+          )}
           {fresh && (
             <button
               className="mt-3 text-primary-text underline underline-offset-4"
@@ -270,6 +263,31 @@ export function QuestionCard({
         </footer>
       )}
     </article>
+  );
+}
+
+function QuestionComment({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
+
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        className="quiet-action"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0", open && "rotate-180")} />
+        {open ? "Ocultar comentários" : "Mostrar comentários"}
+      </button>
+      <div id={contentId} hidden={!open} className="mt-1 min-w-0 text-muted-foreground">
+        {open && (hasTable(text)
+          ? <RichMessage text={text} />
+          : <p className="reading whitespace-pre-line wrap-break-word">{text}</p>)}
+      </div>
+    </div>
   );
 }
 

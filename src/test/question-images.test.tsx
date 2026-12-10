@@ -87,3 +87,63 @@ it("mostra a disposição salva e as legendas sem oferecer edição a quem resol
   fireEvent.click(within(viewer).getByRole("button", { name: "Imagem anterior" }));
   expect(within(viewer).getByText("Primeiro corte")).toBeVisible();
 });
+
+it("recolhe o comentário sem ocultar o gabarito e reinicia a abertura ao tentar de novo", () => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  const question: Question = {
+    id: "q-comentario", source: "Exemplo", area: "Ginecologia", subject: "Endometriose",
+    statement: "Enunciado de exemplo.", options: [{ letter: "A", text: "Primeira" }, { letter: "B", text: "Segunda" }],
+    answer: "A", explanation: "Resumo do conteúdo da questão.", images: [], tags: [],
+  };
+  const answer = vi.fn();
+  render(<QuestionCard q={question} index={1} onAnswer={answer} fresh />);
+  expect(screen.queryByRole("button", { name: "Mostrar comentários" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Segunda/ }));
+  expect(screen.getByRole("status")).toHaveTextContent("Resposta correta: A");
+  const toggle = screen.getByRole("button", { name: "Mostrar comentários" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText(question.explanation!)).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(screen.getByRole("button", { name: "Ocultar comentários" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText(question.explanation!)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Ocultar comentários" }));
+  expect(screen.queryByText(question.explanation!)).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Resposta correta: A");
+  fireEvent.click(screen.getByRole("button", { name: "Mostrar comentários" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+  fireEvent.click(screen.getByRole("button", { name: /Primeira/ }));
+  expect(screen.getByRole("button", { name: "Mostrar comentários" })).toHaveAttribute("aria-expanded", "false");
+  expect(answer).toHaveBeenCalledTimes(2);
+});
+
+it("não oferece Mostrar comentários para texto em branco nem recolhe a resposta modelo", () => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  const question: Question = {
+    id: "q-sem-comentario", source: "Exemplo", area: "Ginecologia", subject: "Endometriose",
+    statement: "Enunciado de exemplo.", options: [{ letter: "A", text: "Primeira" }, { letter: "B", text: "Segunda" }],
+    answer: "A", explanation: "   ", images: [], tags: [],
+  };
+  const answer = vi.fn();
+  const { rerender } = render(<QuestionCard q={question} index={1} onAnswer={answer} />);
+  fireEvent.click(screen.getByRole("button", { name: /Primeira/ }));
+  expect(screen.queryByRole("button", { name: "Mostrar comentários" })).not.toBeInTheDocument();
+  rerender(<QuestionCard key="discursiva" q={{ ...question, id: "q-discursiva", options: [], explanation: "Exemplo de resposta." }} index={2} onAnswer={answer} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Sua resposta" }), { target: { value: "Resposta do aluno" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ver resposta modelo" }));
+  expect(screen.getByText("Exemplo de resposta.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Mostrar comentários" })).not.toBeInTheDocument();
+});
+
+it("renderiza tabelas do comentário só quando o painel é aberto", async () => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  const question: Question = {
+    id: "q-tabela", source: "Exemplo", area: "Ginecologia", subject: "Endometriose",
+    statement: "Enunciado de exemplo.", options: [{ letter: "A", text: "Primeira" }, { letter: "B", text: "Segunda" }],
+    answer: "A", explanation: "| Tópico | Revisão |\n| --- | --- |\n| Conceito | Exemplo |", images: [], tags: [],
+  };
+  render(<QuestionCard q={question} index={1} onAnswer={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /Primeira/ }));
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Mostrar comentários" }));
+  expect(await screen.findByRole("table")).toBeVisible();
+});
