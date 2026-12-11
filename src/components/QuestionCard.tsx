@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, type Question, type Result } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, Eraser, Layers, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, Eraser, Layers, MessageSquareText, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 import { TextWithTables } from "./RichText";
 import { QuestionCommentContent } from "./QuestionCommentContent";
@@ -272,16 +272,22 @@ function QuestionComment({ text }: { text: string }) {
 
   return (
     <div className="mt-2">
-      <button
+      <Button
         type="button"
-        className="quiet-action"
+        variant="outline"
+        size="sm"
+        className={cn(
+          "min-h-11 border-ring/40 bg-accent text-primary-text hover:border-ring hover:bg-accent hover:text-primary-text",
+          open && "border-ring",
+        )}
         aria-expanded={open}
         aria-controls={contentId}
         onClick={() => setOpen((value) => !value)}
       >
-        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0", open && "rotate-180")} />
+        <MessageSquareText aria-hidden="true" />
         {open ? "Ocultar comentários" : "Mostrar comentários"}
-      </button>
+        <ChevronDown aria-hidden="true" className={cn("opacity-80", open && "rotate-180")} />
+      </Button>
       <div id={contentId} hidden={!open} className="mt-1 min-w-0 text-muted-foreground">
         {open && <QuestionCommentContent text={text} />}
       </div>
