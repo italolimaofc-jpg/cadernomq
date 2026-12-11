@@ -30,7 +30,7 @@ export function QuestionImages({ images, questionNumber, presentation }: {
               className="relative block min-h-11 max-w-full cursor-zoom-in rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
               onClick={event => setRequest({ images: figures, index: i, opener: event.currentTarget })}
             >
-              <img src={src} alt={alt} className="block h-auto max-h-64 w-auto max-w-full rounded-md border border-border object-contain sm:max-h-72" loading="lazy" />
+              <img src={src} alt={alt} className="block h-auto max-h-64 w-auto max-w-full rounded-md border border-border object-contain sm:max-h-72" loading="lazy" referrerPolicy="no-referrer" />
               <span className="pointer-events-none absolute right-2 top-2 rounded-md border border-border bg-background/90 p-2 text-foreground" aria-hidden="true">
                 <Maximize2 className="size-4" />
               </span>
