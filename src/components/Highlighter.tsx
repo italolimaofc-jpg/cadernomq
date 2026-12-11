@@ -5,11 +5,20 @@ import { Highlighter as HlIcon, X } from "lucide-react";
 type Span = { start: number; end: number; key: string };
 const parse = (h: string) => { const m = /^([^:]+):(\d+):(\d+)$/.exec(h); return m ? { field: m[1]!, start: +m[2]!, end: +m[3]! } : null; };
 
-function spansFor(text: string, field: string, hl: string[]): Span[] {
+function spansFor(text: string, field: string, hl: string[], sourceOffset: number | undefined): Span[] {
   const out: Span[] = [];
   for (const h of hl) {
     const p = parse(h);
-    if (p) { if (p.field === field && p.end <= text.length && p.start < p.end) out.push({ start: p.start, end: p.end, key: h }); }
+    if (p) {
+      if (p.field !== field) continue;
+      if (sourceOffset === undefined) {
+        if (p.end <= text.length && p.start < p.end) out.push({ start: p.start, end: p.end, key: h });
+      } else {
+        const start = Math.max(0, p.start - sourceOffset);
+        const end = Math.min(text.length, p.end - sourceOffset);
+        if (start < end) out.push({ start, end, key: h });
+      }
+    }
     else if (h) { const i = text.indexOf(h); if (i >= 0) out.push({ start: i, end: i + h.length, key: h }); }
   }
   out.sort((a, b) => a.start - b.start);
@@ -19,8 +28,8 @@ function spansFor(text: string, field: string, hl: string[]): Span[] {
 }
 
 /** Renders text with only the exact saved ranges marked. */
-export function Marked({ text, hl, field }: { text: string; hl: string[]; field: string }) {
-  const spans = spansFor(text, field, hl);
+export function Marked({ text, hl, field, sourceOffset }: { text: string; hl: string[]; field: string; sourceOffset?: number }) {
+  const spans = spansFor(text, field, hl, sourceOffset);
   const parts: ReactNode[] = [];
   let pos = 0;
   spans.forEach((s, i) => {
@@ -29,7 +38,7 @@ export function Marked({ text, hl, field }: { text: string; hl: string[]; field:
     pos = s.end;
   });
   parts.push(text.slice(pos));
-  return <span data-hl-field={field}>{parts}</span>;
+  return <span data-hl-field={field} data-hl-offset={sourceOffset}>{parts}</span>;
 }
 
 /** Character offset of (node, offset) inside container. */
@@ -80,8 +89,9 @@ export function HighlightZone({ hl, onChange, children }: { hl: string[]; onChan
       const fs = el(range.startContainer)?.closest("[data-hl-field]");
       const fe = el(range.endContainer)?.closest("[data-hl-field]");
       if (fs && fs === fe) {
-        const start = offsetIn(fs, range.startContainer, range.startOffset);
-        const end = offsetIn(fs, range.endContainer, range.endOffset);
+        const base = Number(fs.getAttribute("data-hl-offset") ?? 0);
+        const start = base + offsetIn(fs, range.startContainer, range.startOffset);
+        const end = base + offsetIn(fs, range.endContainer, range.endOffset);
         if (end > start) {
           const r = range.getBoundingClientRect();
           return setMenu({ x: r.left + r.width / 2, y: r.top, key: `${fs.getAttribute("data-hl-field")}:${start}:${end}`, remove: false });
