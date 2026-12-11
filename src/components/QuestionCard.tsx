@@ -481,7 +481,11 @@ function Discursive({ q, done, attempt, onSubmit }: { q: Question; done: boolean
       {show && (
         <div className="rounded border border-border bg-muted/40 p-3 text-sm">
           <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">Resposta modelo</p>
-          <p className="whitespace-pre-line">{q.explanation || "Sem resposta modelo cadastrada."}</p>
+          {q.explanation?.trim() ? (
+            <QuestionCommentContent text={q.explanation} embedded />
+          ) : (
+            <p>Sem resposta modelo cadastrada.</p>
+          )}
         </div>
       )}
       {show && !done && (

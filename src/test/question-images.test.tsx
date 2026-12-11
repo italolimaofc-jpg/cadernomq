@@ -147,3 +147,35 @@ it("renderiza tabelas do comentário só quando o painel é aberto", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Mostrar comentários" }));
   expect(await screen.findByRole("table")).toBeVisible();
 });
+
+it("formata a resposta modelo com o mesmo renderizador sem mudar a autoavaliação", () => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  const question: Question = {
+    id: "q-disc-formatada", source: "Exemplo", area: "Dermatologia", subject: "Dermatozoonoses",
+    statement: "Enunciado de exemplo.", options: [], answer: null, images: [], tags: [],
+    explanation: [
+      "**Resumo do conteúdo**", "Comece pelo **conceito central**.",
+      "**Resolução**", "- Primeiro passo.", "- Segundo passo.",
+      "**Pontos-chave**", "Observe o <u>contexto</u>.",
+      "**Atenção**", "Nota de contexto.",
+      "**Referências para estudo**", "- [Diretriz](https://example.org/diretriz)",
+    ].join("\n"),
+  };
+  const answer = vi.fn();
+  render(<QuestionCard q={question} index={1} onAnswer={answer} />);
+  expect(screen.queryByRole("heading", { name: "Resumo do conteúdo" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "Sua resposta" }), { target: { value: "Minha resposta" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ver resposta modelo" }));
+  expect(screen.getByText("Resposta modelo")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Resumo do conteúdo" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Atenção" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Referências para estudo" })).toBeVisible();
+  expect(screen.getByText("conceito central").tagName).toBe("STRONG");
+  expect(screen.getByText("contexto", { exact: true }).tagName).toBe("U");
+  expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  expect(screen.getByRole("link", { name: "Diretriz" })).toHaveAttribute("href", "https://example.org/diretriz");
+  expect(screen.queryByText(/\*\*Resumo do conteúdo\*\*/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Mostrar comentários" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Parcial" }));
+  expect(answer).toHaveBeenCalledTimes(1);
+});

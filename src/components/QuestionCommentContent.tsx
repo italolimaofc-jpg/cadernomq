@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { hasTable } from "./RichText";
 import { RichMessage } from "./RichMessage";
 
-const titles = ["Resumo do conteúdo", "Resolução", "Pontos-chave", "Atenção", "Fontes consultadas"] as const;
+const titles = ["Resumo do conteúdo", "Resolução", "Pontos-chave", "Atenção", "Fontes consultadas", "Referências para estudo"] as const;
 type Title = typeof titles[number];
 type Section = { title: Title; lines: string[] };
 
@@ -89,11 +89,11 @@ function CommentBody({ text, structured = false }: { text: string; structured?: 
   </div>;
 }
 
-export function QuestionCommentContent({ text }: { text: string }) {
+export function QuestionCommentContent({ text, embedded = false }: { text: string; embedded?: boolean }) {
   const sections = splitSections(text);
   if (!sections) return <CommentBody text={text} />;
 
-  return <div className="space-y-5 rounded-xl border border-border bg-muted/25 px-3 py-4 sm:px-5">
+  return <div className={embedded ? "space-y-5" : "space-y-5 rounded-xl border border-border bg-muted/25 px-3 py-4 sm:px-5"}>
     {sections.map(({ title, lines }) => {
       const body = lines.join("\n");
       if (!body.trim()) return <Fragment key={title}><h4 className="font-semibold text-foreground">{title}</h4></Fragment>;
