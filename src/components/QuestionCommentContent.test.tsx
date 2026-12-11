@@ -48,4 +48,16 @@ describe("QuestionCommentContent", () => {
     expect(await screen.findByRole("table")).toBeTruthy();
     expect(screen.getByRole("cell", { name: "Valor" })).toBeTruthy();
   });
+  it("renders scientific names in italics without treating multiplication as markup", () => {
+    const { container } = render(<QuestionCommentContent text={"Resumo do conteúdo\nColonização por *Staphylococcus aureus*.\n\nResolução\nA) *S. aureus* e 2 * 3 * 4."} />);
+    expect(Array.from(container.querySelectorAll("em"), (item) => item.textContent)).toEqual(["Staphylococcus aureus", "S. aureus"]);
+    expect(screen.getByText("e 2 * 3 * 4.")).toBeTruthy();
+  });
+
+  it("keeps a bold alternative phrase intact and does not bold the prose between tokens", () => {
+    const { container } = render(<QuestionCommentContent text={"**Resumo do conteúdo**\nSíntese.\n\n**Resolução**\n**A) Correta — biópsia.** A fotografia justifica **biópsia da lesão cervical visível**, ou encaminhamento.\n**B)** Incorreta."} />);
+    expect(Array.from(container.querySelectorAll("strong"), (item) => item.textContent)).toEqual(["A) Correta — biópsia.", "biópsia da lesão cervical visível", "B)"]);
+    expect(container.textContent).not.toContain("**");
+    expect(screen.getByText(/A fotografia justifica/).textContent).toContain("A fotografia justifica biópsia da lesão cervical visível, ou encaminhamento.");
+  });
 });
