@@ -146,7 +146,7 @@ export function QuestionCard({
       </header>
       <HighlightZone hl={hl} onChange={(h) => onHighlights?.(h)}>
         <div className="reading whitespace-pre-line">
-          <TextWithTables text={q.statement} hl={hl} field="s" />
+          <TextWithTables text={q.statement} hl={hl} field="s" associationColumns />
         </div>
       {q.images?.length > 0 && <QuestionImages images={q.images} questionNumber={index} presentation={q.imagePresentation} />}
       {type === "V/F" && <VFItems q={q} hl={hl} done={done} selected={selected} onSubmit={(seq) => submit(seq)} />}
