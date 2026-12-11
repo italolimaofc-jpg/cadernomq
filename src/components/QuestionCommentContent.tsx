@@ -25,13 +25,15 @@ function splitSections(text: string): Section[] | null {
 // Stored comments are text, not trusted HTML. Only these inline tokens become elements.
 function inline(text: string, depth = 0): ReactNode {
   if (depth > 3) return text;
-  const tokens = /\*\*([^*\n]+)\*\*|<u>([^<>\n]+)<\/u>|\[([^\]\n]+)\]\((https?:\/\/[^\s<>()]+)\)|(https?:\/\/[^\s<>"']+)/giu;
+  const tokens = /(?<![\\*])\*\*\*([^\s*](?:[^*\n]*[^\s*])?)\*\*\*(?!\*)|(?<![\\*])\*\*([^*\n]+)\*\*(?!\*)|(?<![\\*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?!\*)|<u>([^<>\n]+)<\/u>|\[([^\]\n]+)\]\((https?:\/\/[^\s<>()]+)\)|(https?:\/\/[^\s<>"']+)/giu;
   const out: ReactNode[] = [];
   let end = 0;
   for (const match of text.matchAll(tokens)) {
     const index = match.index ?? 0;
     out.push(text.slice(end, index));
-    const [, bold, underline, label, markdownUrl, bareUrl] = match;
+    const [, boldItalic, bold, italic, underline, label, markdownUrl, bareUrl] = match;
+    if (boldItalic) out.push(<strong key={index} className="font-semibold text-foreground"><em>{inline(boldItalic, depth + 1)}</em></strong>);
+    if (italic) out.push(<em key={index}>{inline(italic, depth + 1)}</em>);
     if (bold) out.push(<strong key={index} className="font-semibold text-foreground">{inline(bold, depth + 1)}</strong>);
     if (underline) out.push(<u key={index} className="underline-offset-4">{inline(underline, depth + 1)}</u>);
     if (markdownUrl || bareUrl) {
@@ -76,8 +78,10 @@ function CommentBody({ text, structured = false }: { text: string; structured?: 
       </ul>;
       const line = group.lines[0];
       if (!line.trim()) return null;
-      const option = /^\s*(?:\*\*)?([A-Z]\)|[IVX]+[.)])(?:\*\*)?\s+(.+)$/u.exec(line);
-      if (option) return <p key={index}><strong className="mr-1 font-semibold text-foreground">{option[1]}</strong> {inline(option[2])}</p>;
+      // Only split a plain label or a complete Markdown token around that label.
+      // A bold phrase such as **A) Correta.** must reach inline() intact.
+      const option = /^\s*(?:\*\*([A-Z]\)|[IVX]+[.)])\*\*|([A-Z]\)|[IVX]+[.)]))\s+(.+)$/u.exec(line);
+      if (option) return <p key={index}><strong className="mr-1 font-semibold text-foreground">{option[1] ?? option[2]}</strong> {inline(option[3])}</p>;
       const answer = /^(Resposta (?:mais defensável|correta)|Gabarito)\s*:\s*(.+)$/iu.exec(line);
       if (answer) return <p key={index} className="border-l-2 border-primary pl-3 font-semibold text-foreground">{inline(line)}</p>;
       return <p key={index}>{inline(line)}</p>;
