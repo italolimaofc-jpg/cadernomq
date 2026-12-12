@@ -96,6 +96,11 @@ async function load(session: Session | null): Promise<void> {
   }
 }
 
+export async function refreshFlashcards() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (started && session?.user.id && session.user.id === accountId) await load(session);
+}
+
 function start() {
   if (started) return;
   started = true;
