@@ -1,4 +1,5 @@
 {
   "apk": "/downloads/caderno-android-1.0.apk",
-  "version": "1.0"
+  "version": "1.0",
+  "versionCode": 1
 }
