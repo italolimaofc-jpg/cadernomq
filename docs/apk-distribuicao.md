@@ -1,6 +1,6 @@
 # Download público do Caderno para Android
 
-O aviso aparece apenas no navegador do Android, na entrada, em Meu Banco e no Painel. Fica oculto no app nativo, no app web instalado, no iPhone e no desktop. Com a configuração vazia, não aparece nenhum link.
+O aviso aparece apenas no navegador do Android, na entrada, em Meu Banco e no Painel. Esse aviso de instalação fica oculto no app nativo, no app web instalado, no iPhone e no desktop. Com a configuração vazia, não aparece nenhum link.
 
 ## Gerar o APK
 
@@ -14,8 +14,10 @@ O administrador deve criar os quatro segredos em **Settings → Secrets and vari
 2. Na mesma alteração, coloque o APK assinado em `public/downloads/caderno-android-<versão>.apk` e atualize `public/downloads/android.json`:
 
 ```json
-{"apk":"/downloads/caderno-android-1.0.1.apk","version":"1.0.1"}
+{"apk":"/downloads/caderno-android-1.1.apk","version":"1.1","versionCode":2}
 ```
 
 3. Publique o Caderno e verifique o download pelo navegador Android, inclusive sem login. O arquivo deve ser servido como `application/vnd.android.package-archive` ou `application/octet-stream`. Não aponte o aviso para um artefato privado ou temporário do GitHub.
-4. Para retirar a versão, volte os dois campos a `null`. Para trocar, publique o novo APK com um nome versionado e atualize a configuração. O aviso só é exibido quando o arquivo está disponível.
+4. Para retirar a versão, volte os três campos a `null`. Para trocar, publique o novo APK com um nome versionado e atualize a configuração. O aviso só é exibido quando o arquivo está disponível.
+
+Veja também [como funciona o aviso de atualização](android-download.md).
