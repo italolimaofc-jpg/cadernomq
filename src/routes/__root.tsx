@@ -1,6 +1,5 @@
 import { accountQueryKey, useAccountProfile, useAdminRole } from "@/lib/account";
 import {
-  BookOpen,
   CircleUser,
   Globe,
   GraduationCap,
@@ -117,9 +116,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/favicon.png", type: "image/png" },
+      { rel: "icon", href: "/caderno-favicon-vivo.png", type: "image/png", sizes: "48x48" },
+      { rel: "icon", href: "/caderno-favicon-vivo.svg", type: "image/svg+xml", sizes: "any" },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "apple-touch-icon", href: "/caderno-touch-vivo.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       {
         rel: "stylesheet",
@@ -202,10 +202,13 @@ function App({ queryClient }: { queryClient: QueryClient }) {
       <header className="topbar-shell">
         <nav className="topbar mx-auto max-w-7xl px-4 lg:px-6" aria-label="Navegação do Caderno">
           <Link to="/" className="caderno-wordmark">
-            <BookOpen className="size-5 shrink-0 text-primary-text" aria-hidden="true" />
-            <span>
-              Caderno<span className="text-primary-text">.</span>
-            </span>
+            <img
+              src="/caderno-wordmark-vivo.svg"
+              alt="Caderno"
+              width={219}
+              height={45}
+              className="h-auto w-[clamp(7rem,15vw,8.25rem)] shrink-0"
+            />
           </Link>
           {session && (
             <>

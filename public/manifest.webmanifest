@@ -9,8 +9,8 @@
   "background_color": "#121214",
   "theme_color": "#121214",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/caderno-app-vivo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/caderno-app-vivo-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/caderno-app-vivo-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
