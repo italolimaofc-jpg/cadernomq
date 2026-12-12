@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
-import { MAX_FLASHCARD_IMAGE_BYTES, type ImageArrow as Arrow, type ImageAnnotation } from "@/lib/flashcard-image";
+import { flashcardArrowColor, imageArrowStart, MAX_FLASHCARD_IMAGE_BYTES, type ImageArrow as Arrow, type ImageAnnotation } from "@/lib/flashcard-image";
+import { FlashcardArrowColor } from "@/components/FlashcardArrowColor";
 import { MASTERY_LABEL, type Rating as SrsRating } from "@/lib/srs";
 import type { Flashcard } from "@/lib/flashcards";
 import type { CardDraft } from "@/lib/flashcard-json";
@@ -54,33 +55,36 @@ function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, ha
 }) {
   const marker = useId().replace(/[^a-zA-Z0-9_-]/g, "_");
   const visible = !plain;
+  const colors = new Set(["#cf8fa0", "#d4d0d0"]);
+  for (const { color } of arrows) if (color && flashcardArrowColor.test(color)) colors.add(color);
   return (
     <div className="paper-card overflow-hidden">
       <div {...handlers} data-annotation-surface className={`relative select-none ${handlers ? "touch-none cursor-crosshair" : ""}`}>
         <img src={source} alt={source === example ? "Ilustração de exemplo do encéfalo" : "Imagem do flashcard"}
           draggable={false} className="block h-auto w-full select-none" />
         {visible && <>
-          {arrows.map(a => a.mask && editing && (
-            <div key={a.id} aria-hidden="true" className="pointer-events-none absolute rounded-sm border border-[#9a6671] bg-[#211c25]" style={position(a.mask)} />
-          ))}
           <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
-            <defs>{[["active", "#cf8fa0"], ["muted", "#d4d0d0"]].map(([kind, fill]) =>
-              <marker key={kind} id={`${marker}-${kind}`} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+            <defs>{[...colors].map((fill) =>
+              <marker key={fill} id={`${marker}-${fill.slice(1)}`} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
                 <path d="M0 0 7 3.5 0 7Z" fill={fill} />
               </marker>)}</defs>
-            {arrows.map(a => <line key={a.id} {...line(a.label, a.tip)} stroke={a.id === activeId ? "#cf8fa0" : "#d4d0d0"}
-              strokeWidth={a.id === activeId ? "2.5" : "1.7"} markerEnd={`url(#${marker}-${a.id === activeId ? "active" : "muted"})`} />)}
+            {arrows.map((a) => {
+              const active = a.id === activeId;
+              const color = a.color && colors.has(a.color) ? a.color : active ? "#cf8fa0" : "#d4d0d0";
+              return <line key={a.id} {...line(imageArrowStart(a), a.tip)} stroke={color}
+                strokeWidth={active ? "2.5" : "1.7"} markerEnd={`url(#${marker}-${color.slice(1)})`} />;
+            })}
             {draft?.tool === "arrow" && hasSpan(draft.start, draft.end) && <line {...line(draft.end, draft.start)}
-              stroke="#cf8fa0" strokeDasharray="5 4" strokeWidth="2.5" markerEnd={`url(#${marker}-active)`} />}
+              stroke="#cf8fa0" strokeDasharray="5 4" strokeWidth="2.5" markerEnd={`url(#${marker}-cf8fa0)`} />}
           </svg>
           {draft?.tool === "mask" && <div className="pointer-events-none absolute border border-dashed border-[#d39aa9] bg-[#542c40]/70" style={position(rectangle(draft.start, draft.end))} />}
           {arrows.map((a, index) => {
             const open = revealed.includes(a.id);
             const lit = activeId === a.id;
             const shown = editing ? a.answer || `Seta ${index + 1}` : open ? a.answer : "?";
-            const mask = !editing && a.mask;
+            const mask = a.mask;
             const style = mask ? position(mask) : { left: percent(a.label.x), top: percent(a.label.y), transform: `translate(-${percent(a.label.x)}, -${percent(a.label.y)})` };
-            const classes = `absolute z-10 ${labelStyle} ${mask ? "!min-h-0 !min-w-0 !max-w-none !max-h-none !px-0.5" : ""} ${lit ? "chip-active" : mask && !open ? "!border-[#9a6671] !bg-[#211c25] text-white" : "border-border bg-card text-foreground"}`;
+            const classes = `absolute z-10 ${labelStyle} ${mask ? "!min-h-0 !min-w-0 !max-w-none !max-h-none !px-0.5 !py-0 !leading-tight [scrollbar-width:none]" : ""} ${lit ? "chip-active" : mask && !open ? "!border-[#9a6671] !bg-[#211c25] text-white" : "border-border bg-card text-foreground"}`;
             return editing
               ? <span key={a.id} className={`pointer-events-none ${classes}`} style={style}>{shown}</span>
               : <button key={a.id} type="button" className={classes} style={style} aria-pressed={open}
@@ -123,9 +127,9 @@ export function ImageFlashcardPreview({ onSave, saving }: {
 
   async function save() {
     try {
-      const cards = arrows.map(({ tip, label, answer, mask }, index) => ({
+      const cards = arrows.map(({ id: _id, answer, ...annotation }, index) => ({
         front: `Seta ${index + 1}`, back: answer.trim(), area: "", subject: "", tags: [],
-        difficulty: null, annotation: { tip, label, ...(mask ? { mask } : {}) },
+        difficulty: null, annotation,
       }));
       let image: string;
       if (source === example) {
@@ -269,6 +273,7 @@ export function ImageFlashcardPreview({ onSave, saving }: {
           <label className="grid gap-1 text-sm text-muted-foreground">Resposta da seta {arrows.indexOf(active) + 1}
             <input className="field" value={active.answer} onChange={e => patch(active.id, { answer: e.target.value })} placeholder="O que deve aparecer ao revelar?" />
           </label>
+          <FlashcardArrowColor key={active.id} initialColor={active.color} onChange={(color) => patch(active.id, { color })} />
           <div className="mt-2 flex flex-wrap gap-2">
             {active.mask && <button type="button" className={control} onClick={() => patch(active.id, { mask: undefined })}>Remover máscara</button>}
             <button type="button" className={control} onClick={() => {

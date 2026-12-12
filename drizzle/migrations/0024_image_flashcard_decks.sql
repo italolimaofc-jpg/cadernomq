@@ -10,6 +10,9 @@ RETURNS boolean LANGUAGE sql IMMUTABLE STRICT SET search_path = '' AS $$
     jsonb_typeof(annotation) = 'object'
     AND jsonb_path_match(annotation, 'strict $.tip.x >= 0 && $.tip.x <= 1 && $.tip.y >= 0 && $.tip.y <= 1', '{}', true)
     AND jsonb_path_match(annotation, 'strict $.label.x >= 0 && $.label.x <= 1 && $.label.y >= 0 && $.label.y <= 1', '{}', true)
+    AND (NOT (annotation ? 'color') OR (
+      jsonb_typeof(annotation->'color') = 'string' AND annotation->>'color' ~ '^#[0-9A-Fa-f]{6}$'
+    ))
     AND (
       NOT (annotation ? 'mask') OR (
         jsonb_path_match(annotation, 'strict $.mask.x >= 0 && $.mask.y >= 0 && $.mask.width > 0 && $.mask.height > 0', '{}', true)

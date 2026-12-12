@@ -11,7 +11,7 @@ const reader = "10000000-0000-4000-8000-000000000002";
 const source = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1kAAAAASUVORK5CYII=";
 const drafts = ["Tálamo", "Córtex", "Cerebelo", "Tronco"].map((back, index) => ({
   front: `Seta ${index + 1}`, back, area: "Anatomia", subject: "Encéfalo", tags: ["neuro"], difficulty: null,
-  annotation: { tip: { x: .5, y: .5 }, label: { x: index / 4, y: .2 },
+  annotation: { tip: { x: .5, y: .5 }, label: { x: index / 4, y: .2 }, ...(index === 3 ? { color: "#efb863" } : {}),
     mask: { x: index / 4, y: .1, width: .2, height: .1 } },
 }));
 const migrations = new URL("../../drizzle/migrations/", import.meta.url);
@@ -146,6 +146,8 @@ it("mantém baralhos anteriores e desfaz a criação se uma coordenada for invá
     expect(await studyCards(await fork(legacyDeck))).toMatchObject([{ front: "Frente", back: "Verso", image: source }]);
     const invalid = { ...drafts[0]!, annotation: { tip: { x: 2, y: 0 }, label: { x: 0, y: 0 } } };
     await expect(createDeck("Inválido", source, [invalid])).rejects.toThrow("flashcard_annotation_shape");
+    const invalidColor = { ...drafts[0]!, annotation: { ...drafts[0]!.annotation, color: "url(#invalida)" } };
+    await expect(createDeck("Inválido", source, [invalidColor])).rejects.toThrow("flashcard_annotation_shape");
     expect((await db.query("SELECT id FROM public.flashcard_decks WHERE name = 'Inválido'")).rows).toEqual([]);
   });
 });

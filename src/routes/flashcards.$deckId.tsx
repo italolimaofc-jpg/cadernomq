@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { MASTERY_LABEL, isDue } from "@/lib/srs";
 import { FlashcardEditor } from "@/components/FlashcardEditor";
+import { FlashcardArrowColor } from "@/components/FlashcardArrowColor";
 import { DeckImporter } from "@/components/DeckImporter";
 import { downloadDeckJson } from "@/lib/flashcard-json";
 
@@ -142,15 +143,19 @@ function DeckPage() {
         {filtered.map((c) => (
           <li key={c.id} className="min-w-0 py-3">
             {editingCard === c.id ? (
-              c.image_annotation ? <form className="space-y-2" onSubmit={(event) => {
+              c.image_annotation ? <form key={c.id} className="space-y-2" onSubmit={(event) => {
                 event.preventDefault();
-                const back = String(new FormData(event.currentTarget).get("answer") ?? "").trim();
-                if (!back) return;
-                void updateCard(c.id, { back }).then(() => { toast.success("Cartão salvo"); setEditingCard(null); }, (error) => toast.error(error.message));
+                const form = new FormData(event.currentTarget);
+                const back = String(form.get("answer") ?? "").trim();
+                const color = String(form.get("arrowColor") ?? "") || undefined;
+                if (!back || !c.image_annotation) return;
+                void updateCard(c.id, { back, image_annotation: { ...c.image_annotation, color } })
+                  .then(() => { toast.success("Cartão salvo"); setEditingCard(null); }, (error) => toast.error(error.message));
               }}>
                 <label className="block space-y-1">Resposta da seta
                   <input className="field" name="answer" required defaultValue={c.back} />
                 </label>
+                <FlashcardArrowColor initialColor={c.image_annotation.color} name="arrowColor" />
                 <button type="submit" className="chip">Salvar</button>{" "}
                 <button type="button" className="chip" onClick={() => setEditingCard(null)}>Cancelar</button>
               </form> : <FlashcardEditor

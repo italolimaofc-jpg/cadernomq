@@ -179,7 +179,7 @@ export function useFlashcards() {
     set({ cards: [...state.cards, ...((data ?? []) as Flashcard[])] });
   }, []);
 
-  const updateCard = useCallback(async (id: string, values: Partial<Pick<Flashcard, "front" | "back" | "area" | "subject" | "tags" | "difficulty" | "image" | "image_side">>) => {
+  const updateCard = useCallback(async (id: string, values: Partial<Pick<Flashcard, "front" | "back" | "area" | "subject" | "tags" | "difficulty" | "image" | "image_side" | "image_annotation">>) => {
     const { error } = await supabase.from("flashcards").update(values).eq("id", id);
     if (error) throw new Error("Não foi possível salvar o cartão.");
     set({ cards: state.cards.map((c) => (c.id === id ? { ...c, ...values } : c)) });
