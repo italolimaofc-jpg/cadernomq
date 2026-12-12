@@ -62,21 +62,31 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
 
   return (
     <div className="space-y-3">
-      <div className="paper-card p-4">
-        <div className="flex items-center gap-3">
+      <div className="paper-card study-progress-spotlight p-4 sm:p-5">
+        <div className="flex items-center gap-3.5">
           <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-wine font-display text-xl text-primary-foreground">
             {name[0]?.toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{name}</p>
-            <p className="truncate text-xs text-muted-foreground">Hoje <b className="text-foreground">{pts(t)}</b> · Total <b className="text-foreground">{total}</b> · Melhor <b className="text-foreground">{best}</b></p>
+            <p className="text-xs font-medium text-primary-text">Progresso de estudo</p>
+            <p className="truncate font-display text-xl font-semibold leading-tight">{name}</p>
+            <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground">
+              <span>Hoje <b className="text-foreground">{pts(t)}</b></span>
+              <span>Total <b className="text-foreground">{total}</b></span>
+              <span>Melhor <b className="text-foreground">{best}</b></span>
+            </p>
           </div>
-          <button aria-label="Configurar metas" onClick={() => setEdit(!edit)} className="shrink-0 p-2 text-muted-foreground hover:text-foreground"><Settings2 className="h-4 w-4" /></button>
+          <button type="button" aria-label="Configurar metas" aria-expanded={edit} onClick={() => setEdit(!edit)}
+            className="grid size-11 shrink-0 place-items-center rounded-md border border-border bg-card text-muted-foreground hover:border-ring hover:text-foreground">
+            <Settings2 aria-hidden="true" className="size-4" />
+          </button>
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-3">
+        <div className="mt-4 grid grid-cols-3 gap-x-2 border-t border-border pt-3 sm:gap-x-4">
           {goals.map(([l, v, m]) => (
             <div key={l} className="min-w-0">
-              <div className="flex justify-between gap-1 text-[11px] text-muted-foreground"><span className="truncate">{l}</span><span>{v}/{m}</span></div>
+              <div className="grid min-h-9 content-end gap-0.5 text-xs text-muted-foreground sm:flex sm:min-h-0 sm:flex-wrap sm:justify-between sm:gap-x-2">
+                <span className="[overflow-wrap:anywhere]">{l}</span><span className="tabular-nums text-foreground">{v}/{m}</span>
+              </div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, m ? (v / m) * 100 : 0)}%` }} /></div>
             </div>
           ))}

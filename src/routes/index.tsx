@@ -281,9 +281,10 @@ function Index() {
         <>
           <section
             aria-label="Filtrar questões"
-            className="grid min-w-0 gap-2 border-b border-border pb-3"
+            className="grid min-w-0 gap-3 rounded-xl border border-border bg-card p-3 sm:p-4"
           >
-            <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:max-w-xl">
+            <h2 className="font-display text-lg font-semibold leading-tight">Filtros</h2>
+            <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:max-w-xl sm:gap-3">
               <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
                 Área
                 <select
@@ -322,7 +323,7 @@ function Index() {
                 ))}
                 <button
                   type="button"
-                  className="quiet-action ps-0 underline underline-offset-4"
+                  className="quiet-action border border-transparent px-2.5 hover:border-border"
                   onClick={clearFilters}
                 >
                   Limpar filtros
@@ -330,13 +331,13 @@ function Index() {
               </div>
             )}
             <details className="group">
-              <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
-                <SlidersHorizontal className="size-4" aria-hidden="true" /> Mais filtros
+              <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-md border border-border bg-background px-3 text-sm font-medium hover:border-ring hover:bg-accent [&::-webkit-details-marker]:hidden">
+                <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden="true" /> Mais filtros
                 {types.length + Number(status !== "Todas") > 0 &&
                   ` (${types.length + Number(status !== "Todas")})`}
                 <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
               </summary>
-              <div className="grid min-w-0 grid-cols-2 items-end gap-2 border-t border-border pt-3 sm:max-w-xl">
+              <div className="mt-3 grid min-w-0 grid-cols-2 items-end gap-2 border-t border-border pt-3 sm:max-w-xl sm:gap-3">
                 <FacetPicker
                   label="Tipo"
                   options={QTYPES}

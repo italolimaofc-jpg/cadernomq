@@ -288,7 +288,7 @@ function QuestionComment({ text }: { text: string }) {
         {open ? "Ocultar comentários" : "Mostrar comentários"}
         <ChevronDown aria-hidden="true" className={cn("opacity-80", open && "rotate-180")} />
       </Button>
-      <div id={contentId} hidden={!open} className="mt-1 min-w-0 text-muted-foreground">
+      <div id={contentId} hidden={!open} className="study-comment-enter mt-1 min-w-0 text-muted-foreground">
         {open && <QuestionCommentContent text={text} />}
       </div>
     </div>
