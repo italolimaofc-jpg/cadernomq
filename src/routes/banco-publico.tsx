@@ -359,7 +359,7 @@ function BancoPublico() {
               Adicionar questão
             </Button>
           )}
-          {isAdmin && <DuplicateChecker onDone={() => setRound((r) => r + 1)} />}
+          {isAdmin && <DuplicateChecker onDone={() => { void bank.retry(); setRound((r) => r + 1); }} />}
           {done > 0 && (
             <button
               type="button"

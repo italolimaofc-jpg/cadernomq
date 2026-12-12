@@ -239,8 +239,10 @@ export function useStore(loadBank = true) {
     const images = incoming.images?.length ? await Promise.all(fields.images.map(resolveImage)) : fields.images;
     if (auth.accountVersion !== accountVersion) throw Error("A conta mudou durante a importação.");
     const patch = { ...fields, images, banca: instituicao };
-    const { data, error } = await supabase.from("questions").update(patch).eq("user_id", userId)
-      .eq("id", current.id).eq("statement", current.statement).eq("options", JSON.stringify(current.options)).select("id").maybeSingle();
+    const request = supabase.from("questions").update(patch).eq("user_id", userId)
+      .eq("id", current.id).eq("statement", current.statement).eq("options", JSON.stringify(current.options));
+    const guarded = current.answer === null ? request.is("answer", null) : request.eq("answer", current.answer);
+    const { data, error } = await guarded.select("id").maybeSingle();
     if (error || data?.id !== current.id) throw Error("Não foi possível confirmar a substituição no Meu Banco.");
     if (auth.accountVersion !== accountVersion) return;
     set({ questions: state.questions.map((q) => q.id === current.id ? { ...q, ...patch } : q),
