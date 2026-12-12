@@ -31,6 +31,7 @@ export function QuestionCard({
   publicMetadata,
   publicActions,
   notebookAction,
+  layout = "default",
 }: {
   q: Question;
   index: number;
@@ -50,6 +51,7 @@ export function QuestionCard({
   publicMetadata?: ReactNode;
   publicActions?: ReactNode;
   notebookAction?: ReactNode;
+  layout?: "default" | "study";
 }) {
   const hl = highlights ?? [];
   const [card, setCard] = useState(false);
@@ -83,6 +85,35 @@ export function QuestionCard({
     void nativeFeedback(result === "acertou" ? "success" : result === "parcial" ? "warning" : "error");
   };
   const g = done ? grade(q, selected) : null;
+  const studyLayout = layout === "study";
+  const subject = q.subject?.trim() || q.area;
+  const headerActions = ((hl.length > 0 && onHighlights) || onEdit || notebookAction) && (
+    <div className={cn("ml-auto flex", studyLayout && "shrink-0 self-start")}>
+      {notebookAction}
+      {hl.length > 0 && onHighlights && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Limpar marcações"
+          title="Limpar marcações"
+          onClick={() => onHighlights([])}
+        >
+          <Eraser />
+        </Button>
+      )}
+      {onEdit && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Editar questão"
+          title="Editar questão"
+          onClick={onEdit}
+        >
+          <Pencil />
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     <article
@@ -90,8 +121,26 @@ export function QuestionCard({
       className={cn(
         "paper-card min-w-0 p-4 sm:p-6",
         publicMetadata !== undefined && "public-question",
+        studyLayout && "question-study-layout",
       )}
     >
+      {studyLayout ? (
+        <header className="question-study-header">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="question-study-number" aria-label={`Questão ${index}`}>
+              {String(index).padStart(2, "0")}
+            </span>
+            <p className="question-study-subject min-w-0 flex-1 self-center">{subject}</p>
+            {headerActions}
+          </div>
+          <div className="question-study-meta mt-2">
+            {q.area && q.area !== subject && <span>{q.area}</span>}
+            <span>{type}</span>
+            {q.difficulty && <span>{q.difficulty}</span>}
+            {publicMetadata}
+          </div>
+        </header>
+      ) : (
       <header className={cn("mb-4", publicMetadata !== undefined && "question-header")}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-1 font-display text-xl tabular-nums" aria-label={`Questão ${index}`}>
@@ -114,38 +163,13 @@ export function QuestionCard({
               {q.difficulty}
             </span>
           )}
-          {((hl.length > 0 && onHighlights) || onEdit || notebookAction) && (
-            <div className="ml-auto flex">
-              {notebookAction}
-              {hl.length > 0 && onHighlights && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Limpar marcações"
-                  title="Limpar marcações"
-                  onClick={() => onHighlights([])}
-                >
-                  <Eraser />
-                </Button>
-              )}
-              {onEdit && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Editar questão"
-                  title="Editar questão"
-                  onClick={onEdit}
-                >
-                  <Pencil />
-                </Button>
-              )}
-            </div>
-          )}
+          {headerActions}
         </div>
         {publicMetadata && <div className="mt-2">{publicMetadata}</div>}
       </header>
+      )}
       <HighlightZone hl={hl} onChange={(h) => onHighlights?.(h)}>
-        <div className="reading whitespace-pre-line">
+        <div className={cn("reading whitespace-pre-line", studyLayout && "question-study-statement")}>
           <TextWithTables text={q.statement} hl={hl} field="s" associationColumns />
         </div>
       {q.images?.length > 0 && <QuestionImages images={q.images} questionNumber={index} presentation={q.imagePresentation} />}
@@ -164,6 +188,7 @@ export function QuestionCard({
                 }}
                 className={cn(
                   "option",
+                  studyLayout && "question-study-option",
                   done && right && "option-right",
                   done && picked && !right && "option-wrong",
                 )}
@@ -181,11 +206,13 @@ export function QuestionCard({
       </HighlightZone>
       {type === "Discursivas" && <Discursive q={q} done={done} attempt={fresh ? undefined : attempt} onSubmit={(r, text) => submit(r, text)} />}
       {done && (
-        <div className="mt-5 border-t border-border pt-4">
+        <div className={cn("mt-5", studyLayout ? "question-study-result" : "border-t border-border pt-4")}>
+          {studyLayout && <p className="mb-1 text-xs font-medium text-muted-foreground">Resultado</p>}
           <p
             role="status"
             className={cn(
               "flex items-center gap-2 font-semibold",
+              studyLayout && "flex-wrap",
               g?.result === "acertou"
                 ? "text-success"
                 : g?.result === "parcial"
@@ -201,6 +228,9 @@ export function QuestionCard({
             {type === "Discursivas" && g ? `Autoavaliação: ${RESULT_LABEL[g.result]}`
               : type === "V/F" && g ? `${g.hits} de ${g.total} afirmações corretas${g.correct ? " — você acertou!" : ""}`
               : g?.correct ? "Você acertou!" : `Resposta correta: ${q.answer ?? "não informada"}`}
+            {studyLayout && g?.correct && (type === "Fechadas" || type === "Certo ou Errado") && q.answer && (
+              <span className="text-xs font-medium text-muted-foreground">Gabarito: {q.answer}</span>
+            )}
           </p>
           {type !== "Discursivas" && q.explanation?.trim() && (
             <QuestionComment key={q.id} text={q.explanation} />
@@ -219,7 +249,7 @@ export function QuestionCard({
       {onTags && <TagEditor tags={tags ?? []} onTags={onTags} />}
       {onNote && <NoteBox note={note ?? ""} onNote={onNote} />}
       {publicActions}
-      <div className="mt-4 flex flex-wrap items-center gap-1 border-t border-border pt-2">
+      <div className={cn("mt-4 flex flex-wrap items-center gap-1 border-t border-border pt-2", studyLayout && "question-study-tools")}>
         {!card && (
           <button className="quiet-action" onClick={() => setCard(true)}>
             <Layers className="size-[18px]" aria-hidden="true" />

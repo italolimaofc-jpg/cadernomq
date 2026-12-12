@@ -371,3 +371,16 @@
   .study-notebook-enter { animation: study-content-enter .17s ease-out; }
 }
 @keyframes study-content-enter { from { opacity: .82; } to { opacity: 1; } }
+
+/* Scoped to the public-bank study layout; other question-card consumers keep their layout. */
+.question-study-header { margin-bottom: 1.125rem; padding-bottom: .85rem; border-bottom: 1px solid var(--border); }
+.question-study-number { display: grid; min-inline-size: 2.1rem; min-block-size: 2.1rem; place-items: center; flex: none; padding-inline: .35rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--accent); color: var(--primary-text); font: 600 .95rem var(--font-display); font-variant-numeric: tabular-nums; }
+.question-study-subject { color: var(--foreground); font: 600 clamp(1rem, .93rem + .4vw, 1.3rem)/1.25 var(--font-display); overflow-wrap: anywhere; }
+.question-study-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .45rem; font-size: .75rem; line-height: 1.4; color: var(--muted-foreground); }
+.question-study-meta > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.question-study-meta > span + span::before { content: "·"; margin-inline-end: .45rem; opacity: .65; }
+.question-study-layout .question-study-statement { line-height: 1.65; }
+.question-study-layout .question-study-option { gap: .7rem; min-height: 44px; padding: .65rem .7rem; }
+.question-study-layout .question-study-option .option-letter { min-inline-size: 1.85rem; border-color: color-mix(in oklab, currentColor 45%, var(--border)); }
+.question-study-result { min-width: 0; padding: .85rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); }
+.question-study-tools .quiet-action { padding-inline: .4rem; font-size: .8125rem; }
