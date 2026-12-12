@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useFlashcards } from "@/lib/flashcards";
 import { FlashcardEditor } from "@/components/FlashcardEditor";
@@ -24,7 +24,7 @@ const ImageFlashcardPreview = lazy(() => import("@/components/ImageFlashcardPrev
 const BLANK: CardDraft = { front: "", back: "", area: "", subject: "", tags: [], difficulty: null };
 
 function NovoBaralho() {
-  const { createDeck, addCards } = useFlashcards();
+  const { createDeck, createImageDeck, addCards } = useFlashcards();
   const navigate = useNavigate();
   const [imagePreview, setImagePreview] = useState(false);
   const [name, setName] = useState("");
@@ -35,6 +35,21 @@ function NovoBaralho() {
   const [count, setCount] = useState(0);
   const [saving, setSaving] = useState(false);
   const [key, setKey] = useState(0);
+  const savingImage = useRef(false);
+
+  async function saveImage(source: string, cards: CardDraft[]) {
+    if (savingImage.current) return;
+    savingImage.current = true;
+    setSaving(true);
+    try {
+      const id = await createImageDeck({ name, description, area, subject }, source, cards);
+      toast.success("Baralho salvo");
+      await navigate({ to: "/flashcards/$deckId", params: { deckId: id } });
+    } finally {
+      savingImage.current = false;
+      setSaving(false);
+    }
+  }
 
   async function ensureDeck() {
     if (deckId) return deckId;
@@ -64,12 +79,11 @@ function NovoBaralho() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="study-title">Criar flashcards</h1>
-      <button type="button" className="chip min-h-11" aria-expanded={imagePreview}
+      {!deckId && <button type="button" className="chip min-h-11" aria-expanded={imagePreview} disabled={saving}
         onClick={() => setImagePreview(value => !value)}>
-        {imagePreview ? "Voltar ao flashcard de texto" : "Testar flashcard por imagem"}
-      </button>
-      {imagePreview && <Suspense fallback={<p role="status">Carregando a prévia…</p>}><ImageFlashcardPreview /></Suspense>}
-      <div hidden={imagePreview} className="space-y-6">
+        {imagePreview ? "Voltar ao flashcard de texto" : "Criar flashcard por imagem"}
+      </button>}
+      <div className="space-y-6">
         <div className="space-y-4 border-t border-border pt-4">
           <h2 className="study-section-title">Baralho</h2>
           <label className="block">
@@ -93,7 +107,10 @@ function NovoBaralho() {
           {deckId && <p className="text-sm text-muted-foreground">Baralho criado — {count} cartão(ões) salvo(s). Continue adicionando ou conclua.</p>}
         </div>
 
-        <div className="space-y-4 border-t border-border pt-4">
+        {imagePreview && <Suspense fallback={<p role="status">Carregando…</p>}>
+          <ImageFlashcardPreview onSave={saveImage} saving={saving} />
+        </Suspense>}
+        <div hidden={imagePreview} className="space-y-4 border-t border-border pt-4">
           <h2 className="study-section-title">Novo cartão</h2>
           <FlashcardEditor
             key={key}

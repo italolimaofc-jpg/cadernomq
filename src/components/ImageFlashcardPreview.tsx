@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { MAX_FLASHCARD_IMAGE_BYTES, type ImageArrow as Arrow, type ImageAnnotation } from "@/lib/flashcard-image";
+import { MASTERY_LABEL, type Rating as SrsRating } from "@/lib/srs";
+import type { Flashcard } from "@/lib/flashcards";
+import type { CardDraft } from "@/lib/flashcard-json";
 
-type Point = { x: number; y: number };
-type Mask = { x: number; y: number; width: number; height: number };
-type Arrow = { id: string; tip: Point; label: Point; answer: string; mask?: Mask | undefined };
+type Point = ImageAnnotation["tip"];
+type Mask = NonNullable<ImageAnnotation["mask"]>;
 type Draft = { tool: "arrow" | "mask"; pointerId: number; start: Point; end: Point };
 type Rating = "Não sei" | "Dificuldade" | "Sei";
 
@@ -14,6 +17,7 @@ const ratingStyle: Record<Rating, string> = {
   "Dificuldade": "border-warning bg-warning-soft text-warning",
   "Sei": "border-success bg-success-soft text-success",
 };
+const srsRating: Record<Rating, SrsRating> = { "Não sei": "nao_sei", Dificuldade: "dificil", Sei: "sei" };
 
 const sampleSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480">
 <rect width="720" height="480" fill="#19191e"/>
@@ -40,7 +44,7 @@ const rectangle = (a: Point, b: Point): Mask => ({ x: Math.min(a.x, b.x), y: Mat
 const hasSpan = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) >= .018;
 const line = (a: Point, b: Point) => ({ x1: percent(a.x), y1: percent(a.y), x2: percent(b.x), y2: percent(b.y) });
 const position = (m: Mask) => ({ left: percent(m.x), top: percent(m.y), width: percent(m.width), height: percent(m.height) });
-const isSafeLocalFile = (file: File) => /^(image\/(png|jpeg|webp))$/.test(file.type) && file.size <= 10 * 1024 * 1024;
+const isSafeLocalFile = (file: File) => /^(image\/(png|jpeg|webp))$/.test(file.type) && file.size <= MAX_FLASHCARD_IMAGE_BYTES;
 
 function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, handlers, draft, onReveal }: {
   source: string; arrows: Arrow[]; revealed: string[]; activeId?: string | undefined; plain: boolean; editing: boolean;
@@ -56,7 +60,7 @@ function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, ha
         <img src={source} alt={source === example ? "Ilustração de exemplo do encéfalo" : "Imagem do flashcard"}
           draggable={false} className="block h-auto w-full select-none" />
         {visible && <>
-          {arrows.map(a => a.mask && (editing || !revealed.includes(a.id)) && (
+          {arrows.map(a => a.mask && editing && (
             <div key={a.id} aria-hidden="true" className="pointer-events-none absolute rounded-sm border border-[#9a6671] bg-[#211c25]" style={position(a.mask)} />
           ))}
           <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
@@ -74,8 +78,9 @@ function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, ha
             const open = revealed.includes(a.id);
             const lit = activeId === a.id;
             const shown = editing ? a.answer || `Seta ${index + 1}` : open ? a.answer : "?";
-            const style = { left: percent(a.label.x), top: percent(a.label.y), transform: `translate(-${percent(a.label.x)}, -${percent(a.label.y)})` };
-            const classes = `absolute z-10 ${labelStyle} ${lit ? "chip-active" : "border-border bg-card text-foreground"}`;
+            const mask = !editing && a.mask;
+            const style = mask ? position(mask) : { left: percent(a.label.x), top: percent(a.label.y), transform: `translate(-${percent(a.label.x)}, -${percent(a.label.y)})` };
+            const classes = `absolute z-10 ${labelStyle} ${mask ? "!min-h-0 !min-w-0 !max-w-none !max-h-none !px-0.5" : ""} ${lit ? "chip-active" : mask && !open ? "!border-[#9a6671] !bg-[#211c25] text-white" : "border-border bg-card text-foreground"}`;
             return editing
               ? <span key={a.id} className={`pointer-events-none ${classes}`} style={style}>{shown}</span>
               : <button key={a.id} type="button" className={classes} style={style} aria-pressed={open}
@@ -88,43 +93,59 @@ function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, ha
   );
 }
 
-export function ImageFlashcardPreview() {
+export function ImageFlashcardPreview({ onSave, saving }: {
+  onSave: (source: string, cards: CardDraft[]) => Promise<void>;
+  saving: boolean;
+}) {
   const [source, setSource] = useState(example);
   const [arrows, setArrows] = useState<Arrow[]>(sample);
   const [selected, setSelected] = useState(sample[0].id);
   const [mode, setMode] = useState<"edit" | "study" | "explore">("edit");
   const [tool, setTool] = useState<"arrow" | "mask">("arrow");
-  const [plain, setPlain] = useState(false);
-  const [revealed, setRevealed] = useState<string[]>([]);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [ratings, setRatings] = useState<Record<string, Rating>>({});
   const [notice, setNotice] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const inProgress = useRef<Draft | null>(null);
   const uploadGeneration = useRef(0);
   const nextId = useRef(0);
-  const loaded = useRef<string | null>(null);
 
   useEffect(() => () => {
     uploadGeneration.current += 1;
-    if (loaded.current) URL.revokeObjectURL(loaded.current);
   }, []);
 
   const valid = arrows.length > 0 && arrows.every(arrow => arrow.answer.trim());
-  const active = arrows.find(a => a.id === (mode === "edit" ? selected : chosen));
-  const ratedCount = Object.keys(ratings).length;
-  const resetAppearance = () => { setPlain(false); setRevealed([]); setChosen(null); };
+  const active = arrows.find(a => a.id === selected);
   const patch = (id: string, change: Partial<Arrow>) => setArrows(list => list.map(a => a.id === id ? { ...a, ...change } : a));
-  const reveal = (id: string) => {
-    setChosen(id);
-    setRevealed(list => list.includes(id) ? list : [...list, id]);
-  };
 
   function start(mode: "edit" | "study" | "explore") {
-    resetAppearance();
     setMode(mode);
     setNotice("");
-    if (mode === "study") setRatings({});
+  }
+
+  async function save() {
+    try {
+      const cards = arrows.map(({ tip, label, answer, mask }, index) => ({
+        front: `Seta ${index + 1}`, back: answer.trim(), area: "", subject: "", tags: [],
+        difficulty: null, annotation: { tip, label, ...(mask ? { mask } : {}) },
+      }));
+      let image: string;
+      if (source === example) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 720;
+        canvas.height = 480;
+        const original = new Image();
+        original.src = example;
+        await original.decode();
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Não foi possível preparar a imagem de exemplo.");
+        context.drawImage(original, 0, 0, canvas.width, canvas.height);
+        image = canvas.toDataURL("image/png");
+      } else {
+        image = source;
+      }
+      await onSave(image, cards);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Não foi possível salvar.");
+    }
   }
 
   async function useFile(file?: File) {
@@ -134,26 +155,27 @@ export function ImageFlashcardPreview() {
       return;
     }
     const id = ++uploadGeneration.current;
-    const url = URL.createObjectURL(file);
     try {
+      const url = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
       const img = new Image();
       img.src = url;
       await img.decode();
       if (!img.naturalWidth || !img.naturalHeight) throw new Error();
-      if (uploadGeneration.current !== id) { URL.revokeObjectURL(url); return; }
-      if (loaded.current) URL.revokeObjectURL(loaded.current);
-      loaded.current = url;
+      if (uploadGeneration.current !== id) return;
       setSource(url); setArrows([]); setSelected(""); setTool("arrow"); start("edit");
       setNotice("Imagem pronta. Arraste da estrutura até a posição do quadrado.");
     } catch {
-      URL.revokeObjectURL(url);
       if (uploadGeneration.current === id) setNotice("Não foi possível abrir essa imagem.");
     }
   }
 
   function resetExample() {
     uploadGeneration.current += 1;
-    if (loaded.current) { URL.revokeObjectURL(loaded.current); loaded.current = null; }
     setSource(example); setArrows(sample); setSelected(sample[0].id); setTool("arrow"); start("edit");
   }
 
@@ -203,12 +225,6 @@ export function ImageFlashcardPreview() {
     onPointerCancel: commit,
   } : undefined;
 
-  function grade(rating: Rating) {
-    if (mode !== "study" || plain || !active || !revealed.includes(active.id)) return;
-    const id = active.id;
-    setRatings(prev => prev[id] ? prev : { ...prev, [id]: rating });
-  }
-
   const pill = (pressed: boolean) => pressed ? primary : control;
 
   return (
@@ -218,8 +234,10 @@ export function ImageFlashcardPreview() {
           {mode !== "edit" && <button type="button" className="study-back-link mb-2" onClick={() => start("edit")}>← Voltar ao editor</button>}
           <h2 id="image-flashcard-preview" className="study-title">Flashcard por imagem</h2>
         </div>
-        <span className="text-xs text-muted-foreground">Prévia local</span>
+        {mode !== "edit" && <span className="text-xs text-muted-foreground">Prévia local</span>}
       </header>
+      {mode !== "edit" && <FlashcardImageSession key={mode} source={source} arrows={arrows}
+        eligibleIds={mode === "study" ? arrows.map((a) => a.id) : []} preview={mode} />}
       {mode === "edit" ? <div className="flex flex-wrap gap-2">
         <label className={`${control} inline-flex cursor-pointer items-center focus-within:outline-2 focus-within:outline-ring`}>
           Escolher imagem
@@ -227,17 +245,7 @@ export function ImageFlashcardPreview() {
             onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void useFile(file); }} />
         </label>
         <button type="button" className={control} onClick={resetExample}>Usar exemplo</button>
-      </div> : mode === "explore" ? <p className="text-sm text-muted-foreground">Explorar sem avaliação</p> : (
-        <div>
-          <div role="status" className="flex flex-wrap justify-between gap-1 text-sm tabular-nums text-muted-foreground">
-            <span>{ratedCount} de {arrows.length} avaliadas</span>
-            <span>{Object.values(ratings).filter(r => r === "Sei").length} sei</span>
-          </div>
-          <div className="progress-track mt-1" aria-hidden="true">
-            <div className="progress-fill" style={{ width: percent(ratedCount / Math.max(arrows.length, 1)) }} />
-          </div>
-        </div>
-      )}
+      </div> : null}
 
       <>
         {mode === "edit" && <>
@@ -247,9 +255,9 @@ export function ImageFlashcardPreview() {
           </div>
           <p className="text-sm text-muted-foreground">{tool === "arrow"
             ? "Arraste da estrutura até onde quer colocar o quadrado." : "Arraste sobre a área da imagem que quer cobrir para esta seta."}</p>
+          <FlashcardImage source={source} arrows={arrows} activeId={active?.id}
+            revealed={[]} plain={false} editing draft={draft} handlers={handlers} onReveal={() => {}} />
         </>}
-        <FlashcardImage source={source} arrows={arrows} activeId={active?.id}
-          revealed={revealed} plain={plain} editing={mode === "edit"} draft={draft} handlers={handlers} onReveal={reveal} />
       </>
 
       {mode === "edit" ? <>
@@ -271,32 +279,113 @@ export function ImageFlashcardPreview() {
         </div>}
         <p className="text-sm text-muted-foreground">{arrows.length} {arrows.length === 1 ? "flashcard" : "flashcards"} nesta imagem.</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={primary} disabled={!valid} onClick={() => start("study")}>Testar revisão</button>
+          <button type="button" className={primary} disabled={!valid || saving} onClick={() => void save()}>{saving ? "Salvando…" : "Salvar baralho por imagem"}</button>
+          <button type="button" className={control} disabled={!valid} onClick={() => start("study")}>Testar revisão</button>
           <button type="button" className={control} disabled={!valid} onClick={() => start("explore")}>Explorar imagem</button>
         </div>
-      </> : <>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={control} aria-pressed={plain} onClick={() => setPlain(value => !value)}>{plain ? "Mostrar setas" : "Só imagem"}</button>
-          {!plain && <button type="button" className={control} disabled={!revealed.length} onClick={() => setRevealed([])}>Fechar todas</button>}
-        </div>
-        {!plain && mode === "study" && (
-          <>
-            {active && revealed.includes(active.id) ? (
-              ratings[active.id] ? <p className="text-sm text-muted-foreground">
-                Seta {arrows.indexOf(active) + 1} avaliada: <strong>{ratings[active.id]}</strong>
-              </p> : <div className="space-y-1.5">
-                <p className="text-center text-xs text-muted-foreground">Avaliar seta {arrows.indexOf(active) + 1}</p>
-                <div role="group" aria-label="Avaliar esta seta" className="fc-rate grid grid-cols-3 gap-2">
-                  {(["Não sei", "Dificuldade", "Sei"] as Rating[]).map(r =>
-                    <button key={r} type="button" className={`chip min-h-11 ${ratingStyle[r]}`} onClick={() => grade(r)}>{r}</button>)}
-                </div>
-              </div>
-            ) : <p className="text-sm text-muted-foreground">Toque em qualquer quadrado para revelar a resposta.</p>}
-            {ratedCount === arrows.length && <button type="button" className={primary} onClick={() => start("study")}>Reiniciar revisão</button>}
-          </>
-        )}
-      </>}
+      </> : null}
       <p role="status" className="text-sm text-muted-foreground">{notice}</p>
     </section>
+  );
+}
+
+export function ImageFlashcardStudy({ source, cards, eligibleIds, sessionRatings, onRate }: {
+  source: string;
+  cards: Flashcard[];
+  eligibleIds: string[];
+  sessionRatings: Record<string, SrsRating>;
+  onRate: (card: Flashcard, rating: SrsRating) => void;
+}) {
+  const ordered = [...cards].sort((a, b) => (a.image_position ?? 0) - (b.image_position ?? 0));
+  const arrows = ordered.flatMap((card) => card.image_annotation
+    ? [{ ...card.image_annotation, id: card.id, answer: card.back }] : []);
+  const labels: Record<SrsRating, Rating> = { nao_sei: "Não sei", dificil: "Dificuldade", sei: "Sei" };
+  const savedRatings = Object.fromEntries(eligibleIds.flatMap((id) => {
+    const rating = sessionRatings[id];
+    return rating ? [[id, labels[rating]]] : [];
+  }));
+  return <FlashcardImageSession source={source} arrows={arrows} eligibleIds={eligibleIds} cards={ordered} savedRatings={savedRatings}
+    onRate={(id, rating) => {
+      const card = ordered.find((item) => item.id === id);
+      if (card) onRate(card, srsRating[rating]);
+    }} />;
+}
+
+function FlashcardImageSession({ source, arrows, eligibleIds, cards, preview, savedRatings, onRate }: {
+  source: string;
+  arrows: Arrow[];
+  eligibleIds: string[];
+  cards?: Flashcard[];
+  preview?: "study" | "explore";
+  savedRatings?: Record<string, Rating>;
+  onRate?: (id: string, rating: Rating) => void;
+}) {
+  const [plain, setPlain] = useState(false);
+  const [revealed, setRevealed] = useState<string[]>([]);
+  const [activeId, setActiveId] = useState<string>();
+  const [localRatings, setRatings] = useState<Record<string, Rating>>({});
+  const ratings = savedRatings ?? localRatings;
+  const rated = useRef(new Set<string>());
+  const activeIndex = arrows.findIndex((arrow) => arrow.id === activeId);
+  const activeCard = cards?.find((card) => card.id === activeId);
+  const ratedCount = Object.keys(ratings).length;
+  const exploring = preview === "explore";
+
+  function grade(rating: Rating) {
+    if (!activeId || plain || !revealed.includes(activeId) || !eligibleIds.includes(activeId) || ratings[activeId] || rated.current.has(activeId)) return;
+    rated.current.add(activeId);
+    if (onRate) onRate(activeId, rating);
+    else setRatings((previous) => ({ ...previous, [activeId]: rating }));
+  }
+
+  return (
+    <>
+      {exploring ? <p className="text-sm text-muted-foreground">Explorar sem avaliação</p> : (
+        <div>
+          <div role="status" className="flex flex-wrap justify-between gap-1 text-sm tabular-nums text-muted-foreground">
+            <span>{ratedCount} de {eligibleIds.length} avaliadas</span>
+            <span>{Object.values(ratings).filter((r) => r === "Sei").length} sei</span>
+          </div>
+          <div className="progress-track mt-1" aria-hidden="true">
+            <div className="progress-fill" style={{ width: percent(ratedCount / Math.max(eligibleIds.length, 1)) }} />
+          </div>
+        </div>
+      )}
+      <FlashcardImage source={source} arrows={arrows} activeId={activeId} revealed={revealed} plain={plain}
+        editing={false} onReveal={(id) => {
+          setActiveId(id);
+          setRevealed((list) => list.includes(id) ? list : [...list, id]);
+        }} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={control} aria-pressed={plain} onClick={() => setPlain((value) => !value)}>{plain ? "Mostrar setas" : "Só imagem"}</button>
+        {!plain && <button type="button" className={control} disabled={!revealed.length} onClick={() => { setRevealed([]); setActiveId(undefined); }}>Fechar todas</button>}
+      </div>
+      {!plain && !exploring && (
+        <>
+          {activeId && revealed.includes(activeId) ? (
+            <div className="space-y-1.5">
+              {ratings[activeId] ? <p className="text-sm text-muted-foreground">
+                Seta {activeIndex + 1} avaliada: <strong>{ratings[activeId]}</strong>
+              </p> : eligibleIds.includes(activeId) && <>
+                <p className="text-center text-xs text-muted-foreground">Avaliar seta {activeIndex + 1}</p>
+                <div role="group" aria-label="Avaliar esta seta" className="fc-rate grid grid-cols-3 gap-2">
+                  {(["Não sei", "Dificuldade", "Sei"] as Rating[]).map((rating) =>
+                    <button key={rating} type="button" className={`chip min-h-11 ${ratingStyle[rating]}`} onClick={() => grade(rating)}>{rating}</button>)}
+                </div>
+              </>}
+              {activeCard && <p className="text-sm text-muted-foreground">
+                {MASTERY_LABEL[activeCard.mastery]}{activeCard.next_due && ` · próxima revisão ${new Date(activeCard.next_due).toLocaleDateString("pt-BR")}`}
+              </p>}
+            </div>
+          ) : <p className="text-sm text-muted-foreground">Toque em qualquer quadrado para revelar a resposta.</p>}
+          {preview === "study" && ratedCount === arrows.length && <button type="button" className={primary} onClick={() => {
+            rated.current.clear();
+            setRatings({});
+            setRevealed([]);
+            setActiveId(undefined);
+          }}>Reiniciar revisão</button>}
+        </>
+      )}
+    </>
   );
 }

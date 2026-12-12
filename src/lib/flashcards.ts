@@ -3,12 +3,14 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { schedule, NEW_SRS, type Rating, type Mastery } from "./srs";
 import type { CardDraft } from "./flashcard-json";
+import { isFlashcardImage, type ImageAnnotation } from "./flashcard-image";
 
 export type Deck = {
   id: string;
   name: string;
   description: string | null;
   is_public?: boolean;
+  image_source?: string | null;
   area: string;
   subject: string;
   created_at: string;
@@ -26,6 +28,8 @@ export type Flashcard = {
   origin: string;
   image: string | null;
   image_side: "front" | "back";
+  image_annotation?: ImageAnnotation | null;
+  image_position?: number | null;
   next_due: string | null;
   interval_days: number;
   ease: number;
@@ -39,6 +43,8 @@ type State = { ready: boolean; decks: Deck[]; cards: Flashcard[] };
 let state: State = { ready: false, decks: [], cards: [] };
 const listeners = new Set<() => void>();
 let started = false;
+let loadGeneration = 0;
+let accountId: string | null = null;
 
 function set(p: Partial<State>) {
   state = { ...state, ...p };
@@ -46,12 +52,13 @@ function set(p: Partial<State>) {
 }
 
 async function load(session: Session | null) {
+  const generation = ++loadGeneration;
   if (!session) return set({ ready: true, decks: [], cards: [] });
   const [{ data: decks }, { data: cards }] = await Promise.all([
     supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id).order("created_at", { ascending: false }),
     supabase.from("flashcards").select("*").eq("user_id", session.user.id).order("created_at"),
   ]);
-  set({ ready: true, decks: (decks ?? []) as Deck[], cards: (cards ?? []) as Flashcard[] });
+  if (generation === loadGeneration) set({ ready: true, decks: (decks ?? []) as Deck[], cards: (cards ?? []) as Flashcard[] });
 }
 
 function start() {
@@ -59,8 +66,30 @@ function start() {
   started = true;
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === "TOKEN_REFRESHED") return;
-    if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") void load(session);
+    if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
+      const nextAccount = session?.user.id ?? null;
+      if (nextAccount !== accountId) {
+        accountId = nextAccount;
+        set({ ready: false, decks: [], cards: [] });
+      }
+      void load(session);
+    }
   });
+}
+
+async function cacheNewDeck(id: string, owner: string | null) {
+  const [{ data: deck, error: deckError }, { data: cards, error: cardError }] = await Promise.all([
+    supabase.from("flashcard_decks").select("*").eq("id", id).single(),
+    supabase.from("flashcards").select("*").eq("deck_id", id).order("image_position").order("created_at"),
+  ]);
+  if (deckError || cardError || !deck) throw new Error("Não foi possível carregar o baralho salvo.");
+  if (owner === accountId) {
+    set({
+      decks: [deck as Deck, ...state.decks.filter((d) => d.id !== id)],
+      cards: [...state.cards.filter((c) => c.deck_id !== id), ...((cards ?? []) as Flashcard[])],
+    });
+  }
+  return id;
 }
 
 async function persistReview(id: string, values: { interval_days: number; ease: number; reps: number; mastery: Mastery; last_rating: Rating; next_due: string }, log: { card_id: string; rating: Rating; interval_days: number; mastery: Mastery }) {
@@ -107,11 +136,37 @@ export function useFlashcards() {
   }, []);
 
   const duplicateDeck = useCallback(async (id: string) => {
-    const src = state.decks.find((d) => d.id === id);
-    if (!src) return;
-    const copy = await createDeck({ name: `${src.name} (cópia)`, ...(src.description ? { description: src.description } : {}), area: src.area, subject: src.subject });
-    const srcCards = state.cards.filter((c) => c.deck_id === id);
-    if (srcCards.length) await addCards(copy.id, srcCards.map((c) => ({ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty })));
+    const owner = accountId;
+    const { data, error } = await supabase.rpc("fork_deck", { target_deck_id: id });
+    if (error || !data) throw new Error("Não foi possível duplicar o baralho.");
+    return cacheNewDeck(data, owner);
+  }, []);
+
+  const createImageDeck = useCallback(async (
+    deck: { name: string; description?: string; area?: string; subject?: string },
+    imageSource: string,
+    cards: CardDraft[],
+  ) => {
+    if (!deck.name.trim() || !isFlashcardImage(imageSource) ||
+      !cards.length || cards.some((c) => !c.annotation || !c.back.trim())) {
+      throw new Error("Preencha o nome, a imagem e as respostas do baralho.");
+    }
+    const owner = accountId;
+    const image = new Image();
+    image.src = imageSource;
+    await image.decode().catch(() => { throw new Error("A imagem do baralho não pôde ser aberta."); });
+    if (owner !== accountId) throw new Error("A conta mudou durante a importação.");
+    const { data, error } = await supabase.rpc("create_image_flashcard_deck", {
+      p_name: deck.name.trim(),
+      p_description: deck.description?.trim() || null,
+      p_area: deck.area?.trim() || "Geral",
+      p_subject: deck.subject?.trim() || "Geral",
+      p_image_source: imageSource,
+      p_cards: cards.map(({ front, back, area, subject, tags, difficulty, annotation }) =>
+        ({ front, back, area, subject, tags, difficulty, annotation })),
+    });
+    if (error || !data) throw new Error("Não foi possível salvar o baralho por imagem.");
+    return cacheNewDeck(data, owner);
   }, []);
 
   const addCards = useCallback(async (deckId: string, drafts: CardDraft[], origin = "manual") => {
@@ -144,7 +199,8 @@ export function useFlashcards() {
 
   /** Records a review: updates the card's SRS state and logs the review. */
   const reviewCard = useCallback(async (card: Flashcard, rating: Rating) => {
-    const cur = { intervalDays: card.interval_days, ease: card.ease, reps: card.reps, mastery: card.mastery };
+    const current = state.cards.find((c) => c.id === card.id) ?? card;
+    const cur = { intervalDays: current.interval_days, ease: current.ease, reps: current.reps, mastery: current.mastery };
     const next = schedule(cur.mastery === "novo" ? NEW_SRS : cur, rating);
     const values = {
       interval_days: next.intervalDays,
@@ -159,5 +215,5 @@ export function useFlashcards() {
     void persistReview(card.id, values, { card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery });
   }, []);
 
-  return { ...s, createDeck, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };
+  return { ...s, createDeck, createImageDeck, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };
 }

@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { MASTERY_LABEL, isDue } from "@/lib/srs";
 import { FlashcardEditor } from "@/components/FlashcardEditor";
@@ -25,7 +26,8 @@ export const Route = createFileRoute("/flashcards/$deckId")({
 function DeckPage() {
   const { deckId } = Route.useParams();
   const navigate = useNavigate();
-  const { ready, decks, cards, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard } = useFlashcards();
+  const queryClient = useQueryClient();
+  const { ready, decks, cards, updateDeck, deleteDeck, duplicateDeck, createDeck, createImageDeck, addCards, updateCard, deleteCard, duplicateCard } = useFlashcards();
   const [editingDeck, setEditingDeck] = useState(false);
   const [editingCard, setEditingCard] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -33,7 +35,9 @@ function DeckPage() {
   const [search, setSearch] = useState("");
 
   const deck = decks.find((d) => d.id === deckId);
-  const deckCards = useMemo(() => cards.filter((c) => c.deck_id === deckId), [cards, deckId]);
+  const deckCards = useMemo(() => cards.filter((c) => c.deck_id === deckId)
+    .sort((a, b) => (a.image_position ?? 0) - (b.image_position ?? 0)), [cards, deckId]);
+  const imageDeck = !!deck?.image_source;
   const filtered = deckCards.filter((c) => !search || `${c.front} ${c.back} ${c.tags.join(" ")}`.toLowerCase().includes(search.toLowerCase()));
   const dominados = deckCards.filter((c) => c.mastery === "dominado").length;
   const dueN = deckCards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)).length;
@@ -75,8 +79,13 @@ function DeckPage() {
           <Link to="/flashcards/estudar/$deckId" params={{ deckId }} className="btn-primary">Estudar{dueN ? ` (${dueN})` : ""}</Link>
           <button type="button" className="quiet-action" aria-expanded={editingDeck} onClick={() => setEditingDeck((v) => !v)}>Editar</button>
           <button type="button" className="quiet-action" onClick={() => duplicateDeck(deck.id).then(() => toast.success("Baralho duplicado"), (e) => toast.error(e.message))}>Duplicar</button>
-          <button type="button" className="quiet-action" onClick={() => updateDeck(deck.id, { is_public: !deck.is_public }).then(() => toast.success(deck.is_public ? "Baralho agora é privado" : "Baralho publicado na Comunidade"), (e) => toast.error(e.message))}>{deck.is_public ? "Tornar privado" : "Publicar na Comunidade"}</button>
-          <button type="button" className="quiet-action" onClick={() => downloadDeckJson(deck.name, deckCards)}>Exportar JSON</button>
+          <button type="button" className="quiet-action" onClick={() => updateDeck(deck.id, { is_public: !deck.is_public }).then(() => {
+            void queryClient.invalidateQueries({ queryKey: ["community-decks"] });
+            toast.success(deck.is_public ? "Baralho agora é privado" : "Baralho publicado na Comunidade");
+          }, (e) => toast.error(e.message))}>{deck.is_public ? "Tornar privado" : "Publicar na Comunidade"}</button>
+          <button type="button" className="quiet-action" onClick={() => downloadDeckJson(
+            deck.name, deckCards.map((card) => ({ ...card, annotation: card.image_annotation ?? undefined })), deck.image_source,
+          )}>Exportar JSON</button>
           <button type="button" className="quiet-action text-destructive" onClick={removeDeck}>Excluir</button>
         </div>
       </header>
@@ -104,13 +113,22 @@ function DeckPage() {
 
       <h2 className="study-section-title">Cartões</h2>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="chip min-h-11" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>Adicionar cartão</button>
+        {!imageDeck && <button type="button" className="chip min-h-11" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>Adicionar cartão</button>}
         <button type="button" className="chip min-h-11" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>Importar JSON</button>
         <input className="field flex-1 basis-52 text-sm" aria-label="Pesquisar cartões" placeholder="Pesquisar cartões…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
-      {showImport && <DeckImporter decks={decks.filter((d) => d.id !== deckId)} onImport={async (id, name, drafts) => { await addCards(id ?? deckId, drafts, "json"); }} />}
-      {adding && (
+      {showImport && <DeckImporter decks={decks.filter((d) => d.id !== deckId)} onImport={async (id, name, drafts, source) => {
+        if (source) {
+          const importedId = await createImageDeck({ name }, source, drafts);
+          await navigate({ to: "/flashcards/$deckId", params: { deckId: importedId } });
+          setShowImport(false);
+        } else {
+          const targetId = id ?? (imageDeck ? (await createDeck({ name })).id : deckId);
+          await addCards(targetId, drafts, "json");
+        }
+      }} />}
+      {adding && !imageDeck && (
         <div className="paper-card p-4 sm:p-6">
           <FlashcardEditor
             initial={{ front: "", back: "", area: deck.area, subject: deck.subject, tags: [], difficulty: null }}
@@ -124,13 +142,26 @@ function DeckPage() {
         {filtered.map((c) => (
           <li key={c.id} className="min-w-0 py-3">
             {editingCard === c.id ? (
-              <FlashcardEditor
+              c.image_annotation ? <form className="space-y-2" onSubmit={(event) => {
+                event.preventDefault();
+                const back = String(new FormData(event.currentTarget).get("answer") ?? "").trim();
+                if (!back) return;
+                void updateCard(c.id, { back }).then(() => { toast.success("Cartão salvo"); setEditingCard(null); }, (error) => toast.error(error.message));
+              }}>
+                <label className="block space-y-1">Resposta da seta
+                  <input className="field" name="answer" required defaultValue={c.back} />
+                </label>
+                <button type="submit" className="chip">Salvar</button>{" "}
+                <button type="button" className="chip" onClick={() => setEditingCard(null)}>Cancelar</button>
+              </form> : <FlashcardEditor
                 initial={{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: c.image, image_side: c.image_side }}
                 onSave={async (nc) => { await updateCard(c.id, nc); toast.success("Cartão salvo"); setEditingCard(null); }}
                 onCancel={() => setEditingCard(null)}
               />
             ) : (
-              <CardRow card={c} onEdit={() => setEditingCard(c.id)} onDuplicate={() => duplicateCard(c.id).then(() => toast.success("Cartão duplicado"))} onDelete={() => { if (confirm("Excluir este cartão?")) deleteCard(c.id).then(() => toast.success("Cartão excluído")); }} />
+              <CardRow card={c} onEdit={() => setEditingCard(c.id)}
+                onDuplicate={c.image_annotation ? undefined : () => duplicateCard(c.id).then(() => toast.success("Cartão duplicado"))}
+                onDelete={imageDeck && deckCards.length === 1 ? undefined : () => { if (confirm("Excluir este cartão?")) deleteCard(c.id).then(() => toast.success("Cartão excluído")); }} />
             )}
           </li>
         ))}
@@ -140,7 +171,12 @@ function DeckPage() {
   );
 }
 
-function CardRow({ card, onEdit, onDuplicate, onDelete }: { card: Flashcard; onEdit: () => void; onDuplicate: () => void; onDelete: () => void }) {
+function CardRow({ card, onEdit, onDuplicate, onDelete }: {
+  card: Flashcard;
+  onEdit: () => void;
+  onDuplicate?: (() => void) | undefined;
+  onDelete?: (() => void) | undefined;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <div>
@@ -159,8 +195,8 @@ function CardRow({ card, onEdit, onDuplicate, onDelete }: { card: Flashcard; onE
           {card.image && <img src={card.image} alt="" loading="lazy" className="mt-2 max-h-48 rounded" />}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="chip" onClick={onEdit}>Editar</button>
-            <button type="button" className="chip" onClick={onDuplicate}>Duplicar</button>
-            <button type="button" className="chip" onClick={onDelete}>Excluir</button>
+            {onDuplicate && <button type="button" className="chip" onClick={onDuplicate}>Duplicar</button>}
+            {onDelete && <button type="button" className="chip" onClick={onDelete}>Excluir</button>}
           </div>
         </div>
       )}

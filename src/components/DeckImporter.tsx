@@ -5,7 +5,7 @@ import type { Deck } from "@/lib/flashcards";
 import PROMPT from "@/assets/prompt-flashcards-json.txt?raw";
 
 /** Imports a deck from JSON (file or pasted text), with preview and target-deck selection. */
-export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (deckId: string | null, deckName: string, cards: CardDraft[]) => Promise<void> }) {
+export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (deckId: string | null, deckName: string, cards: CardDraft[], imageSource?: string) => Promise<void> }) {
   const input = useRef<HTMLInputElement>(null);
   const [pasted, setPasted] = useState("");
   const [preview, setPreview] = useState<ParsedDeck | null>(null);
@@ -30,7 +30,7 @@ export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (de
     if (!preview) return;
     setSaving(true);
     try {
-      await onImport(target === "novo" ? null : target, preview.deck, preview.cards);
+      await onImport(target === "novo" || preview.imageSource ? null : target, preview.deck, preview.cards, preview.imageSource);
       toast.success(`${preview.cards.length} cartões importados`);
       setPreview(null);
       setPasted("");
@@ -86,7 +86,8 @@ export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (de
             <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Baralho de destino</span>
             <select className="tag-input w-full" value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="novo">Criar novo: {preview.deck}</option>
-              {decks.map((d) => <option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
+              {!preview.imageSource && decks.filter((d) => !d.image_source)
+                .map((d) => <option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
             </select>
           </label>
           <div className="flex gap-2">

@@ -33,7 +33,7 @@ export const Route = createFileRoute("/flashcards/")({
 function FlashcardsHome() {
   const ai = useAiSettings();
   const generateErrors = useServerFn(generateFlashcardsFromErrors);
-  const { ready, decks, cards, createDeck, addCards } = useFlashcards();
+  const { ready, decks, cards, createDeck, createImageDeck, addCards } = useFlashcards();
   const store = useStore();
   const pub = usePublicStats();
   const [showImport, setShowImport] = useState(false);
@@ -169,7 +169,10 @@ function FlashcardsHome() {
             </button>
           </div>
         </div>
-        {showImport && <DeckImporter decks={decks} onImport={(id, name, drafts) => saveToDeck(id, name, drafts, "json")} />}
+        {showImport && <DeckImporter decks={decks} onImport={async (id, name, drafts, source) => {
+          if (source) await createImageDeck({ name }, source, drafts);
+          else await saveToDeck(id, name, drafts, "json");
+        }} />}
         {decks.length > 0 && (
           <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,auto)]">
             <input
@@ -274,7 +277,7 @@ function FlashcardsHome() {
             cards={aiCards}
             area={ranking.find((r) => `${r.area}::${r.subject}` === aiSubject)?.area ?? "Geral"}
             subject={ranking.find((r) => `${r.area}::${r.subject}` === aiSubject)?.subject ?? "Geral"}
-            decks={decks}
+            decks={decks.filter((deck) => !deck.image_source)}
             defaultDeckName={`Revisão: ${ranking.find((r) => `${r.area}::${r.subject}` === aiSubject)?.subject ?? "dificuldades"}`}
             onSave={(id, name, drafts) => saveToDeck(id, name, drafts, "erros")}
             onDiscard={() => { setAiSubject(null); setAiCards(null); }}
