@@ -46,9 +46,9 @@ describe("parseDeckJson", () => {
     expect(raw.split(source)).toHaveLength(2);
     expect(raw).not.toMatch(/next_due|reps/);
     const result = parseDeckJson(raw);
-    expect(result.imageSource).toBe(source);
+    expect(result.images[0]?.source).toBe(source);
     expect(result.duplicates).toBe(0);
-    expect(result.cards.map(({ back, annotation }) => ({ back, annotation })))
+    expect(result.images[0]?.cards.map(({ back, annotation }) => ({ back, annotation })))
       .toEqual(cards.map(({ back, annotation }) => ({ back, annotation })));
     expect(() => parseDeckJson(raw.replace(source, "https://example.invalid/imagem.png"))).toThrow(/imagem do baralho/);
     expect(() => parseDeckJson(raw.replace("#62cfd3", "url(#qualquer)"))).toThrow(/coordenadas/);
@@ -70,7 +70,7 @@ it("exporta e reimporta um baralho que contém apenas máscaras", () => {
   const annotation = imageMaskOnly({ x: .2, y: .3, width: .25, height: .15 });
   const card = { front: "Máscara 1", back: "Tálamo", area: "Anatomia", subject: "Encéfalo", tags: [], difficulty: null, annotation };
   const payload = buildDeckJson("Encéfalo", [card], source);
-  expect(parseDeckJson(JSON.stringify(payload)).cards).toEqual([card]);
+  expect(parseDeckJson(JSON.stringify(payload)).images[0]?.cards).toEqual([card]);
   expect(() => parseDeckJson(JSON.stringify({
     ...payload, cards: [{ ...payload.cards[0], annotation: { ...annotation, mask: undefined } }],
   }))).toThrow(/coordenadas/);

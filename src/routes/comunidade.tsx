@@ -156,9 +156,8 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
   async function downloadDeck(id: string) {
     try {
       const { data, error } = await supabase.rpc("export_public_flashcard_deck", { target_deck_id: id });
-      if (error || !data || typeof data !== "object" || Array.isArray(data) ||
-        typeof data["deck"] !== "string" || !Array.isArray(data["cards"]) || !data["cards"].length) throw new Error();
-      downloadDeckPayload({ ...data, deck: data["deck"], cards: data["cards"] });
+      if (error) throw error;
+      downloadDeckPayload(data);
     } catch {
       toast.error("Não foi possível baixar o baralho.");
     }

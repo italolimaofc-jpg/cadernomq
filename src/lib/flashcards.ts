@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { schedule, NEW_SRS, type Rating, type Mastery } from "./srs";
-import type { CardDraft } from "./flashcard-json";
+import type { CardDraft, ImageDraft, ParsedDeck } from "./flashcard-json";
 import { isFlashcardImage, type ImageAnnotation } from "./flashcard-image";
 
 export type Deck = {
@@ -29,6 +29,7 @@ export type Flashcard = {
   image: string | null;
   image_side: "front" | "back";
   image_annotation?: ImageAnnotation | null;
+  image_id?: string | null;
   image_position?: number | null;
   next_due: string | null;
   interval_days: number;
@@ -39,8 +40,9 @@ export type Flashcard = {
   created_at: string;
 };
 
-type State = { ready: boolean; decks: Deck[]; cards: Flashcard[] };
-let state: State = { ready: false, decks: [], cards: [] };
+type DeckImage = { id: string; deck_id: string; position: number };
+type State = { ready: boolean; decks: Deck[]; cards: Flashcard[]; deckImages: DeckImage[] };
+let state: State = { ready: false, decks: [], cards: [], deckImages: [] };
 const listeners = new Set<() => void>();
 let started = false;
 let loadGeneration = 0;
@@ -53,12 +55,15 @@ function set(p: Partial<State>) {
 
 async function load(session: Session | null) {
   const generation = ++loadGeneration;
-  if (!session) return set({ ready: true, decks: [], cards: [] });
-  const [{ data: decks }, { data: cards }] = await Promise.all([
+  if (!session) return set({ ready: true, decks: [], cards: [], deckImages: [] });
+  const [{ data: decks }, { data: cards }, { data: deckImages }] = await Promise.all([
     supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id).order("created_at", { ascending: false }),
     supabase.from("flashcards").select("*").eq("user_id", session.user.id).order("created_at"),
+    supabase.from("flashcard_deck_images").select("id,deck_id,position"),
   ]);
-  if (generation === loadGeneration) set({ ready: true, decks: (decks ?? []) as Deck[], cards: (cards ?? []) as Flashcard[] });
+  if (generation === loadGeneration) set({
+    ready: true, decks: (decks ?? []) as Deck[], cards: (cards ?? []) as Flashcard[], deckImages: deckImages ?? [],
+  });
 }
 
 function start() {
@@ -70,26 +75,62 @@ function start() {
       const nextAccount = session?.user.id ?? null;
       if (nextAccount !== accountId) {
         accountId = nextAccount;
-        set({ ready: false, decks: [], cards: [] });
+        set({ ready: false, decks: [], cards: [], deckImages: [] });
       }
       void load(session);
     }
   });
 }
 
-async function cacheNewDeck(id: string, owner: string | null) {
-  const [{ data: deck, error: deckError }, { data: cards, error: cardError }] = await Promise.all([
+async function cacheNewDeck(id: string, owner: string | null, preserveCards = false) {
+  const [{ data: deck, error: deckError }, { data: cards, error: cardError }, { data: images, error: imageError }] = await Promise.all([
     supabase.from("flashcard_decks").select("*").eq("id", id).single(),
     supabase.from("flashcards").select("*").eq("deck_id", id).order("image_position").order("created_at"),
+    supabase.from("flashcard_deck_images").select("id,deck_id,position").eq("deck_id", id),
   ]);
-  if (deckError || cardError || !deck) throw new Error("Não foi possível carregar o baralho salvo.");
+  if (deckError || cardError || (imageError && imageError.code !== "PGRST205") || !deck) {
+    throw new Error("Não foi possível carregar o baralho salvo.");
+  }
   if (owner === accountId) {
+    const currentCards = new Map(preserveCards ? state.cards.filter((card) => card.deck_id === id).map((card) => [card.id, card]) : []);
     set({
-      decks: [deck as Deck, ...state.decks.filter((d) => d.id !== id)],
-      cards: [...state.cards.filter((c) => c.deck_id !== id), ...((cards ?? []) as Flashcard[])],
+      decks: state.decks.some((d) => d.id === id)
+        ? state.decks.map((d) => d.id === id ? deck as Deck : d) : [deck as Deck, ...state.decks],
+      cards: [...state.cards.filter((c) => c.deck_id !== id),
+        ...((cards ?? []) as Flashcard[]).map((card) => currentCards.get(card.id) ?? card)],
+      deckImages: [...state.deckImages.filter((image) => image.deck_id !== id), ...(images ?? [])],
     });
   }
   return id;
+}
+
+export function flashcardImageKey(card: Flashcard) {
+  return card.image_annotation ? card.image_id ?? card.deck_id : null;
+}
+
+export function flashcardImagePosition(card: Flashcard, positions: ReadonlyMap<string, number>) {
+  return card.image_id ? positions.get(card.image_id) ?? 0 : card.image_annotation ? 1 : 0;
+}
+
+export async function getFlashcardImage(deckId: string, imageId: string) {
+  const { data, error } = await supabase.from("flashcard_deck_images").select("image_source")
+    .eq("deck_id", deckId).eq("id", imageId).single();
+  if (error || !data) throw new Error("Não foi possível carregar a imagem.");
+  return data.image_source;
+}
+
+async function verifyImage({ source, cards }: ImageDraft) {
+  if (!isFlashcardImage(source) || !cards.length || cards.some((card) => !card.annotation || !card.back.trim())) {
+    throw new Error("Preencha a imagem e as respostas dos cartões.");
+  }
+  const image = new Image();
+  image.src = source;
+  await image.decode().catch(() => { throw new Error("Não foi possível abrir a imagem do baralho."); });
+}
+
+function imageCardsPayload(cards: CardDraft[]) {
+  return cards.map(({ front, back, area, subject, tags, difficulty, annotation }) =>
+    ({ front, back, area, subject, tags, difficulty, annotation }));
 }
 
 async function persistReview(id: string, values: { interval_days: number; ease: number; reps: number; mastery: Mastery; last_rating: Rating; next_due: string }, log: { card_id: string; rating: Rating; interval_days: number; mastery: Mastery }) {
@@ -132,7 +173,10 @@ export function useFlashcards() {
   const deleteDeck = useCallback(async (id: string) => {
     const { error } = await supabase.from("flashcard_decks").delete().eq("id", id);
     if (error) throw new Error("Não foi possível excluir o baralho.");
-    set({ decks: state.decks.filter((d) => d.id !== id), cards: state.cards.filter((c) => c.deck_id !== id) });
+    set({
+      decks: state.decks.filter((d) => d.id !== id), cards: state.cards.filter((c) => c.deck_id !== id),
+      deckImages: state.deckImages.filter((image) => image.deck_id !== id),
+    });
   }, []);
 
   const duplicateDeck = useCallback(async (id: string) => {
@@ -147,14 +191,9 @@ export function useFlashcards() {
     imageSource: string,
     cards: CardDraft[],
   ) => {
-    if (!deck.name.trim() || !isFlashcardImage(imageSource) ||
-      !cards.length || cards.some((c) => !c.annotation || !c.back.trim())) {
-      throw new Error("Preencha o nome, a imagem e as respostas do baralho.");
-    }
+    if (!deck.name.trim()) throw new Error("Dê um nome ao baralho.");
     const owner = accountId;
-    const image = new Image();
-    image.src = imageSource;
-    await image.decode().catch(() => { throw new Error("A imagem do baralho não pôde ser aberta."); });
+    await verifyImage({ source: imageSource, cards });
     if (owner !== accountId) throw new Error("A conta mudou durante a importação.");
     const { data, error } = await supabase.rpc("create_image_flashcard_deck", {
       p_name: deck.name.trim(),
@@ -162,11 +201,36 @@ export function useFlashcards() {
       p_area: deck.area?.trim() || "Geral",
       p_subject: deck.subject?.trim() || "Geral",
       p_image_source: imageSource,
-      p_cards: cards.map(({ front, back, area, subject, tags, difficulty, annotation }) =>
-        ({ front, back, area, subject, tags, difficulty, annotation })),
+      p_cards: imageCardsPayload(cards),
     });
     if (error || !data) throw new Error("Não foi possível salvar o baralho por imagem.");
     return cacheNewDeck(data, owner);
+  }, []);
+
+  const appendDeckImage = useCallback(async (deckId: string, source: string, cards: CardDraft[], imageId: string) => {
+    const owner = accountId;
+    await verifyImage({ source, cards });
+    if (owner !== accountId) throw new Error("A conta mudou durante o envio.");
+    const { data: id, error } = await supabase.rpc("append_flashcard_deck_image", {
+      p_deck_id: deckId, p_source: source, p_cards: imageCardsPayload(cards), p_image_id: imageId,
+    });
+    if (error || !id) throw new Error("Não foi possível adicionar a imagem ao baralho.");
+    await cacheNewDeck(deckId, owner, true);
+  }, []);
+
+  const importDeckImages = useCallback(async (deckId: string | null, parsed: ParsedDeck) => {
+    const owner = accountId;
+    for (const image of parsed.images) await verifyImage(image);
+    if (owner !== accountId) throw new Error("A conta mudou durante a importação.");
+    const { data: id, error } = await supabase.rpc("import_flashcard_deck_images", {
+      p_deck_id: deckId,
+      p_name: parsed.deck,
+      p_images: parsed.images.map(({ source, cards }) => ({ source, cards: imageCardsPayload(cards) })),
+      p_cards: parsed.cards.map(({ front, back, area, subject, tags, difficulty, image, image_side }) =>
+        ({ front, back, area, subject, tags, difficulty, image, image_side })),
+    });
+    if (error || !id) throw new Error("Não foi possível importar as imagens do baralho.");
+    return cacheNewDeck(id, owner, !!deckId);
   }, []);
 
   const addCards = useCallback(async (deckId: string, drafts: CardDraft[], origin = "manual") => {
@@ -215,5 +279,5 @@ export function useFlashcards() {
     void persistReview(card.id, values, { card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery });
   }, []);
 
-  return { ...s, createDeck, createImageDeck, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };
+  return { ...s, createDeck, createImageDeck, appendDeckImage, importDeckImages, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };
 }

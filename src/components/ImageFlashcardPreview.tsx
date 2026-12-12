@@ -98,13 +98,14 @@ function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, ha
   );
 }
 
-export function ImageFlashcardPreview({ onSave, saving }: {
+export function ImageFlashcardPreview({ onSave, saving, addingToDeck = false }: {
   onSave: (source: string, cards: CardDraft[]) => Promise<void>;
   saving: boolean;
+  addingToDeck?: boolean;
 }) {
-  const [source, setSource] = useState(example);
-  const [arrows, setArrows] = useState<Arrow[]>(sample);
-  const [selected, setSelected] = useState(sample[0].id);
+  const [source, setSource] = useState(addingToDeck ? "" : example);
+  const [arrows, setArrows] = useState<Arrow[]>(addingToDeck ? [] : sample);
+  const [selected, setSelected] = useState(addingToDeck ? "" : sample[0].id);
   const [mode, setMode] = useState<"edit" | "study" | "explore">("edit");
   const [tool, setTool] = useState<Draft["tool"]>("arrow");
   const [notice, setNotice] = useState("");
@@ -117,7 +118,7 @@ export function ImageFlashcardPreview({ onSave, saving }: {
     uploadGeneration.current += 1;
   }, []);
 
-  const valid = arrows.length > 0 && arrows.every(arrow => arrow.answer.trim());
+  const valid = !!source && arrows.length > 0 && arrows.every(arrow => arrow.answer.trim());
   const active = arrows.find(a => a.id === selected);
   const activeName = active ? imageMarkName(active, arrows.indexOf(active)) : "";
   const patch = (id: string, change: Partial<Arrow>) => setArrows(list => list.map(a => a.id === id ? { ...a, ...change } : a));
@@ -260,7 +261,7 @@ export function ImageFlashcardPreview({ onSave, saving }: {
       </div> : null}
 
       <>
-        {mode === "edit" && <>
+        {mode === "edit" && source && <>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Ferramentas de anotação">
             <button type="button" aria-pressed={tool === "arrow"} className={pill(tool === "arrow")} onClick={() => setTool("arrow")}>Desenhar seta</button>
             <button type="button" aria-pressed={tool === "mask"} disabled={!active} className={pill(tool === "mask")} onClick={() => setTool("mask")}>
@@ -293,9 +294,11 @@ export function ImageFlashcardPreview({ onSave, saving }: {
             }}>{active.maskOnly ? "Remover máscara" : "Remover seta"}</button>
           </div>
         </div>}
-        <p className="text-sm text-muted-foreground">{arrows.length} {arrows.length === 1 ? "flashcard" : "flashcards"} nesta imagem.</p>
+        {source && <p className="text-sm text-muted-foreground">{arrows.length} {arrows.length === 1 ? "flashcard" : "flashcards"} nesta imagem.</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={primary} disabled={!valid || saving} onClick={() => void save()}>{saving ? "Salvando…" : "Salvar baralho por imagem"}</button>
+          <button type="button" className={primary} disabled={!valid || saving} onClick={() => void save()}>
+            {saving ? "Salvando…" : addingToDeck ? "Salvar imagem no baralho" : "Salvar baralho por imagem"}
+          </button>
           <button type="button" className={control} disabled={!valid} onClick={() => start("study")}>Testar revisão</button>
           <button type="button" className={control} disabled={!valid} onClick={() => start("explore")}>Explorar imagem</button>
         </div>

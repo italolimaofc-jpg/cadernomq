@@ -169,6 +169,13 @@
       "when": 1797086000000,
       "tag": "0024_image_flashcard_decks",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797087000000,
+      "tag": "0025_multiple_flashcard_deck_images",
+      "breakpoints": true
     }
   ]
 }

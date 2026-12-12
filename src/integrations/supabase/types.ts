@@ -93,6 +93,19 @@ export type Database = {
           },
         ]
       }
+      flashcard_deck_images: {
+        Row: { id: string; deck_id: string; position: number; image_source: string }
+        ComputedFields: never
+        Insert: { id?: string; deck_id: string; position: number; image_source: string }
+        Update: { id?: string; deck_id?: string; position?: number; image_source?: string }
+        Relationships: [{
+          foreignKeyName: "flashcard_deck_images_deck_id_fkey"
+          columns: ["deck_id"]
+          isOneToOne: false
+          referencedRelation: "flashcard_decks"
+          referencedColumns: ["id"]
+        }]
+      }
       flashcard_reviews: {
         Row: {
           card_id: string
@@ -144,6 +157,7 @@ export type Database = {
           id: string
           image: string | null
           image_annotation: Json | null
+          image_id: string | null
           image_position: number | null
           image_side: string
           interval_days: number
@@ -168,6 +182,7 @@ export type Database = {
           id?: string
           image?: string | null
           image_annotation?: Json | null
+          image_id?: string | null
           image_position?: number | null
           image_side?: string
           interval_days?: number
@@ -191,6 +206,7 @@ export type Database = {
           id?: string
           image?: string | null
           image_annotation?: Json | null
+          image_id?: string | null
           image_position?: number | null
           image_side?: string
           interval_days?: number
@@ -550,6 +566,15 @@ export type Database = {
         Returns: string
       }
       export_public_flashcard_deck: { Args: { target_deck_id: string }; Returns: Json }
+      export_flashcard_deck: { Args: { target_deck_id: string }; Returns: Json }
+      append_flashcard_deck_image: {
+        Args: { p_deck_id: string; p_source: string; p_cards: Json; p_image_id?: string }
+        Returns: string
+      }
+      import_flashcard_deck_images: {
+        Args: { p_deck_id: string | null; p_name: string; p_images: Json; p_cards: Json }
+        Returns: string
+      }
       fork_summary: { Args: { p_summary_id: string }; Returns: string }
       get_public_filter_meta: {
         Args: Record<PropertyKey, never>
