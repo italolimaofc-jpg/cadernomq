@@ -1,21 +1,27 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type CardDraft, type ParsedDeck } from "@/lib/flashcard-json";
+import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type ParsedDeck } from "@/lib/flashcard-json";
 import type { Deck } from "@/lib/flashcards";
 import PROMPT from "@/assets/prompt-flashcards-json.txt?raw";
 
 /** Imports a deck from JSON (file or pasted text), with preview and target-deck selection. */
-export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (deckId: string | null, deckName: string, cards: CardDraft[], imageSource?: string) => Promise<void> }) {
+export function DeckImporter({ decks, defaultDeckId, onImport }: {
+  decks: Deck[];
+  defaultDeckId?: string;
+  onImport: (deckId: string | null, deck: ParsedDeck) => Promise<void>;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [pasted, setPasted] = useState("");
   const [preview, setPreview] = useState<ParsedDeck | null>(null);
   const [target, setTarget] = useState<string>("novo");
   const [saving, setSaving] = useState(false);
+  const previewCards = preview ? [...preview.cards, ...preview.images.flatMap((image) => image.cards)] : [];
 
   function parse(raw: string) {
     try {
-      setPreview(parseDeckJson(raw));
-      setTarget("novo");
+      const parsed = parseDeckJson(raw);
+      setPreview(parsed);
+      setTarget(parsed.images.length ? "novo" : defaultDeckId ?? "novo");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao ler o JSON");
     }
@@ -30,8 +36,8 @@ export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (de
     if (!preview) return;
     setSaving(true);
     try {
-      await onImport(target === "novo" || preview.imageSource ? null : target, preview.deck, preview.cards, preview.imageSource);
-      toast.success(`${preview.cards.length} cartões importados`);
+      await onImport(target === "novo" ? null : target, preview);
+      toast.success(`${previewCards.length} cartões importados`);
       setPreview(null);
       setPasted("");
     } catch (err) {
@@ -70,11 +76,12 @@ export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (de
       {preview && (
         <div className="space-y-3 rounded border border-border p-3">
           <p className="text-sm">
-            <strong>{preview.cards.length}</strong> cartões em <em>{preview.deck}</em>
+            <strong>{previewCards.length}</strong> cartões em <em>{preview.deck}</em>
+            {preview.images.length > 0 && <span> · {preview.images.length} {preview.images.length === 1 ? "imagem" : "imagens"}</span>}
             {preview.duplicates > 0 && <span className="text-muted-foreground"> · {preview.duplicates} duplicado(s) ignorado(s)</span>}
           </p>
           <ul className="max-h-72 space-y-2 overflow-auto text-sm">
-            {preview.cards.map((c, i) => (
+            {previewCards.map((c, i) => (
               <li key={i} className="rounded bg-muted p-2">
                 <p className="text-xs text-muted-foreground">{i + 1}. {c.area} · {c.subject}{c.difficulty ? ` · ${c.difficulty}` : ""}</p>
                 <p className="line-clamp-2 font-medium">{c.front}</p>
@@ -86,8 +93,7 @@ export function DeckImporter({ decks, onImport }: { decks: Deck[]; onImport: (de
             <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Baralho de destino</span>
             <select className="tag-input w-full" value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="novo">Criar novo: {preview.deck}</option>
-              {!preview.imageSource && decks.filter((d) => !d.image_source)
-                .map((d) => <option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
+              {decks.map((d) => <option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
             </select>
           </label>
           <div className="flex gap-2">

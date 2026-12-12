@@ -2,7 +2,9 @@ import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { useFlashcards, type Flashcard } from "@/lib/flashcards";
+import { useQuery } from "@tanstack/react-query";
+import { flashcardImageKey, flashcardImagePosition, getFlashcardImage, useFlashcards, type Flashcard } from "@/lib/flashcards";
+import { useSession } from "@/lib/store";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
 import { ImageFlashcardStudy } from "@/components/ImageFlashcardPreview";
@@ -35,13 +37,14 @@ function groupImageCards(cards: Flashcard[]) {
   const grouped: Flashcard[][] = [];
   const imageGroups = new Map<string, Flashcard[]>();
   for (const card of cards) {
-    const group = card.image_annotation ? imageGroups.get(card.deck_id) : undefined;
+    const key = flashcardImageKey(card);
+    const group = key ? imageGroups.get(key) : undefined;
     if (group) {
       group.push(card);
     } else {
       const next = [card];
       grouped.push(next);
-      if (card.image_annotation) imageGroups.set(card.deck_id, next);
+      if (key) imageGroups.set(key, next);
     }
   }
   return grouped.flat();
@@ -53,15 +56,18 @@ function Estudar() {
 }
 
 function StudySession({ deckId }: { deckId: string }) {
-  const { ready, decks, cards, reviewCard } = useFlashcards();
+  const { ready, decks, cards, deckImages, reviewCard } = useFlashcards();
+  const { session: account } = useSession();
   const overdueOnly = deckId === "vencidos";
   const reviewAll = deckId === "hoje" || overdueOnly;
 
   const base = useMemo(() => {
     if (overdueOnly) return groupImageCards(cards.filter((card) => isScheduledCardDue(card.next_due)));
-    const list = reviewAll ? cards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)) : cards.filter((c) => c.deck_id === deckId);
-    return groupImageCards(list);
-  }, [cards, deckId, overdueOnly, reviewAll]);
+    if (reviewAll) return groupImageCards(cards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)));
+    const positions = new Map(deckImages.filter((image) => image.deck_id === deckId).map((image) => [image.id, image.position]));
+    return groupImageCards(cards.filter((c) => c.deck_id === deckId)
+      .sort((a, b) => flashcardImagePosition(a, positions) - flashcardImagePosition(b, positions)));
+  }, [cards, deckImages, deckId, overdueOnly, reviewAll]);
 
   const [session, setSession] = useState<Flashcard[] | null>(null);
   const [idx, setIdx] = useState(0);
@@ -114,9 +120,20 @@ function StudySession({ deckId }: { deckId: string }) {
   if (session === null && ready && base.length) setSession(base);
   const queue = session ?? base;
   const card = queue[idx];
-  const imageDeck = card?.image_annotation ? decks.find((d) => d.id === card.deck_id) : undefined;
-  const imageCards = imageDeck ? cards.filter((c) => c.deck_id === imageDeck.id && c.image_annotation) : [];
-  const imageQueue = imageDeck ? queue.filter((c) => c.deck_id === imageDeck.id) : [];
+  const imageKey = card ? flashcardImageKey(card) : null;
+  const imageDeck = imageKey ? decks.find((d) => d.id === card?.deck_id) : undefined;
+  const imageCards = imageKey ? cards.filter((c) => flashcardImageKey(c) === imageKey) : [];
+  const imageQueue = imageKey ? queue.filter((c) => flashcardImageKey(c) === imageKey) : [];
+  const nextImageIndex = idx + imageQueue.length;
+  const imagePosition = card?.image_id ? deckImages.find((image) => image.id === card.image_id)?.position : 1;
+  const imageCount = imageDeck ? deckImages.filter((image) => image.deck_id === imageDeck.id).length + Number(!!imageDeck.image_source) : 0;
+  const imageQuery = useQuery({
+    queryKey: ["flashcard-image", account?.user.id, card?.deck_id, card?.image_id],
+    enabled: !!account && !!card?.image_id,
+    queryFn: () => getFlashcardImage(card!.deck_id, card!.image_id!),
+    staleTime: Infinity,
+  });
+  const diagramSource = card?.image_id ? imageQuery.data : imageDeck?.image_source;
   const finished = idx >= queue.length;
   useEffect(() => {
     clearCardTilt(tiltLayer.current);
@@ -140,8 +157,9 @@ function StudySession({ deckId }: { deckId: string }) {
   function go(next: number) {
     let start = next;
     const destination = queue[start];
-    if (destination?.image_annotation) {
-      while (start > 0 && queue[start - 1]?.deck_id === destination.deck_id) start--;
+    const key = destination ? flashcardImageKey(destination) : null;
+    if (key) {
+      while (start > 0 && flashcardImageKey(queue[start - 1]!) === key) start--;
     }
     // Disable the flip transition while swapping cards so the next back face never shows.
     setInstant(true);
@@ -182,7 +200,7 @@ function StudySession({ deckId }: { deckId: string }) {
     go(idx + 1);
     cardButton.current?.focus({ preventScroll: true });
   }
-  keys.current = imageDeck ? null : { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
+  keys.current = imageKey ? null : { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
 
   function moveTilt(event: PointerEvent<HTMLDivElement>) {
     const layer = tiltLayer.current;
@@ -213,13 +231,13 @@ function StudySession({ deckId }: { deckId: string }) {
           </Link>
           <h1 className="study-title">{overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
         </div>
-        {!deck?.image_source && <div className="flex flex-wrap gap-2">
+        {(reviewAll || base.some((item) => !item.image_annotation)) && <div className="flex flex-wrap gap-2">
           <button type="button" className="quiet-action" onClick={() => { setSession(groupImageCards(shuffle(queue))); setIdx(0); setFlipped(false); }}>Embaralhar</button>
           <button type="button" className="quiet-action" onClick={restart}>Reiniciar</button>
         </div>}
       </header>
 
-      {(!imageDeck || reviewAll) && <div>
+      {(!imageKey || reviewAll) && <div>
         <div className="flex flex-wrap justify-between gap-1 text-sm tabular-nums text-muted-foreground" role="status">
           <span>{Math.min(idx + 1, queue.length)} de {queue.length}</span>
           <span>{acertos} sei · {dificuldades} dificuldades</span>
@@ -227,13 +245,23 @@ function StudySession({ deckId }: { deckId: string }) {
         <div className="progress-track mt-1" aria-hidden="true"><div className="progress-fill" style={{ width: `${(done / queue.length) * 100}%` }} /></div>
       </div>}
 
-      {imageDeck?.image_source ? (
+      {imageKey ? (
         <>
-          <ImageFlashcardStudy key={`${imageDeck.id}-${restartKey}`} source={imageDeck.image_source} cards={imageCards}
-            eligibleIds={imageQueue.map((c) => c.id)} sessionRatings={imageRatings} onRate={recordImageRating} />
-          {reviewAll && <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Navegação da revisão">
-            <button type="button" className="quiet-action disabled:opacity-50" disabled={idx === 0} onClick={() => go(idx - 1)}>← Anterior</button>
-            <button type="button" className="quiet-action" onClick={() => go(idx + imageQueue.length)}>Continuar →</button>
+          {imageCount > 1 && <p className="text-sm font-medium text-muted-foreground">Imagem {imagePosition} de {imageCount}</p>}
+          {diagramSource ? <ImageFlashcardStudy key={`${imageKey}-${restartKey}`} source={diagramSource} cards={imageCards}
+            eligibleIds={imageQueue.map((c) => c.id)} sessionRatings={imageRatings} onRate={recordImageRating} /> :
+            card?.image_id && imageQuery.isPending ? <p role="status">Carregando imagem…</p> :
+              <div className="space-y-2">
+                <p role="status">Não foi possível carregar a imagem.</p>
+                {card?.image_id && <button type="button" className="chip" onClick={() => void imageQuery.refetch()}>Tentar novamente</button>}
+              </div>}
+          {(reviewAll || imageQueue.length < queue.length) && <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Navegação da revisão">
+            <button type="button" className="quiet-action disabled:opacity-50" disabled={idx === 0} onClick={() => go(idx - 1)}>
+              {idx > 0 && queue[idx - 1]?.image_annotation ? "← Imagem anterior" : "← Anterior"}
+            </button>
+            <button type="button" className="quiet-action" onClick={() => go(nextImageIndex)}>
+              {queue[nextImageIndex]?.image_annotation ? "Próxima imagem →" : nextImageIndex >= queue.length ? "Concluir sessão" : "Continuar →"}
+            </button>
           </div>}
         </>
       ) : finished ? (
