@@ -1,5 +1,6 @@
 import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
@@ -103,8 +104,8 @@ function Estudar() {
     return (
       <div className="py-16 text-center">
         <p className="text-muted-foreground">{overdueOnly ? "Nenhum flashcard vencido." : reviewAll ? "Nenhum cartão para revisar hoje." : "Este baralho não tem cartões."}</p>
-        <Link to="/flashcards" className="mt-4 inline-block text-primary-text underline">
-          Voltar aos flashcards
+        <Link to="/flashcards" className="study-back-link mt-4">
+          <ArrowLeft aria-hidden="true" /> Voltar aos flashcards
         </Link>
       </div>
     );
@@ -145,6 +146,9 @@ function Estudar() {
     const scale = 3 / Math.max(1, Math.hypot(x, y));
     layer.style.setProperty("--fc-tilt-x", `${(-y * scale).toFixed(2)}deg`);
     layer.style.setProperty("--fc-tilt-y", `${(x * scale).toFixed(2)}deg`);
+    // The brighter end points toward the pointer, with a weaker reflection opposite.
+    const lightAngle = Math.hypot(x, y) < .12 ? 135 : Math.atan2(-x, y) * 180 / Math.PI;
+    layer.style.setProperty("--fc-light-angle", `${Math.round(lightAngle)}deg`);
     layer.dataset.tiltActive = "true";
   }
 
@@ -154,7 +158,9 @@ function Estudar() {
     <div className="mx-auto min-w-0 max-w-2xl space-y-4">
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
         <div className="min-w-0">
-          <Link to="/flashcards" className="quiet-action ps-0 underline underline-offset-4">← Sair da revisão</Link>
+          <Link to="/flashcards" className="study-back-link mb-2">
+            <ArrowLeft aria-hidden="true" /> Sair da revisão
+          </Link>
           <h1 className="study-title">{overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -184,6 +190,7 @@ function Estudar() {
         <>
           <div
             className="fc-scene"
+            data-dragging={drag !== 0}
             onPointerMove={moveTilt}
             onPointerLeave={() => clearCardTilt(tiltLayer.current)}
             onPointerCancel={() => clearCardTilt(tiltLayer.current)}
@@ -269,4 +276,5 @@ function clearCardTilt(layer: HTMLDivElement | null) {
   delete layer.dataset.tiltActive;
   layer.style.removeProperty("--fc-tilt-x");
   layer.style.removeProperty("--fc-tilt-y");
+  layer.style.removeProperty("--fc-light-angle");
 }
