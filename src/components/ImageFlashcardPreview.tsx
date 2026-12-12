@@ -1,0 +1,282 @@
+import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+
+type Point = { x: number; y: number };
+type Mask = { x: number; y: number; width: number; height: number };
+type Arrow = { id: string; tip: Point; label: Point; answer: string; mask?: Mask | undefined };
+type Draft = { tool: "arrow" | "mask"; pointerId: number; start: Point; end: Point };
+type Rating = "Não sei" | "Dificuldade" | "Sei";
+
+const labelStyle = "inline-flex min-h-11 min-w-11 w-max max-h-[80%] max-w-[45%] overflow-auto items-center justify-center rounded-lg border px-2.5 text-center text-xs font-semibold [overflow-wrap:anywhere] sm:text-sm";
+const control = "min-h-11 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:border-ring hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50";
+const primary = "min-h-11 rounded-md border border-[#96596a] bg-[#3d242e] px-3 py-2 text-sm font-semibold text-[#e7bec8] hover:bg-[#492b36] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50";
+
+const sampleSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480">
+<rect width="720" height="480" fill="#19191e"/>
+<path d="M361 285c17 34 25 53 17 78l-28 70h49l20-83-7-77z" fill="#ae877d" stroke="#553c3b" stroke-width="6"/>
+<path d="M518 272c74-7 105 45 78 91-22 35-81 57-133 32-40-19-30-90 55-123Z" fill="#b8887e" stroke="#553c3b" stroke-width="6"/>
+<path d="M137 242C90 188 131 121 176 111c16-40 82-64 120-48 46-29 92-21 130-4 41-13 95 9 111 41 57 2 100 47 96 89 26 58-34 106-80 109-18 19-56 23-87 20-28 47-94 59-119 18-42 8-63-3-96-33-62 12-101-17-114-61Z" fill="#d7a99c" stroke="#63474a" stroke-width="7"/>
+<path d="M193 150c18 2 38 14 43 32m15-77c17 4 30 12 33 26m58-37c25-10 56-7 71 3m58 4c15 9 27 27 27 39m47-5c19 6 31 24 31 41m-408 23c21-7 43-4 63 10m-37 47c17-7 25-5 41 0m303-51c18-15 39-17 56-16m-62 70c16-8 16-17 30-21m-291-138c14 4 27 17 32 28m108-44c14 8 21 21 20 32" fill="none" stroke="#85615f" stroke-width="6" stroke-linecap="round"/>
+<path d="M248 241c14-49 67-89 130-89 64 0 117 45 110 90-5 39-58 72-92 47-23-18-42-24-63-9-37 22-100 1-85-39Z" fill="#9e7076"/>
+<path d="M260 228c33-51 74-64 120-61 35 2 72 19 87 49" fill="none" stroke="#efc8b3" stroke-width="17" stroke-linecap="round"/>
+<ellipse cx="385" cy="244" rx="38" ry="26" fill="#c8898f" stroke="#805760" stroke-width="4"/>
+<path d="M520 312l-20 55m0 0 26 15m-26-15 32-7m-32 7-25-9m39-27 34-2m-40 14-33 3" fill="none" stroke="#efc8b3" stroke-width="5" stroke-linecap="round"/>
+</svg>`;
+const example = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(sampleSvg);
+const sample: [Arrow, ...Arrow[]] = [
+  { id: "thal", tip: { x: .53, y: .51 }, label: { x: .93, y: .48 }, answer: "Tálamo" },
+  { id: "cortex", tip: { x: .29, y: .26 }, label: { x: .05, y: .13 }, answer: "Córtex cerebral" },
+  { id: "cereb", tip: { x: .74, y: .73 }, label: { x: .94, y: .83 }, answer: "Cerebelo" },
+  { id: "stem", tip: { x: .52, y: .79 }, label: { x: .1, y: .89 }, answer: "Tronco encefálico" },
+];
+
+const percent = (n: number) => `${n * 100}%`;
+const clamp = (n: number) => Math.max(0, Math.min(1, n));
+const rectangle = (a: Point, b: Point): Mask => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
+const hasSpan = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) >= .018;
+const line = (a: Point, b: Point) => ({ x1: percent(a.x), y1: percent(a.y), x2: percent(b.x), y2: percent(b.y) });
+const position = (m: Mask) => ({ left: percent(m.x), top: percent(m.y), width: percent(m.width), height: percent(m.height) });
+const isSafeLocalFile = (file: File) => /^(image\/(png|jpeg|webp))$/.test(file.type) && file.size <= 10 * 1024 * 1024;
+
+function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, handlers, draft, onReveal }: {
+  source: string; arrows: Arrow[]; revealed: string[]; activeId?: string | undefined; plain: boolean; editing: boolean;
+  handlers?: { onPointerDown: (event: PointerEvent<HTMLDivElement>) => void; onPointerMove: (event: PointerEvent<HTMLDivElement>) => void;
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => void; onPointerCancel: () => void } | undefined;
+  draft?: Draft | null | undefined; onReveal: (id: string) => void;
+}) {
+  const marker = useId().replace(/[^a-zA-Z0-9_-]/g, "_");
+  const visible = !plain;
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div {...handlers} data-annotation-surface className={`relative select-none ${handlers ? "touch-none cursor-crosshair" : ""}`}>
+        <img src={source} alt={source === example ? "Ilustração de exemplo do encéfalo" : "Imagem do flashcard"}
+          draggable={false} className="block h-auto w-full select-none" />
+        {visible && <>
+          {arrows.map(a => a.mask && (editing || !revealed.includes(a.id)) && (
+            <div key={a.id} aria-hidden="true" className="pointer-events-none absolute rounded-sm border border-[#9a6671] bg-[#211c25]" style={position(a.mask)} />
+          ))}
+          <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
+            <defs>{[["active", "#cf8fa0"], ["muted", "#d4d0d0"]].map(([kind, fill]) =>
+              <marker key={kind} id={`${marker}-${kind}`} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+                <path d="M0 0 7 3.5 0 7Z" fill={fill} />
+              </marker>)}</defs>
+            {arrows.map(a => <line key={a.id} {...line(a.label, a.tip)} stroke={a.id === activeId ? "#cf8fa0" : "#d4d0d0"}
+              strokeWidth={a.id === activeId ? "2.5" : "1.7"} markerEnd={`url(#${marker}-${a.id === activeId ? "active" : "muted"})`} />)}
+            {draft?.tool === "arrow" && hasSpan(draft.start, draft.end) && <line {...line(draft.end, draft.start)}
+              stroke="#cf8fa0" strokeDasharray="5 4" strokeWidth="2.5" markerEnd={`url(#${marker}-active)`} />}
+          </svg>
+          {draft?.tool === "mask" && <div className="pointer-events-none absolute border border-dashed border-[#d39aa9] bg-[#542c40]/70" style={position(rectangle(draft.start, draft.end))} />}
+          {arrows.map((a, index) => {
+            const open = revealed.includes(a.id);
+            const lit = activeId === a.id;
+            const shown = editing ? a.answer || `Seta ${index + 1}` : open ? a.answer : "?";
+            const style = { left: percent(a.label.x), top: percent(a.label.y), transform: `translate(-${percent(a.label.x)}, -${percent(a.label.y)})` };
+            const classes = `absolute z-10 ${labelStyle} ${lit ? "border-[#a36677] bg-[#522b39] text-[#f3dce3]" : "border-[#77737a] bg-[#2c292e] text-[#f4f4f6]"}`;
+            return editing
+              ? <span key={a.id} className={`pointer-events-none ${classes}`} style={style}>{shown}</span>
+              : <button key={a.id} type="button" className={classes} style={style} aria-pressed={open}
+                  disabled={!!activeId && !lit}
+                  aria-label={open ? `Seta ${index + 1}: ${a.answer}` : `Revelar seta ${index + 1}`}
+                  onClick={() => onReveal(a.id)}>{shown}</button>;
+          })}
+        </>}
+      </div>
+    </div>
+  );
+}
+
+export function ImageFlashcardPreview() {
+  const [source, setSource] = useState(example);
+  const [arrows, setArrows] = useState<Arrow[]>(sample);
+  const [selected, setSelected] = useState(sample[0].id);
+  const [mode, setMode] = useState<"edit" | "study" | "explore">("edit");
+  const [tool, setTool] = useState<"arrow" | "mask">("arrow");
+  const [plain, setPlain] = useState(false);
+  const [revealed, setRevealed] = useState<string[]>([]);
+  const [step, setStep] = useState(0);
+  const [ratings, setRatings] = useState<Record<string, Rating>>({});
+  const [notice, setNotice] = useState("");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const inProgress = useRef<Draft | null>(null);
+  const uploadGeneration = useRef(0);
+  const nextId = useRef(0);
+  const loaded = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    uploadGeneration.current += 1;
+    if (loaded.current) URL.revokeObjectURL(loaded.current);
+  }, []);
+
+  const valid = arrows.length > 0 && arrows.every(arrow => arrow.answer.trim());
+  const active = mode === "study" ? arrows[step] : arrows.find(a => a.id === selected);
+  const resetAppearance = () => { setPlain(false); setRevealed([]); };
+  const patch = (id: string, change: Partial<Arrow>) => setArrows(list => list.map(a => a.id === id ? { ...a, ...change } : a));
+  const reveal = (id: string) => {
+    if (mode === "study" && active?.id !== id) return;
+    setRevealed(list => list.includes(id) ? list : [...list, id]);
+  };
+
+  function start(mode: "edit" | "study" | "explore") {
+    resetAppearance();
+    setMode(mode);
+    setNotice("");
+    if (mode === "study") { setStep(0); setRatings({}); }
+  }
+
+  async function useFile(file?: File) {
+    if (!file) return;
+    if (!isSafeLocalFile(file)) {
+      setNotice("Use uma imagem PNG, JPEG ou WebP de até 10 MB.");
+      return;
+    }
+    const id = ++uploadGeneration.current;
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      if (!img.naturalWidth || !img.naturalHeight) throw new Error();
+      if (uploadGeneration.current !== id) { URL.revokeObjectURL(url); return; }
+      if (loaded.current) URL.revokeObjectURL(loaded.current);
+      loaded.current = url;
+      setSource(url); setArrows([]); setSelected(""); setTool("arrow"); start("edit");
+      setNotice("Imagem pronta. Arraste da estrutura até a posição do quadrado.");
+    } catch {
+      URL.revokeObjectURL(url);
+      if (uploadGeneration.current === id) setNotice("Não foi possível abrir essa imagem.");
+    }
+  }
+
+  function resetExample() {
+    uploadGeneration.current += 1;
+    if (loaded.current) { URL.revokeObjectURL(loaded.current); loaded.current = null; }
+    setSource(example); setArrows(sample); setSelected(sample[0].id); setTool("arrow"); start("edit");
+  }
+
+  function calc(event: PointerEvent<HTMLDivElement>): Point {
+    const r = event.currentTarget.getBoundingClientRect();
+    return { x: clamp((event.clientX - r.left) / r.width), y: clamp((event.clientY - r.top) / r.height) };
+  }
+
+  function commit() {
+    inProgress.current = null;
+    setDraft(null);
+  }
+
+  const handlers = mode === "edit" ? {
+    onPointerDown(event: PointerEvent<HTMLDivElement>) {
+      if (!event.isPrimary || event.button !== 0 || (tool === "mask" && !active)) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      const start = calc(event);
+      const d = { tool, pointerId: event.pointerId, start, end: start };
+      inProgress.current = d;
+      setDraft(d);
+    },
+    onPointerMove(event: PointerEvent<HTMLDivElement>) {
+      const d = inProgress.current;
+      if (d?.pointerId !== event.pointerId) return;
+      setDraft({ ...d, end: calc(event) });
+    },
+    onPointerUp(event: PointerEvent<HTMLDivElement>) {
+      const d = inProgress.current;
+      if (d?.pointerId !== event.pointerId) return;
+      const end = calc(event);
+      commit();
+      if (d.tool === "arrow" && hasSpan(d.start, end)) {
+        const id = `local-${++nextId.current}`;
+        setArrows(list => [...list, { id, tip: d.start, label: end, answer: "" }]);
+        setSelected(id);
+        setNotice("Seta adicionada. Escreva a resposta abaixo.");
+      }
+      if (d.tool === "mask" && active) {
+        const m = rectangle(d.start, end);
+        if (m.width > .01 && m.height > .01) {
+          patch(active.id, { mask: m });
+          setNotice("Máscara adicionada à seta selecionada.");
+        }
+      }
+    },
+    onPointerCancel: commit,
+  } : undefined;
+
+  function grade(rating: Rating) {
+    if (mode !== "study" || plain || !active || !revealed.includes(active.id)) return;
+    const id = active.id;
+    setRatings(prev => ({ ...prev, [id]: rating }));
+    setStep(n => n + 1);
+    resetAppearance();
+  }
+
+  const pill = (pressed: boolean) => pressed ? primary : control;
+
+  return (
+    <section className="min-w-0 space-y-4" aria-labelledby="image-flashcard-preview">
+      <div>
+        <h2 id="image-flashcard-preview" className="study-section-title">Flashcard por imagem</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Protótipo local. Imagens e avaliações não são salvas nem publicadas.</p>
+      </div>
+      {mode === "edit" ? <div className="flex flex-wrap gap-2">
+        <label className={`${control} inline-flex cursor-pointer items-center focus-within:outline-2 focus-within:outline-ring`}>
+          Escolher imagem
+          <input className="sr-only" aria-label="Escolher imagem do flashcard" type="file" accept="image/png,image/jpeg,image/webp"
+            onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void useFile(file); }} />
+        </label>
+        <button type="button" className={control} onClick={resetExample}>Usar exemplo</button>
+      </div> : <div className="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" className={control} onClick={() => start("edit")}>← Voltar ao editor</button>
+        <p className="text-sm text-muted-foreground">{mode === "explore" ? "Explorar sem avaliação" : active ? `Seta ${step + 1} de ${arrows.length}` : "Revisão concluída"}</p>
+      </div>}
+
+      {(mode !== "study" || active) && <>
+        {mode === "edit" && <>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Ferramentas de anotação">
+            <button type="button" aria-pressed={tool === "arrow"} className={pill(tool === "arrow")} onClick={() => setTool("arrow")}>Desenhar seta</button>
+            <button type="button" aria-pressed={tool === "mask"} disabled={!active} className={pill(tool === "mask")} onClick={() => setTool("mask")}>Desenhar máscara</button>
+          </div>
+          <p className="text-sm text-muted-foreground">{tool === "arrow"
+            ? "Arraste da estrutura até onde quer colocar o quadrado." : "Arraste sobre a área da imagem que quer cobrir para esta seta."}</p>
+        </>}
+        <FlashcardImage source={source} arrows={arrows} activeId={mode === "explore" ? undefined : active?.id}
+          revealed={revealed} plain={plain} editing={mode === "edit"} draft={draft} handlers={handlers} onReveal={reveal} />
+      </>}
+
+      {mode === "edit" ? <>
+        <div role="group" aria-label="Setas da imagem" className="flex flex-wrap gap-2">
+          {arrows.map((a, i) => <button key={a.id} type="button" aria-pressed={a.id === selected}
+            className={pill(a.id === selected)} onClick={() => { setSelected(a.id); setNotice(""); }}>Seta {i + 1}</button>)}
+        </div>
+        {active && <div className="rounded-lg border border-border bg-card p-3">
+          <label className="grid gap-1 text-sm text-muted-foreground">Resposta da seta {arrows.indexOf(active) + 1}
+            <input className="field" value={active.answer} onChange={e => patch(active.id, { answer: e.target.value })} placeholder="O que deve aparecer ao revelar?" />
+          </label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {active.mask && <button type="button" className={control} onClick={() => patch(active.id, { mask: undefined })}>Remover máscara</button>}
+            <button type="button" className={control} onClick={() => {
+              const rest = arrows.filter(a => a.id !== active.id); setArrows(rest);
+              setSelected(rest[0]?.id ?? ""); setTool("arrow"); setNotice("");
+            }}>Remover seta</button>
+          </div>
+        </div>}
+        <p className="text-sm text-muted-foreground">{arrows.length} {arrows.length === 1 ? "flashcard" : "flashcards"} nesta imagem.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={primary} disabled={!valid} onClick={() => start("study")}>Testar revisão</button>
+          <button type="button" className={control} disabled={!valid} onClick={() => start("explore")}>Explorar imagem</button>
+        </div>
+      </> : mode === "study" && !active ? <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+        <p className="font-medium">Você revisou {Object.keys(ratings).length} de {arrows.length} setas.</p>
+        <ul className="space-y-1 text-sm text-muted-foreground">
+          {arrows.map(a => <li key={a.id}>{a.answer} · {ratings[a.id]}</li>)}
+        </ul>
+        <button type="button" className={primary} onClick={() => start("study")}>Reiniciar revisão</button>
+      </div> : <>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={control} aria-pressed={plain} onClick={() => setPlain(value => !value)}>{plain ? "Mostrar setas" : "Só imagem"}</button>
+          {!plain && <button type="button" className={control} disabled={!revealed.length} onClick={() => setRevealed([])}>Fechar todas</button>}
+        </div>
+        {!plain && mode === "study" && active && (revealed.includes(active.id) ? <div role="group" aria-label="Avaliar esta seta" className="flex flex-wrap gap-2">
+          {(["Não sei", "Dificuldade", "Sei"] as Rating[]).map(r => <button key={r} type="button" className={`${control} flex-1`} onClick={() => grade(r)}>{r}</button>)}
+        </div> : <p className="text-sm text-muted-foreground">Toque no quadrado da seta destacada para revelar.</p>)}
+      </>}
+      <p role="status" className="text-sm text-muted-foreground">{notice}</p>
+    </section>
+  );
+}
