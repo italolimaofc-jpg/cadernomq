@@ -6,20 +6,49 @@ const titles = ["Resumo do conteúdo", "Resolução", "Pontos-chave", "Atenção
 type Title = typeof titles[number];
 type Section = { title: Title; lines: string[] };
 
+const titleAliases: Partial<Record<string, Title>> = {
+  "ponto-chave": "Pontos-chave",
+  "ponto-chave de prova": "Pontos-chave",
+  "pontos-chave de prova": "Pontos-chave",
+  "pontos-chave para prova": "Pontos-chave",
+  "referência": "Fontes consultadas",
+  "referências": "Fontes consultadas",
+};
+
+function findTitle(label: string): Title | undefined {
+  const normalized = label.trim().replace(/:\s*$/, "").toLocaleLowerCase("pt-BR");
+  return titles.find((value) => value.toLocaleLowerCase("pt-BR") === normalized) ?? (Object.hasOwn(titleAliases, normalized) ? titleAliases[normalized] : undefined);
+}
+
 function splitSections(text: string): Section[] | null {
   const sections: Section[] = [];
   for (const line of text.trim().split(/\r?\n/)) {
-    const label = line.trim().replace(/^#{1,6}\s+/, "").replace(/:\s*$/, "")
-      .replace(/^\*\*(.+?)\*\*$/, "$1").replace(/:$/, "");
-    const title = titles.find((value) => value.toLocaleLowerCase("pt-BR") === label.toLocaleLowerCase("pt-BR"));
+    const cleaned = line.trim().replace(/^#{1,6}\s+/, "");
+    const standalone = cleaned.replace(/:\s*$/, "").replace(/^\*\*(.+?)\*\*$/, "$1");
+    const labeled = /^(?:\*\*([^*]+?):\*\*|\*\*([^*]+?)\*\*\s*:|([^:*]+?)\s*:)\s*(\S.*)$/u.exec(cleaned);
+    const title = findTitle(standalone) ?? (labeled ? findTitle(labeled[1] ?? labeled[2] ?? labeled[3] ?? "") : undefined);
     if (title && !sections.some((section) => section.title === title)) {
-      sections.push({ title, lines: [] });
+      sections.push({ title, lines: labeled ? [labeled[4]] : [] });
     } else {
       if (!sections.length) return null;
       sections[sections.length - 1].lines.push(line);
     }
   }
   return sections.length >= 2 && sections[0].title === "Resumo do conteúdo" ? sections : null;
+}
+
+function splitOptionParagraph(line: string): string[] {
+  // Legacy comments can put every alternative on one line, often with the correct one first.
+  // Require a label at the start and distinct labels at sentence boundaries.
+  const markers = [...line.matchAll(/(^\s*|[.!?;]\s+)(?=(?:\*\*)?([A-Z])\)(?:\*\*)?\s+)/gu)];
+  if (markers.length < 2 || markers[0].index !== 0 || markers[0][0].trim() ||
+      new Set(markers.map((marker) => marker[2])).size !== markers.length) return [line];
+  const starts = markers.map((marker) => marker.index + marker[0].length);
+  const parts = starts.map((offset, index) => line.slice(offset, starts[index + 1]).trim());
+  // Do not slice across an open Markdown emphasis span.
+  if (parts.some((part) => (part.match(/(?<!\\)\*+/gu)?.join("").length ?? 0) % 2 !== 0 ||
+      (part.match(/(?<!\\)\*{2,3}/gu)?.length ?? 0) % 2 !== 0)) return [line];
+  return parts;
 }
 
 // Stored comments are text, not trusted HTML. Only these inline tokens become elements.
@@ -43,7 +72,7 @@ function inline(text: string, depth = 0): ReactNode {
       try {
         const parsed = new URL(href);
         if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
-        out.push(<a key={index} href={parsed.href} target="_blank" rel="noopener noreferrer" className="wrap-anywhere font-medium text-primary underline underline-offset-4">{label ?? href}</a>);
+        out.push(<a key={index} href={parsed.href} target="_blank" rel="noopener noreferrer" className="wrap-anywhere font-medium text-primary-text underline underline-offset-4">{label ?? href}</a>);
         if (bareUrl) out.push(raw.slice(href.length));
       } catch {
         out.push(match[0]);
@@ -55,12 +84,15 @@ function inline(text: string, depth = 0): ReactNode {
   return out;
 }
 
-function CommentBody({ text, structured = false }: { text: string; structured?: boolean }) {
+function CommentBody({ text, structured = false, separateOptions = false }: {
+  text: string; structured?: boolean; separateOptions?: boolean;
+}) {
   if (hasTable(text)) return <RichMessage text={text} />;
   if (!structured) return <p className="reading whitespace-pre-line wrap-break-word">{inline(text)}</p>;
 
   const groups: { list: boolean; lines: string[] }[] = [];
-  for (const line of text.trim().split(/\r?\n/)) {
+  const lines = text.trim().split(/\r?\n/);
+  for (const line of separateOptions ? lines.flatMap(splitOptionParagraph) : lines) {
     const bullet = /^\s*[•*-]\s+(.+)$/.exec(line);
     if (bullet) {
       const last = groups[groups.length - 1];
@@ -105,7 +137,7 @@ export function QuestionCommentContent({ text, embedded = false }: { text: strin
             : "mb-2 font-semibold text-foreground underline decoration-primary/55 decoration-2 underline-offset-4"}>
             {title}
           </h4>
-          <CommentBody text={body} structured />
+          <CommentBody text={body} structured separateOptions={title === "Resolução"} />
         </section>
       );
     })}

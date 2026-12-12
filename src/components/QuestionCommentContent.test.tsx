@@ -60,4 +60,29 @@ describe("QuestionCommentContent", () => {
     expect(container.textContent).not.toContain("**");
     expect(screen.getByText(/A fotografia justifica/).textContent).toContain("A fotografia justifica biópsia da lesão cervical visível, ou encaminhamento.");
   });
+
+  it("splits run-together alternatives in their original order and recognizes legacy section names", () => {
+    const { container } = render(<QuestionCommentContent text={[
+      "**Resumo do conteúdo**", "Resumo de exemplo.", "**Resolução**",
+      "B) Correta. Primeiro argumento. A) Incorreta. **C)** Outra alternativa. D) Última alternativa.",
+      "**Ponto-chave de prova**", "Texto de revisão.", "**Referência:** Título da fonte. https://example.org/artigo",
+    ].join("\n")} />);
+    const paragraphs = Array.from(container.querySelectorAll("section:nth-of-type(2) p"));
+    expect(paragraphs.map((paragraph) => paragraph.querySelector("strong")?.textContent))
+      .toEqual(["B)", "A)", "C)", "D)"]);
+    expect(paragraphs[0]?.textContent).toContain("Primeiro argumento.");
+    expect(screen.getByRole("heading", { name: "Pontos-chave" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Fontes consultadas" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "https://example.org/artigo" }).getAttribute("href")).toBe("https://example.org/artigo");
+  });
+
+  it("does not split an inline mention or break a bold span that contains two labels", () => {
+    const { container } = render(<QuestionCommentContent text={[
+      "Resumo do conteúdo", "Texto de exemplo.", "Resolução",
+      "B) A frase usa vitamina A) como exemplo.",
+      "**A) Correta. B) Comparação.**",
+    ].join("\n")} />);
+    expect(container.querySelectorAll("section:nth-of-type(2) p")).toHaveLength(2);
+    expect(screen.getByText("A) Correta. B) Comparação.").tagName).toBe("STRONG");
+  });
 });
