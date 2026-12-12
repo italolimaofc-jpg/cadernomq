@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
+import { ImageFlashcardStudy } from "@/components/ImageFlashcardPreview";
 
 export const Route = createFileRoute("/flashcards/estudar/$deckId")({
   head: () => ({
@@ -30,16 +31,36 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
+function groupImageCards(cards: Flashcard[]) {
+  const grouped: Flashcard[][] = [];
+  const imageGroups = new Map<string, Flashcard[]>();
+  for (const card of cards) {
+    const group = card.image_annotation ? imageGroups.get(card.deck_id) : undefined;
+    if (group) {
+      group.push(card);
+    } else {
+      const next = [card];
+      grouped.push(next);
+      if (card.image_annotation) imageGroups.set(card.deck_id, next);
+    }
+  }
+  return grouped.flat();
+}
+
 function Estudar() {
   const { deckId } = Route.useParams();
+  return <StudySession key={deckId} deckId={deckId} />;
+}
+
+function StudySession({ deckId }: { deckId: string }) {
   const { ready, decks, cards, reviewCard } = useFlashcards();
   const overdueOnly = deckId === "vencidos";
   const reviewAll = deckId === "hoje" || overdueOnly;
 
   const base = useMemo(() => {
-    if (overdueOnly) return cards.filter((card) => isScheduledCardDue(card.next_due));
+    if (overdueOnly) return groupImageCards(cards.filter((card) => isScheduledCardDue(card.next_due)));
     const list = reviewAll ? cards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)) : cards.filter((c) => c.deck_id === deckId);
-    return list;
+    return groupImageCards(list);
   }, [cards, deckId, overdueOnly, reviewAll]);
 
   const [session, setSession] = useState<Flashcard[] | null>(null);
@@ -48,6 +69,8 @@ function Estudar() {
   const [done, setDone] = useState(0);
   const [acertos, setAcertos] = useState(0);
   const [dificuldades, setDificuldades] = useState(0);
+  const [imageRatings, setImageRatings] = useState<Record<string, Rating>>({});
+  const [restartKey, setRestartKey] = useState(0);
 
   const [instant, setInstant] = useState(false);
   const [pre, setPre] = useState<Rating | null>(null);
@@ -91,6 +114,9 @@ function Estudar() {
   if (session === null && ready && base.length) setSession(base);
   const queue = session ?? base;
   const card = queue[idx];
+  const imageDeck = card?.image_annotation ? decks.find((d) => d.id === card.deck_id) : undefined;
+  const imageCards = imageDeck ? cards.filter((c) => c.deck_id === imageDeck.id && c.image_annotation) : [];
+  const imageQueue = imageDeck ? queue.filter((c) => c.deck_id === imageDeck.id) : [];
   const finished = idx >= queue.length;
   useEffect(() => {
     clearCardTilt(tiltLayer.current);
@@ -112,12 +138,36 @@ function Estudar() {
   }
 
   function go(next: number) {
+    let start = next;
+    const destination = queue[start];
+    if (destination?.image_annotation) {
+      while (start > 0 && queue[start - 1]?.deck_id === destination.deck_id) start--;
+    }
     // Disable the flip transition while swapping cards so the next back face never shows.
     setInstant(true);
     setFlipped(false);
     setPre(null);
-    setIdx(next);
+    setIdx(start);
     requestAnimationFrame(() => requestAnimationFrame(() => setInstant(false)));
+  }
+
+  function restart() {
+    setSession(base);
+    go(0);
+    setDone(0);
+    setAcertos(0);
+    setDificuldades(0);
+    setImageRatings({});
+    setRestartKey((version) => version + 1);
+  }
+
+  function recordImageRating(card: Flashcard, rating: Rating) {
+    setImageRatings((previous) => ({ ...previous, [card.id]: rating }));
+    void reviewCard(card, rating);
+    void nativeFeedback(rating === "sei" ? "success" : rating === "nao_sei" ? "error" : "warning");
+    if (rating === "sei") setAcertos((n) => n + 1);
+    else setDificuldades((n) => n + 1);
+    setDone((n) => n + 1);
   }
 
   function rate(r: Rating) {
@@ -132,7 +182,7 @@ function Estudar() {
     go(idx + 1);
     cardButton.current?.focus({ preventScroll: true });
   }
-  keys.current = { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
+  keys.current = imageDeck ? null : { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
 
   function moveTilt(event: PointerEvent<HTMLDivElement>) {
     const layer = tiltLayer.current;
@@ -149,7 +199,7 @@ function Estudar() {
     // The brighter end points toward the pointer, with a weaker reflection opposite.
     const lightAngle = Math.hypot(x, y) < .12 ? 135 : Math.atan2(-x, y) * 180 / Math.PI;
     layer.style.setProperty("--fc-light-angle", `${Math.round(lightAngle)}deg`);
-    layer.dataset.tiltActive = "true";
+    layer.dataset["tiltActive"] = "true";
   }
 
   const img = card?.image;
@@ -163,26 +213,35 @@ function Estudar() {
           </Link>
           <h1 className="study-title">{overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="quiet-action" onClick={() => { setSession(shuffle(queue)); setIdx(0); setFlipped(false); }}>Embaralhar</button>
-          <button type="button" className="quiet-action" onClick={() => { setSession(base); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Reiniciar</button>
-        </div>
+        {!deck?.image_source && <div className="flex flex-wrap gap-2">
+          <button type="button" className="quiet-action" onClick={() => { setSession(groupImageCards(shuffle(queue))); setIdx(0); setFlipped(false); }}>Embaralhar</button>
+          <button type="button" className="quiet-action" onClick={restart}>Reiniciar</button>
+        </div>}
       </header>
 
-      <div>
+      {(!imageDeck || reviewAll) && <div>
         <div className="flex flex-wrap justify-between gap-1 text-sm tabular-nums text-muted-foreground" role="status">
           <span>{Math.min(idx + 1, queue.length)} de {queue.length}</span>
           <span>{acertos} sei · {dificuldades} dificuldades</span>
         </div>
         <div className="progress-track mt-1" aria-hidden="true"><div className="progress-fill" style={{ width: `${(done / queue.length) * 100}%` }} /></div>
-      </div>
+      </div>}
 
-      {finished ? (
+      {imageDeck?.image_source ? (
+        <>
+          <ImageFlashcardStudy key={`${imageDeck.id}-${restartKey}`} source={imageDeck.image_source} cards={imageCards}
+            eligibleIds={imageQueue.map((c) => c.id)} sessionRatings={imageRatings} onRate={recordImageRating} />
+          {reviewAll && <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Navegação da revisão">
+            <button type="button" className="quiet-action disabled:opacity-50" disabled={idx === 0} onClick={() => go(idx - 1)}>← Anterior</button>
+            <button type="button" className="quiet-action" onClick={() => go(idx + imageQueue.length)}>Continuar →</button>
+          </div>}
+        </>
+      ) : finished ? (
         <div className="paper-card space-y-3 p-8 text-center">
           <h2 ref={finishedHeading} tabIndex={-1} className="study-section-title">Sessão concluída</h2>
           <p className="text-sm text-muted-foreground">{acertos} dominados · {dificuldades} com dificuldade nesta sessão.</p>
           <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" className="chip" onClick={() => { setSession(base); setIdx(0); setFlipped(false); setDone(0); setAcertos(0); setDificuldades(0); }}>Estudar novamente</button>
+            <button type="button" className="chip" onClick={restart}>Estudar novamente</button>
             <Link to="/flashcards" className="btn-primary">Voltar</Link>
           </div>
         </div>
@@ -197,7 +256,7 @@ function Estudar() {
             onPointerDown={(event) => {
               const layer = tiltLayer.current;
               clearCardTilt(layer);
-              if (layer && event.pointerType === "touch" && !flipped && !instant) layer.dataset.pressed = "true";
+              if (layer && event.pointerType === "touch" && !flipped && !instant) layer.dataset["pressed"] = "true";
             }}
             onPointerUp={() => clearCardTilt(tiltLayer.current)}
             onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
@@ -271,9 +330,9 @@ function Estudar() {
 
 function clearCardTilt(layer: HTMLDivElement | null) {
   if (!layer) return;
-  delete layer.dataset.pressed;
-  if (!layer.dataset.tiltActive) return;
-  delete layer.dataset.tiltActive;
+  delete layer.dataset["pressed"];
+  if (!layer.dataset["tiltActive"]) return;
+  delete layer.dataset["tiltActive"];
   layer.style.removeProperty("--fc-tilt-x");
   layer.style.removeProperty("--fc-tilt-y");
   layer.style.removeProperty("--fc-light-angle");

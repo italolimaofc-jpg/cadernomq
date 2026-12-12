@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useFlashcards } from "@/lib/flashcards";
 import { FlashcardEditor } from "@/components/FlashcardEditor";
@@ -19,11 +19,14 @@ export const Route = createFileRoute("/flashcards/novo")({
   component: NovoBaralho,
 });
 
+const ImageFlashcardPreview = lazy(() => import("@/components/ImageFlashcardPreview").then(module => ({ default: module.ImageFlashcardPreview })));
+
 const BLANK: CardDraft = { front: "", back: "", area: "", subject: "", tags: [], difficulty: null };
 
 function NovoBaralho() {
-  const { createDeck, addCards } = useFlashcards();
+  const { createDeck, createImageDeck, addCards } = useFlashcards();
   const navigate = useNavigate();
+  const [imagePreview, setImagePreview] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [area, setArea] = useState("");
@@ -32,6 +35,21 @@ function NovoBaralho() {
   const [count, setCount] = useState(0);
   const [saving, setSaving] = useState(false);
   const [key, setKey] = useState(0);
+  const savingImage = useRef(false);
+
+  async function saveImage(source: string, cards: CardDraft[]) {
+    if (savingImage.current) return;
+    savingImage.current = true;
+    setSaving(true);
+    try {
+      const id = await createImageDeck({ name, description, area, subject }, source, cards);
+      toast.success("Baralho salvo");
+      await navigate({ to: "/flashcards/$deckId", params: { deckId: id } });
+    } finally {
+      savingImage.current = false;
+      setSaving(false);
+    }
+  }
 
   async function ensureDeck() {
     if (deckId) return deckId;
@@ -61,40 +79,49 @@ function NovoBaralho() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="study-title">Criar flashcards</h1>
-      <div className="space-y-4 border-t border-border pt-4">
-        <h2 className="study-section-title">Baralho</h2>
-        <label className="block">
-          <span className="mb-1 block text-sm text-muted-foreground">Nome</span>
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Fisiologia Cardiovascular" disabled={!!deckId} />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-sm text-muted-foreground">Descrição (opcional)</span>
-          <input className="field" value={description} onChange={(e) => setDescription(e.target.value)} disabled={!!deckId} />
-        </label>
-        <div className="grid gap-3 sm:grid-cols-2">
+      {!deckId && <button type="button" className="chip min-h-11" aria-expanded={imagePreview} disabled={saving}
+        onClick={() => setImagePreview(value => !value)}>
+        {imagePreview ? "Voltar ao flashcard de texto" : "Criar flashcard por imagem"}
+      </button>}
+      <div className="space-y-6">
+        <div className="space-y-4 border-t border-border pt-4">
+          <h2 className="study-section-title">Baralho</h2>
           <label className="block">
-            <span className="mb-1 block text-sm text-muted-foreground">Disciplina</span>
-            <input className="field" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Fisiologia" disabled={!!deckId} />
+            <span className="mb-1 block text-sm text-muted-foreground">Nome</span>
+            <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Fisiologia Cardiovascular" disabled={!!deckId} />
           </label>
           <label className="block">
-            <span className="mb-1 block text-sm text-muted-foreground">Assunto</span>
-            <input className="field" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Sistema cardiovascular" disabled={!!deckId} />
+            <span className="mb-1 block text-sm text-muted-foreground">Descrição (opcional)</span>
+            <input className="field" value={description} onChange={(e) => setDescription(e.target.value)} disabled={!!deckId} />
           </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-sm text-muted-foreground">Disciplina</span>
+              <input className="field" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Fisiologia" disabled={!!deckId} />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-sm text-muted-foreground">Assunto</span>
+              <input className="field" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Sistema cardiovascular" disabled={!!deckId} />
+            </label>
+          </div>
+          {deckId && <p className="text-sm text-muted-foreground">Baralho criado — {count} cartão(ões) salvo(s). Continue adicionando ou conclua.</p>}
         </div>
-        {deckId && <p className="text-sm text-muted-foreground">Baralho criado — {count} cartão(ões) salvo(s). Continue adicionando ou conclua.</p>}
-      </div>
 
-      <div className="space-y-4 border-t border-border pt-4">
-        <h2 className="study-section-title">Novo cartão</h2>
-        <FlashcardEditor
-          key={key}
-          initial={{ ...BLANK, area, subject }}
-          saving={saving}
-          onSave={(c) => saveCard(c, false)}
-        />
-        {deckId && (
-          <button type="button" className="chip" onClick={() => navigate({ to: "/flashcards/$deckId", params: { deckId } })}>Concluir e ver baralho</button>
-        )}
+        {imagePreview && <Suspense fallback={<p role="status">Carregando…</p>}>
+          <ImageFlashcardPreview onSave={saveImage} saving={saving} />
+        </Suspense>}
+        <div hidden={imagePreview} className="space-y-4 border-t border-border pt-4">
+          <h2 className="study-section-title">Novo cartão</h2>
+          <FlashcardEditor
+            key={key}
+            initial={{ ...BLANK, area, subject }}
+            saving={saving}
+            onSave={(c) => saveCard(c, false)}
+          />
+          {deckId && (
+            <button type="button" className="chip" onClick={() => navigate({ to: "/flashcards/$deckId", params: { deckId } })}>Concluir e ver baralho</button>
+          )}
+        </div>
       </div>
     </div>
   );

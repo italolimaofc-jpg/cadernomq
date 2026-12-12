@@ -143,7 +143,7 @@ function GerarIA() {
           cards={cards}
           area={area.trim() || "Geral"}
           subject={subject.trim() || "Geral"}
-          decks={decks}
+          decks={decks.filter((deck) => !deck.image_source)}
           defaultDeckName={subject.trim() || fileName.replace(/\.[^.]+$/, "") || "Baralho gerado"}
           onSave={async (id, name, drafts) => {
             const deckId = id ?? (await createDeck({ name, area, subject })).id;

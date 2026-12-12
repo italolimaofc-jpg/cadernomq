@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseDeckJson } from "@/lib/flashcard-json";
+import { buildDeckJson, parseDeckJson } from "@/lib/flashcard-json";
+import { imageArrowStart } from "@/lib/flashcard-image";
 
 describe("parseDeckJson", () => {
   it("lê o formato { deck, cards } com campos em inglês", () => {
@@ -31,4 +32,35 @@ describe("parseDeckJson", () => {
     expect(() => parseDeckJson("não é json")).toThrow(/inválido/);
     expect(() => parseDeckJson('{"cards":[]}')).toThrow(/Nenhum cartão/);
   });
+
+  it("reimporta uma só imagem e conserva as setas mesmo com frentes iguais", () => {
+    const source = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1kAAAAASUVORK5CYII=";
+    const annotation = { tip: { x: .5, y: .3 }, label: { x: .15, y: .2 }, mask: { x: .1, y: .2, width: .2, height: .1 }, color: "#62cfd3" };
+    const cards = [
+      { front: "Nome?", back: "Uma resposta", area: "Anatomia", subject: "Encéfalo", tags: [],
+        difficulty: null, annotation, next_due: "2026-12-13", reps: 1 },
+      { front: "Nome?", back: "Outra resposta", area: "Anatomia", subject: "Encéfalo", tags: [],
+        difficulty: null, annotation: { ...annotation, label: { x: .9, y: .8 } } },
+    ];
+    const raw = JSON.stringify(buildDeckJson("Encéfalo", cards, source));
+    expect(raw.split(source)).toHaveLength(2);
+    expect(raw).not.toMatch(/next_due|reps/);
+    const result = parseDeckJson(raw);
+    expect(result.imageSource).toBe(source);
+    expect(result.duplicates).toBe(0);
+    expect(result.cards.map(({ back, annotation }) => ({ back, annotation })))
+      .toEqual(cards.map(({ back, annotation }) => ({ back, annotation })));
+    expect(() => parseDeckJson(raw.replace(source, "https://example.invalid/imagem.png"))).toThrow(/imagem do baralho/);
+    expect(() => parseDeckJson(raw.replace("#62cfd3", "url(#qualquer)"))).toThrow(/coordenadas/);
+  });
+});
+
+it("faz a seta sair da borda da máscara mais voltada para o alvo", () => {
+  const label = { x: .875, y: .875 };
+  const mask = { x: .25, y: .25, width: .25, height: .125 };
+  expect(imageArrowStart({ tip: { x: .875, y: .375 }, label, mask })).toEqual({ x: .5, y: .3125 });
+  expect(imageArrowStart({ tip: { x: .375, y: .125 }, label, mask })).toEqual({ x: .375, y: .25 });
+  expect(imageArrowStart({ tip: { x: .125, y: .3125 }, label, mask })).toEqual({ x: .25, y: .3125 });
+  expect(imageArrowStart({ tip: { x: .375, y: .875 }, label, mask })).toEqual({ x: .375, y: .375 });
+  expect(imageArrowStart({ tip: { x: .125, y: .125 }, label })).toEqual(label);
 });

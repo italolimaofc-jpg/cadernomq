@@ -47,6 +47,7 @@ export type Database = {
           description: string | null
           forked_from_id: string | null
           id: string
+          image_source: string | null
           is_public: boolean
           likes_count: number
           name: string
@@ -61,6 +62,7 @@ export type Database = {
           description?: string | null
           forked_from_id?: string | null
           id?: string
+          image_source?: string | null
           is_public?: boolean
           likes_count?: number
           name: string
@@ -74,6 +76,7 @@ export type Database = {
           description?: string | null
           forked_from_id?: string | null
           id?: string
+          image_source?: string | null
           is_public?: boolean
           likes_count?: number
           name?: string
@@ -140,6 +143,8 @@ export type Database = {
           front: string
           id: string
           image: string | null
+          image_annotation: Json | null
+          image_position: number | null
           image_side: string
           interval_days: number
           last_rating: string | null
@@ -162,6 +167,8 @@ export type Database = {
           front: string
           id?: string
           image?: string | null
+          image_annotation?: Json | null
+          image_position?: number | null
           image_side?: string
           interval_days?: number
           last_rating?: string | null
@@ -183,6 +190,8 @@ export type Database = {
           front?: string
           id?: string
           image?: string | null
+          image_annotation?: Json | null
+          image_position?: number | null
           image_side?: string
           interval_days?: number
           last_rating?: string | null
@@ -529,6 +538,18 @@ export type Database = {
         }[]
       }
       fork_deck: { Args: { target_deck_id: string }; Returns: string }
+      create_image_flashcard_deck: {
+        Args: {
+          p_name: string
+          p_description: string | null
+          p_area: string
+          p_subject: string
+          p_image_source: string
+          p_cards: Json
+        }
+        Returns: string
+      }
+      export_public_flashcard_deck: { Args: { target_deck_id: string }; Returns: Json }
       fork_summary: { Args: { p_summary_id: string }; Returns: string }
       get_public_filter_meta: {
         Args: Record<PropertyKey, never>

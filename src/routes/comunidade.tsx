@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Copy, Eye, Search } from "lucide-react";
+import { Copy, Download, Eye, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { CommunityNotebooks } from "@/components/CommunityNotebooks";
@@ -10,6 +10,7 @@ import { SummaryWorkspace } from "@/components/SummaryWorkspace";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/lib/store";
+import { downloadDeckPayload } from "@/lib/flashcard-json";
 import {
   SUMMARY_PAGE_SIZE, matchesCommunitySummary, useInvalidateSummaryCatalog,
   useSummaryCatalog, useSummaryDetail, useSummaryExcerpts,
@@ -152,6 +153,17 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
     }
   }
 
+  async function downloadDeck(id: string) {
+    try {
+      const { data, error } = await supabase.rpc("export_public_flashcard_deck", { target_deck_id: id });
+      if (error || !data || typeof data !== "object" || Array.isArray(data) ||
+        typeof data["deck"] !== "string" || !Array.isArray(data["cards"]) || !data["cards"].length) throw new Error();
+      downloadDeckPayload({ ...data, deck: data["deck"], cards: data["cards"] });
+    } catch {
+      toast.error("Não foi possível baixar o baralho.");
+    }
+  }
+
   const sel = "field text-sm";
   const filtered = !!(term || area || subject);
   function selectTab(value: string) {
@@ -242,6 +254,11 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
                       <Button type="button" variant="outline" className="min-h-11" aria-haspopup="dialog"
                         aria-label={`Ver prévia de ${item.title}`} onClick={(event) => openPreview(item, event.currentTarget)}>
                         <Eye aria-hidden="true" /> Ver prévia
+                      </Button>
+                    )}
+                    {item.kind === "deck" && (
+                      <Button type="button" variant="ghost" className="min-h-11" onClick={() => void downloadDeck(item.id)}>
+                        <Download aria-hidden="true" /> Baixar JSON
                       </Button>
                     )}
                     <Button type="button" variant={item.kind === "summary" ? "ghost" : "outline"} className="min-h-11"
