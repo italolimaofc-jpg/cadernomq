@@ -360,3 +360,14 @@
     min-height: 44px;
   }
 }
+
+/* Visual polish is scoped to the study surfaces; it never delays their content. */
+.paper-card.study-progress-spotlight {
+  background: radial-gradient(ellipse at 7% 2%, color-mix(in oklab, var(--brand-wine) 46%, var(--card)) 0%, var(--card) 70%);
+  border-color: color-mix(in oklab, var(--border), var(--ring) 25%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .study-comment-enter:not([hidden]) { animation: study-content-enter .15s ease-out; }
+  .study-notebook-enter { animation: study-content-enter .17s ease-out; }
+}
+@keyframes study-content-enter { from { opacity: .82; } to { opacity: 1; } }
