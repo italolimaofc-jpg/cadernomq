@@ -29,7 +29,9 @@ async function run(name, mode, fn) {
   });
 }
 
-export const activeOwner = () => localStorage.getItem(OWNER);
+export function activeOwner() {
+  try { return localStorage.getItem(OWNER); } catch { return null; }
+}
 export function setActiveOwner(owner) {
   if (owner) localStorage.setItem(OWNER, owner);
   else localStorage.removeItem(OWNER);

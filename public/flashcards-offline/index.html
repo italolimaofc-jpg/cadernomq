@@ -3,17 +3,49 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121214">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
-<title>Flashcards offline · Caderno</title>
+<title>Caderno de Questões</title>
 <link rel="stylesheet" href="/flashcards-offline/style.css">
-<script type="module" src="/flashcards-offline/viewer.js"></script>
+<script type="module" src="/flashcards-offline/shell.js"></script>
 </head>
-<body>
-<main>
-<header><p class="brand">Caderno<span>.</span></p><h1>Flashcards offline</h1><p id="sync" role="status"></p></header>
-<p id="feedback" role="status" aria-live="polite">Carregando baralhos baixados…</p>
-<section id="screen" aria-label="Revisão offline"></section>
-<p><a href="/flashcards">Voltar ao Caderno online</a></p>
+<body class="offline-shell">
+<a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+<header class="offline-topbar">
+  <nav aria-label="Navegação do Caderno">
+    <a href="/"><img width="132" height="28" src="/caderno-wordmark-vivo.svg" alt="Caderno"></a>
+    <a href="/painel">Painel</a>
+    <a href="/banco-publico">Banco Público</a>
+    <a href="/">Meu Banco</a>
+    <a href="/caderno">Caderno</a>
+    <a href="/area-estudo">Área de Estudo</a>
+    <details>
+      <summary>Mais</summary>
+      <div>
+        <a href="/erros">Revisar erros</a>
+        <a href="/simulado">Simulado</a>
+        <a href="/flashcards">Flashcards</a>
+        <a href="/comunidade">Comunidade</a>
+      </div>
+    </details>
+  </nav>
+</header>
+<nav class="offline-bottom-nav" aria-label="Navegação principal">
+  <a href="/painel">Painel</a>
+  <a href="/banco-publico">Público</a>
+  <a href="/">Meu Banco</a>
+  <a href="/caderno">Caderno</a>
+  <a href="/area-estudo">Estudo</a>
+</nav>
+<main id="conteudo" tabindex="-1">
+  <p class="offline-status" role="status">Você está offline</p>
+  <section id="area">
+    <h1 id="area-title">Caderno</h1>
+    <p id="network-only">Esta área precisa de internet</p>
+    <div id="decks" class="offline-decks" hidden></div>
+  </section>
+  <p><a id="reconnect" href="/">Tentar voltar ao Caderno online</a></p>
 </main>
 </body>
 </html>
