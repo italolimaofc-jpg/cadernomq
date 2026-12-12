@@ -705,10 +705,7 @@ function BancoPublico() {
   function renderQuestion(q: PublicQuestion, i: number) {
     const attempt = attempts[q.id];
     const metadata = q.instituicao || q.ano ? (
-      <div className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
-        {q.instituicao && <span>{q.instituicao}</span>}
-        {q.ano && <span>{q.ano}</span>}
-      </div>
+      <span>{[q.instituicao, q.ano].filter(Boolean).join(" · ")}</span>
     ) : null;
     const actions = (isAdmin || q.tags.length > 0 || attempt) ? (
       <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-2 text-sm">
@@ -772,6 +769,7 @@ function BancoPublico() {
             onHighlights={(h) => saveHl(q.id, h)}
             notebookAction={<SaveQuestionToNotebook bank="public" questionId={q.id} />}
             reportable
+            layout="study"
             publicMetadata={metadata}
             publicActions={actions}
           />
