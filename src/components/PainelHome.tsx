@@ -6,28 +6,38 @@ import { useAccountProfile } from "@/lib/account";
 import { useFlashcards } from "@/lib/flashcards";
 import { usePublicStats } from "@/lib/public-bank";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { PANEL_PLAN_KEY, PANEL_PLAN_EVENT, PLAN_DEFAULT, addPlannedExam, readPanelPlan, updatePanelPlan, type PanelPlan } from "@/lib/exam-checklists";
 
-type Cfg = { q: number; made: number; studied: number; target: string; exam: string; planned: string[]; exams: Exam[] };
-type Exam = { id: string; name: string; date: string };
-const KEY = "painel-plan";
-const DEF: Cfg = { q: 30, made: 10, studied: 20, target: "", exam: "", planned: [], exams: [] };
 const dk = (t: number | Date) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export function PainelHome({ questions, attempts }: { questions: Question[]; attempts: Record<string, Attempt> }) {
+export function PainelHome({ questions, attempts, owner }: { questions: Question[]; attempts: Record<string, Attempt>; owner?: string }) {
   const { data: displayName } = useAccountProfile();
   const publicStats = usePublicStats();
   const { cards } = useFlashcards();
-  const [cfg, setCfg] = useState<Cfg>(DEF);
+  const [cfg, setCfg] = useState<PanelPlan>(PLAN_DEFAULT);
   const [edit, setEdit] = useState(false);
   const [reviews, setReviews] = useState<string[]>([]);
   const [sel, setSel] = useState<string | null>(null);
-  useEffect(() => { try { const c: Cfg = { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; if (!c.exams.length && c.exam) c.exams = [{ id: "e0", name: c.target || "Prova", date: c.exam }]; setCfg(c); } catch { /* */ } }, []);
+  useEffect(() => {
+    const load = () => { try { setCfg(readPanelPlan(localStorage)); } catch { /* Preserve current view. */ } };
+    const onStorage = (event: StorageEvent) => { if (event.key === PANEL_PLAN_KEY || event.key === null) load(); };
+    load();
+    window.addEventListener(PANEL_PLAN_EVENT, load);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(PANEL_PLAN_EVENT, load);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
   useEffect(() => {
     const since = new Date(Date.now() - 400 * 864e5).toISOString();
     supabase.from("flashcard_reviews").select("reviewed_at").gte("reviewed_at", since).limit(5000)
       .then(({ data }) => setReviews((data ?? []).map((r) => r.reviewed_at)));
   }, []);
-  const save = (p: Partial<Cfg>) => { const n = { ...cfg, ...p }; setCfg(n); localStorage.setItem(KEY, JSON.stringify(n)); };
+  const save = (change: Parameters<typeof updatePanelPlan>[0]) => {
+    try { setCfg(updatePanelPlan(change)); } catch { toast.error("Não foi possível salvar neste aparelho."); }
+  };
 
   const days = useMemo(() => {
     const m = new Map<string, { q: number; ok: number; made: number; st: number }>();
@@ -43,15 +53,19 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
   const t = days.get(today) ?? { q: 0, ok: 0, made: 0, st: 0 };
   let total = 0, best = 0; days.forEach((d) => { const p = pts(d); total += p; best = Math.max(best, p); });
 
-  const exams = [...cfg.exams].filter((e) => e.date).sort((a, b) => a.date.localeCompare(b.date));
+  const exams = [...cfg.exams].filter((e) => e.date && (!e.owner || e.owner === owner)).sort((a, b) => a.date.localeCompare(b.date));
   const nextEx = exams.find((e) => e.date >= dk(Date.now()));
   const left = nextEx ? Math.ceil((new Date(nextEx.date + "T00:00").getTime() - Date.now()) / 864e5) : null;
   const examOn = (k: string) => exams.filter((e) => e.date === k);
   const [nm, setNm] = useState(""); const [dt, setDt] = useState("");
-  const addExam = () => { if (!nm.trim() || !dt) return; save({ exams: [...cfg.exams, { id: crypto.randomUUID(), name: nm.trim(), date: dt }], exam: "", target: "" }); setNm(""); setDt(""); };
-  const delExam = (id: string) => save({ exams: cfg.exams.filter((e) => e.id !== id), exam: "", target: "" });
+  const addExam = () => {
+    if (!owner) return;
+    try { addPlannedExam(owner, nm, dt); setNm(""); setDt(""); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível cadastrar a prova."); }
+  };
+  const delExam = (id: string) => save((current) => ({ exams: current.exams.filter((e) => e.id !== id || (!!e.owner && e.owner !== owner)), exam: "", target: "" }));
   const lvl = (p: number) => (p === 0 ? 0 : p < 10 ? 1 : p < 30 ? 2 : p < 60 ? 3 : 4);
-  const togglePlan = (k: string) => save({ planned: cfg.planned.includes(k) ? cfg.planned.filter((x) => x !== k) : [...cfg.planned, k] });
+  const togglePlan = (k: string) => save((current) => ({ planned: current.planned.includes(k) ? current.planned.filter((x) => x !== k) : [...current.planned, k] }));
   const name = displayName || "Estudante";
 
   const [open, setOpen] = useState(false);
@@ -95,7 +109,7 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
           <div className="mt-4 grid gap-3 rounded-md border border-border p-3 text-sm sm:grid-cols-3">
             {([["q", "Questões/dia"], ["made", "Flashcards criados/dia"], ["studied", "Flashcards estudados/dia"]] as const).map(([k, l]) => (
               <label key={k} className="space-y-1"><span className="text-xs text-muted-foreground">{l}</span>
-                <input type="number" min={1} value={cfg[k]} onChange={(e) => save({ [k]: Math.max(1, +e.target.value) })} className="w-full rounded-md border border-input bg-background px-2 py-2 sm:py-1" /></label>
+                <input type="number" min={1} value={cfg[k]} onChange={(e) => save(() => ({ [k]: Math.max(1, +e.target.value) }))} className="w-full rounded-md border border-input bg-background px-2 py-2 sm:py-1" /></label>
             ))}
             <div className="space-y-2 sm:col-span-3">
               <span className="text-xs text-muted-foreground">Minhas provas e avaliações</span>
@@ -115,7 +129,7 @@ export function PainelHome({ questions, attempts }: { questions: Question[]; att
               <div className="flex flex-wrap gap-2">
                 <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Ex.: P1 de Farmacologia, ENEM, Concurso…" className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-2 sm:py-1" />
                 <input type="date" value={dt} onChange={(e) => setDt(e.target.value)} className="rounded-md border border-input bg-background px-2 py-2 sm:py-1" />
-                <button className="chip chip-active" onClick={addExam} disabled={!nm.trim() || !dt}>+ Adicionar</button>
+                <button className="chip chip-active" onClick={addExam} disabled={!owner || !nm.trim() || !dt}>+ Adicionar</button>
               </div>
             </div>
           </div>
