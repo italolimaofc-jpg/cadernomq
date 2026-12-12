@@ -19,8 +19,10 @@ export function FlashcardEditor({ initial, onSave, onCancel, saving }: { initial
   const [saveError, setSaveError] = useState<string | null>(null);
   const busy = saving || submitting;
 
+  const complete = !!(front.trim() || (image && side === "front")) && !!(back.trim() || (image && side === "back"));
+
   async function save() {
-    if (pending.current || saving || !front.trim() || !back.trim()) return;
+    if (pending.current || saving || !complete) return;
     pending.current = true;
     setSubmitting(true);
     setSaveError(null);
@@ -77,7 +79,7 @@ export function FlashcardEditor({ initial, onSave, onCancel, saving }: { initial
       </div>
       {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
       <div className="flex gap-2">
-        <button type="button" className="btn-primary" disabled={busy || !front.trim() || !back.trim()} onClick={save}>{busy ? "Salvando…" : "Salvar cartão"}</button>
+        <button type="button" className="btn-primary" disabled={busy || !complete} onClick={save}>{busy ? "Salvando…" : "Salvar cartão"}</button>
         {onCancel && <button type="button" className="chip" disabled={busy} onClick={onCancel}>Cancelar</button>}
       </div>
     </div>

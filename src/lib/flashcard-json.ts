@@ -25,6 +25,10 @@ const DIFF_MAP: Record<string, string> = { easy: "Fácil", facil: "Fácil", fác
 export function parseDeckJson(raw: string): ParsedDeck {
   let data: unknown;
   try { data = JSON.parse(raw); } catch { throw new Error("Arquivo JSON inválido."); }
+  return parseDeckData(data);
+}
+
+export function parseDeckData(data: unknown): ParsedDeck {
   const obj = data as { deck?: unknown; name?: unknown; cards?: unknown; imageSource?: unknown; images?: unknown };
   const list = Array.isArray(data) ? data : obj?.cards ?? (Array.isArray(obj?.images) ? [] : undefined);
   if (!Array.isArray(list)) throw new Error('O JSON deve ser uma lista de cartões ou { "deck": "...", "cards": [...] }.');
@@ -53,8 +57,13 @@ function parseCards(list: unknown[], annotated: boolean) {
   const cards: CardDraft[] = list.map((c: any, i) => {
     const front = str(c?.front ?? c?.frente ?? c?.pergunta ?? c?.question);
     const back = str(c?.back ?? c?.verso ?? c?.resposta ?? c?.answer);
-    if (!front || !back) throw new Error(`Cartão ${i + 1}: precisa de frente e verso.`);
-    const key = norm(front);
+    const image = !annotated && typeof c?.image === "string" && isFlashcardImage(c.image) ? c.image : null;
+    const side = c?.image_side === "front" ? "front" : "back";
+    if ((!front && !(image && side === "front")) || (!back && !(image && side === "back"))) {
+      throw new Error(`Cartão ${i + 1}: precisa de frente e verso. Use texto ou imagem em cada lado.`);
+    }
+    // Cards may share a prompt like “Qual é a lesão?” and have different images.
+    const key = image ? JSON.stringify([norm(front), norm(back), side, image]) : norm(front);
     if (!annotated && seen.has(key)) { duplicates++; return null; }
     seen.add(key);
     const diff = str(c?.difficulty ?? c?.dificuldade).toLowerCase();

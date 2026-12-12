@@ -168,7 +168,7 @@ function FlashcardsHome() {
             </Link>
             <Link to="/flashcards/ia" className="quiet-action"><Sparkles className="size-4 shrink-0" aria-hidden="true" /> Gerar com IA</Link>
             <button type="button" className="quiet-action" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>
-              <FileUp className="size-4 shrink-0" aria-hidden="true" /> Importar JSON
+              <FileUp className="size-4 shrink-0" aria-hidden="true" /> Importar JSON ou ZIP
             </button>
           </div>
         </div>
