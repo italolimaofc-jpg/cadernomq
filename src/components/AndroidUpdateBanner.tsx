@@ -75,21 +75,29 @@ export function AndroidUpdateBanner() {
     setRelease(null);
   }
 
+  const action = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-primary-text/30 bg-primary/10 px-3 text-sm font-semibold text-primary-text hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
   return (
-    <aside aria-label="Atualização do Caderno para Android" className="my-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
-      <Smartphone className="size-5 shrink-0 text-primary-text" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <p role="status" className="text-sm font-semibold text-foreground">Nova atualização disponível</p>
-        <p className="text-xs text-muted-foreground">Versão {release.version}</p>
+    <aside aria-label="Atualização do Caderno para Android"
+      className="my-3 grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-1 rounded-xl border border-border bg-card p-2.5 sm:px-3">
+      <span className="col-start-1 row-start-1 grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary-text" aria-hidden="true">
+        <Smartphone className="size-[18px]" />
+      </span>
+      <div className="col-start-2 row-start-1 min-w-0 pt-0.5">
+        <p role="status" className="text-sm font-semibold leading-snug text-foreground">Nova atualização disponível</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">Caderno para Android · {release.version}</p>
       </div>
-      {linkFallback ? (
-        <a href={releaseUrl} download className="btn-primary min-h-11">Baixar APK</a>
-      ) : (
-        <button type="button" className="btn-primary min-h-11" onClick={() => void download()}>
-          <Download className="size-4" aria-hidden="true" /> Baixar atualização
-        </button>
-      )}
-      <button type="button" onClick={dismiss} aria-label="Lembrar depois" className="inline-grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:outline-2">
+      <div className="col-start-2 col-end-4 row-start-2">
+        {linkFallback ? (
+          <a href={releaseUrl} download className={action}><Download className="size-4" aria-hidden="true" /> Baixar APK</a>
+        ) : (
+          <button type="button" className={action} onClick={() => void download()}>
+            <Download className="size-4" aria-hidden="true" /> Baixar atualização
+          </button>
+        )}
+      </div>
+      <button type="button" onClick={dismiss} aria-label="Lembrar depois" title="Lembrar depois"
+        className="col-start-3 row-start-1 grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
         <X className="size-4" aria-hidden="true" />
       </button>
     </aside>
