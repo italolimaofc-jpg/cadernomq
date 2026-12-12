@@ -42,7 +42,7 @@ export function mountOfflineDecks(container, owner) {
     delete screen.dataset.studying;
     sync.textContent = "";
     if (!validOwner()) {
-      title("Entre no Caderno com internet e use “Baixar para offline” em um baralho.");
+      title("Entre no Caderno com internet e use “Baixar offline” em um baralho.");
       return;
     }
     try {
@@ -56,7 +56,7 @@ export function mountOfflineDecks(container, owner) {
           : "Ainda não há baralhos baixados. Com internet, abra um baralho e toque em “Baixar para offline”.",
       );
       for (const deck of decks.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))) {
-        const row = el("article", null, "card");
+        const row = el("article", null, "offline-deck-row");
         row.append(el("h2", deck.name), el("p", deck.cards.length + " cartões", "muted"));
         const actions = el("div", null, "row");
         actions.append(
@@ -365,6 +365,15 @@ export function mountOfflineDecks(container, owner) {
       void menu();
     }
   };
+  const onSynced = (event) => {
+    if (!validOwner() || event.detail?.owner !== owner) return;
+    void listReviews(owner).then((reviews) => {
+      if (!validOwner()) return;
+      pending = reviews.length;
+      syncLabel();
+    }).catch(() => {});
+  };
+  window.addEventListener("caderno:offline-sync-status", onSynced);
   window.addEventListener("storage", onOwnerChange);
   window.addEventListener("caderno:offline-owner", onOwnerChange);
   window.addEventListener("pageshow", onOwnerChange);
@@ -372,6 +381,7 @@ export function mountOfflineDecks(container, owner) {
   return () => {
     mounted = false;
     navigation++;
+    window.removeEventListener("caderno:offline-sync-status", onSynced);
     window.removeEventListener("storage", onOwnerChange);
     window.removeEventListener("caderno:offline-owner", onOwnerChange);
     window.removeEventListener("pageshow", onOwnerChange);

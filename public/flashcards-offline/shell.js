@@ -84,7 +84,7 @@ window.addEventListener("pageshow", checkOwner);
 window.addEventListener("online", () => {
   document.querySelector(".offline-status").textContent = "Conexão restabelecida";
   reconnect.textContent = "Voltar ao Caderno online e sincronizar";
-  if (!decks.querySelector("[data-studying]")) location.reload();
+  if (!decks.querySelector("[data-studying]")) location.replace(reconnect.href);
 });
 window.addEventListener("offline", () => {
   document.querySelector(".offline-status").textContent = "Você está offline";
