@@ -46,24 +46,54 @@ let state: State = { ready: false, decks: [], cards: [], deckImages: [] };
 const listeners = new Set<() => void>();
 let started = false;
 let loadGeneration = 0;
+let cacheVersion = 0;
+const CARD_PAGE_SIZE = 500;
 let accountId: string | null = null;
 
 function set(p: Partial<State>) {
+  if (p.cards || p.decks || p.deckImages) cacheVersion++;
   state = { ...state, ...p };
   listeners.forEach((l) => l());
 }
 
-async function load(session: Session | null) {
+// PostgREST caps unpaged responses. The oldest cards otherwise fill the response
+// and recently added cards can appear to disappear after reloading the store.
+async function readCards(column: "user_id" | "deck_id", value: string) {
+  const cards = new Map<string, Flashcard>();
+  for (let offset = 0; ; ) {
+    const { data, error } = await supabase.from("flashcards").select("*").eq(column, value)
+      .order("created_at").order("id").range(offset, offset + CARD_PAGE_SIZE - 1);
+    if (error || !data) throw new Error("Não foi possível carregar os cartões.");
+    if (!data.length) return [...cards.values()];
+    for (const card of data as Flashcard[]) cards.set(card.id, card);
+    offset += data.length;
+    if (data.length < CARD_PAGE_SIZE) return [...cards.values()];
+  }
+}
+
+async function load(session: Session | null): Promise<void> {
   const generation = ++loadGeneration;
+  const version = cacheVersion;
   if (!session) return set({ ready: true, decks: [], cards: [], deckImages: [] });
-  const [{ data: decks }, { data: cards }, { data: deckImages }] = await Promise.all([
-    supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id).order("created_at", { ascending: false }),
-    supabase.from("flashcards").select("*").eq("user_id", session.user.id).order("created_at"),
-    supabase.from("flashcard_deck_images").select("id,deck_id,position"),
-  ]);
-  if (generation === loadGeneration) set({
-    ready: true, decks: (decks ?? []) as Deck[], cards: (cards ?? []) as Flashcard[], deckImages: deckImages ?? [],
-  });
+  try {
+    const [decks, cards, images] = await Promise.all([
+      supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id).order("created_at", { ascending: false }),
+      readCards("user_id", session.user.id),
+      supabase.from("flashcard_deck_images").select("id,deck_id,position"),
+    ]);
+    if (generation !== loadGeneration) return;
+    if (version !== cacheVersion) return load(session);
+    if (decks.error || (images.error && images.error.code !== "PGRST205")) {
+      throw new Error("Não foi possível carregar os baralhos.");
+    }
+    set({ ready: true, decks: (decks.data ?? []) as Deck[], cards, deckImages: images.data ?? [] });
+  } catch (error) {
+    // A failed refresh must not replace the previous, valid list with an empty one.
+    if (generation === loadGeneration) {
+      console.warn("[flashcards] falha ao carregar a coleção", error);
+      set({ ready: true });
+    }
+  }
 }
 
 function start() {
@@ -77,18 +107,19 @@ function start() {
         accountId = nextAccount;
         set({ ready: false, decks: [], cards: [], deckImages: [] });
       }
-      void load(session);
+      if (!session) void load(null);
+      else setTimeout(() => { if (accountId === nextAccount) void load(session); }, 0);
     }
   });
 }
 
 async function cacheNewDeck(id: string, owner: string | null, preserveCards = false) {
-  const [{ data: deck, error: deckError }, { data: cards, error: cardError }, { data: images, error: imageError }] = await Promise.all([
+  const [{ data: deck, error: deckError }, cards, { data: images, error: imageError }] = await Promise.all([
     supabase.from("flashcard_decks").select("*").eq("id", id).single(),
-    supabase.from("flashcards").select("*").eq("deck_id", id).order("image_position").order("created_at"),
+    readCards("deck_id", id),
     supabase.from("flashcard_deck_images").select("id,deck_id,position").eq("deck_id", id),
   ]);
-  if (deckError || cardError || (imageError && imageError.code !== "PGRST205") || !deck) {
+  if (deckError || (imageError && imageError.code !== "PGRST205") || !deck) {
     throw new Error("Não foi possível carregar o baralho salvo.");
   }
   if (owner === accountId) {
@@ -97,7 +128,7 @@ async function cacheNewDeck(id: string, owner: string | null, preserveCards = fa
       decks: state.decks.some((d) => d.id === id)
         ? state.decks.map((d) => d.id === id ? deck as Deck : d) : [deck as Deck, ...state.decks],
       cards: [...state.cards.filter((c) => c.deck_id !== id),
-        ...((cards ?? []) as Flashcard[]).map((card) => currentCards.get(card.id) ?? card)],
+        ...cards.map((card) => currentCards.get(card.id) ?? card)],
       deckImages: [...state.deckImages.filter((image) => image.deck_id !== id), ...(images ?? [])],
     });
   }
@@ -235,12 +266,16 @@ export function useFlashcards() {
 
   const addCards = useCallback(async (deckId: string, drafts: CardDraft[], origin = "manual") => {
     if (!drafts.length) return;
+    const owner = accountId;
     const { data, error } = await supabase
       .from("flashcards")
       .insert(drafts.map((c) => ({ deck_id: deckId, front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: c.image ?? null, image_side: c.image_side ?? "back", origin })))
       .select();
-    if (error) throw new Error("Não foi possível salvar os cartões.");
-    set({ cards: [...state.cards, ...((data ?? []) as Flashcard[])] });
+    if (error || !data?.length) throw new Error("Não foi possível confirmar o salvamento dos cartões.");
+    if (accountId !== owner) return;
+    const confirmed = new Map((data as Flashcard[]).map((card) => [card.id, card]));
+    set({ cards: [...state.cards.filter((card) => !confirmed.has(card.id)), ...confirmed.values()] });
+    if (data.length < drafts.length) await cacheNewDeck(deckId, owner, true);
   }, []);
 
   const updateCard = useCallback(async (id: string, values: Partial<Pick<Flashcard, "front" | "back" | "area" | "subject" | "tags" | "difficulty" | "image" | "image_side" | "image_annotation">>) => {
