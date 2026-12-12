@@ -285,6 +285,22 @@
 .fc-back { transform: rotateY(180deg); background: var(--popover); }
 .fc-rate button { white-space: normal; }
 .fc-drag { transition: transform .2s; }
+
+/* Pointer tilt, touch feedback and the existing flip/swipe use separate layers. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .fc-tilt { transition: transform .16s ease-out; }
+  .fc-tilt[data-front='true'][data-tilt-active='true'] {
+    transform: perspective(1200px) rotateX(var(--fc-tilt-x, 0deg)) rotateY(var(--fc-tilt-y, 0deg));
+  }
+  .fc-tilt[data-front='true'][data-tilt-active='true'] .fc-face:not(.fc-back) {
+    border-color: color-mix(in oklab, var(--border), var(--ring) 32%);
+    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ring) 24%, transparent);
+  }
+}
+@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  .fc-tilt { transition: transform .12s ease-out; }
+  .fc-tilt[data-front='true'][data-pressed='true'] { transform: scale(.985); }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
