@@ -8,6 +8,7 @@ import { MASTERY_LABEL, isDue } from "@/lib/srs";
 import { downloadOfflineDeck } from "@/lib/flashcards-offline";
 import { FlashcardEditor } from "@/components/FlashcardEditor";
 import { FlashcardArrowColor } from "@/components/FlashcardArrowColor";
+import { DeckActions } from "@/components/DeckActions";
 import { DeckImporter } from "@/components/DeckImporter";
 import { supabase } from "@/integrations/supabase/client";
 import { buildDeckJson, downloadDeckPayload, type CardDraft } from "@/lib/flashcard-json";
@@ -143,21 +144,23 @@ function DeckPage() {
           {deck.description && <p className="mt-1 text-sm text-muted-foreground">{deck.description}</p>}
           <p className="mt-1 text-xs text-muted-foreground">{deck.area} · {deck.subject} · criado em {new Date(deck.created_at).toLocaleDateString("pt-BR")}</p>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <Link to="/flashcards/estudar/$deckId" params={{ deckId }} className="btn-primary">Estudar{dueN ? ` (${dueN})` : ""}</Link>
-          <button type="button" className="quiet-action min-h-11" disabled={savingOffline || !deckCards.length} onClick={() => void downloadDeck()}>
-            {savingOffline ? "Baixando…" : offlineError ? "Tentar baixar novamente" : "Baixar para offline"}
-          </button>
-
-          <button type="button" className="quiet-action" aria-expanded={editingDeck} onClick={() => setEditingDeck((v) => !v)}>Editar</button>
-          <button type="button" className="quiet-action" onClick={() => duplicateDeck(deck.id).then(() => toast.success("Baralho duplicado"), (e) => toast.error(e.message))}>Duplicar</button>
-          <button type="button" className="quiet-action" onClick={() => updateDeck(deck.id, { is_public: !deck.is_public }).then(() => {
+        <DeckActions
+          study={<Link to="/flashcards/estudar/$deckId" params={{ deckId }} className="btn-primary min-h-11 whitespace-nowrap">Estudar{dueN ? ` (${dueN})` : ""}</Link>}
+          downloading={savingOffline}
+          downloadFailed={!!offlineError}
+          canDownload={deckCards.length > 0}
+          onDownload={() => void downloadDeck()}
+          editing={editingDeck}
+          onEdit={() => setEditingDeck((v) => !v)}
+          onDuplicate={() => void duplicateDeck(deck.id).then(() => toast.success("Baralho duplicado"), (e) => toast.error(e.message))}
+          isPublic={deck.is_public}
+          onTogglePublic={() => void updateDeck(deck.id, { is_public: !deck.is_public }).then(() => {
             void queryClient.invalidateQueries({ queryKey: ["community-decks"] });
             toast.success(deck.is_public ? "Baralho agora é privado" : "Baralho publicado na Comunidade");
-          }, (e) => toast.error(e.message))}>{deck.is_public ? "Tornar privado" : "Publicar na Comunidade"}</button>
-          <button type="button" className="quiet-action" onClick={() => void exportDeck()}>Exportar JSON</button>
-          <button type="button" className="quiet-action text-destructive" onClick={removeDeck}>Excluir</button>
-        </div>
+          }, (e) => toast.error(e.message))}
+          onExport={() => void exportDeck()}
+          onDelete={removeDeck}
+        />
       </header>
       {offlineError && (
         <div role="alert" className="paper-card space-y-2 p-4 text-sm">
