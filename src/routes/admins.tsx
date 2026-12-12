@@ -9,9 +9,9 @@ import { addAdmin, listAdmins, removeAdmin } from "@/lib/admins.functions";
 export const Route = createFileRoute("/admins")({
   head: () => ({
     meta: [
-      { title: "Administradores — Caderno de Questões" },
+      { title: "Administradores — Caderno" },
       { name: "description", content: "Gerencie quem pode editar o Banco Público." },
-      { property: "og:title", content: "Administradores — Caderno de Questões" },
+      { property: "og:title", content: "Administradores — Caderno" },
       { property: "og:description", content: "Gerenciamento de administradores." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

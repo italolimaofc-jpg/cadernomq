@@ -12,9 +12,9 @@ import { ImageFlashcardStudy } from "@/components/ImageFlashcardPreview";
 export const Route = createFileRoute("/flashcards/estudar/$deckId")({
   head: () => ({
     meta: [
-      { title: "Estudar flashcards — Caderno de Questões" },
+      { title: "Estudar flashcards — Caderno" },
       { name: "description", content: "Sessão de revisão com repetição espaçada." },
-      { property: "og:title", content: "Estudar flashcards — Caderno de Questões" },
+      { property: "og:title", content: "Estudar flashcards — Caderno" },
       { property: "og:description", content: "Sessão de revisão com repetição espaçada." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

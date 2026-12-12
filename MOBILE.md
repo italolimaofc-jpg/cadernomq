@@ -1,4 +1,4 @@
-# Caderno de Questões — Android e iOS
+# Caderno — Android e iOS
 
 ## O que está preparado
 

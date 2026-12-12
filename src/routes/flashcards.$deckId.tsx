@@ -19,9 +19,9 @@ const ImageFlashcardPreview = lazy(() => import("@/components/ImageFlashcardPrev
 export const Route = createFileRoute("/flashcards/$deckId")({
   head: () => ({
     meta: [
-      { title: "Baralho — Caderno de Questões" },
+      { title: "Baralho — Caderno" },
       { name: "description", content: "Gerencie e estude os cartões do baralho." },
-      { property: "og:title", content: "Baralho — Caderno de Questões" },
+      { property: "og:title", content: "Baralho — Caderno" },
       { property: "og:description", content: "Gerencie e estude os cartões do baralho." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

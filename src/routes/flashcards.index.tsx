@@ -21,9 +21,9 @@ import { generateFlashcardsFromErrors, type GeneratedCard } from "@/lib/flashcar
 export const Route = createFileRoute("/flashcards/")({
   head: () => ({
     meta: [
-      { title: "Flashcards — Caderno de Questões" },
+      { title: "Flashcards — Caderno" },
       { name: "description", content: "Aprenda, revise e domine os conteúdos com flashcards e repetição espaçada." },
-      { property: "og:title", content: "Flashcards — Caderno de Questões" },
+      { property: "og:title", content: "Flashcards — Caderno" },
       { property: "og:description", content: "Aprenda, revise e domine os conteúdos." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

@@ -11,7 +11,7 @@ import { usePublicBank } from "@/lib/public-bank";
 import { retryPrivateBank, useSession, useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/caderno_/$id")({
-  head: () => ({ meta: [{ title: "Caderno — Caderno de Questões" }] }),
+  head: () => ({ meta: [{ title: "Caderno" }] }),
   component: NotebookRoute,
 });
 

@@ -19,9 +19,9 @@ import {
 export const Route = createFileRoute("/comunidade")({
   head: () => ({
     meta: [
-      { title: "Comunidade — Caderno de Questões" },
+      { title: "Comunidade — Caderno" },
       { name: "description", content: "Resumos, baralhos e cadernos compartilhados pela comunidade." },
-      { property: "og:title", content: "Comunidade — Caderno de Questões" },
+      { property: "og:title", content: "Comunidade — Caderno" },
       { property: "og:description", content: "Resumos, baralhos e cadernos compartilhados pela comunidade." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

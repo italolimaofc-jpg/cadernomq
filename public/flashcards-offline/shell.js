@@ -47,7 +47,7 @@ function render() {
   dispose = undefined;
   owner = activeOwner();
   reconnect.href = area;
-  document.title = labels[area] + " · Caderno de Questões";
+  document.title = labels[area] + " · Caderno";
   document.querySelector("#area-title").textContent = labels[area];
   document.querySelector("#network-only").hidden = area === "/flashcards";
   decks.hidden = area !== "/flashcards";

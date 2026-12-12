@@ -40,12 +40,12 @@ const optionFromValue = (value: string): string | undefined => value === "" ? un
 export const Route = createFileRoute("/erros")({
   head: () => ({
     meta: [
-      { title: "Revisão de erros — Caderno de Questões" },
+      { title: "Revisão de erros — Caderno" },
       {
         name: "description",
         content: "Refaça somente as questões que você errou, filtrando por assunto.",
       },
-      { property: "og:title", content: "Revisão de erros — Caderno de Questões" },
+      { property: "og:title", content: "Revisão de erros — Caderno" },
       { property: "og:description", content: "Refaça as questões que você errou." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

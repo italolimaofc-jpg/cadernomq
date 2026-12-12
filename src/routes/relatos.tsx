@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/relatos")({
   head: () => ({
     meta: [
-      { title: "Erros reportados — Caderno de Questões" },
+      { title: "Erros reportados — Caderno" },
       { name: "description", content: "Relatos de erros enviados pelos alunos nas questões do Banco Público." },
-      { property: "og:title", content: "Erros reportados — Caderno de Questões" },
+      { property: "og:title", content: "Erros reportados — Caderno" },
       { property: "og:description", content: "Moderação de erros reportados no Banco Público." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

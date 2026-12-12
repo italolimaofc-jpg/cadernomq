@@ -17,9 +17,9 @@ import { ArrowLeft, FileJson, Plus } from "lucide-react";
 export const Route = createFileRoute("/adicionar")({
   head: () => ({
     meta: [
-      { title: "Adicionar questão — Caderno de Questões" },
+      { title: "Adicionar questão — Caderno" },
       { name: "description", content: "Cadastre questões manualmente no seu caderno." },
-      { property: "og:title", content: "Adicionar questão — Caderno de Questões" },
+      { property: "og:title", content: "Adicionar questão — Caderno" },
       { property: "og:description", content: "Cadastre questões manualmente." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

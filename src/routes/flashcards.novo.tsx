@@ -8,9 +8,9 @@ import type { CardDraft } from "@/lib/flashcard-json";
 export const Route = createFileRoute("/flashcards/novo")({
   head: () => ({
     meta: [
-      { title: "Criar flashcards — Caderno de Questões" },
+      { title: "Criar flashcards — Caderno" },
       { name: "description", content: "Crie um baralho e cadastre cartões manualmente." },
-      { property: "og:title", content: "Criar flashcards — Caderno de Questões" },
+      { property: "og:title", content: "Criar flashcards — Caderno" },
       { property: "og:description", content: "Crie um baralho e cadastre cartões manualmente." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
