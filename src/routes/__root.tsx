@@ -41,6 +41,7 @@ import { NativeRuntime } from "@/components/NativeRuntime";
 import { hideOfflineFlashcards, readOfflineFlashcardOwner, useOfflineFlashcardSync, usePrepareCadernoOffline } from "@/lib/flashcards-offline";
 import { toast } from "sonner";
 import { OfflineFlashcards, useCadernoOffline } from "@/components/OfflineFlashcards";
+import { AndroidUpdateBanner } from "@/components/AndroidUpdateBanner";
 import { AndroidDownloadBanner } from "@/components/AndroidDownloadBanner";
 import { TutorialDialog, OPEN_TUTORIAL_EVENT } from "@/components/TutorialDialog";
 import { useSession } from "@/lib/store";
@@ -378,6 +379,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
         className={`app-container mx-auto px-4 pb-12 lg:px-6 ${session && wide ? "max-w-7xl" : "max-w-3xl"}`}
       >
         {offline && <p className="mt-3 text-sm text-muted-foreground" role="status">Você está offline</p>}
+        {!offline && !isCallback && ready && <AndroidUpdateBanner />}
         {!offline && !isCallback && ready && (!session || pathname === "/" || pathname === "/painel") && <AndroidDownloadBanner />}
         {offline ? (
           flashcardsTab ? (
