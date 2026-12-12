@@ -72,7 +72,7 @@ function NotebookQuestionsPage({ uid, notebook, onDelete }: { uid: string; noteb
   }
 
   return (
-    <section className="min-w-0 space-y-4" aria-labelledby="caderno-atual">
+    <section className="study-notebook-enter min-w-0 space-y-4" aria-labelledby="caderno-atual">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div className="min-w-0 flex-1">
           <h1 id="caderno-atual" className="study-title break-words">{notebook.name}</h1>
