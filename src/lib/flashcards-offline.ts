@@ -6,7 +6,7 @@ import { getFlashcardImage, refreshFlashcards, type Deck, type Flashcard } from 
 const OFFLINE_FLASHCARDS_URL = "/flashcards-offline/index.html";
 const STORE_PATH = "/flashcards-offline/store.js";
 const WORKER_PATH = "/flashcards-offline-sw.js";
-const SHELL_CACHE = "caderno-flashcards-shell-v2";
+const SHELL_CACHE = "caderno-flashcards-shell-v3";
 const LOCAL_OWNER_KEY = "caderno.flashcards.offline.active";
 const MAX_DECK_CHARS = 64 * 1024 * 1024;
 
@@ -271,37 +271,50 @@ export function setOfflineFlashcardOwner(owner: string | null) {
   }
 }
 
+export const OFFLINE_SYNC_RETRY = "caderno:offline-sync-retry";
+export const OFFLINE_SYNC_STATUS = "caderno:offline-sync-status";
+export type OfflineSyncStatus = { owner: string; pending: number; synced: number; retry: boolean };
+
 const busyOwners = new Set<string>();
-async function sync(owner: string, cache: OfflineStore, report: (pending: number) => void) {
-  if (!navigator.onLine || cache.activeOwner() !== owner || busyOwners.has(owner)) return;
+export async function syncOfflineFlashcardQueue(owner: string, cache: OfflineStore): Promise<OfflineSyncStatus | null> {
+  if (!navigator.onLine || cache.activeOwner() !== owner || busyOwners.has(owner)) return null;
   busyOwners.add(owner);
-  let changed = false;
+  let synced = 0;
+  let retry = false;
   try {
     const queue = await cache.listReviews(owner);
-    if (!queue.length) return;
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
-    if (error || user?.id !== owner) return;
-    for (const event of queue) {
-      if (cache.activeOwner() !== owner || !navigator.onLine) break;
-      const { data, error } = await supabase.rpc("sync_offline_flashcard_review", {
-        p_event_id: event.id,
-        p_card_id: event.cardId,
-        p_rating: event.rating,
-        p_reviewed_at: new Date(event.at).toISOString(),
-      });
-      if (error) break;
-      if (data === "applied" || data === "duplicate" || data === "recorded") {
-        await cache.removeReview(owner, event.id);
-        changed = true;
+    if (!queue.length) return { owner, pending: 0, synced: 0, retry: false };
+
+    try {
+      const { data: { user }, error } = await supabase.auth.getUser();
+      if (error || user?.id !== owner) {
+        return { owner, pending: queue.length, synced: 0, retry: !!error };
       }
-      // If a card was removed online, keep that event locally and continue with the others.
+      for (const event of queue) {
+        if (cache.activeOwner() !== owner || !navigator.onLine) break;
+        const { data, error } = await supabase.rpc("sync_offline_flashcard_review", {
+          p_event_id: event.id,
+          p_card_id: event.cardId,
+          p_rating: event.rating,
+          p_reviewed_at: new Date(event.at).toISOString(),
+        }).abortSignal(AbortSignal.timeout(12_000));
+        if (error) { retry = true; break; }
+        if (data === "applied" || data === "duplicate" || data === "recorded") {
+          await cache.removeReview(owner, event.id);
+          synced++;
+        } else if (data !== "missing") {
+          retry = true;
+          break;
+        }
+        // Removed cards stay in the queue but do not hold up other cards.
+      }
+    } catch {
+      retry = true;
     }
-    if (changed && cache.activeOwner() === owner) await refreshFlashcards();
+
     const remaining = await cache.listReviews(owner);
-    if (remaining.length && cache.activeOwner() === owner) report(remaining.length);
+    if (synced && cache.activeOwner() === owner) void refreshFlashcards().catch(() => {});
+    return { owner, pending: remaining.length, synced, retry: retry && remaining.length > 0 };
   } finally {
     busyOwners.delete(owner);
   }
@@ -313,28 +326,56 @@ export function useOfflineFlashcardSync(
   report: (count: number) => void,
 ) {
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !owner) return;
     let stopped = false;
+    let running = false;
+    let requested = false;
+    let attempts = 0;
+    let timer: number | undefined;
+    const clear = () => window.clearTimeout(timer);
     const run = async () => {
-      if (!owner || !navigator.onLine || !window.indexedDB) return;
-      const cache = await store();
-      if (stopped) return;
-      await sync(owner, cache, (pending) => {
-        if (!stopped) report(pending);
-      });
+      if (stopped || !navigator.onLine || document.hidden || !window.indexedDB) return;
+      if (running) { requested = true; return; }
+      running = true;
+      clear();
+      let retry = false;
+      try {
+        const cache = await store();
+        if (stopped) return;
+        const result = await syncOfflineFlashcardQueue(owner, cache);
+        if (stopped || cache.activeOwner() !== owner || !result) return;
+        retry = result.retry;
+        window.dispatchEvent(new CustomEvent(OFFLINE_SYNC_STATUS, { detail: result }));
+        if (result.pending && !result.retry) report(result.pending);
+      } catch {
+        retry = true;
+      } finally {
+        running = false;
+        if (!stopped && requested) {
+          requested = false;
+          timer = window.setTimeout(launch, 0);
+        } else if (!stopped && retry && navigator.onLine && !document.hidden) {
+          timer = window.setTimeout(launch, Math.min(60_000, 5_000 * 3 ** attempts));
+          attempts = Math.min(4, attempts + 1);
+        } else {
+          attempts = 0;
+        }
+      }
     };
-    const onReady = () => {
-      void run().catch(() => {});
-    };
-    onReady();
-    window.addEventListener("online", onReady);
-    window.addEventListener("focus", onReady);
-    window.addEventListener("caderno:offline-review", onReady);
+    const launch = () => { void run(); };
+    const onReady = () => { attempts = 0; launch(); };
+    launch();
+    for (const event of ["online", "focus", "pageshow", "caderno:offline-review", "caderno:offline-owner", OFFLINE_SYNC_RETRY]) {
+      window.addEventListener(event, onReady);
+    }
+    document.addEventListener("visibilitychange", onReady);
     return () => {
       stopped = true;
-      window.removeEventListener("online", onReady);
-      window.removeEventListener("focus", onReady);
-      window.removeEventListener("caderno:offline-review", onReady);
+      clear();
+      for (const event of ["online", "focus", "pageshow", "caderno:offline-review", "caderno:offline-owner", OFFLINE_SYNC_RETRY]) {
+        window.removeEventListener(event, onReady);
+      }
+      document.removeEventListener("visibilitychange", onReady);
     };
   }, [ready, owner, report]);
 }

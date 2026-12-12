@@ -130,8 +130,6 @@ function FlashcardsHome() {
         <h1 className="study-title">Flashcards</h1>
       </header>
 
-      <OfflineFlashcards key={session?.user.id} owner={session?.user.id ?? null} />
-
       {due.length > 0 && (
         <section className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-6" aria-labelledby="revisar-hoje">
           <div className="min-w-0">
@@ -289,6 +287,7 @@ function FlashcardsHome() {
           />
         )}
       </section>
+      <OfflineFlashcards key={session?.user.id} owner={session?.user.id ?? null} collapsible />
     </div>
   );
 }

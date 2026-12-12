@@ -53,7 +53,7 @@ function render() {
   decks.hidden = area !== "/flashcards";
   if (area === "/flashcards") dispose = mountOfflineDecks(decks, owner);
   for (const link of document.querySelectorAll("nav a")) {
-    if (link.getAttribute("href") === area) link.setAttribute("aria-current", "page");
+    if (!link.classList.contains("offline-brand") && link.getAttribute("href") === area) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
 }
@@ -84,7 +84,7 @@ window.addEventListener("pageshow", checkOwner);
 window.addEventListener("online", () => {
   document.querySelector(".offline-status").textContent = "Conexão restabelecida";
   reconnect.textContent = "Voltar ao Caderno online e sincronizar";
-  if (!decks.querySelector("[data-studying]")) location.reload();
+  if (!decks.querySelector("[data-studying]")) location.replace(reconnect.href);
 });
 window.addEventListener("offline", () => {
   document.querySelector(".offline-status").textContent = "Você está offline";

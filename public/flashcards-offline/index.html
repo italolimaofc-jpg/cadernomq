@@ -14,14 +14,14 @@
 <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
 <header class="offline-topbar">
   <nav aria-label="Navegação do Caderno">
-    <a href="/"><img width="132" height="28" src="/caderno-wordmark-vivo.svg" alt="Caderno"></a>
+    <a href="/" class="offline-brand"><img width="132" height="28" src="/caderno-wordmark-vivo.svg" alt="Caderno"></a>
     <a href="/painel">Painel</a>
     <a href="/banco-publico">Banco Público</a>
     <a href="/">Meu Banco</a>
     <a href="/caderno">Caderno</a>
     <a href="/area-estudo">Área de Estudo</a>
     <details>
-      <summary>Mais</summary>
+      <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg> Mais</summary>
       <div>
         <a href="/erros">Revisar erros</a>
         <a href="/simulado">Simulado</a>
@@ -32,17 +32,17 @@
   </nav>
 </header>
 <nav class="offline-bottom-nav" aria-label="Navegação principal">
-  <a href="/painel">Painel</a>
-  <a href="/banco-publico">Público</a>
-  <a href="/">Meu Banco</a>
-  <a href="/caderno">Caderno</a>
-  <a href="/area-estudo">Estudo</a>
+  <a href="/painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Painel</span></a>
+  <a href="/banco-publico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><ellipse cx="12" cy="12" rx="4" ry="10"/></svg><span>Público</span></a>
+  <a href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6v14M9 4v16m5-10v10m3-14 4 13"/></svg><span>Meu Banco</span></a>
+  <a href="/caderno"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 4h12a2 2 0 0 1 2 2v4M5 4v16h12a2 2 0 0 0 2-2v-3M3 7h4M3 12h4m-4 5h4m8-2 1-3 4-4 2 2-4 4z"/></svg><span>Caderno</span></a>
+  <a href="/area-estudo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m2 9 10-5 10 5-10 5-10-5Zm4 2v6c4 3 8 3 12 0v-6m4-2v7"/></svg><span>Estudo</span></a>
 </nav>
 <main id="conteudo" tabindex="-1">
   <p class="offline-status" role="status">Você está offline</p>
   <section id="area">
     <h1 id="area-title">Caderno</h1>
-    <p id="network-only">Esta área precisa de internet</p>
+    <div id="network-only" class="offline-network-message"><p>Esta área precisa de internet.</p><p>Você ainda pode revisar os baralhos baixados em <strong>Mais → Flashcards</strong>.</p></div>
     <div id="decks" class="offline-decks" hidden></div>
   </section>
   <p><a id="reconnect" href="/">Tentar voltar ao Caderno online</a></p>
