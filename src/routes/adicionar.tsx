@@ -30,7 +30,7 @@ export const Route = createFileRoute("/adicionar")({
 
 function Adicionar() {
   const ai = useAiSettings();
-  const { bankStatus, addQuestions, questions } = useStore();
+  const { bankStatus, addQuestions, replaceImportedQuestion, questions, tags, attempts, notes, highlights } = useStore();
   const [subject, setSubject] = useState("");
   const [area, setArea] = useState("");
   const [statement, setStatement] = useState("");
@@ -195,7 +195,8 @@ function Adicionar() {
         </TabsContent>
         <TabsContent value="json" className="min-w-0 space-y-4">
           <JsonImporter
-            existing={questions}
+            existing={questions.map((q) => ({ ...q, tags: tags[q.id], history: !!(attempts[q.id] || notes[q.id] || highlights[q.id]?.length) }))}
+            onReplace={replaceImportedQuestion}
             onImport={(items, name) => addQuestions(items, name)}
           />
           <details className="border-y border-border py-2">

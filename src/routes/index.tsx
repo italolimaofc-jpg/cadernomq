@@ -52,7 +52,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { bankStatus, questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, deleteQuestions, answer, clearAll } = useStore();
+  const { bankStatus, questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, deleteReviewedDuplicate, answer, clearAll } = useStore();
   const [withImages, setWithImages] = useState(true);
   const [editing, setEditing] = useState<Question | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -257,12 +257,12 @@ function Index() {
           )}
           {questions.length > 0 && !busy && (
             <DuplicateCleaner
-              questions={questions}
+              questions={questions.map((q) => ({ ...q, tags: tags[q.id] }))}
               keepScore={(q) =>
                 (attempts[q.id] ? 2 : 0) +
                 (notes[q.id] || tags[q.id]?.length || highlights[q.id]?.length ? 1 : 0)
               }
-              remove={deleteQuestions}
+              remove={deleteReviewedDuplicate}
             />
           )}
           {questions.length > 0 && !busy && (

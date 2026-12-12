@@ -4,7 +4,11 @@ const norm = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim().toLow
 
 /** Two questions are duplicates only when statement, options and answer all match (ignoring spacing/case). */
 export function fingerprint(q: Q): string {
-  return [norm(q.statement ?? ""), norm(JSON.stringify(q.options ?? null)), norm(q.answer ?? "")].join("\u0001");
+  return [norm(q.statement ?? ""), norm(JSON.stringify(Array.isArray(q.options) ? q.options.map((option: unknown) => {
+    if (!option || typeof option !== "object") return option;
+    const o = option as { letter?: string; text?: string };
+    return [o.letter ?? "", o.text ?? ""];
+  }) : q.options ?? null)), norm(q.answer ?? "")].join("\u0001");
 }
 
 /** Split incoming questions into new ones and repeats (vs. existing bank and within the batch). */
