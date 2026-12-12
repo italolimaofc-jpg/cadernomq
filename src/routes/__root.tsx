@@ -38,6 +38,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthForm } from "@/components/AuthForm";
 import { ReturnToApp } from "@/components/ReturnToApp";
 import { NativeRuntime } from "@/components/NativeRuntime";
+import { AndroidDownloadBanner } from "@/components/AndroidDownloadBanner";
 import { TutorialDialog, OPEN_TUTORIAL_EVENT } from "@/components/TutorialDialog";
 import { useSession } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
@@ -359,6 +360,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
         data-session={session ? "" : undefined}
         className={`app-container mx-auto px-4 pb-12 lg:px-6 ${session && wide ? "max-w-7xl" : "max-w-3xl"}`}
       >
+        {!isCallback && ready && (!session || pathname === "/" || pathname === "/painel") && <AndroidDownloadBanner />}
         {isCallback ? (
           <Outlet />
         ) : !ready ? (
