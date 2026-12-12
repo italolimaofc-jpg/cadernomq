@@ -7,8 +7,8 @@ android {
         applicationId "com.cadernomq.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (findProperty("distributionVersionCode") ?: "1").toInteger()
-        versionName (findProperty("distributionVersion") ?: "1.0").toString()
+        versionCode = (findProperty("distributionVersionCode") ?: "1").toString().toInteger()
+        versionName = (findProperty("distributionVersion") ?: "1.0").toString()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -23,6 +23,24 @@ android {
         }
     }
 }
+
+// Use the same static entry and IndexedDB reader as the browser fallback.
+def offlineAssets = layout.buildDirectory.dir('generated/cadernoOfflineAssets')
+def bundleCadernoOffline = tasks.register('bundleCadernoOffline', Sync) {
+    into(offlineAssets.map { it.dir('caderno-offline') })
+    from('../../public/flashcards-offline') {
+        include 'index.html', 'style.css', 'shell.js', 'viewer.js', 'store.js'
+        filesMatching('index.html') {
+            filter { line -> line.replace('/flashcards-offline/', '/_caderno_native_offline/')
+                .replace('/caderno-wordmark-vivo.svg', '/_caderno_native_offline/wordmark.svg') }
+        }
+    }
+    from('../../public/caderno-wordmark-vivo.svg') {
+        rename { 'wordmark.svg' }
+    }
+}
+android.sourceSets.main.assets.srcDir(offlineAssets)
+tasks.named('preBuild').configure { dependsOn(bundleCadernoOffline) }
 
 repositories {
     flatDir{

@@ -7,7 +7,8 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, ChevronRight, FileUp, Plus, Sparkles } from "lucide-react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
-import { OFFLINE_FLASHCARDS_URL } from "@/lib/flashcards-offline";
+import { OfflineFlashcards } from "@/components/OfflineFlashcards";
+import { useSession } from "@/lib/store";
 import { useStore } from "@/lib/store";
 import { usePublicStats, fetchPublicPage } from "@/lib/public-bank";
 import { parsePublicSearch } from "@/lib/public-query";
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/flashcards/")({
 });
 
 function FlashcardsHome() {
+  const { session } = useSession();
   const ai = useAiSettings();
   const generateErrors = useServerFn(generateFlashcardsFromErrors);
   const { ready, decks, cards, createDeck, importDeckImages, addCards } = useFlashcards();
@@ -126,8 +128,9 @@ function FlashcardsHome() {
     <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
       <header className="border-b border-border pb-4">
         <h1 className="study-title">Flashcards</h1>
-        <a href={OFFLINE_FLASHCARDS_URL} className="quiet-action min-h-11">Baralhos offline</a>
       </header>
+
+      <OfflineFlashcards key={session?.user.id} owner={session?.user.id ?? null} />
 
       {due.length > 0 && (
         <section className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-6" aria-labelledby="revisar-hoje">

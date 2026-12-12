@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { NewQuestion as ExtractedQuestion } from "./extract.functions";
+import { readOfflineFlashcardOwner, setOfflineFlashcardOwner } from "./flashcards-offline";
 import { resolveImage } from "./images";
 import { getReviewCfg, nextStreak } from "./review";
 
@@ -91,7 +92,17 @@ export async function retryPrivateBank() {
 function start() {
   if (started) return;
   started = true;
-  supabase.auth.onAuthStateChange((_event, session) => {
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (session || event === "SIGNED_OUT") {
+      setOfflineFlashcardOwner(session?.user.id ?? null);
+    } else if (event === "INITIAL_SESSION" && navigator.onLine && readOfflineFlashcardOwner()) {
+      // INITIAL_SESSION can be null after a failed token refresh. Verify before hiding the local account.
+      setTimeout(() => {
+        void supabase.auth.getSession().then(({ data, error }) => {
+          if (!error && !data.session && !auth.session) setOfflineFlashcardOwner(null);
+        }).catch(() => {});
+      }, 0);
+    }
     const changed = auth.session?.user.id !== session?.user.id;
     const accountVersion = auth.accountVersion + Number(changed);
     auth = { ready: true, session, accountVersion };

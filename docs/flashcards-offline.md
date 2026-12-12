@@ -1,12 +1,23 @@
 # Flashcards offline
 
-No Caderno conectado, abra um baralho da sua conta e toque em **Baixar para offline**. O app baixa os cartões e as imagens deste baralho neste aparelho. Em **Baralhos offline** é possível revisar texto, imagens e marcações, avaliar os cartões e remover a cópia local sem perder avaliações pendentes. Não há edição nem publicação offline. Evite baixar baralhos em aparelhos compartilhados.
+Com internet, abra um baralho da sua conta e toque em **Baixar para offline**. A aba **Flashcards** mostra as cópias do aparelho em **Baralhos baixados**. Se estiver sem internet, abra **Mais → Flashcards**. A navegação do Caderno permanece disponível e as demais áreas indicam que precisam de internet.
 
-A seção offline usa arquivos estáticos e IndexedDB. O service worker tenta a rede antes do fallback, exclusivamente na entrada do Caderno e nas rotas de flashcards. Não guarda HTML da sessão, tokens, respostas do Supabase ou dados de outras páginas. A sessão offline não equivale à autenticação no servidor. A sincronização confere novamente a conta e só retira a avaliação da fila após confirmação.
+A revisão aceita imagens na frente e no verso, mais de uma figura por baralho e setas e máscaras independentes. **Só imagem** alterna a visibilidade das marcações. O modo offline permite avaliar cartões. Ao voltar ao Caderno online, as avaliações entram no histórico e na agenda da mesma conta.
 
-## Liberação
+## Download e atualização
 
-1. Aplicar `0026_offline_flashcard_reviews.sql` ao banco de teste antes de testar a sincronização. Uma avaliação que veio antes da última revisão online entra no histórico sem reverter a agenda mais nova. A mesma avaliação reenviada não é duplicada. Se o cartão for apagado online, a avaliação permanece na fila local.
-2. Em Android com o APK, baixar um baralho de texto e outro com mais de uma imagem. Ativar o modo avião, fechar completamente, reabrir, revelar duas setas fora de ordem e avaliar. Testar em navegador móvel e WebView; não presumir que a abertura a frio em WebView funcione sem validar no aparelho.
-3. Voltar a ficar online, abrir os Flashcards normais e verificar histórico e agenda. Repetir com troca de conta e conferir que não há dados de outro perfil na interface. Verificar cotas e ausência de rede durante um download.
-4. Antes de publicar, aplicar a migração ao banco correto. Não reutilizar a versão do cache estático quando o visualizador mudar.
+O formato do IndexedDB foi preservado. A revisão resolve as referências de `card.image` e de `groupSources` no mapa `deck.images`, inclusive nas cópias da versão anterior. Um download só substitui a cópia depois que cada imagem local decodifica. Se houver erro, o Caderno identifica o cartão ou a figura e permite tentar novamente. Remover uma cópia mantém as avaliações pendentes.
+
+- Erros HTTP, formatos incompatíveis, limites de tamanho e imagens corrompidas geram mensagens distintas.
+- O navegador pode informar falha de rede e CORS da mesma forma para o JavaScript. Para confirmar CORS, examine o erro de rede nas ferramentas do navegador e a política de origem do servidor da imagem.
+- Quando o navegador emite uma violação CSP para o download ou a prévia, a mensagem identifica `connect-src` ou `img-src`. A entrada estática inclui permissão para imagens locais `data:`.
+
+O service worker guarda apenas a entrada pública e os recursos da interface offline. A ativação da nova versão remove o cache estático anterior e mantém o IndexedDB. A conta ativa é identificada pelo login do Caderno. A RPC existente `sync_offline_flashcard_review` confirma cada UUID antes da remoção da fila. Um evento reapresentado com o mesmo UUID tem um único registro no servidor.
+
+## Validação antes da distribuição
+
+1. Use duas contas de teste e um banco isolado com a migração `0026_offline_flashcard_reviews.sql`. Baixe um baralho de texto com imagens dos dois lados e outro com mais de uma figura, setas e máscaras.
+2. Ative o modo avião, encerre o navegador ou a PWA e reabra pelo início. Abra Caderno ou Painel e confirme o aviso. Em **Mais → Flashcards**, decodifique as imagens, alterne **Só imagem**, revele máscaras fora de ordem e avalie.
+3. Reconecte e volte à interface online. Confirme um registro por UUID. Repita perdendo a primeira confirmação após a gravação e confira a retirada da fila somente depois da confirmação seguinte.
+4. Repita com um perfil que instalou o service worker anterior e guardou baralhos e avaliações. Confirme que a atualização troca os recursos da interface e conserva os registros. Saia da conta, entre na segunda e verifique a lista online e offline.
+5. Execute o roteiro no APK separadamente. Instale a compilação de teste do Android com assinatura de depuração. A entrada offline é empacotada no APK e servida na mesma origem HTTPS da interface online. Isso conserva o IndexedDB do WebView. Uma atualização do site não instala essa entrada no APK anterior.

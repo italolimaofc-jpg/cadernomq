@@ -75,7 +75,10 @@ beforeAll(async () => {
     return id;
   });
   const { entries } = JSON.parse(await readFile(new URL("meta/_journal.json", migrations), "utf8"));
-  expect(entries.slice(-2).map((entry: { tag: string }) => entry.tag))
+  const tags = entries.map((entry: { tag: string }) => entry.tag);
+  const imageMigration = tags.indexOf("0024_image_flashcard_decks");
+  expect(imageMigration).toBeGreaterThanOrEqual(0);
+  expect(tags.slice(imageMigration, imageMigration + 2))
     .toEqual(["0024_image_flashcard_decks", "0025_multiple_flashcard_deck_images"]);
   await db.exec(await readFile(new URL("0024_image_flashcard_decks.sql", migrations), "utf8"));
   existingImageDeck = await as(author, () => createDeck("Baralho por imagem existente", source, drafts));
