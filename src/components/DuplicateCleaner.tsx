@@ -1,62 +1,31 @@
-import { useEffect, useState } from "react";
-import { registerNativeBack } from "@/lib/native-back";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
-import { findDuplicateGroups } from "@/lib/duplicates";
+import { findDuplicateGroups, fingerprint } from "@/lib/duplicates";
+import type { StoredVersion } from "@/lib/duplicate-review";
+import { SavedDuplicateReview, type DuplicatePairGroup } from "./SavedDuplicateReview";
 
-type Q = { id: string; statement: string; options?: unknown; answer?: string | null };
-
-export function DuplicateCleaner<T extends Q>({ questions, keepScore, remove, className = "self-start text-xs text-muted-foreground underline" }: { questions: T[]; keepScore?: (q: T) => number; remove: (ids: string[]) => Promise<void>; className?: string }) {
-  const [groups, setGroups] = useState<ReturnType<typeof findDuplicateGroups<T>> | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!groups) return;
-    return registerNativeBack(() => { if (!busy) setGroups(null); });
-  }, [groups, busy]);
-  const count = groups?.reduce((n, g) => n + g.remove.length, 0) ?? 0;
-
-  function check() {
-    const g = findDuplicateGroups(questions, keepScore);
-    if (!g.length) toast.success("Nenhuma questão repetida encontrada no banco.");
-    else setGroups(g);
+export function DuplicateCleaner<T extends StoredVersion>({ questions, keepScore, remove, className = "self-start text-xs text-muted-foreground underline" }: {
+  questions: T[]; keepScore?: (q: T) => number; remove: (deleted: StoredVersion, kept: StoredVersion) => Promise<void>; className?: string;
+}) {
+  const [groups, setGroups] = useState<DuplicatePairGroup[] | null>(null);
+  const latest = useRef({ questions, keepScore });
+  latest.current = { questions, keepScore };
+  const load = useCallback(async (ids: string[]) => latest.current.questions
+    .filter((q) => ids.includes(q.id))
+    .map((q) => ({ ...q, history: (latest.current.keepScore?.(q) ?? 0) > 0 })), []);
+  const close = useCallback(() => setGroups(null), []);
+  const check = () => {
+    const matches = findDuplicateGroups(questions, keepScore).map((g) => ({ keep: g.keep.id, others: g.remove.map((q) => q.id) }));
+    if (!matches.length) toast.success("Nenhuma questão repetida encontrada.");
+    else setGroups(matches);
+  };
+  async function removePair(deleted: StoredVersion, kept: StoredVersion) {
+    const current = await load([deleted.id, kept.id]);
+    if (current.length !== 2 || current.some((q) => fingerprint(q) !== fingerprint(kept))) throw Error("As versões mudaram. Verifique as repetidas novamente.");
+    await remove(deleted, kept);
   }
-  async function run() {
-    if (!groups) return;
-    setBusy(true);
-    try {
-      await remove(groups.flatMap((g) => g.remove.map((q) => q.id)));
-      toast.success(`${count} questões repetidas apagadas`);
-      setGroups(null);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Erro ao apagar");
-    } finally { setBusy(false); }
-  }
-
-  return (
-    <>
-      <button type="button" className={className} onClick={check}>Verificar repetidas</button>
-      {groups && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4" onClick={() => !busy && setGroups(null)}>
-          <div className="paper-card max-h-[85vh] w-full max-w-2xl space-y-3 overflow-auto p-6" onClick={(e) => e.stopPropagation()}>
-            <p className="font-display text-2xl">Questões duplicadas no banco</p>
-            <p className="text-sm text-muted-foreground">{groups.length} grupos com enunciado, opções e gabarito iguais. A cópia com histórico (ou a mais antiga) será mantida.</p>
-            <ul className="space-y-2 text-sm">
-              {groups.map((g) => (
-                <li key={g.keep.id} className="rounded bg-muted p-2">
-                  <p className="line-clamp-2">{g.keep.statement}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    <span className="text-foreground">Mantida: 1</span> ·{" "}
-                    <span className="text-destructive">Apagadas: {g.remove.length}</span>
-                  </p>
-                </li>
-              ))}
-            </ul>
-            <div className="flex gap-2">
-              <button type="button" className="btn-primary" disabled={busy} onClick={run}>{busy ? "Apagando…" : `Apagar ${count} cópias repetidas`}</button>
-              <button type="button" className="chip" disabled={busy} onClick={() => setGroups(null)}>Cancelar</button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
+  return <>
+    <button type="button" className={className} disabled={!!groups} onClick={check}>Verificar repetidas</button>
+    {groups && <SavedDuplicateReview input={groups} load={load} remove={removePair} close={close} />}
+  </>;
 }

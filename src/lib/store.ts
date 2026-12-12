@@ -1,4 +1,4 @@
-import { splitNew } from "@/lib/duplicates";
+import { fingerprint as duplicateFingerprint, splitNew } from "@/lib/duplicates";
 import { useEffect, useCallback, useSyncExternalStore } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
@@ -9,6 +9,8 @@ import { resolveImage } from "./images";
 import { getReviewCfg, nextStreak } from "./review";
 
 import type { QuestionImagePresentation } from "./question-image-presentation";
+
+import { replacementFields, type StoredVersion, type Version } from "@/lib/duplicate-review";
 
 export type Question = Omit<ExtractedQuestion, "images"> & { id: string; source: string; images: string[]; banca?: string | null; ano?: number | null; imagePresentation?: QuestionImagePresentation | undefined; difficulty?: string | null };
 export const DIFFICULTIES = ["Fácil", "Média", "Difícil"] as const;
@@ -225,6 +227,27 @@ export function useStore(loadBank = true) {
     set({ questions: [...state.questions, ...added], tags: t });
     return { added: added.length, skipped: repeated.length };
   }, [accountVersion]);
+  const replaceImportedQuestion = useCallback(async (expected: StoredVersion, incoming: Version) => {
+    const userId = auth.session?.user.id;
+    if (!userId || auth.accountVersion !== accountVersion) throw Error("A conta mudou durante a importação.");
+    const { data: current, error: readError } = await supabase.from("questions")
+      .select("id,statement,options,answer,area,subject,banca,ano,explanation,images,tags")
+      .eq("user_id", userId).eq("id", expected.id).maybeSingle();
+    if (readError || !current || duplicateFingerprint(current) !== duplicateFingerprint(expected) ||
+        duplicateFingerprint(current) !== duplicateFingerprint(incoming)) throw Error("A versão do Meu Banco mudou. Abra o arquivo novamente para comparar.");
+    const { instituicao, ...fields } = replacementFields({ ...current, images: current.images ?? [] }, incoming);
+    const images = incoming.images?.length ? await Promise.all(fields.images.map(resolveImage)) : fields.images;
+    if (auth.accountVersion !== accountVersion) throw Error("A conta mudou durante a importação.");
+    const patch = { ...fields, images, banca: instituicao };
+    const request = supabase.from("questions").update(patch).eq("user_id", userId)
+      .eq("id", current.id).eq("statement", current.statement).eq("options", JSON.stringify(current.options));
+    const guarded = current.answer === null ? request.is("answer", null) : request.eq("answer", current.answer);
+    const { data, error } = await guarded.select("id").maybeSingle();
+    if (error || data?.id !== current.id) throw Error("Não foi possível confirmar a substituição no Meu Banco.");
+    if (auth.accountVersion !== accountVersion) return;
+    set({ questions: state.questions.map((q) => q.id === current.id ? { ...q, ...patch } : q),
+      tags: { ...state.tags, [current.id]: patch.tags } });
+  }, [accountVersion]);
   const answer = useCallback((q: Question, selected: string, ms?: number, response?: string) => {
     const userId = auth.session?.user.id;
     if (!userId) return;
@@ -301,6 +324,24 @@ export function useStore(loadBank = true) {
       await removePrivateAnswers(userId, ids);
     });
   }, []);
+  const deleteReviewedDuplicate = useCallback(async (deleted: StoredVersion, kept: StoredVersion) => {
+    const userId = auth.session?.user.id;
+    if (!userId || auth.accountVersion !== accountVersion || deleted.id === kept.id) throw Error("A conta ou a comparação mudou.");
+    await writePrivateProgress(userId, async () => {
+      const { data: rows, error: readError } = await supabase.from("questions").select("id,statement,options,answer")
+        .eq("user_id", userId).in("id", [deleted.id, kept.id]);
+      const row = rows?.find((item) => item.id === deleted.id);
+      if (readError || !row || rows?.length !== 2 || rows.some((item) => duplicateFingerprint(item) !== duplicateFingerprint(kept)) ||
+          auth.accountVersion !== accountVersion) throw Error("Uma versão mudou. Verifique as repetidas novamente.");
+      const request = supabase.from("questions").delete().eq("id", row.id).eq("user_id", userId)
+        .eq("statement", row.statement).eq("options", JSON.stringify(row.options));
+      const guarded = row.answer === null ? request.is("answer", null) : request.eq("answer", row.answer);
+      const { data, error } = await guarded.select("id").maybeSingle();
+      if (error || data?.id !== row.id) throw Error("A exclusão não foi confirmada. Verifique as repetidas novamente.");
+      if (auth.accountVersion === accountVersion) set({ questions: state.questions.filter((q) => q.id !== row.id) });
+      await removePrivateAnswers(userId, [row.id]);
+    });
+  }, [accountVersion]);
   const clearAll = useCallback(async () => {
     const userId = auth.session?.user.id;
     if (!userId) return;
@@ -312,5 +353,5 @@ export function useStore(loadBank = true) {
     }).catch(reportProgressError);
   }, []);
 
-  return { ...s, ...session, setHighlights, setNote, setTags, addQuestions, updateQuestions, deleteQuestions, answer, reset, clearAll };
+  return { ...s, ...session, setHighlights, setNote, setTags, addQuestions, replaceImportedQuestion, updateQuestions, deleteQuestions, deleteReviewedDuplicate, answer, reset, clearAll };
 }

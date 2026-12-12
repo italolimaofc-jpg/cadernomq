@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { SavedDuplicateReview } from "../components/SavedDuplicateReview";
+import { JsonImporter } from "../components/JsonImporter";
+vi.mock("@/lib/native-back", () => ({ registerNativeBack: () => () => {} }));
+vi.mock("@/lib/store", () => ({ questionType: () => "fechada" }));
+afterEach(cleanup);
+const one = { id:"banco", statement:"Pergunta?", options:[{letter:"A",text:"Resposta"},{letter:"B",text:"Outra"}], answer:"A", explanation:"Comentário antigo" };
+it("exclui só a versão não escolhida, após confirmação separada", async () => {
+  const two = { ...one, id:"outra", explanation:"Comentário novo" };
+  const load = async () => [one,two];
+  const remove = vi.fn(async () => {});
+  render(<SavedDuplicateReview input={[{keep:one.id,others:[two.id]}]} load={load} remove={remove} close={() => {}} />);
+  const choice = await screen.findByRole("radio",{name:"Manter versão 2"});
+  const confirm = screen.getByRole("button",{name:"Confirmar exclusão da outra versão"});
+  expect((confirm as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(choice);
+  expect(remove).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith(one,two));
+});
+it("na importação, seleciona o JSON sem excluir o registro existente", async () => {
+  const onImport = vi.fn(async () => {});
+  const onReplace = vi.fn(async () => {});
+  const {container} = render(<JsonImporter existing={[one]} onImport={onImport} onReplace={onReplace} />);
+  const file = {name:"questoes.json",text:async () => JSON.stringify([{enunciado:"Pergunta?",alternativas:["Resposta","Outra"],resposta:"A",explicacao:"Comentário novo"}])};
+  fireEvent.change(container.querySelector('input[type="file"]')!,{target:{files:[file]}});
+  fireEvent.click(await screen.findByRole("radio",{name:/manter a versão 1 do arquivo/i}));
+  fireEvent.click(screen.getByRole("button",{name:"Confirmar escolha"}));
+  expect(onReplace).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button",{name:"Confirmar importação"}));
+  await waitFor(() => expect(onReplace).toHaveBeenCalledExactlyOnceWith(one,expect.objectContaining({explanation:"Comentário novo"})));
+  expect(onImport).not.toHaveBeenCalled();
+});

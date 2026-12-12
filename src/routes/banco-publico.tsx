@@ -9,6 +9,7 @@ import { PAGE_SIZE, parsePublicSearch, type PublicFilters } from "@/lib/public-q
 import { fetchAllPublicSelectionIds, usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
+import { findPublicImportMatches, replacePublicImported } from "@/lib/public-duplicate-review";
 import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
 import { QuestionCard } from "@/components/QuestionCard";
@@ -358,7 +359,7 @@ function BancoPublico() {
               Adicionar questão
             </Button>
           )}
-          {isAdmin && <DuplicateChecker onDone={() => setRound((r) => r + 1)} />}
+          {isAdmin && <DuplicateChecker onDone={() => { void bank.retry(); setRound((r) => r + 1); }} />}
           {done > 0 && (
             <button
               type="button"
@@ -383,7 +384,8 @@ function BancoPublico() {
           <JsonImporter
             publicTags
             title="Importar questões por JSON"
-            existing={questions}
+            loadExisting={findPublicImportMatches}
+            onReplace={async (saved, incoming) => { await replacePublicImported(saved, incoming); await bank.retry(); }}
             onImport={async (items) => {
               await bank.saveMany(items.map((q) => ({ ...q, images: q.images ?? [] })));
             }}
