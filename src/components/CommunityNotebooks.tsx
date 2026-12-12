@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Copy, Eye } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { NotebookCover } from "@/components/NotebookCover";
+import { NotebookCover, notebookGalleryCardClass, notebookGalleryTitleClass } from "@/components/NotebookCover";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -10,6 +10,7 @@ import {
   useCommunityNotebooks, useCopyCommunityNotebook, type CommunityNotebook,
 } from "@/lib/notebook-community";
 import { questionCountLabel } from "@/lib/notebooks";
+import { cn } from "@/lib/utils";
 
 export function CommunityNotebooks({ userId }: { userId: string }) {
   const navigate = useNavigate();
@@ -62,7 +63,7 @@ export function CommunityNotebooks({ userId }: { userId: string }) {
         <Button type="button" variant="outline" className="min-h-11" onClick={() => void query.refetch()}>Tentar novamente</Button>
       </div>}
       {query.data && (query.data.items.length ? (
-        <ul className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {query.data.items.map(item => (
             <CommunityNotebookCard key={item.id} userId={userId} item={item} copying={copying}
               onCopy={() => void copy(item.id)} onPreview={trigger => { previewOpener.current = trigger; setPreview(item); }} />
@@ -89,19 +90,24 @@ function CommunityNotebookCard({ userId, item, copying, onCopy, onPreview }: {
 }) {
   const cover = useCommunityNotebookCover(userId, item.id, item.hasCover);
   return (
-    <li className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
-      <NotebookCover src={cover.data} />
+    <li className={cn(notebookGalleryCardClass, "flex min-w-0 flex-col")}>
+      <NotebookCover src={cover.data} variant="gallery" />
       <div className="flex flex-1 flex-col gap-3 p-3 sm:p-4">
-        <div className="flex-1 space-y-1 [overflow-wrap:anywhere]">
-          <h2 className="font-semibold">{item.title}</h2>
-          <p className="text-sm text-muted-foreground">{item.author} · {questionCountLabel(item.questionCount)}</p>
+        <div className="flex-1 space-y-2">
+          <h2 className={notebookGalleryTitleClass}>{item.title}</h2>
+          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">{item.author}</span>
+            <span>{questionCountLabel(item.questionCount)}</span>
+          </p>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <Button type="button" variant="outline" className="min-h-11" aria-haspopup="dialog"
             aria-label={`Ver prévia de ${item.title}`} onClick={event => onPreview(event.currentTarget)}>
             <Eye aria-hidden="true" /> Ver prévia
           </Button>
-          <Button type="button" variant="ghost" className="min-h-11" disabled={copying !== null} onClick={onCopy}>
+          <Button type="button" variant="outline"
+            className="min-h-11 min-w-0 max-w-full whitespace-normal border-ring/35 bg-accent text-left text-primary-text hover:border-ring hover:bg-accent hover:text-primary-text"
+            disabled={copying !== null} onClick={onCopy}>
             <Copy aria-hidden="true" /> {copying === item.id ? "Copiando…" : "Copiar para meu Caderno"}
           </Button>
         </div>

@@ -1,11 +1,12 @@
 import { createFileRoute, Link, useElementScrollRestoration } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { SavedNotebookCover } from "@/components/NotebookCover";
+import { notebookGalleryCardClass, notebookGalleryTitleClass, SavedNotebookCover } from "@/components/NotebookCover";
 import { NotebookDialog } from "@/components/NotebookDialog";
 import { Button } from "@/components/ui/button";
 import { notebookSearch, questionCountLabel, useNotebookGallery, type NotebookSummary } from "@/lib/notebooks";
 import { useSession } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
 declare module "@tanstack/history" {
   interface HistoryState {
@@ -70,14 +71,18 @@ function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSum
 
   if (!notebooks.length) return <p role="status" className="status-panel">Nenhum caderno encontrado.</p>;
   return (
-    <ul className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+    <ul className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
       {notebooks.map(notebook => <li key={notebook.id} className="min-w-0">
         <Link to="/caderno/$id" params={{ id: notebook.id }} state={{ fromNotebookGallery: true }}
-          className="block h-full min-w-0 overflow-hidden rounded-xl border border-border bg-card text-card-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <SavedNotebookCover userId={uid} id={notebook.id} revision={notebook.coverRevision} isDefault={notebook.isDefault} />
-          <div className="space-y-1 p-3 sm:p-4">
-            <h2 className="font-semibold [overflow-wrap:anywhere]">{notebook.name}</h2>
-            <p className="text-sm text-muted-foreground">{questionCountLabel(notebook.questionCount)}</p>
+          className={cn(notebookGalleryCardClass, "group flex h-full min-w-0 flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:active:translate-y-px")}>
+          <SavedNotebookCover userId={uid} id={notebook.id} revision={notebook.coverRevision}
+            isDefault={notebook.isDefault} variant="gallery" />
+          <div className="flex flex-1 flex-col gap-2.5 p-3 sm:p-4">
+            <h2 className={notebookGalleryTitleClass}>{notebook.name}</h2>
+            <div className="mt-auto flex items-end justify-between gap-1.5">
+              <p className="min-w-0 text-sm text-muted-foreground">{questionCountLabel(notebook.questionCount)}</p>
+              <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-primary-text group-focus-visible:text-primary-text" />
+            </div>
           </div>
         </Link>
       </li>)}
