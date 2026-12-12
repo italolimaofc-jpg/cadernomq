@@ -12,7 +12,7 @@ import PROMPT from "@/assets/prompt-json-import.txt?raw";
 import { AiSettings } from "@/components/ByokDialog";
 import { useAiSettings } from "@/lib/use-ai-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileJson, Plus } from "lucide-react";
+import { ArrowLeft, FileJson, Plus } from "lucide-react";
 
 export const Route = createFileRoute("/adicionar")({
   head: () => ({
@@ -99,8 +99,8 @@ function Adicionar() {
   return (
     <div className="mx-auto min-w-0 max-w-2xl space-y-4">
       <header className="border-b border-border pb-4">
-        <Link to="/" className="quiet-action ps-0 underline underline-offset-4">
-          ← Meu Banco
+        <Link to="/" className="study-back-link mb-2">
+          <ArrowLeft aria-hidden="true" /> Meu Banco
         </Link>
         <h1 className="study-title">Adicionar questão</h1>
       </header>

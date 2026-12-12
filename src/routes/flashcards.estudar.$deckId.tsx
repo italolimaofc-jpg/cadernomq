@@ -1,6 +1,7 @@
 import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
@@ -52,6 +53,7 @@ function Estudar() {
   const [pre, setPre] = useState<Rating | null>(null);
   const touch = useRef<number | null>(null);
   const cardButton = useRef<HTMLButtonElement>(null);
+  const tiltLayer = useRef<HTMLDivElement>(null);
   const finishedHeading = useRef<HTMLHeadingElement>(null);
   const keys = useRef<{ rate: (r: Rating) => void; go: (n: number) => void; idx: number; len: number; flipped: boolean; pre: Rating | null; finished: boolean; flip: () => void; setPre: (r: Rating | null) => void; setFlipped: (v: boolean) => void } | null>(null);
 
@@ -91,6 +93,9 @@ function Estudar() {
   const card = queue[idx];
   const finished = idx >= queue.length;
   useEffect(() => {
+    clearCardTilt(tiltLayer.current);
+  }, [card?.id, flipped, idx, instant]);
+  useEffect(() => {
     if (finished) finishedHeading.current?.focus();
   }, [finished]);
 
@@ -99,8 +104,8 @@ function Estudar() {
     return (
       <div className="py-16 text-center">
         <p className="text-muted-foreground">{overdueOnly ? "Nenhum flashcard vencido." : reviewAll ? "Nenhum cartão para revisar hoje." : "Este baralho não tem cartões."}</p>
-        <Link to="/flashcards" className="mt-4 inline-block text-primary-text underline">
-          Voltar aos flashcards
+        <Link to="/flashcards" className="study-back-link mt-4">
+          <ArrowLeft aria-hidden="true" /> Voltar aos flashcards
         </Link>
       </div>
     );
@@ -129,13 +134,33 @@ function Estudar() {
   }
   keys.current = { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
 
+  function moveTilt(event: PointerEvent<HTMLDivElement>) {
+    const layer = tiltLayer.current;
+    if (!layer || event.pointerType !== "mouse" || flipped || instant ||
+      !window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
+    const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+    if (!width || !height) return;
+    const x = (event.clientX - left) / width * 2 - 1;
+    const y = (event.clientY - top) / height * 2 - 1;
+    // Limit the combined angle, including at the corners.
+    const scale = 3 / Math.max(1, Math.hypot(x, y));
+    layer.style.setProperty("--fc-tilt-x", `${(-y * scale).toFixed(2)}deg`);
+    layer.style.setProperty("--fc-tilt-y", `${(x * scale).toFixed(2)}deg`);
+    // The brighter end points toward the pointer, with a weaker reflection opposite.
+    const lightAngle = Math.hypot(x, y) < .12 ? 135 : Math.atan2(-x, y) * 180 / Math.PI;
+    layer.style.setProperty("--fc-light-angle", `${Math.round(lightAngle)}deg`);
+    layer.dataset.tiltActive = "true";
+  }
+
   const img = card?.image;
   const imgSide = card?.image_side ?? "back";
   return (
     <div className="mx-auto min-w-0 max-w-2xl space-y-4">
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
         <div className="min-w-0">
-          <Link to="/flashcards" className="quiet-action ps-0 underline underline-offset-4">← Sair da revisão</Link>
+          <Link to="/flashcards" className="study-back-link mb-2">
+            <ArrowLeft aria-hidden="true" /> Sair da revisão
+          </Link>
           <h1 className="study-title">{overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -165,39 +190,51 @@ function Estudar() {
         <>
           <div
             className="fc-scene"
+            data-dragging={drag !== 0}
+            onPointerMove={moveTilt}
+            onPointerLeave={() => clearCardTilt(tiltLayer.current)}
+            onPointerCancel={() => clearCardTilt(tiltLayer.current)}
+            onPointerDown={(event) => {
+              const layer = tiltLayer.current;
+              clearCardTilt(layer);
+              if (layer && event.pointerType === "touch" && !flipped && !instant) layer.dataset.pressed = "true";
+            }}
+            onPointerUp={() => clearCardTilt(tiltLayer.current)}
             onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
             onTouchMove={(e) => { if (touch.current !== null && flipped) setDrag((e.touches[0]?.clientX ?? 0) - touch.current); }}
             onTouchCancel={() => { touch.current = null; setDrag(0); }}
             onTouchEnd={() => { const d = drag; touch.current = null; setDrag(0); if (flipped && Math.abs(d) > 90) rate(d > 0 ? "sei" : "nao_sei"); }}
           >
             <div className={drag ? "" : "fc-drag"} style={{ transform: drag ? `translateX(${drag}px) rotate(${drag / 20}deg)` : undefined }}>
-              <button
-                ref={cardButton}
-                type="button"
-                onClick={() => setFlipped((v) => !v)}
-                className="fc-card3d rounded-xl focus-visible:outline-offset-[-3px]"
-                data-flipped={flipped}
-                data-instant={instant}
-              >
-                <div className="fc-face" aria-hidden={flipped}>
-                  <span className="sr-only">Virar cartão. </span>
-                    <p className="text-xs font-semibold text-muted-foreground">
-                      Frente do cartão
-                    </p>
-                    <p className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
-                  {img && imgSide === "front" && <img src={img} alt="" className="max-h-56 rounded" />}
-                  <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
-                </div>
-                <div className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
-                  <span className="sr-only">Mostrar frente do cartão. </span>
-                    <p className="text-xs font-semibold text-primary-text">
-                      Resposta
-                    </p>
-                    <p className="reading max-w-prose whitespace-pre-wrap">{card.back}</p>
-                  {img && imgSide === "back" && <img src={img} alt="" className="max-h-56 rounded" />}
-                  <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
-                </div>
-              </button>
+              <div ref={tiltLayer} className="fc-tilt" data-front={!flipped && !instant}>
+                <button
+                  ref={cardButton}
+                  type="button"
+                  onClick={() => setFlipped((v) => !v)}
+                  className="fc-card3d rounded-xl focus-visible:outline-offset-[-3px]"
+                  data-flipped={flipped}
+                  data-instant={instant}
+                >
+                  <div className="fc-face" aria-hidden={flipped}>
+                    <span className="sr-only">Virar cartão. </span>
+                      <p className="text-xs font-semibold text-muted-foreground">
+                        Frente do cartão
+                      </p>
+                      <p className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
+                    {img && imgSide === "front" && <img src={img} alt="" className="max-h-56 rounded" />}
+                    <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
+                  </div>
+                  <div className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
+                    <span className="sr-only">Mostrar frente do cartão. </span>
+                      <p className="text-xs font-semibold text-primary-text">
+                        Resposta
+                      </p>
+                      <p className="reading max-w-prose whitespace-pre-wrap">{card.back}</p>
+                    {img && imgSide === "back" && <img src={img} alt="" className="max-h-56 rounded" />}
+                    <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
+                  </div>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -230,4 +267,14 @@ function Estudar() {
       )}
     </div>
   );
+}
+
+function clearCardTilt(layer: HTMLDivElement | null) {
+  if (!layer) return;
+  delete layer.dataset.pressed;
+  if (!layer.dataset.tiltActive) return;
+  delete layer.dataset.tiltActive;
+  layer.style.removeProperty("--fc-tilt-x");
+  layer.style.removeProperty("--fc-tilt-y");
+  layer.style.removeProperty("--fc-light-angle");
 }

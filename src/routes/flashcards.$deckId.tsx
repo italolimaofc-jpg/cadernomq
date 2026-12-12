@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
@@ -40,12 +41,12 @@ function DeckPage() {
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
   if (!deck)
     return (
-      <p className="py-16 text-center text-muted-foreground">
-        Baralho não encontrado.{" "}
-        <Link to="/flashcards" className="text-primary-text underline">
-          Voltar
+      <div className="space-y-3 py-16 text-center text-muted-foreground">
+        <p>Baralho não encontrado.</p>
+        <Link to="/flashcards" className="study-back-link">
+          <ArrowLeft aria-hidden="true" /> Voltar aos flashcards
         </Link>
-      </p>
+      </div>
     );
 
   async function removeDeck() {
@@ -63,7 +64,9 @@ function DeckPage() {
     <div className="min-w-0 space-y-5">
       <header className="space-y-3 border-b border-border pb-4">
         <div>
-          <p className="text-sm"><Link to="/flashcards" className="quiet-action ps-0 underline underline-offset-4">← Flashcards</Link></p>
+          <Link to="/flashcards" className="study-back-link mb-2">
+            <ArrowLeft aria-hidden="true" /> Flashcards
+          </Link>
           <h1 className="study-title">{deck.name}</h1>
           {deck.description && <p className="mt-1 text-sm text-muted-foreground">{deck.description}</p>}
           <p className="mt-1 text-xs text-muted-foreground">{deck.area} · {deck.subject} · criado em {new Date(deck.created_at).toLocaleDateString("pt-BR")}</p>
