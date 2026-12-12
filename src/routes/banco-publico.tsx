@@ -26,9 +26,9 @@ import { MAX_PUBLIC_TAGS, publicTagKey } from "@/lib/public-tags";
 export const Route = createFileRoute("/banco-publico")({
   head: () => ({
     meta: [
-      { title: "Banco Público — Caderno de Questões" },
+      { title: "Banco Público — Caderno" },
       { name: "description", content: "Resolva as questões do banco geral, com filtros por disciplina, instituição, tipo e ano." },
-      { property: "og:title", content: "Banco Público — Caderno de Questões" },
+      { property: "og:title", content: "Banco Público — Caderno" },
       { property: "og:description", content: "Banco geral de questões para todos os usuários." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

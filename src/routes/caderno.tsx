@@ -15,7 +15,7 @@ declare module "@tanstack/history" {
 }
 
 export const Route = createFileRoute("/caderno")({
-  head: () => ({ meta: [{ title: "Caderno — Caderno de Questões" }] }),
+  head: () => ({ meta: [{ title: "Meus cadernos — Caderno" }] }),
   validateSearch: (search: Record<string, unknown>): { busca?: string } =>
     typeof search["busca"] === "string" ? { busca: search["busca"].slice(0, 60) } : {},
   component: Caderno,

@@ -31,9 +31,9 @@ type Deck = { id: string; name: string; description: string | null; area: string
 export const Route = createFileRoute("/area-estudo")({
   head: () => ({
     meta: [
-      { title: "Área de Estudo — Caderno de Questões" },
+      { title: "Área de Estudo — Caderno" },
       { name: "description", content: "Resumo, flashcards e questões de cada assunto em um só lugar." },
-      { property: "og:title", content: "Área de Estudo — Caderno de Questões" },
+      { property: "og:title", content: "Área de Estudo — Caderno" },
       { property: "og:description", content: "Resumo, flashcards e questões de cada assunto em um só lugar." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

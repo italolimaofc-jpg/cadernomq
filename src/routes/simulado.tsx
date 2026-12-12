@@ -20,7 +20,7 @@ import { PUBLIC_TAGS_UNAVAILABLE } from "@/lib/public-tags";
 export const Route = createFileRoute("/simulado")({
   head: () => ({
     meta: [
-      { title: "Criar simulado — Caderno de Questões" },
+      { title: "Criar simulado — Caderno" },
       { name: "description", content: "Monte um simulado com questões do seu próprio banco, por área ou assunto." },
       { property: "og:title", content: "Criar simulado" },
       { property: "og:description", content: "Simulados montados a partir das suas questões." },

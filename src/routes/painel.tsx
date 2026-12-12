@@ -24,9 +24,9 @@ import { Button } from "@/components/ui/button";
 export const Route = createFileRoute("/painel")({
   head: () => ({
     meta: [
-      { title: "Painel de desempenho — Caderno de Questões" },
+      { title: "Painel de desempenho — Caderno" },
       { name: "description", content: "Veja seus acertos e erros por assunto, área ou etiqueta." },
-      { property: "og:title", content: "Painel de desempenho — Caderno de Questões" },
+      { property: "og:title", content: "Painel de desempenho — Caderno" },
       { property: "og:description", content: "Acertos e erros por assunto e etiqueta." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

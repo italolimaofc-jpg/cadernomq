@@ -6,7 +6,7 @@ import { getFlashcardImage, refreshFlashcards, type Deck, type Flashcard } from 
 const OFFLINE_FLASHCARDS_URL = "/flashcards-offline/index.html";
 const STORE_PATH = "/flashcards-offline/store.js";
 const WORKER_PATH = "/flashcards-offline-sw.js";
-const SHELL_CACHE = "caderno-flashcards-shell-v3";
+const SHELL_CACHE = "caderno-flashcards-shell-v4";
 const LOCAL_OWNER_KEY = "caderno.flashcards.offline.active";
 const MAX_DECK_CHARS = 64 * 1024 * 1024;
 

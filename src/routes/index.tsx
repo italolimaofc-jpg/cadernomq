@@ -36,13 +36,13 @@ import { orderByIds, shuffle } from "@/lib/shuffle";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Caderno de Questões — resolva questões do seu PDF" },
+      { title: "Caderno — resolva questões do seu PDF" },
       {
         name: "description",
         content:
           "Envie um PDF de prova e resolva as questões, filtre por assunto e revise seus erros.",
       },
-      { property: "og:title", content: "Caderno de Questões" },
+      { property: "og:title", content: "Caderno" },
       { property: "og:description", content: "Transforme PDFs de provas em questões interativas." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

@@ -8,9 +8,9 @@ import { NATIVE_FLAG, buildDeepLink } from "@/lib/native-auth";
 export const Route = createFileRoute("/auth/callback")({
   head: () => ({
     meta: [
-      { title: "Conectando ao app — Caderno de Questões" },
+      { title: "Conectando ao app — Caderno" },
       { name: "description", content: "Concluindo o login com Google e retornando ao aplicativo." },
-      { property: "og:title", content: "Conectando ao app — Caderno de Questões" },
+      { property: "og:title", content: "Conectando ao app — Caderno" },
       { property: "og:description", content: "Concluindo o login com Google e retornando ao aplicativo." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

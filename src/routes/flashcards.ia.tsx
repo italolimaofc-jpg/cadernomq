@@ -12,9 +12,9 @@ import { AiCardPreview } from "@/components/AiCardPreview";
 export const Route = createFileRoute("/flashcards/ia")({
   head: () => ({
     meta: [
-      { title: "Gerar flashcards com IA — Caderno de Questões" },
+      { title: "Gerar flashcards com IA — Caderno" },
       { name: "description", content: "Transforme PDFs, documentos Word e textos em flashcards." },
-      { property: "og:title", content: "Gerar flashcards com IA — Caderno de Questões" },
+      { property: "og:title", content: "Gerar flashcards com IA — Caderno" },
       { property: "og:description", content: "Transforme documentos em flashcards." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
