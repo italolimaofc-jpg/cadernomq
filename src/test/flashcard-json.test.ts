@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDeckJson, parseDeckJson } from "@/lib/flashcard-json";
-import { imageArrowStart } from "@/lib/flashcard-image";
+import { imageArrowStart, imageMaskOnly } from "@/lib/flashcard-image";
 
 describe("parseDeckJson", () => {
   it("lê o formato { deck, cards } com campos em inglês", () => {
@@ -63,4 +63,15 @@ it("faz a seta sair da borda da máscara mais voltada para o alvo", () => {
   expect(imageArrowStart({ tip: { x: .125, y: .3125 }, label, mask })).toEqual({ x: .25, y: .3125 });
   expect(imageArrowStart({ tip: { x: .375, y: .875 }, label, mask })).toEqual({ x: .375, y: .375 });
   expect(imageArrowStart({ tip: { x: .125, y: .125 }, label })).toEqual(label);
+});
+
+it("exporta e reimporta um baralho que contém apenas máscaras", () => {
+  const source = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1kAAAAASUVORK5CYII=";
+  const annotation = imageMaskOnly({ x: .2, y: .3, width: .25, height: .15 });
+  const card = { front: "Máscara 1", back: "Tálamo", area: "Anatomia", subject: "Encéfalo", tags: [], difficulty: null, annotation };
+  const payload = buildDeckJson("Encéfalo", [card], source);
+  expect(parseDeckJson(JSON.stringify(payload)).cards).toEqual([card]);
+  expect(() => parseDeckJson(JSON.stringify({
+    ...payload, cards: [{ ...payload.cards[0], annotation: { ...annotation, mask: undefined } }],
+  }))).toThrow(/coordenadas/);
 });
