@@ -38,6 +38,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthForm } from "@/components/AuthForm";
 import { ReturnToApp } from "@/components/ReturnToApp";
 import { NativeRuntime } from "@/components/NativeRuntime";
+import { hideOfflineFlashcards, useOfflineFlashcardSync } from "@/lib/flashcards-offline";
+import { toast } from "sonner";
 import { AndroidDownloadBanner } from "@/components/AndroidDownloadBanner";
 import { TutorialDialog, OPEN_TUTORIAL_EVENT } from "@/components/TutorialDialog";
 import { useSession } from "@/lib/store";
@@ -157,8 +159,13 @@ function RootComponent() {
   );
 }
 
+function reportPendingOfflineReviews(count: number) {
+  toast.info(`${count} avaliação(ões) offline ainda aguardam sincronização.`, { id: "flashcards-offline-pending" });
+}
+
 function App({ queryClient }: { queryClient: QueryClient }) {
   const { ready, session, accountVersion } = useSession();
+  useOfflineFlashcardSync(ready, session?.user.id ?? null, reportPendingOfflineReviews);
   const { data: displayName } = useAccountProfile();
   const { data: isAdmin } = useAdminRole();
   useEffect(() => () => {
@@ -179,6 +186,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   ].includes(pathname.replace(/\/$/, "") || "/") || pathname.startsWith("/caderno/");
 
   async function switchAccount() {
+    hideOfflineFlashcards();
     await supabase.auth.signOut({ scope: "local" });
     const { Capacitor } = await import("@capacitor/core");
     if (Capacitor.isNativePlatform()) {
@@ -191,6 +199,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   }
 
   async function signOut() {
+    hideOfflineFlashcards();
     await supabase.auth.signOut({ scope: "local" });
   }
 

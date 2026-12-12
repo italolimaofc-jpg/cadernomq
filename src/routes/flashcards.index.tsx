@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, ChevronRight, FileUp, Plus, Sparkles } from "lucide-react";
 import { useFlashcards, type Flashcard } from "@/lib/flashcards";
+import { OFFLINE_FLASHCARDS_URL } from "@/lib/flashcards-offline";
 import { useStore } from "@/lib/store";
 import { usePublicStats, fetchPublicPage } from "@/lib/public-bank";
 import { parsePublicSearch } from "@/lib/public-query";
@@ -125,6 +126,7 @@ function FlashcardsHome() {
     <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
       <header className="border-b border-border pb-4">
         <h1 className="study-title">Flashcards</h1>
+        <a href={OFFLINE_FLASHCARDS_URL} className="quiet-action min-h-11">Baralhos offline</a>
       </header>
 
       {due.length > 0 && (

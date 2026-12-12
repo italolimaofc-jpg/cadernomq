@@ -554,6 +554,10 @@ export type Database = {
         }[]
       }
       fork_deck: { Args: { target_deck_id: string }; Returns: string }
+      sync_offline_flashcard_review: {
+        Args: { p_event_id: string; p_card_id: string; p_rating: string; p_reviewed_at: string }
+        Returns: string
+      }
       create_image_flashcard_deck: {
         Args: {
           p_name: string

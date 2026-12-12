@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { flashcardImageKey, flashcardImagePosition, useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { MASTERY_LABEL, isDue } from "@/lib/srs";
+import { downloadOfflineDeck, OFFLINE_FLASHCARDS_URL } from "@/lib/flashcards-offline";
 import { FlashcardEditor } from "@/components/FlashcardEditor";
 import { FlashcardArrowColor } from "@/components/FlashcardArrowColor";
 import { DeckImporter } from "@/components/DeckImporter";
@@ -33,6 +34,8 @@ function DeckPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { ready, decks, cards, deckImages, updateDeck, deleteDeck, duplicateDeck, createDeck, appendDeckImage, importDeckImages, addCards, updateCard, deleteCard, duplicateCard } = useFlashcards();
+  const offlinePending = useRef(false);
+  const [savingOffline, setSavingOffline] = useState(false);
   const [editingDeck, setEditingDeck] = useState(false);
   const [editingCard, setEditingCard] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -64,6 +67,21 @@ function DeckPage() {
         </Link>
       </div>
     );
+
+  async function downloadDeck() {
+    if (!deck || offlinePending.current) return;
+    offlinePending.current = true;
+    setSavingOffline(true);
+    try {
+      await downloadOfflineDeck(deck, deckCards);
+      toast.success("Baralho baixado para estudar offline.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível baixar o baralho.");
+    } finally {
+      offlinePending.current = false;
+      setSavingOffline(false);
+    }
+  }
 
   async function removeDeck() {
     if (!confirm(`Excluir o baralho "${deck!.name}" e seus ${deckCards.length} cartões?`)) return;
@@ -125,6 +143,10 @@ function DeckPage() {
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Link to="/flashcards/estudar/$deckId" params={{ deckId }} className="btn-primary">Estudar{dueN ? ` (${dueN})` : ""}</Link>
+          <button type="button" className="quiet-action min-h-11" disabled={savingOffline || !deckCards.length} onClick={() => void downloadDeck()}>
+            {savingOffline ? "Baixando…" : "Baixar para offline"}
+          </button>
+          <a className="quiet-action" href={OFFLINE_FLASHCARDS_URL}>Baralhos offline</a>
           <button type="button" className="quiet-action" aria-expanded={editingDeck} onClick={() => setEditingDeck((v) => !v)}>Editar</button>
           <button type="button" className="quiet-action" onClick={() => duplicateDeck(deck.id).then(() => toast.success("Baralho duplicado"), (e) => toast.error(e.message))}>Duplicar</button>
           <button type="button" className="quiet-action" onClick={() => updateDeck(deck.id, { is_public: !deck.is_public }).then(() => {
