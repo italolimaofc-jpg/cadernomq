@@ -27,14 +27,18 @@ function readBounded(entry: JSZipObject, max: number, budget: { bytes: number })
     const stream = (entry as JSZipObject & { internalStream(kind: "uint8array"): ByteStream }).internalStream("uint8array");
     const chunks: Uint8Array[] = [];
     let size = 0;
+    let stopped = false;
     stream.on("data", (chunk) => {
+      if (stopped) return;
       size += chunk.length;
       budget.bytes -= chunk.length;
       if (size > max || budget.bytes < 0) {
+        stopped = true;
         stream.pause();
         reject(Error("Os arquivos descompactados excedem o limite do importador."));
       } else chunks.push(chunk);
     }).on("error", reject).on("end", () => {
+      if (stopped) return;
       const out = new Uint8Array(size);
       let at = 0;
       for (const chunk of chunks) { out.set(chunk, at); at += chunk.length; }

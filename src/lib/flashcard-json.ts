@@ -60,7 +60,7 @@ function parseCards(list: unknown[], annotated: boolean) {
     const image = !annotated && typeof c?.image === "string" && isFlashcardImage(c.image) ? c.image : null;
     const side = c?.image_side === "front" ? "front" : "back";
     if ((!front && !(image && side === "front")) || (!back && !(image && side === "back"))) {
-      throw new Error(`Cartão ${i + 1}: coloque texto ou imagem em cada lado.`);
+      throw new Error(`Cartão ${i + 1}: precisa de frente e verso. Use texto ou imagem em cada lado.`);
     }
     // Cards may share a prompt like “Qual é a lesão?” and have different images.
     const key = image ? JSON.stringify([norm(front), norm(back), side, image]) : norm(front);
