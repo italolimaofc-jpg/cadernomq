@@ -15,8 +15,10 @@ const AREAS =
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      const resources = await Promise.all(
-        Object.entries(FILES).map(async ([path, type]) => {
+      const cache = await caches.open(CACHE);
+      try {
+        // Consume each response before requesting the next asset.
+        for (const [path, type] of Object.entries(FILES)) {
           const response = await fetch(path, {
             cache: "reload",
             redirect: "error",
@@ -29,11 +31,12 @@ self.addEventListener("install", (event) => {
           ) {
             throw new Error("Recurso offline inválido: " + path);
           }
-          return [path, response];
-        }),
-      );
-      const cache = await caches.open(CACHE);
-      await Promise.all(resources.map(([path, response]) => cache.put(path, response)));
+          await cache.put(path, response);
+        }
+      } catch (error) {
+        await caches.delete(CACHE);
+        throw error;
+      }
       await self.skipWaiting();
     })(),
   );
