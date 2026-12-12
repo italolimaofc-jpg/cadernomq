@@ -13,11 +13,21 @@ export const imageAnnotation = z.object({
   tip: point,
   label: point,
   mask: mask.optional(),
+  maskOnly: z.literal(true).optional(),
   color: z.string().regex(flashcardArrowColor).optional(),
-});
+}).refine((annotation) => !annotation.maskOnly || !!annotation.mask);
 
 export type ImageAnnotation = z.infer<typeof imageAnnotation>;
 export type ImageArrow = ImageAnnotation & { id: string; answer: string };
+
+export function imageMaskOnly(mask: NonNullable<ImageAnnotation["mask"]>): ImageAnnotation {
+  const center = { x: mask.x + mask.width / 2, y: mask.y + mask.height / 2 };
+  return { maskOnly: true, mask, tip: center, label: center };
+}
+
+export function imageMarkName(annotation: ImageAnnotation, index: number) {
+  return `${annotation.maskOnly ? "Máscara" : "Seta"} ${index + 1}`;
+}
 
 export function imageArrowStart({ tip, label, mask }: ImageAnnotation) {
   if (!mask) return label;

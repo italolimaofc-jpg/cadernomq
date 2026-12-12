@@ -152,10 +152,10 @@ function DeckPage() {
                 void updateCard(c.id, { back, image_annotation: { ...c.image_annotation, color } })
                   .then(() => { toast.success("Cartão salvo"); setEditingCard(null); }, (error) => toast.error(error.message));
               }}>
-                <label className="block space-y-1">Resposta da seta
+                <label className="block space-y-1">Resposta da {c.image_annotation.maskOnly ? "máscara" : "seta"}
                   <input className="field" name="answer" required defaultValue={c.back} />
                 </label>
-                <FlashcardArrowColor initialColor={c.image_annotation.color} name="arrowColor" />
+                {!c.image_annotation.maskOnly && <FlashcardArrowColor initialColor={c.image_annotation.color} name="arrowColor" />}
                 <button type="submit" className="chip">Salvar</button>{" "}
                 <button type="button" className="chip" onClick={() => setEditingCard(null)}>Cancelar</button>
               </form> : <FlashcardEditor

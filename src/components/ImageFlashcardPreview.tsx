@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
-import { flashcardArrowColor, imageArrowStart, MAX_FLASHCARD_IMAGE_BYTES, type ImageArrow as Arrow, type ImageAnnotation } from "@/lib/flashcard-image";
+import { flashcardArrowColor, imageArrowStart, imageMarkName, imageMaskOnly, MAX_FLASHCARD_IMAGE_BYTES, type ImageArrow as Arrow, type ImageAnnotation } from "@/lib/flashcard-image";
 import { FlashcardArrowColor } from "@/components/FlashcardArrowColor";
 import { MASTERY_LABEL, type Rating as SrsRating } from "@/lib/srs";
 import type { Flashcard } from "@/lib/flashcards";
@@ -7,7 +7,7 @@ import type { CardDraft } from "@/lib/flashcard-json";
 
 type Point = ImageAnnotation["tip"];
 type Mask = NonNullable<ImageAnnotation["mask"]>;
-type Draft = { tool: "arrow" | "mask"; pointerId: number; start: Point; end: Point };
+type Draft = { tool: "arrow" | "mask" | "mask-only"; pointerId: number; start: Point; end: Point };
 type Rating = "Não sei" | "Dificuldade" | "Sei";
 
 const labelStyle = "chip inline-flex min-h-11 min-w-11 w-max max-h-[80%] max-w-[45%] overflow-auto items-center justify-center !rounded-lg !whitespace-normal px-2.5 text-center text-xs font-semibold [overflow-wrap:anywhere] sm:text-sm";
@@ -68,7 +68,7 @@ function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, ha
               <marker key={fill} id={`${marker}-${fill.slice(1)}`} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
                 <path d="M0 0 7 3.5 0 7Z" fill={fill} />
               </marker>)}</defs>
-            {arrows.map((a) => {
+            {arrows.filter((a) => !a.maskOnly).map((a) => {
               const active = a.id === activeId;
               const color = a.color && colors.has(a.color) ? a.color : active ? "#cf8fa0" : "#d4d0d0";
               return <line key={a.id} {...line(imageArrowStart(a), a.tip)} stroke={color}
@@ -77,18 +77,19 @@ function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, ha
             {draft?.tool === "arrow" && hasSpan(draft.start, draft.end) && <line {...line(draft.end, draft.start)}
               stroke="#cf8fa0" strokeDasharray="5 4" strokeWidth="2.5" markerEnd={`url(#${marker}-cf8fa0)`} />}
           </svg>
-          {draft?.tool === "mask" && <div className="pointer-events-none absolute border border-dashed border-[#d39aa9] bg-[#542c40]/70" style={position(rectangle(draft.start, draft.end))} />}
+          {draft && draft.tool !== "arrow" && <div className="pointer-events-none absolute border border-dashed border-[#d39aa9] bg-[#542c40]/70" style={position(rectangle(draft.start, draft.end))} />}
           {arrows.map((a, index) => {
             const open = revealed.includes(a.id);
             const lit = activeId === a.id;
-            const shown = editing ? a.answer || `Seta ${index + 1}` : open ? a.answer : "?";
+            const name = imageMarkName(a, index);
+            const shown = editing ? a.answer || name : open ? a.answer : "?";
             const mask = a.mask;
             const style = mask ? position(mask) : { left: percent(a.label.x), top: percent(a.label.y), transform: `translate(-${percent(a.label.x)}, -${percent(a.label.y)})` };
             const classes = `absolute z-10 ${labelStyle} ${mask ? "!min-h-0 !min-w-0 !max-w-none !max-h-none !px-0.5 !py-0 !leading-tight [scrollbar-width:none]" : ""} ${lit ? "chip-active" : mask && !open ? "!border-[#9a6671] !bg-[#211c25] text-white" : "border-border bg-card text-foreground"}`;
             return editing
               ? <span key={a.id} className={`pointer-events-none ${classes}`} style={style}>{shown}</span>
               : <button key={a.id} type="button" className={classes} style={style} aria-pressed={open}
-                  aria-label={open ? `Seta ${index + 1}: ${a.answer}` : `Revelar seta ${index + 1}`}
+                  aria-label={open ? `${name}: ${a.answer}` : `Revelar ${name.toLowerCase()}`}
                   onClick={() => onReveal(a.id)}>{shown}</button>;
           })}
         </>}
@@ -105,7 +106,7 @@ export function ImageFlashcardPreview({ onSave, saving }: {
   const [arrows, setArrows] = useState<Arrow[]>(sample);
   const [selected, setSelected] = useState(sample[0].id);
   const [mode, setMode] = useState<"edit" | "study" | "explore">("edit");
-  const [tool, setTool] = useState<"arrow" | "mask">("arrow");
+  const [tool, setTool] = useState<Draft["tool"]>("arrow");
   const [notice, setNotice] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const inProgress = useRef<Draft | null>(null);
@@ -118,6 +119,7 @@ export function ImageFlashcardPreview({ onSave, saving }: {
 
   const valid = arrows.length > 0 && arrows.every(arrow => arrow.answer.trim());
   const active = arrows.find(a => a.id === selected);
+  const activeName = active ? imageMarkName(active, arrows.indexOf(active)) : "";
   const patch = (id: string, change: Partial<Arrow>) => setArrows(list => list.map(a => a.id === id ? { ...a, ...change } : a));
 
   function start(mode: "edit" | "study" | "explore") {
@@ -128,7 +130,7 @@ export function ImageFlashcardPreview({ onSave, saving }: {
   async function save() {
     try {
       const cards = arrows.map(({ id: _id, answer, ...annotation }, index) => ({
-        front: `Seta ${index + 1}`, back: answer.trim(), area: "", subject: "", tags: [],
+        front: imageMarkName(annotation, index), back: answer.trim(), area: "", subject: "", tags: [],
         difficulty: null, annotation,
       }));
       let image: string;
@@ -212,22 +214,28 @@ export function ImageFlashcardPreview({ onSave, saving }: {
       if (d?.pointerId !== event.pointerId) return;
       const end = calc(event);
       commit();
-      if (d.tool === "arrow" && hasSpan(d.start, end)) {
-        const id = `local-${++nextId.current}`;
-        setArrows(list => [...list, { id, tip: d.start, label: end, answer: "" }]);
-        setSelected(id);
-        setNotice("Seta adicionada. Escreva a resposta abaixo.");
+      if (d.tool === "arrow") {
+        if (hasSpan(d.start, end)) addMark({ tip: d.start, label: end }, "Seta adicionada. Escreva a resposta abaixo.");
+        return;
       }
-      if (d.tool === "mask" && active) {
-        const m = rectangle(d.start, end);
-        if (m.width > .01 && m.height > .01) {
-          patch(active.id, { mask: m });
-          setNotice("Máscara adicionada à seta selecionada.");
-        }
+      const mask = rectangle(d.start, end);
+      if (mask.width <= .01 || mask.height <= .01) return;
+      if (d.tool === "mask-only") {
+        addMark(imageMaskOnly(mask), "Máscara adicionada. Escreva a resposta abaixo.");
+      } else if (active) {
+        patch(active.id, active.maskOnly ? imageMaskOnly(mask) : { mask });
+        setNotice(active.maskOnly ? "Máscara redesenhada." : "Máscara adicionada à seta selecionada.");
       }
     },
     onPointerCancel: commit,
   } : undefined;
+
+  function addMark(annotation: ImageAnnotation, message: string) {
+    const id = `local-${++nextId.current}`;
+    setArrows((list) => [...list, { ...annotation, id, answer: "" }]);
+    setSelected(id);
+    setNotice(message);
+  }
 
   const pill = (pressed: boolean) => pressed ? primary : control;
 
@@ -255,31 +263,34 @@ export function ImageFlashcardPreview({ onSave, saving }: {
         {mode === "edit" && <>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Ferramentas de anotação">
             <button type="button" aria-pressed={tool === "arrow"} className={pill(tool === "arrow")} onClick={() => setTool("arrow")}>Desenhar seta</button>
-            <button type="button" aria-pressed={tool === "mask"} disabled={!active} className={pill(tool === "mask")} onClick={() => setTool("mask")}>Desenhar máscara</button>
+            <button type="button" aria-pressed={tool === "mask"} disabled={!active} className={pill(tool === "mask")} onClick={() => setTool("mask")}>
+              {active?.maskOnly ? "Redesenhar máscara" : "Desenhar máscara"}
+            </button>
+            <button type="button" aria-pressed={tool === "mask-only"} className={pill(tool === "mask-only")} onClick={() => setTool("mask-only")}>Desenhar só máscara</button>
           </div>
           <p className="text-sm text-muted-foreground">{tool === "arrow"
-            ? "Arraste da estrutura até onde quer colocar o quadrado." : "Arraste sobre a área da imagem que quer cobrir para esta seta."}</p>
+            ? "Arraste da estrutura até onde quer colocar o quadrado." : "Arraste sobre a área da imagem que quer cobrir."}</p>
           <FlashcardImage source={source} arrows={arrows} activeId={active?.id}
             revealed={[]} plain={false} editing draft={draft} handlers={handlers} onReveal={() => {}} />
         </>}
       </>
 
       {mode === "edit" ? <>
-        <div role="group" aria-label="Setas da imagem" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Marcações da imagem" className="flex flex-wrap gap-2">
           {arrows.map((a, i) => <button key={a.id} type="button" aria-pressed={a.id === selected}
-            className={pill(a.id === selected)} onClick={() => { setSelected(a.id); setNotice(""); }}>Seta {i + 1}</button>)}
+            className={pill(a.id === selected)} onClick={() => { setSelected(a.id); setNotice(""); }}>{imageMarkName(a, i)}</button>)}
         </div>
         {active && <div className="rounded-lg border border-border bg-card p-3">
-          <label className="grid gap-1 text-sm text-muted-foreground">Resposta da seta {arrows.indexOf(active) + 1}
+          <label className="grid gap-1 text-sm text-muted-foreground">Resposta da {activeName.toLowerCase()}
             <input className="field" value={active.answer} onChange={e => patch(active.id, { answer: e.target.value })} placeholder="O que deve aparecer ao revelar?" />
           </label>
-          <FlashcardArrowColor key={active.id} initialColor={active.color} onChange={(color) => patch(active.id, { color })} />
+          {!active.maskOnly && <FlashcardArrowColor key={active.id} initialColor={active.color} onChange={(color) => patch(active.id, { color })} />}
           <div className="mt-2 flex flex-wrap gap-2">
-            {active.mask && <button type="button" className={control} onClick={() => patch(active.id, { mask: undefined })}>Remover máscara</button>}
+            {active.mask && !active.maskOnly && <button type="button" className={control} onClick={() => patch(active.id, { mask: undefined })}>Remover máscara</button>}
             <button type="button" className={control} onClick={() => {
               const rest = arrows.filter(a => a.id !== active.id); setArrows(rest);
               setSelected(rest[0]?.id ?? ""); setTool("arrow"); setNotice("");
-            }}>Remover seta</button>
+            }}>{active.maskOnly ? "Remover máscara" : "Remover seta"}</button>
           </div>
         </div>}
         <p className="text-sm text-muted-foreground">{arrows.length} {arrows.length === 1 ? "flashcard" : "flashcards"} nesta imagem.</p>
@@ -332,6 +343,8 @@ function FlashcardImageSession({ source, arrows, eligibleIds, cards, preview, sa
   const ratings = savedRatings ?? localRatings;
   const rated = useRef(new Set<string>());
   const activeIndex = arrows.findIndex((arrow) => arrow.id === activeId);
+  const activeArrow = arrows[activeIndex];
+  const activeName = activeArrow ? imageMarkName(activeArrow, activeIndex) : "";
   const activeCard = cards?.find((card) => card.id === activeId);
   const ratedCount = Object.keys(ratings).length;
   const exploring = preview === "explore";
@@ -362,7 +375,9 @@ function FlashcardImageSession({ source, arrows, eligibleIds, cards, preview, sa
           setRevealed((list) => list.includes(id) ? list : [...list, id]);
         }} />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={control} aria-pressed={plain} onClick={() => setPlain((value) => !value)}>{plain ? "Mostrar setas" : "Só imagem"}</button>
+        <button type="button" className={control} aria-pressed={plain} onClick={() => setPlain((value) => !value)}>
+          {!plain ? "Só imagem" : arrows.some((arrow) => arrow.maskOnly) ? "Mostrar marcações" : "Mostrar setas"}
+        </button>
         {!plain && <button type="button" className={control} disabled={!revealed.length} onClick={() => { setRevealed([]); setActiveId(undefined); }}>Fechar todas</button>}
       </div>
       {!plain && !exploring && (
@@ -370,10 +385,10 @@ function FlashcardImageSession({ source, arrows, eligibleIds, cards, preview, sa
           {activeId && revealed.includes(activeId) ? (
             <div className="space-y-1.5">
               {ratings[activeId] ? <p className="text-sm text-muted-foreground">
-                Seta {activeIndex + 1} avaliada: <strong>{ratings[activeId]}</strong>
+                {activeName} avaliada: <strong>{ratings[activeId]}</strong>
               </p> : eligibleIds.includes(activeId) && <>
-                <p className="text-center text-xs text-muted-foreground">Avaliar seta {activeIndex + 1}</p>
-                <div role="group" aria-label="Avaliar esta seta" className="fc-rate grid grid-cols-3 gap-2">
+                <p className="text-center text-xs text-muted-foreground">Avaliar {activeName.toLowerCase()}</p>
+                <div role="group" aria-label={activeArrow?.maskOnly ? "Avaliar esta máscara" : "Avaliar esta seta"} className="fc-rate grid grid-cols-3 gap-2">
                   {(["Não sei", "Dificuldade", "Sei"] as Rating[]).map((rating) =>
                     <button key={rating} type="button" className={`chip min-h-11 ${ratingStyle[rating]}`} onClick={() => grade(rating)}>{rating}</button>)}
                 </div>

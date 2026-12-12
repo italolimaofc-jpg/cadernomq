@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { parseDeckJson, type CardDraft } from "@/lib/flashcard-json";
+import { imageMaskOnly } from "@/lib/flashcard-image";
 import { NEW_SRS, schedule } from "@/lib/srs";
 
 const db = new PGlite();
@@ -10,9 +11,10 @@ const author = "10000000-0000-4000-8000-000000000001";
 const reader = "10000000-0000-4000-8000-000000000002";
 const source = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1kAAAAASUVORK5CYII=";
 const drafts = ["Tálamo", "Córtex", "Cerebelo", "Tronco"].map((back, index) => ({
-  front: `Seta ${index + 1}`, back, area: "Anatomia", subject: "Encéfalo", tags: ["neuro"], difficulty: null,
-  annotation: { tip: { x: .5, y: .5 }, label: { x: index / 4, y: .2 }, ...(index === 3 ? { color: "#efb863" } : {}),
-    mask: { x: index / 4, y: .1, width: .2, height: .1 } },
+  front: index === 3 ? "Máscara 4" : `Seta ${index + 1}`, back, area: "Anatomia", subject: "Encéfalo", tags: ["neuro"], difficulty: null,
+  annotation: index === 3 ? imageMaskOnly({ x: .75, y: .1, width: .2, height: .1 }) :
+    { tip: { x: .5, y: .5 }, label: { x: index / 4, y: .2 }, color: "#efb863",
+      mask: { x: index / 4, y: .1, width: .2, height: .1 } },
 }));
 const migrations = new URL("../../drizzle/migrations/", import.meta.url);
 let legacyDeck: string;
