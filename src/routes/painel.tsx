@@ -1,7 +1,7 @@
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Layers3 } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { CalendarDays, ClipboardList, Layers3 } from "lucide-react";
 import { retryPrivateBank, useStore, type Question, type Attempt } from "@/lib/store";
 import { usePublicReviewTopics } from "@/lib/public-review";
 import { DEFAULT_CFG, getReviewCfg, inReview } from "@/lib/review";
@@ -20,6 +20,8 @@ import {
   type DashboardBank,
 } from "@/components/DashboardPerformance";
 import { Button } from "@/components/ui/button";
+
+const ExamChecklists = lazy(() => import("@/components/ExamChecklists"));
 
 export const Route = createFileRoute("/painel")({
   head: () => ({
@@ -70,6 +72,7 @@ function Painel() {
   const uid = priv.session?.user.id;
   const [bank, setBank] = useState<DashboardBank>("privado");
   const [period, setPeriod] = useState<DashboardPeriod>(30);
+  const [checklistsOpen, setChecklistsOpen] = useState(false);
   const [goal, setGoal] = useState(DEFAULT_CFG.goal);
   const [tools, setTools] = useState<"metas" | "cards" | null>(null);
   useEffect(() => {
@@ -140,6 +143,20 @@ function Painel() {
       </header>
 
       <DashboardToday bank={bank} />
+
+      {uid && (
+        <section className="paper-card overflow-hidden" aria-label="Checklist de provas">
+          <button type="button" aria-expanded={checklistsOpen} aria-controls="exam-checklists-panel"
+            className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-start sm:px-5"
+            onClick={() => setChecklistsOpen(!checklistsOpen)}>
+            <span className="flex min-w-0 items-center gap-2 font-semibold"><ClipboardList className="size-5 shrink-0 text-primary-text" aria-hidden="true" /> Checklist de provas</span>
+            <span className="text-xs text-muted-foreground">{checklistsOpen ? "Recolher" : "Abrir"}</span>
+          </button>
+          <div id="exam-checklists-panel" hidden={!checklistsOpen}>
+            {checklistsOpen && <Suspense fallback={<p className="px-4 pb-4 text-sm text-muted-foreground" role="status">Carregando checklists…</p>}><ExamChecklists key={uid} owner={uid} /></Suspense>}
+          </div>
+        </section>
+      )}
 
       <div className="grid min-w-0 gap-8 border-t border-border pt-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <section className="min-w-0 space-y-4" aria-labelledby="dashboard-performance-heading">
@@ -225,7 +242,7 @@ function Painel() {
               Metas diárias e planejamento do Meu Banco.
             </p>
             {priv.bankStatus === "ready" ? (
-              <PainelHome questions={priv.questions} attempts={priv.attempts} />
+              <PainelHome questions={priv.questions} attempts={priv.attempts} owner={uid} />
             ) : (
               <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
             )}
