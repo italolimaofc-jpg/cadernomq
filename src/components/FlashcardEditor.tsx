@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DIFFICULTIES } from "@/lib/store";
 import type { CardDraft } from "@/lib/flashcard-json";
 import { CardImageField } from "./CardImageField";
@@ -14,18 +14,33 @@ export function FlashcardEditor({ initial, onSave, onCancel, saving }: { initial
   const [image, setImage] = useState<string | null>(initial.image ?? null);
   const [side, setSide] = useState<"front" | "back">(initial.image_side ?? "back");
 
-  function save() {
-    if (!front.trim() || !back.trim()) return;
-    onSave({
-      front: front.trim(),
-      back: back.trim(),
-      area: area.trim() || "Geral",
-      subject: subject.trim() || area.trim() || "Geral",
-      tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
-      difficulty: difficulty || null,
-      image,
-      image_side: side,
-    });
+  const pending = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const busy = saving || submitting;
+
+  async function save() {
+    if (pending.current || saving || !front.trim() || !back.trim()) return;
+    pending.current = true;
+    setSubmitting(true);
+    setSaveError(null);
+    try {
+      await onSave({
+        front: front.trim(),
+        back: back.trim(),
+        area: area.trim() || "Geral",
+        subject: subject.trim() || area.trim() || "Geral",
+        tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
+        difficulty: difficulty || null,
+        image,
+        image_side: side,
+      });
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Não foi possível salvar o cartão.");
+    } finally {
+      pending.current = false;
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -60,9 +75,10 @@ export function FlashcardEditor({ initial, onSave, onCancel, saving }: { initial
           </select>
         </label>
       </div>
+      {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
       <div className="flex gap-2">
-        <button type="button" className="btn-primary" disabled={saving || !front.trim() || !back.trim()} onClick={save}>{saving ? "Salvando…" : "Salvar cartão"}</button>
-        {onCancel && <button type="button" className="chip" disabled={saving} onClick={onCancel}>Cancelar</button>}
+        <button type="button" className="btn-primary" disabled={busy || !front.trim() || !back.trim()} onClick={save}>{busy ? "Salvando…" : "Salvar cartão"}</button>
+        {onCancel && <button type="button" className="chip" disabled={busy} onClick={onCancel}>Cancelar</button>}
       </div>
     </div>
   );
