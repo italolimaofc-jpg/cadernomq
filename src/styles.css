@@ -160,6 +160,10 @@
   .field { min-height: 44px; width: 100%; min-width: 0; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card); color: var(--foreground); padding: .5rem .75rem; }
   .quiet-action { display: inline-flex; min-height: 44px; align-items: center; gap: .5rem; border-radius: var(--radius-md); padding-inline: .5rem; color: var(--muted-foreground); font-size: .875rem; }
   .quiet-action:hover { background: var(--muted); color: var(--foreground); }
+  .study-back-link { display: inline-flex; min-height: 44px; max-width: 100%; align-items: center; gap: .5rem; border: 1px solid var(--border); border-radius: var(--radius-md); padding: .375rem .75rem; background: var(--card); color: var(--foreground); font-size: .875rem; font-weight: 500; text-decoration: none; transition: background-color .15s, border-color .15s; }
+  .study-back-link svg { width: 1rem; height: 1rem; flex: none; color: var(--primary-text); }
+  .study-back-link:hover { border-color: var(--ring); background: var(--accent); }
+  .study-back-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   .question-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; border-block: 1px solid var(--border); padding-block: .5rem; }
   .status-panel { border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem 1rem; color: var(--muted-foreground); text-align: center; }
   .reading { min-width: 0; overflow-wrap: anywhere; font-size: 1.0625rem; line-height: 1.65; }
@@ -288,13 +292,20 @@
 
 /* Pointer tilt, touch feedback and the existing flip/swipe use separate layers. */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* Keep the far edge visible even at the maximum tilt. */
+  .fc-scene[data-dragging='false'] { overflow: visible; }
   .fc-tilt { transition: transform .16s ease-out; }
   .fc-tilt[data-front='true'][data-tilt-active='true'] {
     transform: perspective(1200px) rotateX(var(--fc-tilt-x, 0deg)) rotateY(var(--fc-tilt-y, 0deg));
   }
   .fc-tilt[data-front='true'][data-tilt-active='true'] .fc-face:not(.fc-back) {
-    border-color: color-mix(in oklab, var(--border), var(--ring) 32%);
-    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ring) 24%, transparent);
+    border-color: transparent;
+    background:
+      linear-gradient(var(--card), var(--card)) padding-box,
+      linear-gradient(var(--fc-light-angle, 135deg),
+        color-mix(in oklab, var(--ring) 64%, var(--border)) 0%,
+        var(--border) 42%, var(--border) 64%,
+        color-mix(in oklab, var(--ring) 36%, var(--border)) 100%) border-box;
   }
 }
 @media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
