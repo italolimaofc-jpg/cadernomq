@@ -11,29 +11,70 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
   onImport: (deckId: string | null, deck: ParsedDeck) => Promise<void>;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const zipInput = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
   const [pasted, setPasted] = useState("");
   const [preview, setPreview] = useState<ParsedDeck | null>(null);
   const [target, setTarget] = useState<string>("novo");
   const [saving, setSaving] = useState(false);
   const previewCards = preview ? [...preview.cards, ...preview.images.flatMap((image) => image.cards)] : [];
 
+  function previewDeck(parsed: ParsedDeck) {
+    setPreview(parsed);
+    setTarget(parsed.images.length ? "novo" : defaultDeckId ?? "novo");
+  }
+
   function parse(raw: string) {
     try {
-      const parsed = parseDeckJson(raw);
-      setPreview(parsed);
-      setTarget(parsed.images.length ? "novo" : defaultDeckId ?? "novo");
+      previewDeck(parseDeckJson(raw));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao ler o JSON");
     }
   }
 
   async function onFile(file: File) {
-    parse(await file.text());
-    if (input.current) input.current.value = "";
+    if (reading || saving) return;
+    setReading(true);
+    setPreview(null);
+    try {
+      if (/\.zip$/i.test(file.name)) {
+        const { parseFlashcardZip } = await import("@/lib/flashcard-zip");
+        previewDeck(await parseFlashcardZip(file));
+      } else previewDeck(parseDeckJson(await file.text()));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível ler o arquivo.");
+    } finally {
+      setReading(false);
+      if (input.current) input.current.value = "";
+      if (zipInput.current) zipInput.current.value = "";
+    }
+  }
+
+  async function downloadZipModel() {
+    try {
+      const { default: JSZip } = await import("jszip");
+      const canvas = document.createElement("canvas");
+      canvas.width = 320; canvas.height = 160;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw Error("Imagem de exemplo indisponível.");
+      ctx.fillStyle = "#18161a"; ctx.fillRect(0, 0, 320, 160);
+      ctx.fillStyle = "#ee3442"; ctx.beginPath(); ctx.arc(160, 80, 45, 0, Math.PI * 2); ctx.fill();
+      const image = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => b ? ok(b) : fail(Error("Imagem indisponível.")), "image/png"));
+      const zip = new JSZip();
+      zip.file("flashcards.json", JSON.stringify({ deck: "Baralho de exemplo", cards: [
+        { front: "Qual figura está na imagem?", back: "Um círculo.", image: "imagens/circulo.png", image_side: "front" },
+        { front: "Como é um círculo?", back: "", image: "imagens/circulo.png", image_side: "back" },
+      ] }, null, 2));
+      zip.file("imagens/circulo.png", await image.arrayBuffer());
+      const link = document.createElement("a");
+      const href = URL.createObjectURL(await zip.generateAsync({ type: "blob" }));
+      link.href = href; link.download = "modelo-flashcards.zip"; link.click();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+    } catch { toast.error("Não foi possível baixar o modelo ZIP."); }
   }
 
   async function confirm() {
-    if (!preview) return;
+    if (!preview || reading || saving) return;
     setSaving(true);
     try {
       await onImport(target === "novo" ? null : target, preview);
@@ -56,15 +97,20 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
 
   return (
     <div className="paper-card space-y-3 p-6">
-      <p className="font-display text-2xl">Importar JSON</p>
-      <p className="text-sm text-muted-foreground">Envie um arquivo ou cole o conteúdo. Você verá uma prévia antes de salvar.</p>
-      <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+      <p className="font-display text-2xl">Importar flashcards</p>
+      <p className="text-sm text-muted-foreground">Envie um JSON ou um ZIP com as imagens dos cartões de frente e verso. Nada é salvo antes da prévia.</p>
+      <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
+      <input ref={zipInput} type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-primary" disabled={saving} onClick={() => input.current?.click()}>Enviar JSON</button>
-        <button type="button" className="chip" onClick={downloadTemplate}>Baixar modelo .json</button>
+        <button type="button" className="btn-primary" disabled={saving || reading} onClick={() => input.current?.click()}>Enviar JSON</button>
+        <button type="button" className="btn-primary" disabled={saving || reading} onClick={() => zipInput.current?.click()}>Enviar ZIP</button>
+        <button type="button" className="chip" onClick={downloadTemplate}>Modelo JSON</button>
+        <button type="button" className="chip" onClick={() => void downloadZipModel()}>Modelo ZIP</button>
       </div>
+      {reading && <p role="status" className="text-sm text-muted-foreground">Conferindo cartões e imagens…</p>}
+      <p className="text-xs text-muted-foreground">ZIP de até 20 MB com <code>flashcards.json</code> e imagens PNG, JPEG ou WebP. Um cartão pode ter uma imagem na frente ou no verso. Setas e máscaras continuam no JSON.</p>
       <textarea aria-label="Conteúdo JSON dos flashcards" className="note-box" rows={3} placeholder='Ou cole aqui: { "deck": "...", "cards": [...] }' value={pasted} onChange={(e) => setPasted(e.target.value)} />
-      {pasted.trim() && <button type="button" className="chip" onClick={() => parse(pasted)}>Pré-visualizar conteúdo colado</button>}
+      {pasted.trim() && <button type="button" className="chip" disabled={reading || saving} onClick={() => parse(pasted)}>Pré-visualizar conteúdo colado</button>}
       <details className="rounded border border-border p-3">
         <summary className="cursor-pointer text-sm font-medium">Prompt para gerar flashcards com IA externa</summary>
         <div className="mt-3 space-y-2">
@@ -84,8 +130,10 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
             {previewCards.map((c, i) => (
               <li key={i} className="rounded bg-muted p-2">
                 <p className="text-xs text-muted-foreground">{i + 1}. {c.area} · {c.subject}{c.difficulty ? ` · ${c.difficulty}` : ""}</p>
-                <p className="line-clamp-2 font-medium">{c.front}</p>
-                <p className="line-clamp-2 text-muted-foreground">{c.back}</p>
+                {c.front && <p className="line-clamp-2 font-medium">{c.front}</p>}
+                {c.back && <p className="line-clamp-2 text-muted-foreground">{c.back}</p>}
+                {c.image && <p className="mt-1 text-xs text-primary-text">Imagem {c.image_side === "front" ? "na frente" : "no verso"}</p>}
+                {c.image && <img src={c.image} loading="lazy" alt={c.image_side === "front" ? "Imagem da frente" : "Imagem do verso"} className="mt-1 max-h-28 max-w-full rounded object-contain" />}
               </li>
             ))}
           </ul>

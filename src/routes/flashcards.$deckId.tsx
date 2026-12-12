@@ -197,7 +197,7 @@ function DeckPage() {
         <button type="button" className="chip min-h-11" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>Adicionar cartão</button>
         <button type="button" className="chip min-h-11" aria-expanded={addingImage} disabled={savingImage}
           onClick={() => { imageRequest.current = null; setAddingImage((visible) => !visible); }}>Adicionar imagem</button>
-        <button type="button" className="chip min-h-11" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>Importar JSON</button>
+        <button type="button" className="chip min-h-11" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>Importar JSON ou ZIP</button>
         <input className="field flex-1 basis-52 text-sm" aria-label="Pesquisar cartões" placeholder="Pesquisar cartões…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
