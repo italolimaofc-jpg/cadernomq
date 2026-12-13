@@ -106,7 +106,7 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
           ))}
         </div>
         {edit && (
-          <div className="mt-4 grid gap-3 rounded-md border border-border p-3 text-sm sm:grid-cols-3">
+          <div data-caderno-update-block className="mt-4 grid gap-3 rounded-md border border-border p-3 text-sm sm:grid-cols-3">
             {([["q", "Questões/dia"], ["made", "Flashcards criados/dia"], ["studied", "Flashcards estudados/dia"]] as const).map(([k, l]) => (
               <label key={k} className="space-y-1"><span className="text-xs text-muted-foreground">{l}</span>
                 <input type="number" min={1} value={cfg[k]} onChange={(e) => save(() => ({ [k]: Math.max(1, +e.target.value) }))} className="w-full rounded-md border border-input bg-background px-2 py-2 sm:py-1" /></label>

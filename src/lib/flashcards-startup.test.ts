@@ -41,11 +41,18 @@ describe("offline shell at app startup", () => {
     let activation: Promise<unknown> | undefined;
     fixture.listeners.get("activate")?.({ waitUntil: (p: Promise<unknown>) => { activation = p; } });
     await activation;
-    const response = { preloaded: true };
+    const response = { preloaded: true, headers: new Headers({ "x-caderno-navigation": "fresh" }) };
     expect(await fixture.navigate(Promise.resolve(response))).toBe(response);
     expect(fixture.enable).toHaveBeenCalledOnce();
     expect(fixture.claim).toHaveBeenCalledOnce();
     expect(fixture.fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects a legacy preloaded document and fetches the running build", async () => {
+    const fixture = boot(true, {});
+    const old = { headers: new Headers({ "cache-control": "max-age=3600" }) };
+    expect(await fixture.navigate(Promise.resolve(old))).toEqual({ network: true });
+    expect(fixture.fetch).toHaveBeenCalledWith(expect.anything(), { cache: "no-store" });
   });
 
   it("falls back to network on a preload failure and to the cached shell offline", async () => {
