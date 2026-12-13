@@ -8,6 +8,20 @@ const LIMIT_BYTES = FLASHCARD_ZIP_LIMIT_MB * MiB;
 const MAX_ENTRIES = 300;
 const MAX_CARDS = 150;
 
+export const FLASHCARD_ZIP_TEMPLATE = {
+  deck: "Baralho de exemplo",
+  cards: [
+    {
+      front: "Qual figura está na imagem?",
+      back: "Um círculo.",
+      complemento: "Todos os pontos da circunferência ficam à mesma distância do centro.",
+      image: "imagens/circulo.png",
+      image_side: "front",
+    },
+    { front: "Como é um círculo?", back: "", image: "imagens/circulo.png", image_side: "back" },
+  ],
+};
+
 type ArchiveFile = Pick<File, "name" | "size" | "arrayBuffer">;
 type ByteStream = {
   on(event: "data", listener: (chunk: Uint8Array) => void): ByteStream;

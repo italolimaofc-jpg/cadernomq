@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type ParsedDeck } from "@/lib/flashcard-json";
+import { splitFlashcardBack } from "@/lib/flashcard-back";
+import { FlashcardComplement } from "./FlashcardComplement";
 import type { Deck } from "@/lib/flashcards";
 import PROMPT from "@/assets/prompt-flashcards-json.txt?raw";
 
@@ -52,7 +54,7 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
 
   async function downloadZipModel() {
     try {
-      const { default: JSZip } = await import("jszip");
+      const [{ default: JSZip }, { FLASHCARD_ZIP_TEMPLATE }] = await Promise.all([import("jszip"), import("@/lib/flashcard-zip")]);
       const canvas = document.createElement("canvas");
       canvas.width = 320; canvas.height = 160;
       const ctx = canvas.getContext("2d");
@@ -61,10 +63,7 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
       ctx.fillStyle = "#ee3442"; ctx.beginPath(); ctx.arc(160, 80, 45, 0, Math.PI * 2); ctx.fill();
       const image = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => b ? ok(b) : fail(Error("Imagem indisponível.")), "image/png"));
       const zip = new JSZip();
-      zip.file("flashcards.json", JSON.stringify({ deck: "Baralho de exemplo", cards: [
-        { front: "Qual figura está na imagem?", back: "Um círculo.", image: "imagens/circulo.png", image_side: "front" },
-        { front: "Como é um círculo?", back: "", image: "imagens/circulo.png", image_side: "back" },
-      ] }, null, 2));
+      zip.file("flashcards.json", JSON.stringify(FLASHCARD_ZIP_TEMPLATE, null, 2));
       zip.file("imagens/circulo.png", await image.arrayBuffer());
       const link = document.createElement("a");
       const href = URL.createObjectURL(await zip.generateAsync({ type: "blob" }));
@@ -108,7 +107,7 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
         <button type="button" className="chip" onClick={() => void downloadZipModel()}>Modelo ZIP</button>
       </div>
       {reading && <p role="status" className="text-sm text-muted-foreground">Conferindo cartões e imagens…</p>}
-      <p className="text-xs text-muted-foreground">ZIP de até 20 MB com <code>flashcards.json</code> e imagens PNG, JPEG ou WebP. Um cartão pode ter uma imagem na frente ou no verso. Setas e máscaras continuam no JSON.</p>
+      <p className="text-xs text-muted-foreground">ZIP de até 20 MB com <code>flashcards.json</code> e imagens PNG, JPEG ou WebP. Use <code>back</code> para a resposta curta e <code>complemento</code> para a explicação opcional. Um cartão pode ter uma imagem na frente ou no verso. Setas e máscaras continuam no JSON.</p>
       <textarea aria-label="Conteúdo JSON dos flashcards" className="note-box" rows={3} placeholder='Ou cole aqui: { "deck": "...", "cards": [...] }' value={pasted} onChange={(e) => setPasted(e.target.value)} />
       {pasted.trim() && <button type="button" className="chip" disabled={reading || saving} onClick={() => parse(pasted)}>Pré-visualizar conteúdo colado</button>}
       <details className="rounded border border-border p-3">
@@ -127,15 +126,18 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
             {preview.duplicates > 0 && <span className="text-muted-foreground"> · {preview.duplicates} duplicado(s) ignorado(s)</span>}
           </p>
           <ul className="max-h-72 space-y-2 overflow-auto text-sm">
-            {previewCards.map((c, i) => (
-              <li key={i} className="rounded bg-muted p-2">
+
+            {previewCards.map((c, i) => {
+              const { answer, complement } = c.annotation ? { answer: c.back, complement: "" } : splitFlashcardBack(c.back);
+              return <li key={i} className="rounded bg-muted p-2">
                 <p className="text-xs text-muted-foreground">{i + 1}. {c.area} · {c.subject}{c.difficulty ? ` · ${c.difficulty}` : ""}</p>
                 {c.front && <p className="line-clamp-2 font-medium">{c.front}</p>}
-                {c.back && <p className="line-clamp-2 text-muted-foreground">{c.back}</p>}
+                {answer && <p className="line-clamp-2 text-muted-foreground">{answer}</p>}
+                {complement && <div className="mt-2"><FlashcardComplement text={complement} /></div>}
                 {c.image && <p className="mt-1 text-xs text-primary-text">Imagem {c.image_side === "front" ? "na frente" : "no verso"}</p>}
                 {c.image && <img src={c.image} loading="lazy" alt={c.image_side === "front" ? "Imagem da frente" : "Imagem do verso"} className="mt-1 max-h-28 max-w-full rounded object-contain" />}
-              </li>
-            ))}
+              </li>;
+            })}
           </ul>
           <label className="block">
             <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Baralho de destino</span>
