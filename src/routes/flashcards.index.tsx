@@ -124,7 +124,7 @@ function FlashcardsHome() {
     }
   }
 
-  if (!decksReady) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
+
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
@@ -158,7 +158,7 @@ function FlashcardsHome() {
         ].map(({ n, l }) => (
           <div key={l} className="flex min-w-0 flex-col">
             <dt className="text-sm text-muted-foreground">{l}</dt>
-            <dd className="font-display text-2xl">{!haveStats && l !== "Baralhos" ? "—" : loadError === "decks" && !decks.length ? "—" : n}</dd>
+            <dd className="font-display text-2xl">{l === "Baralhos" ? (decksReady && !(loadError === "decks" && !decks.length) ? n : "—") : haveStats ? n : "—"}</dd>
           </div>
         ))}
       </dl>
@@ -210,7 +210,9 @@ function FlashcardsHome() {
             </select>
           </div>
         )}
-        {decks.length === 0 ? (
+        {!decksReady && decks.length === 0 ? (
+          <p role="status" className="text-sm text-muted-foreground">Carregando seus baralhos…</p>
+        ) : decks.length === 0 ? (
           !loadError && <p className="text-sm text-muted-foreground">Nenhum baralho ainda. Crie o primeiro, gere com IA ou importe um JSON.</p>
         ) : shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhum baralho encontrado.</p>

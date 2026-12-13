@@ -1,7 +1,7 @@
 import { readFlashcardPages } from "./flashcard-collection-load";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useCallback } from "react";
-import type { Session } from "@supabase/supabase-js";
+import { useSession } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
 import { schedule, NEW_SRS, type Rating, type Mastery } from "./srs";
 import type { CardDraft, ImageDraft, ParsedDeck } from "./flashcard-json";
@@ -43,10 +43,10 @@ export type Flashcard = {
 };
 
 type DeckImage = { id: string; deck_id: string; position: number };
-type State = { ready: boolean; decksReady: boolean; loadError: "decks" | "cards" | "images" | null; decks: Deck[]; cards: Flashcard[]; deckImages: DeckImage[] };
-let state: State = { ready: false, decksReady: false, loadError: null, decks: [], cards: [], deckImages: [] };
+type State = { owner: string | null; ready: boolean; decksReady: boolean; loadError: "decks" | "cards" | "images" | null; decks: Deck[]; cards: Flashcard[]; deckImages: DeckImage[] };
+let state: State = { owner: null, ready: false, decksReady: false, loadError: null, decks: [], cards: [], deckImages: [] };
 const listeners = new Set<() => void>();
-let started = false;
+let activeLoad: AbortController | undefined;
 let loadGeneration = 0;
 let cacheVersion = 0;
 let accountId: string | null = null;
@@ -60,10 +60,12 @@ function set(p: Partial<State>, trackMutation = true) {
 // Keep encoded media out of collection, dashboard and search queries.
 const CARD_FIELDS = "id,deck_id,front,back,area,subject,tags,difficulty,origin,image_side,image_annotation,image_id,image_position,next_due,interval_days,ease,reps,mastery,last_rating,created_at";
 
-function readCards(column: "user_id" | "deck_id", value: string) {
+function readCards(column: "user_id" | "deck_id", value: string, signal?: AbortSignal) {
   return readFlashcardPages<Flashcard>(async (offset, size) => {
-    const result = await supabase.from("flashcards").select(CARD_FIELDS).eq(column, value)
+    signal?.throwIfAborted();
+    const query = supabase.from("flashcards").select(CARD_FIELDS).eq(column, value)
       .order("created_at").order("id").range(offset, offset + size - 1);
+    const result = await (signal ? query.abortSignal(signal) : query);
     return { ...result, data: result.data as Flashcard[] | null };
   }, 500);
 }
@@ -101,64 +103,90 @@ export async function withDeckPhotos(deckId: string, cards: Flashcard[]) {
   return cards.map((card) => ({ ...card, image: byId.get(card.id) ?? null }));
 }
 
-async function load(session: Session | null): Promise<void> {
+/** Keep a broken request from holding the loading state indefinitely. */
+async function bounded<T>(parent: AbortSignal, ms: number, run: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
+  const request = new AbortController();
+  const cancel = () => request.abort();
+  parent.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, ms);
+  try {
+    parent.throwIfAborted();
+    return await new Promise<T>((resolve, reject) => {
+      request.signal.addEventListener("abort", () => reject(new Error("Tempo de carregamento excedido.")), { once: true });
+      Promise.resolve().then(() => run(request.signal)).then(resolve, reject);
+    });
+  } finally {
+    clearTimeout(timer);
+    parent.removeEventListener("abort", cancel);
+  }
+}
+
+async function load(owner: string): Promise<void> {
+  activeLoad?.abort();
+  const request = new AbortController();
+  activeLoad = request;
   const generation = ++loadGeneration;
   const version = cacheVersion;
-  if (!session) return set({ ready: true, decksReady: true, loadError: null, decks: [], cards: [], deckImages: [] });
-  const deckRequest = supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id)
-    .order("created_at", { ascending: false }).then((result) => {
-      if (generation === loadGeneration && version === cacheVersion) {
-        set({ decksReady: true,
-          ...(result.error ? { loadError: "decks" } : { decks: (result.data ?? []) as Deck[], loadError: null }),
-        }, false);
-      }
-      return result;
-    });
+  const current = () => generation === loadGeneration && owner === accountId;
+  const deckRequest = bounded(request.signal, 9_000, (signal) =>
+    supabase.from("flashcard_decks").select("*").eq("user_id", owner)
+      .order("created_at", { ascending: false }).abortSignal(signal)
+  ).then((result) => {
+    if (result.error) throw result.error;
+    const decks = (result.data ?? []) as Deck[];
+    if (current()) set({ decksReady: true, ...(version === cacheVersion ? { decks } : {}), loadError: null }, false);
+    return decks;
+  }).catch((error) => {
+    if (current()) set({ decksReady: true, loadError: "decks" }, false);
+    throw error;
+  });
+
+  // Do not compete with the first deck-list request for the connection.
+  const afterDecks = deckRequest.catch(() => undefined);
   const [decks, cards, images] = await Promise.allSettled([
     deckRequest,
-    readCards("user_id", session.user.id),
-    supabase.from("flashcard_deck_images").select("id,deck_id,position"),
+    afterDecks.then(() => bounded(request.signal, 22_000, (signal) => readCards("user_id", owner, signal))),
+    afterDecks.then(() => bounded(request.signal, 10_000, (signal) =>
+      supabase.from("flashcard_deck_images").select("id,deck_id,position").abortSignal(signal))),
   ]);
-  if (generation !== loadGeneration) return;
-  if (version !== cacheVersion) return load(session);
+  if (!current()) return;
+  if (version !== cacheVersion) return load(owner);
 
-  const nextDecks = decks.status === "fulfilled" && !decks.value.error ? (decks.value.data ?? []) as Deck[] : null;
+  const nextDecks = decks.status === "fulfilled" ? decks.value : null;
   const nextCards = cards.status === "fulfilled" ? cards.value : null;
   const nextImages = images.status === "fulfilled" && (!images.value.error || images.value.error.code === "PGRST205")
     ? images.value.data ?? [] : null;
   const loadError = !nextDecks ? "decks" : !nextCards ? "cards" : !nextImages ? "images" : null;
   set({
-    ready: true,
-    decksReady: true,
-    loadError,
+    ready: true, decksReady: true, loadError,
     ...(nextDecks ? { decks: nextDecks } : {}),
     ...(nextCards ? { cards: nextCards } : {}),
     ...(nextImages ? { deckImages: nextImages } : {}),
-  });
+  }, false);
+  if (activeLoad === request) activeLoad = undefined;
 }
 
 export async function refreshFlashcards() {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (started && session?.user.id && session.user.id === accountId) await load(session);
+  if (accountId) await load(accountId);
 }
 
-function start() {
-  if (started) return;
-  started = true;
-  supabase.auth.onAuthStateChange((event, session) => {
-    if (event === "TOKEN_REFRESHED") return;
-    if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
-      const nextAccount = session?.user.id ?? null;
-      // Supabase may emit SIGNED_IN again when refocusing an already signed-in tab.
-      if (event === "SIGNED_IN" && nextAccount && nextAccount === accountId) return;
-      if (nextAccount !== accountId) {
-        accountId = nextAccount;
-        set({ ready: false, decksReady: false, loadError: null, decks: [], cards: [], deckImages: [] });
-      }
-      if (!session) void load(null);
-      else setTimeout(() => { if (accountId === nextAccount) void load(session); }, 0);
+function useAccountCollection() {
+  const { ready, session } = useSession();
+  const owner = session?.user.id ?? null;
+  useEffect(() => {
+    if (!ready) return;
+    if (owner === accountId) {
+      if (!owner && !state.ready) set({ ready: true, decksReady: true }, false);
+      return;
     }
-  });
+    loadGeneration++;
+    activeLoad?.abort();
+    activeLoad = undefined;
+    accountId = owner;
+    set({ owner, ready: !owner, decksReady: !owner, loadError: null, decks: [], cards: [], deckImages: [] });
+    if (owner) void load(owner);
+  }, [owner, ready]);
+  return owner;
 }
 
 async function cacheNewDeck(id: string, owner: string | null, preserveCards = false) {
@@ -227,10 +255,11 @@ export function useFlashcards() {
   useEffect(() => {
     const sync = () => setS(state);
     listeners.add(sync);
-    start();
     sync();
     return () => void listeners.delete(sync);
   }, []);
+  const owner = useAccountCollection();
+  const visible = owner === s.owner ? s : { owner, ready: false, decksReady: false, loadError: null, decks: [], cards: [], deckImages: [] };
 
   const createDeck = useCallback(async (d: { name: string; description?: string; area?: string; subject?: string }) => {
     const { data, error } = await supabase
@@ -365,5 +394,5 @@ export function useFlashcards() {
     void persistReview(card.id, values, { card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery });
   }, []);
 
-  return { ...s, createDeck, createImageDeck, appendDeckImage, importDeckImages, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };
+  return { ...visible, createDeck, createImageDeck, appendDeckImage, importDeckImages, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };
 }
