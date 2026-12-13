@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="344dp" android:height="204dp" android:viewportWidth="344" android:viewportHeight="204">
+    <path android:fillColor="#292329" android:pathData="M0,0 H344 V204 H0 Z"/>
+    <path android:strokeColor="#3C333C" android:strokeWidth="1"
+        android:pathData="M32,0 V204 M67,0 V204 M102,0 V204 M137,0 V204 M172,0 V204 M207,0 V204 M242,0 V204 M277,0 V204 M312,0 V204 M0,32 H344 M0,67 H344 M0,102 H344 M0,137 H344 M0,172 H344"/>
+    <path android:strokeColor="#544550" android:strokeWidth="1"
+        android:pathData="M90,23 H81 V34 M254,23 H263 V34 M81,170 V181 H90 M263,170 V181 H254"/>
+    <path android:fillColor="#413A50" android:strokeColor="#A098BA" android:strokeWidth="2"
+        android:pathData="M143,57 C135,42 115,41 111,56 C108,66 113,85 124,95 C131,101 146,103 156,99 C161,83 158,62 143,57 Z"/>
+    <path android:fillColor="#483D53" android:strokeColor="#A098BA" android:strokeWidth="2"
+        android:pathData="M125,96 C111,101 108,117 116,132 C127,150 156,164 174,170 C173,150 167,128 158,110 C154,102 143,100 125,96 Z"/>
+    <path android:fillColor="#57404B" android:strokeColor="#C08E9D" android:strokeWidth="2"
+        android:pathData="M166,69 C169,52 184,47 200,54 C208,56 215,63 215,73 C215,85 205,91 191,95 L171,105 C167,96 163,80 166,69 Z"/>
+    <path android:fillColor="#A33B49" android:strokeColor="#FF7478" android:strokeWidth="2.4"
+        android:pathData="M172,107 C183,97 210,89 222,100 C234,112 227,132 216,147 C206,161 191,174 177,177 C177,150 163,120 172,107 Z"/>
+    <path android:strokeColor="#898092" android:strokeWidth="1.4" android:strokeLineCap="round"
+        android:pathData="M121,51 V35 M136,50 V35 M194,52 C195,42 202,36 211,33 M204,57 C208,49 216,49 224,47 M115,79 H91 L80,69"/>
+    <path android:strokeColor="#FF8B8D" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M220,132 H246 L258,120"/>
+    <path android:fillColor="#FF8B8D" android:pathData="M262,117 a3,3 0,1 0,0 6 a3,3 0,1 0,0 -6"/>
+</vector>

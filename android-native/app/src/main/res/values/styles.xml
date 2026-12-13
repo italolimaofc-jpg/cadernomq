@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Caderno Beta</string>
+    <style name="Theme.CadernoBeta" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1A181C</item>
+        <item name="android:colorAccent">#EF343B</item>
+    </style>
+</resources>

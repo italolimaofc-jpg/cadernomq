@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="344dp" android:height="204dp" android:viewportWidth="344" android:viewportHeight="204">
+    <path android:fillColor="#25232F" android:pathData="M0,0 H344 V204 H0 Z"/>
+    <path android:strokeColor="#3B384A" android:strokeWidth="1"
+        android:pathData="M32,0 V204 M67,0 V204 M102,0 V204 M137,0 V204 M172,0 V204 M207,0 V204 M242,0 V204 M277,0 V204 M312,0 V204 M0,32 H344 M0,67 H344 M0,102 H344 M0,137 H344 M0,172 H344"/>
+    <path android:strokeColor="#565165" android:strokeWidth="1"
+        android:pathData="M70,23 H61 V34 M274,23 H283 V34 M61,170 V181 H70 M283,170 V181 H274"/>
+    <path android:strokeColor="#A7A0B6" android:strokeWidth="2.2" android:fillColor="#474153"
+        android:pathData="M119,136 C103,136 96,127 95,118 C76,113 72,97 80,87 C75,72 88,59 102,57 C111,43 127,39 140,44 C150,34 164,36 174,40 C190,34 207,41 214,48 C230,49 241,61 243,75 C258,83 260,101 250,111 C251,126 235,137 224,139 C214,152 195,153 179,143 C160,154 137,153 119,136 Z"/>
+    <path android:strokeColor="#B6A0E9" android:strokeWidth="2.2" android:fillColor="#8068B1"
+        android:pathData="M221,58 C219,69 226,81 218,92 C214,99 216,111 225,119 C230,126 230,132 224,139 C235,137 251,126 250,111 C260,101 258,83 243,75 C241,66 234,60 221,58 Z"/>
+    <path android:strokeColor="#A7A0B6" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M151,49 C146,60 148,74 157,82 C163,89 159,100 150,104 M96,89 C109,79 123,81 132,92 M113,62 C126,59 132,64 137,71 M119,122 C137,120 149,112 156,114 C168,110 179,99 190,97 C202,94 209,97 218,102 M173,61 C183,51 198,56 201,65 C208,74 197,80 191,82 M179,143 C179,133 185,125 199,124 M144,138 C151,132 160,133 167,136"/>
+    <path android:strokeColor="#D6C4FB" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M234,86 C242,91 242,100 234,105 M255,105 H281 L292,94"/>
+    <path android:fillColor="#D6C4FB" android:pathData="M296,91 a3,3 0,1 0,0 6 a3,3 0,1 0,0 -6"/>
+</vector>
