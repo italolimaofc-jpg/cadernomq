@@ -1,12 +1,12 @@
 import { useEffect } from "react";
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
-import { getFlashcardImage, refreshFlashcards, type Deck, type Flashcard } from "@/lib/flashcards";
+import type { Deck, Flashcard } from "@/lib/flashcards";
 
 const OFFLINE_FLASHCARDS_URL = "/flashcards-offline/index.html";
 const STORE_PATH = "/flashcards-offline/store.js";
 const WORKER_PATH = "/flashcards-offline-sw.js";
-const SHELL_CACHE = "caderno-flashcards-shell-v4";
+const SHELL_CACHE = "caderno-flashcards-shell-v7";
 const LOCAL_OWNER_KEY = "caderno.flashcards.offline.active";
 const MAX_DECK_CHARS = 64 * 1024 * 1024;
 
@@ -15,9 +15,21 @@ export function usePrepareCadernoOffline() {
     const prepare = () => {
       if (navigator.onLine) void prepareShell().catch(() => {});
     };
-    prepare();
-    window.addEventListener("online", prepare);
-    return () => window.removeEventListener("online", prepare);
+    // The explicit offline download still calls prepareShell immediately.
+    // Background installation should not compete with initial page assets.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      if (timer !== undefined) return;
+      timer = setTimeout(() => { timer = undefined; prepare(); }, 1000);
+    };
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
+    window.addEventListener("online", schedule);
+    return () => {
+      window.removeEventListener("load", schedule);
+      window.removeEventListener("online", schedule);
+      if (timer !== undefined) clearTimeout(timer);
+    };
   }, []);
 }
 
@@ -59,11 +71,19 @@ async function installShell() {
       "O modo offline não está disponível nesta versão do navegador ou do aplicativo.",
     );
   }
-  const reg = await navigator.serviceWorker.register(WORKER_PATH, {
+  const existing = await navigator.serviceWorker.getRegistration("/");
+  const isOurWorker = (registration?: ServiceWorkerRegistration) =>
+    [registration?.active, registration?.waiting, registration?.installing].some(
+      (worker) => worker && new URL(worker.scriptURL).pathname === WORKER_PATH,
+    );
+  const cached = () => caches.match(OFFLINE_FLASHCARDS_URL, { cacheName: SHELL_CACHE });
+  if (isOurWorker(existing) && existing?.active?.state === "activated" && !existing.installing && !existing.waiting && await cached()) return;
+
+  const reg = existing && isOurWorker(existing) ? existing : await navigator.serviceWorker.register(WORKER_PATH, {
     scope: "/",
     updateViaCache: "none",
   });
-  void reg.update().catch(() => {});
+  if (!reg.installing && !reg.waiting) void reg.update().catch(() => {});
   const deadline = Date.now() + 18_000;
   while (Date.now() < deadline) {
     if (
@@ -71,7 +91,7 @@ async function installShell() {
       !reg.waiting &&
       reg.active?.state === "activated" &&
       new URL(reg.active.scriptURL).pathname === WORKER_PATH &&
-      (await caches.match(OFFLINE_FLASHCARDS_URL, { cacheName: SHELL_CACHE }))
+      (await cached())
     )
       return;
     await new Promise((resolve) => setTimeout(resolve, 150));
@@ -189,7 +209,7 @@ export async function downloadOfflineDeck(deck: Deck, cards: Flashcard[]) {
         if (!missingGroups.has(id)) {
           try {
             const source = card.image_id
-              ? await getFlashcardImage(deck.id, card.image_id)
+              ? await (await import("@/lib/flashcards")).getFlashcardImage(deck.id, card.image_id)
               : deck.image_source;
             if (!source) throw new Error("imagem indisponível no servidor");
             groupSources[id] = await add(id, source);
@@ -313,7 +333,9 @@ export async function syncOfflineFlashcardQueue(owner: string, cache: OfflineSto
     }
 
     const remaining = await cache.listReviews(owner);
-    if (synced && cache.activeOwner() === owner) void refreshFlashcards().catch(() => {});
+    if (synced && cache.activeOwner() === owner) {
+      void import("@/lib/flashcards").then(({ refreshFlashcards }) => refreshFlashcards()).catch(() => {});
+    }
     return { owner, pending: remaining.length, synced, retry: retry && remaining.length > 0 };
   } finally {
     busyOwners.delete(owner);

@@ -5,8 +5,6 @@ import { SwipeList } from "@/components/SwipeList";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { extractQuestions } from "@/lib/extract.functions";
-import { renderPages } from "@/lib/pdf";
-import { questionPdfBatches } from "@/lib/pdf-batches";
 import { AiSettings } from "@/components/ByokDialog";
 import { useAiSettings } from "@/lib/use-ai-settings";
 import type { ExtractedQuestion } from "@/lib/extract.functions";
@@ -122,6 +120,7 @@ function Index() {
     try {
       setBusy("Lendo o PDF…");
       setProgress(0);
+      const { questionPdfBatches } = await import("@/lib/pdf-batches");
       const batches = await questionPdfBatches(file, ai.byok?.provider, (p) => setProgress(p * 25));
       const qs: ExtractedQuestion[] = [];
       for (const [i, batch] of batches.entries()) {
@@ -143,6 +142,7 @@ function Index() {
         const pages = [...new Set(qs.flatMap((q) => (q.hasImage && q.page ? [q.page] : [])))];
         if (pages.length) {
           setBusy("Salvando as imagens das páginas…");
+          const { renderPages } = await import("@/lib/pdf");
           const blobs = await renderPages(file, pages);
           for (const [n, b] of blobs) pageUrls.set(n, await uploadImage(b));
         }
