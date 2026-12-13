@@ -7,7 +7,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, ChevronRight, FileUp, Plus, Sparkles } from "lucide-react";
-import { useFlashcards, type Flashcard } from "@/lib/flashcards";
+import { useFlashcards } from "@/lib/flashcards";
 import { OfflineFlashcards } from "@/components/OfflineFlashcards";
 import { useSession } from "@/lib/store";
 import { useStore } from "@/lib/store";
@@ -37,7 +37,7 @@ function FlashcardsHome() {
   const { session } = useSession();
   const ai = useAiSettings();
   const generateErrors = useServerFn(generateFlashcardsFromErrors);
-  const { ready, decksReady, loadError, decks, cards, createDeck, importDeckImages, addCards } = useFlashcards();
+  const { ready, decksReady, loadError, decks, overview: cards, createDeck, importDeckImages, addCards } = useFlashcards("overview");
   const store = useStore();
   const pub = usePublicStats();
   const [showImport, setShowImport] = useState(false);

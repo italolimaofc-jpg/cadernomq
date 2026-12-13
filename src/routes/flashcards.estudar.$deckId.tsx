@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { flashcardImageKey, flashcardImagePosition, getFlashcardImage, useFlashcardPhoto, useFlashcards, type Flashcard } from "@/lib/flashcards";
+import { flashcardImageKey, flashcardImagePosition, getFlashcardImage, readImageGroup, useFlashcardPhoto, useFlashcards, usePrefetchCardPhoto, type Flashcard } from "@/lib/flashcards";
 import { useSession } from "@/lib/store";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
@@ -60,10 +60,12 @@ function Estudar() {
 }
 
 function StudySession({ deckId }: { deckId: string }) {
-  const { ready, loadError, decks, cards, deckImages, reviewCard } = useFlashcards();
-  const { session: account } = useSession();
   const overdueOnly = deckId === "vencidos";
   const reviewAll = deckId === "hoje" || overdueOnly;
+  const { ready, loadError, decks, cards, deckImages, reviewCard } = useFlashcards(
+    overdueOnly ? "scheduled" : reviewAll ? "due" : `deck:${deckId}`,
+  );
+  const { session: account } = useSession();
 
   const base = useMemo(() => {
     if (overdueOnly) return groupImageCards(cards.filter((card) => isScheduledCardDue(card.next_due)));
@@ -129,18 +131,31 @@ function StudySession({ deckId }: { deckId: string }) {
   const photo = useFlashcardPhoto(card, ready && !loadError, account?.user.id);
   const imageKey = card ? flashcardImageKey(card) : null;
   const imageDeck = imageKey ? decks.find((d) => d.id === card?.deck_id) : undefined;
-  const imageCards = imageKey ? cards.filter((c) => flashcardImageKey(c) === imageKey) : [];
   const imageQueue = imageKey ? queue.filter((c) => flashcardImageKey(c) === imageKey) : [];
   const nextImageIndex = idx + imageQueue.length;
+  usePrefetchCardPhoto(queue[idx + 1], ready && !loadError && flipped && !imageKey && !photo.loadingPhoto && !photo.photoError, account?.user.id);
   const imagePosition = card?.image_id ? deckImages.find((image) => image.id === card.image_id)?.position : 1;
-  const imageCount = imageDeck ? deckImages.filter((image) => image.deck_id === imageDeck.id).length + Number(!!imageDeck.image_source) : 0;
+  const legacyImage = !reviewAll && !card?.image_id ? imageDeck?.image_source : undefined;
+  const imagesInDeck = imageDeck ? deckImages.filter((image) => image.deck_id === imageDeck.id) : [];
+  // New images start at position 2 when the original image occupies position 1.
+  const hasLegacyImage = Boolean(legacyImage || (imageKey && !card?.image_id) ||
+    (imageDeck && !reviewAll && imageDeck.image_source) ||
+    (reviewAll && imagesInDeck.length && imagesInDeck.every((image) => image.position > 1)));
+  const imageCount = imagesInDeck.length + Number(hasLegacyImage);
   const imageQuery = useQuery({
     queryKey: ["flashcard-image", account?.user.id, card?.deck_id, card?.image_id],
-    enabled: !!account && !!card?.image_id,
-    queryFn: () => getFlashcardImage(card!.deck_id, card!.image_id!),
+    enabled: !!account && !!imageKey && !legacyImage,
+    queryFn: ({ signal }) => getFlashcardImage(card!.deck_id, card!.image_id ?? null, signal),
     staleTime: Infinity,
   });
-  const diagramSource = card?.image_id ? imageQuery.data : imageDeck?.image_source;
+  const groupQuery = useQuery({
+    queryKey: ["flashcard-image-group", account?.user.id, card?.deck_id, imageKey],
+    enabled: !!account && !!imageKey && reviewAll,
+    queryFn: ({ signal }) => readImageGroup(account!.user.id, card!.deck_id, card!.image_id ?? null, signal),
+    staleTime: 60_000,
+  });
+  const imageCards = reviewAll ? groupQuery.data ?? [] : cards.filter((c) => !!imageKey && flashcardImageKey(c) === imageKey);
+  const diagramSource = legacyImage ?? imageQuery.data;
   const finished = idx >= queue.length;
   useEffect(() => {
     clearCardTilt(tiltLayer.current);
@@ -266,12 +281,15 @@ function StudySession({ deckId }: { deckId: string }) {
       {imageKey ? (
         <>
           {imageCount > 1 && <p className="text-sm font-medium text-muted-foreground">Imagem {imagePosition} de {imageCount}</p>}
-          {diagramSource ? <ImageFlashcardStudy key={`${imageKey}-${restartKey}`} source={diagramSource} cards={imageCards}
+          {diagramSource && (!reviewAll || groupQuery.data) ? <ImageFlashcardStudy key={`${imageKey}-${restartKey}`} source={diagramSource} cards={imageCards}
             eligibleIds={imageQueue.map((c) => c.id)} sessionRatings={imageRatings} onRate={recordImageRating} /> :
-            card?.image_id && imageQuery.isPending ? <p role="status">Carregando imagem…</p> :
+            !imageQuery.isError && !groupQuery.isError && ((!legacyImage && imageQuery.isPending) || (reviewAll && groupQuery.isPending)) ? <p role="status">Carregando imagem…</p> :
               <div className="space-y-2">
                 <p role="status">Não foi possível carregar a imagem.</p>
-                {card?.image_id && <button type="button" className="chip" onClick={() => void imageQuery.refetch()}>Tentar novamente</button>}
+                {(imageQuery.isError || groupQuery.isError) && <button type="button" className="chip" onClick={() => {
+                  if (imageQuery.isError) void imageQuery.refetch();
+                  if (groupQuery.isError) void groupQuery.refetch();
+                }}>Tentar novamente</button>}
               </div>}
           {(reviewAll || imageQueue.length < queue.length) && <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Navegação da revisão">
             <button type="button" className="quiet-action disabled:opacity-50" disabled={idx === 0} onClick={() => go(idx - 1)}>

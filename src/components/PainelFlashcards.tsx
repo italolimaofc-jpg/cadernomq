@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Question, Attempt } from "@/lib/store";
-import { useFlashcards } from "@/lib/flashcards";
+import { useSubjectFlashcards } from "@/lib/flashcards";
+import { useSession } from "@/lib/store";
 import { getThr, DEFAULT_THR } from "@/lib/painel-stats";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +15,7 @@ function answerText(q: Question) {
 }
 
 export function PainelFlashcards({ questions, attempts, topicStats }: { questions: Question[]; attempts: Record<string, Attempt>; topicStats?: { subject: string; total: number; right: number }[] }) {
-  const { cards } = useFlashcards();
+  const { session } = useSession();
   const [thr, setT] = useState(DEFAULT_THR);
   useEffect(() => setT(getThr()), []);
   const subjects = useMemo(() => {
@@ -41,15 +42,16 @@ export function PainelFlashcards({ questions, attempts, topicStats }: { question
 
   const [sel, setSel] = useState("");
   const cur = subjects.find((s) => s.name === sel) ?? subjects[0];
+  const ownCards = useSubjectFlashcards(session?.user.id, cur?.name);
   const deck: Card[] = useMemo(() => {
     if (!cur) return [];
     const fromQ = cur.wrongQs.map((q) => ({ front: q.statement, back: answerText(q) }));
-    const own = cards.filter((c) => c.subject.toLowerCase() === cur.name.toLowerCase()).map((c) => ({ front: c.front, back: c.back }));
+    const own = (ownCards.data ?? []).filter((c) => c.subject.toLowerCase() === cur.name.toLowerCase());
     return [...own, ...fromQ];
-  }, [cur, cards]);
+  }, [cur, ownCards.data]);
   const [i, setI] = useState(0);
   const [flip, setFlip] = useState(false);
-  useEffect(() => { setI(0); setFlip(false); }, [cur?.name]);
+  useEffect(() => { setI(0); setFlip(false); }, [cur?.name, ownCards.data]);
 
   if (!subjects.length) return <p className="py-10 text-center text-muted-foreground">Nenhum assunto crítico ou em atenção. Continue respondendo questões!</p>;
   const c = deck[i];
@@ -65,6 +67,10 @@ export function PainelFlashcards({ questions, attempts, topicStats }: { question
           </button>
         ))}
       </div>
+      {ownCards.isFetching && <p role="status">Carregando flashcards do assunto…</p>}
+      {ownCards.isError && <button type="button" className="chip" onClick={() => void ownCards.refetch()}>
+        Tentar carregar os flashcards do assunto novamente
+      </button>}
       {c && (
         <>
           <button onClick={() => setFlip((f) => !f)} className="paper-card block min-h-56 w-full whitespace-pre-wrap p-6 text-left">
