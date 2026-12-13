@@ -1,12 +1,13 @@
 import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { flashcardImageKey, flashcardImagePosition, getFlashcardImage, useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { useSession } from "@/lib/store";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
+import { ImageViewer, type GalleryRequest } from "@/components/ImageViewer";
 import { ImageFlashcardStudy } from "@/components/ImageFlashcardPreview";
 
 export const Route = createFileRoute("/flashcards/estudar/$deckId")({
@@ -81,6 +82,8 @@ function StudySession({ deckId }: { deckId: string }) {
   const [instant, setInstant] = useState(false);
   const [pre, setPre] = useState<Rating | null>(null);
   const touch = useRef<number | null>(null);
+  const [imageRequest, setImageRequest] = useState<GalleryRequest | null>(null);
+  const zoomButton = useRef<HTMLButtonElement>(null);
   const cardButton = useRef<HTMLButtonElement>(null);
   const tiltLayer = useRef<HTMLDivElement>(null);
   const finishedHeading = useRef<HTMLHeadingElement>(null);
@@ -90,7 +93,7 @@ function StudySession({ deckId }: { deckId: string }) {
     function onKey(e: KeyboardEvent) {
       const k = keys.current;
       const t = e.target as HTMLElement | null;
-      if (!k || k.finished || e.ctrlKey || e.metaKey || e.altKey || t?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (!k || k.finished || e.ctrlKey || e.metaKey || e.altKey || t?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
       const map: Record<string, Rating> = { "1": "nao_sei", "2": "dificil", "3": "sei" };
       const r = map[e.key];
       if (r) {
@@ -200,7 +203,7 @@ function StudySession({ deckId }: { deckId: string }) {
     go(idx + 1);
     cardButton.current?.focus({ preventScroll: true });
   }
-  keys.current = imageKey ? null : { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
+  keys.current = imageKey || imageRequest ? null : { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
 
   function moveTilt(event: PointerEvent<HTMLDivElement>) {
     const layer = tiltLayer.current;
@@ -222,6 +225,11 @@ function StudySession({ deckId }: { deckId: string }) {
 
   const img = card?.image;
   const imgSide = card?.image_side ?? "back";
+  const visibleImage = img && (flipped ? imgSide === "back" : imgSide === "front") ? img : null;
+  function openImage() {
+    if (!visibleImage || !zoomButton.current) return;
+    setImageRequest({ images: [{ src: visibleImage, alt: flipped ? "Imagem do verso do flashcard" : "Imagem da frente do flashcard" }], index: 0, opener: zoomButton.current });
+  }
   return (
     <div className="mx-auto min-w-0 max-w-2xl space-y-4">
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
@@ -287,7 +295,7 @@ function StudySession({ deckId }: { deckId: string }) {
               if (layer && event.pointerType === "touch" && !flipped && !instant) layer.dataset["pressed"] = "true";
             }}
             onPointerUp={() => clearCardTilt(tiltLayer.current)}
-            onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
+            onTouchStart={(e) => { touch.current = (e.target as HTMLElement).closest("[data-review-photo]") ? null : e.touches[0]?.clientX ?? null; }}
             onTouchMove={(e) => { if (touch.current !== null && flipped) setDrag((e.touches[0]?.clientX ?? 0) - touch.current); }}
             onTouchCancel={() => { touch.current = null; setDrag(0); }}
             onTouchEnd={() => { const d = drag; touch.current = null; setDrag(0); if (flipped && Math.abs(d) > 90) rate(d > 0 ? "sei" : "nao_sei"); }}
@@ -297,7 +305,10 @@ function StudySession({ deckId }: { deckId: string }) {
                 <button
                   ref={cardButton}
                   type="button"
-                  onClick={() => setFlipped((v) => !v)}
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest("[data-review-photo]")) openImage();
+                    else setFlipped((v) => !v);
+                  }}
                   className="fc-card3d rounded-xl focus-visible:outline-offset-[-3px]"
                   data-flipped={flipped}
                   data-instant={instant}
@@ -308,7 +319,7 @@ function StudySession({ deckId }: { deckId: string }) {
                         Frente do cartão
                       </p>
                       <p className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
-                    {img && imgSide === "front" && <img src={img} alt="" className="max-h-56 rounded" />}
+                    {img && imgSide === "front" && <img src={img} alt="" data-review-photo className="max-h-56 max-w-full cursor-zoom-in rounded object-contain" />}
                     <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                   </div>
                   <div className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
@@ -317,7 +328,7 @@ function StudySession({ deckId }: { deckId: string }) {
                         Resposta
                       </p>
                       <p className="reading max-w-prose whitespace-pre-wrap">{card.back}</p>
-                    {img && imgSide === "back" && <img src={img} alt="" className="max-h-56 rounded" />}
+                    {img && imgSide === "back" && <img src={img} alt="" data-review-photo className="max-h-56 max-w-full cursor-zoom-in rounded object-contain" />}
                     <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                   </div>
                 </button>
@@ -332,6 +343,13 @@ function StudySession({ deckId }: { deckId: string }) {
             </button>
             <button type="button" className="quiet-action" onClick={() => go(idx + 1)}>Pular →</button>
           </div>
+
+          {visibleImage && <div className="flex justify-center">
+            <button ref={zoomButton} type="button" className="quiet-action min-h-11" aria-haspopup="dialog" onClick={openImage}>
+              <Maximize2 className="size-4" aria-hidden="true" /> Ver imagem em tela cheia
+            </button>
+          </div>}
+          <ImageViewer request={imageRequest} title="Imagem do flashcard" onClose={() => setImageRequest(null)} />
 
           {flipped && (
             <div className="fc-rate grid grid-cols-3 gap-2" role="group" aria-label="Avaliar resposta">

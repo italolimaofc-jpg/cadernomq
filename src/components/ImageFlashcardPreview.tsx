@@ -1,3 +1,6 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { Maximize2, X } from "lucide-react";
+import { registerNativeBack } from "@/lib/native-back";
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { flashcardArrowColor, imageArrowStart, imageMarkName, imageMaskOnly, MAX_FLASHCARD_IMAGE_BYTES, type ImageArrow as Arrow, type ImageAnnotation } from "@/lib/flashcard-image";
 import { FlashcardArrowColor } from "@/components/FlashcardArrowColor";
@@ -47,21 +50,21 @@ const line = (a: Point, b: Point) => ({ x1: percent(a.x), y1: percent(a.y), x2: 
 const position = (m: Mask) => ({ left: percent(m.x), top: percent(m.y), width: percent(m.width), height: percent(m.height) });
 const isSafeLocalFile = (file: File) => /^(image\/(png|jpeg|webp))$/.test(file.type) && file.size <= MAX_FLASHCARD_IMAGE_BYTES;
 
-function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, handlers, draft, onReveal }: {
+function FlashcardImage({ source, arrows, revealed, activeId, plain, editing, handlers, draft, onReveal, fullscreen }: {
   source: string; arrows: Arrow[]; revealed: string[]; activeId?: string | undefined; plain: boolean; editing: boolean;
   handlers?: { onPointerDown: (event: PointerEvent<HTMLDivElement>) => void; onPointerMove: (event: PointerEvent<HTMLDivElement>) => void;
     onPointerUp: (event: PointerEvent<HTMLDivElement>) => void; onPointerCancel: () => void } | undefined;
-  draft?: Draft | null | undefined; onReveal: (id: string) => void;
+  draft?: Draft | null | undefined; fullscreen?: boolean; onReveal: (id: string) => void;
 }) {
   const marker = useId().replace(/[^a-zA-Z0-9_-]/g, "_");
   const visible = !plain;
   const colors = new Set(["#cf8fa0", "#d4d0d0"]);
   for (const { color } of arrows) if (color && flashcardArrowColor.test(color)) colors.add(color);
   return (
-    <div className="paper-card overflow-hidden">
+    <div className={fullscreen ? "w-fit max-w-full shrink-0 overflow-hidden rounded-xl" : "paper-card overflow-hidden"}>
       <div {...handlers} data-annotation-surface className={`relative select-none ${handlers ? "touch-none cursor-crosshair" : ""}`}>
         <img src={source} alt={source === example ? "Ilustração de exemplo do encéfalo" : "Imagem do flashcard"}
-          draggable={false} className="block h-auto w-full select-none" />
+          draggable={false} className={fullscreen ? "block h-auto max-h-[calc(100dvh-8rem)] w-auto max-w-full select-none" : "block h-auto w-full select-none"} />
         {visible && <>
           <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
             <defs>{[...colors].map((fill) =>
@@ -340,6 +343,8 @@ function FlashcardImageSession({ source, arrows, eligibleIds, cards, preview, sa
   onRate?: (id: string, rating: Rating) => void;
 }) {
   const [plain, setPlain] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => fullscreen ? registerNativeBack(() => setFullscreen(false)) : undefined, [fullscreen]);
   const [revealed, setRevealed] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string>();
   const [localRatings, setRatings] = useState<Record<string, Rating>>({});
@@ -351,6 +356,18 @@ function FlashcardImageSession({ source, arrows, eligibleIds, cards, preview, sa
   const activeCard = cards?.find((card) => card.id === activeId);
   const ratedCount = Object.keys(ratings).length;
   const exploring = preview === "explore";
+
+  function reveal(id: string) {
+    setActiveId(id);
+    setRevealed((list) => list.includes(id) ? list : [...list, id]);
+  }
+
+  const viewControls = <>
+    <button type="button" className={control} aria-pressed={plain} onClick={() => setPlain((value) => !value)}>
+      {!plain ? "Só imagem" : arrows.some((arrow) => arrow.maskOnly) ? "Mostrar marcações" : "Mostrar setas"}
+    </button>
+    {!plain && <button type="button" className={control} disabled={!revealed.length} onClick={() => { setRevealed([]); setActiveId(undefined); }}>Fechar todas</button>}
+  </>;
 
   function grade(rating: Rating) {
     if (!activeId || plain || !revealed.includes(activeId) || !eligibleIds.includes(activeId) || ratings[activeId] || rated.current.has(activeId)) return;
@@ -372,17 +389,33 @@ function FlashcardImageSession({ source, arrows, eligibleIds, cards, preview, sa
           </div>
         </div>
       )}
-      <FlashcardImage source={source} arrows={arrows} activeId={activeId} revealed={revealed} plain={plain}
-        editing={false} onReveal={(id) => {
-          setActiveId(id);
-          setRevealed((list) => list.includes(id) ? list : [...list, id]);
-        }} />
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={control} aria-pressed={plain} onClick={() => setPlain((value) => !value)}>
-          {!plain ? "Só imagem" : arrows.some((arrow) => arrow.maskOnly) ? "Mostrar marcações" : "Mostrar setas"}
-        </button>
-        {!plain && <button type="button" className={control} disabled={!revealed.length} onClick={() => { setRevealed([]); setActiveId(undefined); }}>Fechar todas</button>}
-      </div>
+      <Dialog.Root open={fullscreen} onOpenChange={setFullscreen}>
+        <div aria-hidden={fullscreen || undefined}>
+          <FlashcardImage source={source} arrows={arrows} activeId={activeId} revealed={revealed} plain={plain}
+            editing={false} onReveal={reveal} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Dialog.Trigger asChild>
+            <button type="button" className={control}><Maximize2 className="size-4" aria-hidden="true" /> Tela cheia</button>
+          </Dialog.Trigger>
+          {viewControls}
+        </div>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[99] bg-background" />
+          <Dialog.Content className="fixed inset-x-0 top-0 z-[100] flex h-dvh min-w-0 flex-col overflow-hidden bg-background text-foreground">
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+              <Dialog.Title className="text-sm font-semibold">Imagem do flashcard</Dialog.Title>
+              <Dialog.Description className="sr-only">As setas e máscaras mantêm o estado da revisão.</Dialog.Description>
+              <Dialog.Close type="button" className="quiet-action size-11" aria-label="Fechar imagem"><X aria-hidden="true" /></Dialog.Close>
+            </header>
+            <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-2">
+              <FlashcardImage source={source} arrows={arrows} activeId={activeId} revealed={revealed} plain={plain}
+                fullscreen editing={false} onReveal={reveal} />
+            </div>
+            <footer className="flex shrink-0 flex-wrap justify-center gap-2 border-t border-border px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">{viewControls}</footer>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       {!plain && !exploring && (
         <>
           {activeId && revealed.includes(activeId) ? (
