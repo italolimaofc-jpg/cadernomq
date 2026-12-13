@@ -1,12 +1,12 @@
 import { readFlashcardPages } from "./flashcard-collection-load";
 import { useQuery } from "@tanstack/react-query";
-import { trackWebWrite } from "./web-release";
 import { useEffect, useState, useCallback } from "react";
 import { useSession } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
 import { schedule, NEW_SRS, type Rating, type Mastery } from "./srs";
 import type { CardDraft, ImageDraft, ParsedDeck } from "./flashcard-json";
 import { isFlashcardImage, type ImageAnnotation } from "./flashcard-image";
+import { trackWebWrite } from "./web-release";
 
 export type Deck = {
   id: string;
