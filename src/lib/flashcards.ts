@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { schedule, NEW_SRS, type Rating, type Mastery } from "./srs";
 import type { CardDraft, ImageDraft, ParsedDeck } from "./flashcard-json";
 import { isFlashcardImage, type ImageAnnotation } from "./flashcard-image";
+import { trackWebWrite } from "./web-release";
 
 export type Deck = {
   id: string;
@@ -514,7 +515,7 @@ export function useFlashcards(scope: Scope = "decks") {
     };
     // Optimistic: update local state now, persist in the background with retries.
     set({ cards: state.cards.map((c) => (c.id === card.id ? { ...c, ...values } : c)) });
-    void persistReview(card.id, values, { card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery });
+    trackWebWrite(persistReview(card.id, values, { card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery }));
   }, []);
 
   return { ...visible, createDeck, createImageDeck, appendDeckImage, importDeckImages, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };

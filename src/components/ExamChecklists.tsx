@@ -89,7 +89,7 @@ function ExamTopicList({ owner, examId }: { owner: string; examId: string }) {
             ))}
           </ul>
         )}
-        <form onSubmit={add} className="space-y-2">
+        <form onSubmit={add} data-caderno-update-block={draft.trim() ? "" : undefined} className="space-y-2">
           <label htmlFor={field} className="block text-sm font-medium">Assuntos da prova</label>
           <textarea id={field} value={draft} onChange={(event) => { setDraft(event.target.value); setNotice(""); }}
             className="field min-h-20 w-full" rows={2} maxLength={30000} placeholder="Digite ou cole um assunto por linha" />
@@ -165,7 +165,7 @@ export default function ExamChecklists({ owner }: { owner: string }) {
           </div>
         )}
         {(creating || !exams.length) && (
-          <form onSubmit={addExam} className="flex min-w-0 flex-wrap items-end gap-2">
+          <form onSubmit={addExam} data-caderno-update-block={name.trim() || date ? "" : undefined} className="flex min-w-0 flex-wrap items-end gap-2">
             <label className="min-w-40 flex-1 space-y-1 text-sm font-medium">
               Nome da prova
               <input className="field min-h-11 w-full" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: P1 de Pediatria" />

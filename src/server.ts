@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { CAMINHO_CATALOGO, responderCatalogo } from "./lib/catalogo-oficial.server";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { WEB_BUILD, WEB_RELEASE_PATH } from "./lib/web-release";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -48,11 +49,19 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
-      if (new URL(request.url).pathname === CAMINHO_CATALOGO)
+      const { pathname } = new URL(request.url);
+      if (pathname === WEB_RELEASE_PATH && request.method === "GET")
+        return Response.json({ version: WEB_BUILD }, { headers: { "cache-control": "no-store" } });
+      if (pathname === CAMINHO_CATALOGO)
         return await responderCatalogo(request);
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      const normalized = await normalizeCatastrophicSsrResponse(response);
+      if (!normalized.headers.get("content-type")?.includes("text/html")) return normalized;
+      const headers = new Headers(normalized.headers);
+      headers.set("cache-control", "no-store");
+      headers.set("x-caderno-navigation", "fresh");
+      return new Response(normalized.body, { status: normalized.status, statusText: normalized.statusText, headers });
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

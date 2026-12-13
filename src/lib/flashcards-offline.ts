@@ -5,8 +5,8 @@ import type { Deck, Flashcard } from "@/lib/flashcards";
 
 const OFFLINE_FLASHCARDS_URL = "/flashcards-offline/index.html";
 const STORE_PATH = "/flashcards-offline/store.js";
-const WORKER_PATH = "/flashcards-offline-sw.js";
-const SHELL_CACHE = "caderno-flashcards-shell-v7";
+export const WORKER_PATH = "/flashcards-offline-sw.js";
+const SHELL_CACHE = "caderno-flashcards-shell-v8";
 const LOCAL_OWNER_KEY = "caderno.flashcards.offline.active";
 const MAX_DECK_CHARS = 64 * 1024 * 1024;
 
@@ -77,7 +77,7 @@ async function installShell() {
       (worker) => worker && new URL(worker.scriptURL).pathname === WORKER_PATH,
     );
   const cached = () => caches.match(OFFLINE_FLASHCARDS_URL, { cacheName: SHELL_CACHE });
-  if (isOurWorker(existing) && existing?.active?.state === "activated" && !existing.installing && !existing.waiting && await cached()) return;
+  if (isOurWorker(existing) && existing?.active?.state === "activated" && await cached()) return;
 
   const reg = existing && isOurWorker(existing) ? existing : await navigator.serviceWorker.register(WORKER_PATH, {
     scope: "/",
@@ -87,8 +87,6 @@ async function installShell() {
   const deadline = Date.now() + 18_000;
   while (Date.now() < deadline) {
     if (
-      !reg.installing &&
-      !reg.waiting &&
       reg.active?.state === "activated" &&
       new URL(reg.active.scriptURL).pathname === WORKER_PATH &&
       (await cached())
