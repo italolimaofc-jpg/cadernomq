@@ -136,7 +136,12 @@ function StudySession({ deckId }: { deckId: string }) {
   usePrefetchCardPhoto(queue[idx + 1], ready && !loadError && flipped && !imageKey && !photo.loadingPhoto && !photo.photoError, account?.user.id);
   const imagePosition = card?.image_id ? deckImages.find((image) => image.id === card.image_id)?.position : 1;
   const legacyImage = !reviewAll && !card?.image_id ? imageDeck?.image_source : undefined;
-  const imageCount = imageDeck ? deckImages.filter((image) => image.deck_id === imageDeck.id).length + Number(!!imageDeck.image_source || (!!imageKey && !card?.image_id)) : 0;
+  const imagesInDeck = imageDeck ? deckImages.filter((image) => image.deck_id === imageDeck.id) : [];
+  // New images start at position 2 when the original image occupies position 1.
+  const hasLegacyImage = Boolean(legacyImage || (imageKey && !card?.image_id) ||
+    (imageDeck && !reviewAll && imageDeck.image_source) ||
+    (reviewAll && imagesInDeck.length && imagesInDeck.every((image) => image.position > 1)));
+  const imageCount = imagesInDeck.length + Number(hasLegacyImage);
   const imageQuery = useQuery({
     queryKey: ["flashcard-image", account?.user.id, card?.deck_id, card?.image_id],
     enabled: !!account && !!imageKey && !legacyImage,

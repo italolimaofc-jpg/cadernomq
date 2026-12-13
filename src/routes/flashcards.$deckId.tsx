@@ -59,6 +59,11 @@ function DeckDetails({ deckId }: { deckId: string }) {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(CARD_BATCH_SIZE);
   const deckOptions = useFlashcardDeckOptions(session?.user.id, showImport);
+  const importDecks = useMemo(() => {
+    const byId = new Map(deckOptions.data?.map(deck => [deck.id, deck]));
+    for (const deck of decks) byId.set(deck.id, deck);
+    return [...byId.values()];
+  }, [deckOptions.data, decks]);
 
   const deck = decks.find((d) => d.id === deckId);
   const imagePositions = useMemo(() => new Map(deckImages.filter((image) => image.deck_id === deckId)
@@ -229,7 +234,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
           onClick={() => { imageRequest.current = null; setAddingImage((visible) => !visible); }}>Adicionar imagem</button>
         <button type="button" className="chip min-h-11" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>Importar JSON ou ZIP</button>
         <input className="field flex-1 basis-52 text-sm" aria-label="Pesquisar cartões" placeholder="Pesquisar cartões…" value={search}
-          onChange={(e) => { setSearch(e.target.value); setLimit(CARD_BATCH_SIZE); setEditingCard(null); }} />
+          onChange={(e) => { setSearch(e.target.value); setLimit(CARD_BATCH_SIZE); }} />
       </div>
 
       {addingImage && <Suspense fallback={<p role="status">Carregando editor…</p>}>
@@ -239,7 +244,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
       {showImport && deckOptions.isError && <button type="button" className="chip" onClick={() => void deckOptions.refetch()}>
         Tentar carregar os baralhos novamente
       </button>}
-      {showImport && deckOptions.data && <DeckImporter decks={deckOptions.data} defaultDeckId={deckId} onImport={async (id, parsed) => {
+      {showImport && deckOptions.data && <DeckImporter decks={importDecks} defaultDeckId={deckId} onImport={async (id, parsed) => {
         if (parsed.images.length) {
           const importedId = await importDeckImages(id, parsed);
           await navigate({ to: "/flashcards/$deckId", params: { deckId: importedId } });
