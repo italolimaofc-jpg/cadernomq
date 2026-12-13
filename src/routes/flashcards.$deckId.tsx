@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { flashcardImageKey, flashcardImagePosition, useFlashcardPhoto, useFlashcards, withDeckPhotos, type Flashcard } from "@/lib/flashcards";
+import { flashcardImageKey, flashcardImagePosition, useFlashcardDeckOptions, useFlashcardPhoto, useFlashcards, withDeckPhotos, type Flashcard } from "@/lib/flashcards";
 import { MASTERY_LABEL, isDue } from "@/lib/srs";
 import { downloadOfflineDeck } from "@/lib/flashcards-offline";
 import { ImageViewer, type GalleryRequest } from "@/components/ImageViewer";
@@ -33,12 +33,18 @@ export const Route = createFileRoute("/flashcards/$deckId")({
   component: DeckPage,
 });
 
+const CARD_BATCH_SIZE = 25;
+
 function DeckPage() {
   const { deckId } = Route.useParams();
+  return <DeckDetails key={deckId} deckId={deckId} />;
+}
+
+function DeckDetails({ deckId }: { deckId: string }) {
   const { session } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { ready, loadError, decks, cards, deckImages, updateDeck, deleteDeck, duplicateDeck, createDeck, appendDeckImage, importDeckImages, addCards, updateCard, deleteCard, duplicateCard } = useFlashcards();
+  const { ready, loadError, decks, cards, deckImages, updateDeck, deleteDeck, duplicateDeck, createDeck, appendDeckImage, importDeckImages, addCards, updateCard, deleteCard, duplicateCard } = useFlashcards(`deck:${deckId}`);
   const offlinePending = useRef(false);
   const [offlineError, setOfflineError] = useState<string | null>(null);
   const [savingOffline, setSavingOffline] = useState(false);
@@ -51,6 +57,8 @@ function DeckPage() {
   const imageRequest = useRef<{ id: string; deckId: string; source: string; cards: string } | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(CARD_BATCH_SIZE);
+  const deckOptions = useFlashcardDeckOptions(session?.user.id, showImport);
 
   const deck = decks.find((d) => d.id === deckId);
   const imagePositions = useMemo(() => new Map(deckImages.filter((image) => image.deck_id === deckId)
@@ -61,7 +69,18 @@ function DeckPage() {
   const editingItem = deckCards.find((c) => c.id === editingCard);
   const editPhoto = useFlashcardPhoto(editingItem, !!editingItem, session?.user.id);
   const imageCount = imagePositions.size + Number(!!deck?.image_source);
-  const filtered = deckCards.filter((c) => !search || `${c.front} ${c.back} ${c.tags.join(" ")}`.toLowerCase().includes(search.toLowerCase()));
+  const filtered = useMemo(() => {
+    const term = search.toLowerCase();
+    return term ? deckCards.filter((c) => `${c.front} ${c.back} ${c.tags.join(" ")}`.toLowerCase().includes(term)) : deckCards;
+  }, [deckCards, search]);
+  const imageGroupSizes = useMemo(() => {
+    const sizes = new Map<string, number>();
+    for (const card of deckCards) {
+      const key = flashcardImageKey(card);
+      if (key) sizes.set(key, (sizes.get(key) ?? 0) + 1);
+    }
+    return sizes;
+  }, [deckCards]);
   const dominados = deckCards.filter((c) => c.mastery === "dominado").length;
   const dueN = deckCards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)).length;
 
@@ -164,7 +183,7 @@ function DeckPage() {
           editing={editingDeck}
           onEdit={() => setEditingDeck((v) => !v)}
           onDuplicate={() => void duplicateDeck(deck.id).then(() => toast.success("Baralho duplicado"), (e) => toast.error(e.message))}
-          isPublic={deck.is_public}
+          isPublic={!!deck.is_public}
           onTogglePublic={() => void updateDeck(deck.id, { is_public: !deck.is_public }).then(() => {
             void queryClient.invalidateQueries({ queryKey: ["community-decks"] });
             toast.success(deck.is_public ? "Baralho agora é privado" : "Baralho publicado na Comunidade");
@@ -209,13 +228,18 @@ function DeckPage() {
         <button type="button" className="chip min-h-11" aria-expanded={addingImage} disabled={savingImage}
           onClick={() => { imageRequest.current = null; setAddingImage((visible) => !visible); }}>Adicionar imagem</button>
         <button type="button" className="chip min-h-11" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>Importar JSON ou ZIP</button>
-        <input className="field flex-1 basis-52 text-sm" aria-label="Pesquisar cartões" placeholder="Pesquisar cartões…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input className="field flex-1 basis-52 text-sm" aria-label="Pesquisar cartões" placeholder="Pesquisar cartões…" value={search}
+          onChange={(e) => { setSearch(e.target.value); setLimit(CARD_BATCH_SIZE); setEditingCard(null); }} />
       </div>
 
       {addingImage && <Suspense fallback={<p role="status">Carregando editor…</p>}>
         <ImageFlashcardPreview key={deckId} addingToDeck onSave={saveImage} saving={savingImage} />
       </Suspense>}
-      {showImport && <DeckImporter decks={decks} defaultDeckId={deckId} onImport={async (id, parsed) => {
+      {showImport && deckOptions.isPending && <p role="status">Carregando baralhos para importação…</p>}
+      {showImport && deckOptions.isError && <button type="button" className="chip" onClick={() => void deckOptions.refetch()}>
+        Tentar carregar os baralhos novamente
+      </button>}
+      {showImport && deckOptions.data && <DeckImporter decks={deckOptions.data} defaultDeckId={deckId} onImport={async (id, parsed) => {
         if (parsed.images.length) {
           const importedId = await importDeckImages(id, parsed);
           await navigate({ to: "/flashcards/$deckId", params: { deckId: importedId } });
@@ -236,7 +260,7 @@ function DeckPage() {
       )}
 
       <ul className="divide-y divide-border border-y border-border">
-        {filtered.map((c, index) => (
+        {filtered.slice(0, limit).map((c, index) => (
           <li key={c.id} className="min-w-0 py-3">
             {imageCount > 1 && c.image_annotation && (index === 0 || flashcardImageKey(filtered[index - 1]!) !== flashcardImageKey(c)) &&
               <p className="mb-2 text-sm font-medium text-muted-foreground">Imagem {flashcardImagePosition(c, imagePositions)}</p>}
@@ -268,13 +292,16 @@ function DeckPage() {
             ) : (
               <CardRow card={c} owner={session?.user.id} onEdit={() => setEditingCard(c.id)}
                 onDuplicate={c.image_annotation ? undefined : () => duplicateCard(c.id).then(() => toast.success("Cartão duplicado"), (error) => toast.error(error.message))}
-                onDelete={c.image_annotation && deckCards.filter((card) => flashcardImageKey(card) === flashcardImageKey(c)).length === 1 ?
+                onDelete={c.image_annotation && imageGroupSizes.get(flashcardImageKey(c)!) === 1 ?
                   undefined : () => { if (confirm("Excluir este cartão?")) deleteCard(c.id).then(() => toast.success("Cartão excluído")); }} />
             )}
           </li>
         ))}
         </ul>
       {filtered.length === 0 && <p className="text-sm text-muted-foreground">Nenhum cartão {search ? "encontrado" : "neste baralho ainda"}.</p>}
+      {filtered.length > limit && <button type="button" className="chip min-h-11" onClick={() => setLimit(current => current + CARD_BATCH_SIZE)}>
+        Mostrar mais cartões
+      </button>}
     </div>
   );
 }

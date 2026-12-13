@@ -8,6 +8,7 @@ import {
   type LastStudyTopic,
 } from "@/lib/dashboard-today";
 import { useFlashcards } from "@/lib/flashcards";
+import { FlashcardLoadStatus } from "./FlashcardLoadStatus";
 import { reviewTopicIsReady, usePublicReviewTopics } from "@/lib/public-review";
 import { DEFAULT_CFG, getReviewCfg, inReview, waitMs } from "@/lib/review";
 import { retryPrivateBank, useStore } from "@/lib/store";
@@ -58,7 +59,7 @@ const primaryActionClass = "btn-primary min-h-11 gap-2 text-sm";
 export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
   const { questions, attempts, session, bankStatus } = useStore();
   const userId = session?.user.id;
-  const { cards, ready: cardsReady } = useFlashcards();
+  const { overview: cards, ready: cardsReady, loadError } = useFlashcards("overview");
   const now = useReviewClock();
   const [cfg, setCfg] = useState(DEFAULT_CFG);
   const [localTopic, setLocalTopic] = useState<{
@@ -147,19 +148,20 @@ export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
           <StudyAction
             icon={Layers3}
             title={
-              !cardsReady
+              !cardsReady || loadError
                 ? "Flashcards"
                 : `${due} ${due === 1 ? "flashcard vencido" : "flashcards vencidos"}`
             }
             description={
-              !cardsReady
+              loadError ? "Não foi possível confirmar os vencimentos."
+                : !cardsReady
                 ? "Carregando cartões…"
                 : due
                   ? "Cartões agendados para revisão."
                   : "Nenhum cartão agendado para agora."
             }
           >
-            {cardsReady && due > 0 ? (
+            {loadError ? <FlashcardLoadStatus scope={loadError} /> : cardsReady && due > 0 ? (
               <Link
                 to="/flashcards/estudar/$deckId"
                 params={{ deckId: "vencidos" }}

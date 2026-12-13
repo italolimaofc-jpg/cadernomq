@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from "recharts";
-import type { Flashcard } from "@/lib/flashcards";
+import type { FlashcardOverview } from "@/lib/flashcards";
 
 const MASTERY = [
   { k: "dominado", l: "Dominados", c: "var(--success)" },
@@ -10,7 +10,7 @@ const MASTERY = [
 ];
 const tip = { contentStyle: { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--popover-foreground)" }, labelStyle: { color: "var(--muted-foreground)" }, itemStyle: { color: "var(--popover-foreground)" }, cursor: { fill: "var(--muted)", fillOpacity: 0.4 } };
 
-export function FlashcardStats({ cards }: { cards: Flashcard[] }) {
+export function FlashcardStats({ cards }: { cards: FlashcardOverview[] }) {
   const { pie, days, areas } = useMemo(() => {
     const pie = MASTERY.map((m) => ({ name: m.l, value: cards.filter((c) => (m.k === "dificil" ? c.mastery.startsWith("dif") : c.mastery === m.k)).length, c: m.c }));
     const start = new Date(); start.setHours(0, 0, 0, 0);

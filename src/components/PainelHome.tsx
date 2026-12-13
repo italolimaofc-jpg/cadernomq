@@ -14,7 +14,7 @@ const dk = (t: number | Date) => { const d = new Date(t); return `${d.getFullYea
 export function PainelHome({ questions, attempts, owner }: { questions: Question[]; attempts: Record<string, Attempt>; owner?: string }) {
   const { data: displayName } = useAccountProfile();
   const publicStats = usePublicStats();
-  const { cards } = useFlashcards();
+  const { overview: cards } = useFlashcards("overview");
   const [cfg, setCfg] = useState<PanelPlan>(PLAN_DEFAULT);
   const [edit, setEdit] = useState(false);
   const [reviews, setReviews] = useState<string[]>([]);

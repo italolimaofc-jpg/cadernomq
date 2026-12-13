@@ -34,7 +34,7 @@ vi.mock("@/lib/store", () => ({
 vi.mock("@/lib/flashcards", () => ({
   useFlashcards: () => ({
     ready: true,
-    cards: [{ next_due: new Date(now - hour).toISOString() }, { next_due: null }, { next_due: new Date(now + hour).toISOString() }],
+    overview: [{ next_due: new Date(now - hour).toISOString() }, { next_due: null }, { next_due: new Date(now + hour).toISOString() }],
   }),
 }));
 vi.mock("@/lib/public-review", async (importOriginal) => ({

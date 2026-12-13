@@ -1,5 +1,5 @@
 import { readFlashcardPages } from "./flashcard-collection-load";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, useCallback } from "react";
 import { useSession } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,51 +43,137 @@ export type Flashcard = {
 };
 
 type DeckImage = { id: string; deck_id: string; position: number };
-type State = { owner: string | null; ready: boolean; decksReady: boolean; loadError: "decks" | "cards" | "images" | null; decks: Deck[]; cards: Flashcard[]; deckImages: DeckImage[] };
-let state: State = { owner: null, ready: false, decksReady: false, loadError: null, decks: [], cards: [], deckImages: [] };
+export type FlashcardOverview = Pick<Flashcard, "id" | "deck_id" | "area" | "difficulty" | "next_due" | "mastery" | "created_at">;
+type Scope = "decks" | "overview" | "due" | "scheduled" | `deck:${string}`;
+type State = { owner: string | null; scope: Scope | null; ready: boolean; decksReady: boolean; loadError: "decks" | "cards" | "images" | null; decks: Deck[]; cards: Flashcard[]; overview: FlashcardOverview[]; deckImages: DeckImage[] };
+const emptyState: State = { owner: null, scope: null, ready: false, decksReady: false, loadError: null, decks: [], cards: [], overview: [], deckImages: [] };
+let state = emptyState;
 const listeners = new Set<() => void>();
 let activeLoad: AbortController | undefined;
 let loadGeneration = 0;
 let cacheVersion = 0;
 let accountId: string | null = null;
+const subscribers = new Map<symbol, { owner: string; scope: Scope }>();
+
+function cardOverview({ id, deck_id, area, difficulty, next_due, mastery, created_at }: Flashcard): FlashcardOverview {
+  return { id, deck_id, area, difficulty, next_due, mastery, created_at };
+}
 
 function set(p: Partial<State>, trackMutation = true) {
   if (trackMutation && (p.cards || p.decks || p.deckImages)) cacheVersion++;
+  if (trackMutation && p.cards && state.scope === "overview") {
+    const previous = new Map(state.cards.map(card => [card.id, card]));
+    const overview = new Map(state.overview.map(card => [card.id, card]));
+    for (const card of p.cards) {
+      if (previous.get(card.id) !== card) overview.set(card.id, cardOverview(card));
+      previous.delete(card.id);
+    }
+    for (const deleted of previous.keys()) overview.delete(deleted);
+    p.overview = [...overview.values()];
+  }
   state = { ...state, ...p };
   listeners.forEach((l) => l());
 }
 
-// Keep encoded media out of collection, dashboard and search queries.
-const CARD_FIELDS = "id,deck_id,front,back,area,subject,tags,difficulty,origin,image_side,image_annotation,image_id,image_position,next_due,interval_days,ease,reps,mastery,last_rating,created_at";
+// Encoded media is read only for a visible card or an explicit export/download.
+export const CARD_FIELDS = "id,deck_id,front,back,area,subject,tags,difficulty,origin,image_side,image_annotation,image_id,image_position,next_due,interval_days,ease,reps,mastery,last_rating,created_at";
+export const OVERVIEW_FIELDS = "id,deck_id,area,difficulty,next_due,mastery,created_at";
+const DECK_LIST_FIELDS = "id,name,description,is_public,area,subject,created_at";
 
-function readCards(column: "user_id" | "deck_id", value: string, signal?: AbortSignal) {
+function readCards(owner: string, scope: Exclude<Scope, "decks" | "overview">, signal?: AbortSignal) {
+  const due = new Date().toISOString();
   return readFlashcardPages<Flashcard>(async (offset, size) => {
     signal?.throwIfAborted();
-    const query = supabase.from("flashcards").select(CARD_FIELDS).eq(column, value)
+    let query = supabase.from("flashcards").select(CARD_FIELDS).eq("user_id", owner)
       .order("created_at").order("id").range(offset, offset + size - 1);
+    if (scope.startsWith("deck:")) query = query.eq("deck_id", scope.slice(5));
+    else if (scope === "scheduled") query = query.lte("next_due", due);
+    else query = query.or(`next_due.is.null,next_due.lte.${due}`);
     const result = await (signal ? query.abortSignal(signal) : query);
     return { ...result, data: result.data as Flashcard[] | null };
-  }, 500);
+  }, 100);
 }
 
-async function readCardPhoto(id: string) {
-  const { data, error } = await supabase.from("flashcards").select("image").eq("id", id).single();
+function readOverview(owner: string, signal: AbortSignal) {
+  return readFlashcardPages<FlashcardOverview>((offset, size) => {
+    signal.throwIfAborted();
+    return supabase.from("flashcards").select(OVERVIEW_FIELDS).eq("user_id", owner)
+      .order("id").range(offset, offset + size - 1).abortSignal(signal).returns<FlashcardOverview[]>();
+  }, 1000);
+}
+
+function readDeckList(owner: string, signal: AbortSignal) {
+  return supabase.from("flashcard_decks").select(DECK_LIST_FIELDS).eq("user_id", owner)
+    .order("created_at", { ascending: false }).abortSignal(signal);
+}
+
+export function useFlashcardDeckOptions(owner: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["flashcard-deck-options", owner],
+    enabled: !!owner && enabled,
+    queryFn: async ({ signal }) => {
+      const result = await bounded(signal, 9_000, request => readDeckList(owner!, request));
+      if (result.error) throw result.error;
+      return result.data as Deck[];
+    },
+    staleTime: 30_000,
+  });
+}
+
+async function readCardPhoto(id: string, signal?: AbortSignal) {
+  const query = supabase.from("flashcards").select("image").eq("id", id);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query).single();
   if (error || !data) throw new Error("Não foi possível carregar a imagem do cartão.");
   return data.image;
 }
 
-export function useFlashcardPhoto(card: Flashcard | undefined, enabled: boolean, owner?: string) {
-  const query = useQuery({
-    queryKey: ["flashcard-photo", owner, card?.id],
-    enabled: !!owner && !!card && enabled && card.image === undefined && !card.image_annotation,
-    queryFn: () => readCardPhoto(card!.id),
+function photoQuery(id: string | undefined, owner: string | undefined) {
+  return {
+    queryKey: ["flashcard-photo", owner, id],
+    queryFn: ({ signal }: { signal: AbortSignal }) => readCardPhoto(id!, signal),
     staleTime: 60_000,
     gcTime: 120_000,
     retry: 1,
+  };
+}
+
+export function useFlashcardPhoto(card: Flashcard | undefined, enabled: boolean, owner?: string) {
+  const query = useQuery({
+    ...photoQuery(card?.id, owner),
+    enabled: !!owner && !!card && enabled && card.image === undefined && !card.image_annotation,
   });
   return { ...query, image: card?.image !== undefined ? card.image : query.data,
     loadingPhoto: query.fetchStatus === "fetching" && query.data === undefined && card?.image === undefined,
     photoError: card?.image === undefined && query.isError };
+}
+
+export function usePrefetchCardPhoto(card: Flashcard | undefined, enabled: boolean, owner?: string) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!enabled || !owner || !card || card.image !== undefined || card.image_annotation) return;
+    const query = photoQuery(card.id, owner);
+    void client.prefetchQuery(query);
+    return () => {
+      const cached = client.getQueryCache().find({ queryKey: query.queryKey, exact: true });
+      if (!cached?.getObserversCount()) void client.cancelQueries({ queryKey: query.queryKey, exact: true });
+    };
+  }, [card, client, enabled, owner]);
+}
+
+export function useSubjectFlashcards(owner: string | undefined, subject: string | undefined) {
+  return useQuery({
+    queryKey: ["flashcard-subject", owner, subject],
+    enabled: !!owner && !!subject,
+    queryFn: ({ signal }) => bounded(signal, 15_000, request => {
+      const filter = subject!.replace(/[\\%_*]/g, "\\$&");
+      return readFlashcardPages<{ id: string; subject: string; front: string; back: string }>((offset, size) => {
+        request.throwIfAborted();
+        return supabase.from("flashcards").select("id,subject,front,back").eq("user_id", owner!)
+          .ilike("subject", filter).order("created_at").order("id").range(offset, offset + size - 1).abortSignal(request);
+      }, 100);
+    }),
+    staleTime: 30_000,
+  });
 }
 
 /** Only explicit downloads/exports need all the images from one deck. */
@@ -121,17 +207,19 @@ async function bounded<T>(parent: AbortSignal, ms: number, run: (signal: AbortSi
   }
 }
 
-async function load(owner: string): Promise<void> {
+async function load(owner: string, scope: Scope): Promise<void> {
   activeLoad?.abort();
   const request = new AbortController();
   activeLoad = request;
   const generation = ++loadGeneration;
   const version = cacheVersion;
-  const current = () => generation === loadGeneration && owner === accountId;
-  const deckRequest = bounded(request.signal, 9_000, (signal) =>
-    supabase.from("flashcard_decks").select("*").eq("user_id", owner)
-      .order("created_at", { ascending: false }).abortSignal(signal)
-  ).then((result) => {
+  const current = () => generation === loadGeneration && owner === accountId && scope === state.scope;
+  const deckId = scope.startsWith("deck:") ? scope.slice(5) : null;
+  const detailed = scope !== "overview" && scope !== "decks";
+  const deckRequest = bounded(request.signal, 9_000, (signal) => {
+    if (deckId) return supabase.from("flashcard_decks").select("*").eq("user_id", owner).eq("id", deckId).abortSignal(signal);
+    return readDeckList(owner, signal);
+  }).then((result) => {
     if (result.error) throw result.error;
     const decks = (result.data ?? []) as Deck[];
     if (current()) set({ decksReady: true, ...(version === cacheVersion ? { decks } : {}), loadError: null }, false);
@@ -142,57 +230,72 @@ async function load(owner: string): Promise<void> {
   });
 
   // Do not compete with the first deck-list request for the connection.
-  const afterDecks = deckRequest.catch(() => undefined);
-  const [decks, cards, images] = await Promise.allSettled([
+  const afterDecks = scope === "overview" ? deckRequest.catch(() => undefined) : Promise.resolve();
+  const [decks, cards, images, overview] = await Promise.allSettled([
     deckRequest,
-    afterDecks.then(() => bounded(request.signal, 22_000, (signal) => readCards("user_id", owner, signal))),
-    afterDecks.then(() => bounded(request.signal, 10_000, (signal) =>
-      supabase.from("flashcard_deck_images").select("id,deck_id,position").abortSignal(signal))),
+    detailed ? bounded(request.signal, 22_000, (signal) => readCards(owner, scope, signal)) : Promise.resolve([]),
+    detailed ? bounded(request.signal, 10_000, (signal) => {
+      const query = supabase.from("flashcard_deck_images").select("id,deck_id,position");
+      return (deckId ? query.eq("deck_id", deckId) : query).abortSignal(signal);
+    }) : Promise.resolve(null),
+    scope === "overview" ? afterDecks.then(() => bounded(request.signal, 22_000, (signal) => readOverview(owner, signal))) : Promise.resolve([]),
   ]);
   if (!current()) return;
-  if (version !== cacheVersion) return load(owner);
+  if (version !== cacheVersion) return load(owner, scope);
 
   const nextDecks = decks.status === "fulfilled" ? decks.value : null;
   const nextCards = cards.status === "fulfilled" ? cards.value : null;
-  const nextImages = images.status === "fulfilled" && (!images.value.error || images.value.error.code === "PGRST205")
-    ? images.value.data ?? [] : null;
-  const loadError = !nextDecks ? "decks" : !nextCards ? "cards" : !nextImages ? "images" : null;
+  const nextOverview = overview.status === "fulfilled" ? overview.value : null;
+  const nextImages = images.status === "fulfilled" && (!images.value?.error || images.value.error.code === "PGRST205")
+    ? images.value?.data ?? [] : null;
+  const loadError = !nextDecks ? "decks" : !nextCards || !nextOverview ? "cards" : !nextImages ? "images" : null;
   set({
     ready: true, decksReady: true, loadError,
     ...(nextDecks ? { decks: nextDecks } : {}),
     ...(nextCards ? { cards: nextCards } : {}),
+    ...(nextOverview ? { overview: nextOverview } : {}),
     ...(nextImages ? { deckImages: nextImages } : {}),
   }, false);
   if (activeLoad === request) activeLoad = undefined;
 }
 
 export async function refreshFlashcards() {
-  if (accountId) await load(accountId);
+  if (accountId && state.scope) await load(accountId, state.scope);
 }
 
-function useAccountCollection() {
+function selectScope(owner: string | null) {
+  const scopes = [...subscribers.values()].filter(item => item.owner === owner).map(item => item.scope);
+  const scope = scopes.reverse().find(item => item !== "decks" && item !== "overview") ??
+    (scopes.includes("overview") ? "overview" : scopes.at(-1)) ?? null;
+  if (owner === accountId && state.scope === scope) return;
+  loadGeneration++;
+  activeLoad?.abort();
+  activeLoad = undefined;
+  accountId = owner;
+  set({ ...emptyState, owner, scope, ready: !owner, decksReady: !owner }, false);
+  if (owner && scope) void load(owner, scope);
+}
+
+function useAccountCollection(scope: Scope) {
   const { ready, session } = useSession();
   const owner = session?.user.id ?? null;
   useEffect(() => {
     if (!ready) return;
-    if (owner === accountId) {
-      if (!owner && !state.ready) set({ ready: true, decksReady: true }, false);
-      return;
-    }
-    loadGeneration++;
-    activeLoad?.abort();
-    activeLoad = undefined;
-    accountId = owner;
-    set({ owner, ready: !owner, decksReady: !owner, loadError: null, decks: [], cards: [], deckImages: [] });
-    if (owner) void load(owner);
-  }, [owner, ready]);
+    const token = Symbol();
+    if (owner) subscribers.set(token, { owner, scope });
+    selectScope(owner);
+    return () => {
+      subscribers.delete(token);
+      queueMicrotask(() => { if (accountId === owner) selectScope(owner); });
+    };
+  }, [owner, ready, scope]);
   return owner;
 }
 
 async function cacheNewDeck(id: string, owner: string | null, preserveCards = false) {
   const [{ data: deck, error: deckError }, cards, { data: images, error: imageError }] = await Promise.all([
     supabase.from("flashcard_decks").select("*").eq("id", id).single(),
-    readCards("deck_id", id),
+    owner ? readCards(owner, `deck:${id}`) : Promise.resolve([]),
     supabase.from("flashcard_deck_images").select("id,deck_id,position").eq("deck_id", id),
   ]);
   if (deckError || (imageError && imageError.code !== "PGRST205") || !deck) {
@@ -219,11 +322,22 @@ export function flashcardImagePosition(card: Flashcard, positions: ReadonlyMap<s
   return card.image_id ? positions.get(card.image_id) ?? 0 : card.image_annotation ? 1 : 0;
 }
 
-export async function getFlashcardImage(deckId: string, imageId: string) {
-  const { data, error } = await supabase.from("flashcard_deck_images").select("image_source")
-    .eq("deck_id", deckId).eq("id", imageId).single();
+export async function getFlashcardImage(deckId: string, imageId: string | null, signal?: AbortSignal) {
+  const query = imageId
+    ? supabase.from("flashcard_deck_images").select("image_source").eq("deck_id", deckId).eq("id", imageId)
+    : supabase.from("flashcard_decks").select("image_source").eq("id", deckId);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query).single();
   if (error || !data) throw new Error("Não foi possível carregar a imagem.");
   return data.image_source;
+}
+
+export function readImageGroup(owner: string, deckId: string, imageId: string | null, signal: AbortSignal) {
+  return bounded(signal, 15_000, request => readFlashcardPages<Flashcard>((offset, size) => {
+    request.throwIfAborted();
+    const query = supabase.from("flashcards").select(CARD_FIELDS).eq("user_id", owner).eq("deck_id", deckId)
+      .not("image_annotation", "is", null).order("created_at").order("id").range(offset, offset + size - 1);
+    return (imageId ? query.eq("image_id", imageId) : query.is("image_id", null)).abortSignal(request).returns<Flashcard[]>();
+  }, 100));
 }
 
 async function verifyImage({ source, cards }: ImageDraft) {
@@ -250,7 +364,7 @@ async function persistReview(id: string, values: { interval_days: number; ease: 
   console.warn("[flashcards] revisão não salva após várias tentativas", id);
 }
 
-export function useFlashcards() {
+export function useFlashcards(scope: Scope = "decks") {
   const [s, setS] = useState<State>(state);
   useEffect(() => {
     const sync = () => setS(state);
@@ -258,29 +372,34 @@ export function useFlashcards() {
     sync();
     return () => void listeners.delete(sync);
   }, []);
-  const owner = useAccountCollection();
-  const visible = owner === s.owner ? s : { owner, ready: false, decksReady: false, loadError: null, decks: [], cards: [], deckImages: [] };
+  const owner = useAccountCollection(scope);
+  const visible = owner === s.owner && (scope === "decks" || scope === s.scope) ? s : emptyState;
 
   const createDeck = useCallback(async (d: { name: string; description?: string; area?: string; subject?: string }) => {
+    const owner = accountId;
     const { data, error } = await supabase
       .from("flashcard_decks")
       .insert({ name: d.name.trim(), description: d.description?.trim() || null, area: d.area?.trim() || "Geral", subject: d.subject?.trim() || "Geral" })
       .select()
       .single();
     if (error || !data) throw new Error("Não foi possível criar o baralho.");
-    set({ decks: [data as Deck, ...state.decks] });
+    if (owner === accountId) set({ decks: [data as Deck, ...state.decks] });
     return data as Deck;
   }, []);
 
   const updateDeck = useCallback(async (id: string, values: Partial<Pick<Deck, "name" | "description" | "area" | "subject" | "is_public">>) => {
+    const owner = accountId;
     const { error } = await supabase.from("flashcard_decks").update(values).eq("id", id);
     if (error) throw new Error("Não foi possível salvar o baralho.");
+    if (owner !== accountId) return;
     set({ decks: state.decks.map((d) => (d.id === id ? { ...d, ...values } : d)) });
   }, []);
 
   const deleteDeck = useCallback(async (id: string) => {
+    const owner = accountId;
     const { error } = await supabase.from("flashcard_decks").delete().eq("id", id);
     if (error) throw new Error("Não foi possível excluir o baralho.");
+    if (owner !== accountId) return;
     set({
       decks: state.decks.filter((d) => d.id !== id), cards: state.cards.filter((c) => c.deck_id !== id),
       deckImages: state.deckImages.filter((image) => image.deck_id !== id),
@@ -356,14 +475,18 @@ export function useFlashcards() {
   }, []);
 
   const updateCard = useCallback(async (id: string, values: Partial<Pick<Flashcard, "front" | "back" | "area" | "subject" | "tags" | "difficulty" | "image" | "image_side" | "image_annotation">>) => {
+    const owner = accountId;
     const { error } = await supabase.from("flashcards").update(values).eq("id", id);
     if (error) throw new Error("Não foi possível salvar o cartão.");
+    if (owner !== accountId) return;
     set({ cards: state.cards.map((c) => (c.id === id ? { ...c, ...values } : c)) });
   }, []);
 
   const deleteCard = useCallback(async (id: string) => {
+    const owner = accountId;
     const { error } = await supabase.from("flashcards").delete().eq("id", id);
     if (error) throw new Error("Não foi possível excluir o cartão.");
+    if (owner !== accountId) return;
     set({ cards: state.cards.filter((c) => c.id !== id) });
   }, []);
 
