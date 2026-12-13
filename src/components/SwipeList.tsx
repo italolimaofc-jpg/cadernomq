@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -27,6 +27,7 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
   const [n, setN] = useState(0);
   const previousPage = useRef(page);
   const pendingAdvance = useRef<number | null>(null);
+  const edgeTouch = useRef<{ x: number; y: number } | null>(null);
   const [active, setActive] = useState(false);
   useEffect(() => {
     if (!mobile) return;
@@ -107,9 +108,25 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
     top();
   };
   const atEnd = i >= n - 1, atStart = i <= 0;
+  const startTouch = (event: TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    edgeTouch.current = mobile && atEnd && onLoadMore && event.touches.length === 1 && touch
+      ? { x: touch.clientX, y: touch.clientY }
+      : null;
+  };
+  const endTouch = (event: TouchEvent<HTMLDivElement>) => {
+    const start = edgeTouch.current;
+    edgeTouch.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch || !atEnd) return;
+    const distance = start.x - touch.clientX;
+    if (distance > 48 && distance > 1.5 * Math.abs(touch.clientY - start.y)) go(1);
+  };
   return (
     <>
-      <div ref={ref} className={`swipe-list ${mobile && n > 0 ? "has-pager" : ""} ${className ?? ""}`}>{children}</div>
+      <div ref={ref} onTouchStart={onLoadMore ? startTouch : undefined}
+        onTouchEnd={onLoadMore ? endTouch : undefined} onTouchCancel={() => { edgeTouch.current = null; }}
+        className={`swipe-list ${mobile && n > 0 ? "has-pager" : ""} ${className ?? ""}`}>{children}</div>
       {mobile && active && n > 0 && createPortal(
         <nav className="pager-bar" aria-label="Navegar entre questões">
           <Button variant="ghost" size="icon" title="Questão anterior" aria-label={atStart && hasPrev ? "Página anterior" : "Questão anterior"} disabled={atStart && !hasPrev} onClick={() => go(-1)}><ChevronLeft /></Button>

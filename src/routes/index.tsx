@@ -474,11 +474,19 @@ function Index() {
             {!list.length && (
               <p className="status-panel">Nenhuma questão encontrada com estes filtros.</p>
             )}
-            {shownGroups.map(({ name, all: qs, shown }) => {
+            {shownGroups.map(({ name, all: qs, shown }, groupIndex) => {
+              const groupId = `private-bank-group-${groupIndex}`;
+              const atBatchEnd = groupIndex === shownGroups.length - 1 && shownTotal < groupedTotal;
+              const advanceBatch = atBatchEnd ? () => {
+                showMore();
+                if (shown.length === qs.length) requestAnimationFrame(() => {
+                  document.getElementById(`private-bank-group-${groupIndex + 1}`)?.scrollIntoView({ block: "start" });
+                });
+              } : undefined;
               const questionList = (
                 <SwipeList
                   className="space-y-5"
-                  onLoadMore={shown.length < qs.length ? showMore : undefined}
+                  onLoadMore={advanceBatch}
                   grandTotal={qs.length}
                   resetKey={`${filtersKey}-${sort}-${shuffleRound}-${groupBy}`}
                 >
@@ -504,9 +512,9 @@ function Index() {
                 </SwipeList>
               );
               return groupBy === "nenhum" ? (
-                <div key={name}>{questionList}</div>
+                <div key={name} id={groupId}>{questionList}</div>
               ) : (
-                <div key={name} className="relative">
+                <div key={name} id={groupId} className="relative scroll-mt-24">
                   <label className="absolute start-0 top-0 grid size-11 cursor-pointer place-items-center">
                     <GroupCheck
                       ids={qs.map((q) => q.id)}
