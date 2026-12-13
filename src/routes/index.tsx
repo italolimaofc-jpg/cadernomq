@@ -32,6 +32,9 @@ import { FacetPicker } from "@/components/FacetPicker";
 import { ArrowUpRight, ChevronDown, Plus, Shuffle, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { orderByIds, shuffle } from "@/lib/shuffle";
+import { visibleQuestionGroups } from "@/lib/private-bank-window";
+
+const QUESTIONS_PER_BATCH = 25;
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -92,10 +95,23 @@ function Index() {
     list.forEach((q) => {
       const keys =
         groupBy === "pdf" ? [q.source] : groupBy === "etiqueta" ? (tags[q.id]?.length ? tags[q.id] ?? [] : ["Sem etiqueta"]) : groupBy === "area" ? [q.area] : [q.subject];
-      keys.forEach((k) => m.set(k, [...(m.get(k) ?? []), q]));
+      for (const k of keys) {
+        const group = m.get(k);
+        if (group) group.push(q);
+        else m.set(k, [q]);
+      }
     });
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [list, groupBy, tags]);
+  const viewKey = JSON.stringify([filtersKey, sort, shuffleRound, groupBy]);
+  const [visibleWindow, setVisibleWindow] = useState({ key: viewKey, limit: QUESTIONS_PER_BATCH });
+  const visibleLimit = visibleWindow.key === viewKey ? visibleWindow.limit : QUESTIONS_PER_BATCH;
+  const { groups: shownGroups, total: groupedTotal, visible: shownTotal } = useMemo(
+    () => visibleQuestionGroups(groups, visibleLimit), [groups, visibleLimit],
+  );
+  const showMore = () => {
+    if (shownTotal < groupedTotal) setVisibleWindow({ key: viewKey, limit: visibleLimit + QUESTIONS_PER_BATCH });
+  };
   const answered = questions.filter((q) => attempts[q.id]).length;
   const right = questions.filter((q) => attempts[q.id]?.correct).length;
 
@@ -458,13 +474,15 @@ function Index() {
             {!list.length && (
               <p className="status-panel">Nenhuma questão encontrada com estes filtros.</p>
             )}
-            {groups.map(([name, qs]) => {
+            {shownGroups.map(({ name, all: qs, shown }) => {
               const questionList = (
                 <SwipeList
                   className="space-y-5"
+                  onLoadMore={shown.length < qs.length ? showMore : undefined}
+                  grandTotal={qs.length}
                   resetKey={`${filtersKey}-${sort}-${shuffleRound}-${groupBy}`}
                 >
-                  {qs.map((q, i) => (
+                  {shown.map((q, i) => (
                     <QuestionCard
                       key={q.id}
                       q={q}
@@ -517,6 +535,14 @@ function Index() {
                 </div>
               );
             })}
+            {groupedTotal > QUESTIONS_PER_BATCH && <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" variant="outline" aria-disabled={shownTotal >= groupedTotal} onClick={showMore}>
+                {shownTotal < groupedTotal ? "Mostrar mais questões" : "Todas as questões visíveis"}
+              </Button>
+              <span className="text-sm text-muted-foreground" role="status">
+                Mostrando {shownTotal} de {groupedTotal} {groupBy === "etiqueta" ? "itens nos grupos" : "questões"}
+              </span>
+            </div>}
           </div>
         </>
       ) : (
