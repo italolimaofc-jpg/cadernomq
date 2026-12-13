@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.CadernoBeta" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1A181C</item>
+        <item name="android:colorAccent">#EF343B</item>
+        <item name="android:windowSplashScreenBackground">#221C22</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/caderno_splash_site</item>
+    </style>
+</resources>

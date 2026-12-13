@@ -4,13 +4,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,18 +20,27 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,247 +53,271 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
-private fun BrandBar() {
+internal fun BrandBar() {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(painterResource(R.drawable.brand_book), null, Modifier.size(31.dp))
-        Spacer(Modifier.width(9.dp))
-        Title("Caderno", 25)
-        Spacer(Modifier.width(9.dp))
+        Image(painterResource(R.drawable.brand_wordmark), "Caderno",
+            Modifier.width(172.dp).height(36.dp))
+        Spacer(Modifier.width(10.dp))
         Caption("BETA", Accent)
     }
     HorizontalDivider(color = Edge)
 }
 
 @Composable
-internal fun StudyNavigation(screen: Screen, onSelect: (Screen) -> Unit) {
-    Surface(color = Color(0xFF211E23)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            HorizontalDivider(color = Edge)
-            Row(
-                Modifier.widthIn(max = 570.dp).fillMaxWidth().navigationBarsPadding().selectableGroup()
-                    .padding(horizontal = 22.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                NavItem("Painel", Glyph.Home, screen == Screen.Dashboard, Modifier.weight(1f)) {
-                    onSelect(Screen.Dashboard)
-                }
-                NavItem("Baralhos", Glyph.Library, screen == Screen.Decks, Modifier.weight(1f)) {
-                    onSelect(Screen.Decks)
-                }
-            }
+internal fun ScreenTitle(title: String, onBack: () -> Unit, action: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ActionIcon(Glyph.Back, "Voltar", onBack)
+        Title(title, 23, Modifier.weight(1f).semantics { heading() })
+        action()
+    }
+    HorizontalDivider(color = Edge)
+}
+
+@Composable
+internal fun ScreenFrame(
+    title: String, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        if (onBack == null) BrandBar() else ScreenTitle(title, onBack)
+        Column(
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (onBack == null) Title(title, 38, Modifier.semantics { heading() })
+            content()
         }
     }
 }
 
 @Composable
-private fun NavItem(label: String, glyph: Glyph, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val itemColor = if (selected) Accent else Muted
-    Column(
-        modifier.heightIn(min = 51.dp).clip(RoundedCornerShape(12.dp))
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier.width(50.dp).height(26.dp).clip(RoundedCornerShape(8.dp))
-                .background(if (selected) Color(0xFF3A242C) else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            LineIcon(glyph, itemColor, Modifier.size(18.dp))
+internal fun StudyNavigation(page: Page, onSelect: (Page) -> Unit) {
+    Surface(color = Color(0xFF211E23)) {
+        Column {
+            HorizontalDivider(color = Edge)
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup().padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(Page.Dashboard to Glyph.Home, Page.Flashcards to Glyph.Stack, Page.Explore to Glyph.Library)
+                    .forEach { (item, icon) ->
+                        val current = item == page
+                        val color = if (current) Accent else Muted
+                        Column(
+                            Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(9.dp))
+                                .selectable(current, role = Role.Tab, onClick = { onSelect(item) })
+                                .padding(3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Box(
+                                Modifier.width(48.dp).height(27.dp).clip(RoundedCornerShape(8.dp))
+                                    .background(if (current) Color(0xFF3A242C) else Color.Transparent),
+                                contentAlignment = Alignment.Center,
+                            ) { LineIcon(icon, color, Modifier.size(18.dp)) }
+                            Text(item.title, color = color, style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (current) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+            }
         }
-        Text(label, color = itemColor, style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }
+
+private val studyLinks = listOf(
+    Page.Questions to "Escolher um assunto e resolver questões",
+    Page.Flashcards to "Baralhos de texto, imagens e setas",
+    Page.Area to "Resumos, flashcards e questões por assunto",
+    Page.Notebooks to "Organizar e resolver questões salvas",
+    Page.Errors to "Refazer questões e acompanhar tentativas",
+    Page.Community to "Explorar e importar materiais de demonstração",
+    Page.Exams to "Praticar com simulados de demonstração",
+)
 
 @Composable
 internal fun Dashboard(
-    decks: List<Deck>,
-    progress: StudyProgress,
-    saving: Boolean,
-    saveError: Boolean,
-    onOpen: (Deck) -> Unit,
-    onDecks: () -> Unit,
+    state: AccountProgress, decks: List<Deck>, go: (Destination) -> Unit, onTask: (String) -> Unit,
 ) {
-    val resume = progress.resumeDeck(decks)
-    val remaining = decks.sumOf(progress::remaining)
-    val reviewed = decks.sumOf { it.cards.size } - remaining
-    Column {
-        BrandBar()
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+    val last = state.last ?: Destination(Page.Review, state.study.resumeDeck(decks).id)
+    val title = when (last.page) {
+        Page.Review -> decks.find { it.id == last.id }?.title ?: "Flashcards"
+        Page.Solve -> state.runs[last.id]?.title ?: "Questões"
+        Page.Notebook -> state.notebooks.find { it.id == last.id }?.title ?: "Cadernos"
+        else -> last.page.title
+    }
+    val deck = decks.firstOrNull { last.page == Page.Review && it.id == last.id }
+    val run = state.runs[last.id].takeIf { last.page == Page.Solve }
+    val total = deck?.itemIds?.size ?: run?.questions?.size
+    val reviewed = deck?.let { it.itemIds.size - state.study.remaining(it) }
+        ?: run?.work?.values?.count { it.submitted != null }
+    ScreenFrame("Estudo em foco.") {
+        Caption("DADOS DE DEMONSTRAÇÃO")
+        Surface(
+            shape = RoundedCornerShape(17.dp), color = Color(0xFF30232C),
+            border = BorderStroke(1.dp, Color(0xFF633945)),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Title("Estudo em foco.", 39, Modifier.semantics { heading() })
-                Text("Sua rotina de revisão, um cartão por vez.", color = Muted,
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-            ResumeCard(resume, progress, saving, onOpen, onDecks)
-            if (saveError) SaveError()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat("Cartões a revisar", remaining, Glyph.Stack, Modifier.weight(1f))
-                Stat("Avaliados", reviewed, Glyph.Check, Modifier.weight(1f))
-            }
-            Column {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    Title("Cadernos de demonstração", 23, Modifier.weight(1f).semantics { heading() })
-                    TextButton(onClick = onDecks) {
-                        Text("Ver todos", color = Accent, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(5.dp))
-                        LineIcon(Glyph.Arrow, Accent, Modifier.size(12.dp))
+            Box(Modifier.fillMaxWidth()) {
+                Canvas(Modifier.matchParentSize()) {
+                    repeat(5) { ring ->
+                        drawCircle(Color(0xFF753D4A).copy(alpha = 0.42f),
+                            radius = (34 + ring * 15).dp.toPx(),
+                            center = Offset(size.width, size.height * .18f), style = Stroke(1.dp.toPx()))
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    decks.take(2).forEach { deck ->
-                        CoverTile(deck, progress.remaining(deck), saving, Modifier.weight(1f)) { onOpen(deck) }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Caption(if (state.last == null) "COMECE A REVISAR" else "ÚLTIMA ATIVIDADE", Accent)
+                    Title(title, 28)
+                    if (total != null && reviewed != null) {
+                        Text("$reviewed de $total concluídos", color = Muted)
+                        StudyMeter(reviewed.toFloat() / total.coerceAtLeast(1), Modifier.fillMaxWidth().height(4.dp))
                     }
+                    PrimaryAction("Continuar estudando", { go(last) }, glyph = Glyph.Arrow)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ResumeCard(
-    deck: Deck,
-    progress: StudyProgress,
-    saving: Boolean,
-    onOpen: (Deck) -> Unit,
-    onDecks: () -> Unit,
-) {
-    val completed = deck.cards.size - progress.remaining(deck)
-    val finished = completed == deck.cards.size
-    Surface(
-        shape = RoundedCornerShape(17.dp),
-        color = Color(0xFF30232C),
-        border = BorderStroke(1.dp, Color(0xFF633945)),
-    ) {
-        Box(Modifier.fillMaxWidth()) {
-            Canvas(Modifier.matchParentSize()) {
-                val center = Offset(size.width * 1.01f, size.height * 0.20f)
-                repeat(5) { ring ->
-                    drawCircle(Color(0xFF753D4A).copy(alpha = 0.42f),
-                        radius = (36 + ring * 15).dp.toPx(), center = center, style = Stroke(1.dp.toPx()))
+        val totalDeck = decks.sumOf { it.itemIds.size }
+        val reviewedDeck = totalDeck - decks.sumOf(state.study::remaining)
+        PanelCard {
+            Title("Seu progresso", 22)
+            Text("$reviewedDeck de $totalDeck flashcards avaliados", color = Muted)
+            Text("${state.attempts.size} de ${questions.size} questões respondidas", color = Muted)
+            Text("${state.attempts.count { it.value.lastOrNull()?.needsReview(state.goal) == true }} questões na revisão de erros", color = Muted)
+        }
+        examTasks.forEach { exam ->
+            PanelCard {
+                Title("Checklist de provas", 23)
+                Text(exam.title, color = Muted)
+                val checked = exam.tasks.count { it.first in state.checks }
+                Text("$checked de ${exam.tasks.size} concluídos", color = Accent,
+                    style = MaterialTheme.typography.labelMedium)
+                exam.tasks.forEach { (id, label) ->
+                    CheckLine(label, id in state.checks) { onTask(id) }
                 }
             }
-            Column(Modifier.padding(16.dp)) {
-                Caption(if (finished) "REVISÃO CONCLUÍDA" else "SESSÃO DE REVISÃO", Accent)
-                Spacer(Modifier.height(5.dp))
-                Title(if (finished) "Tudo em dia" else deck.title, 28)
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    if (finished) "Você avaliou todos os cartões demonstrativos."
-                    else "Cartão ${completed + 1} de ${deck.cards.size}",
-                    color = Muted,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.height(11.dp))
-                StudyMeter(completed.toFloat() / deck.cards.size, Modifier.fillMaxWidth().height(4.dp))
-                Spacer(Modifier.height(13.dp))
-                PrimaryAction(
-                    label = if (finished) "Ver baralhos" else "Continuar estudando",
-                    onClick = { if (finished) onDecks() else onOpen(deck) },
-                    enabled = !saving,
-                    glyph = Glyph.Arrow,
-                )
-            }
+        }
+        Title("Atalhos de estudo", 23)
+        studyLinks.forEach { (page, detail) -> LinkCard(page.title, detail) { go(Destination(page)) } }
+    }
+}
+
+@Composable
+internal fun Explore(accountId: String, online: Boolean, go: (Destination) -> Unit, onAccount: (String) -> Unit) {
+    ScreenFrame("Explorar") {
+        Caption("DADOS DE DEMONSTRAÇÃO")
+        MenuPicker("Conta da demonstração", demoAccountName(accountId), listOf(DEMO_A, DEMO_B), ::demoAccountName, onAccount)
+        if (!online) Text("Sem internet. A revisão está disponível para flashcards baixados.", color = Accent)
+        studyLinks.forEach { (page, detail) -> LinkCard(page.title, detail) { go(Destination(page)) } }
+    }
+}
+
+@Composable
+internal fun OfflinePage(page: Page, onBack: (() -> Unit)?, onDecks: () -> Unit) {
+    val message = when (page) {
+        Page.Dashboard -> "Conecte-se para consultar o progresso, a última atividade e o checklist."
+        Page.Questions, Page.Solve -> "Conecte-se para abrir o banco e enviar respostas."
+        Page.Notebooks, Page.Notebook -> "Conecte-se para abrir seus cadernos ou salvar questões."
+        Page.Area -> "Conecte-se para consultar os materiais por assunto."
+        Page.Summary -> "Conecte-se para ler este resumo."
+        Page.Errors -> "Conecte-se para consultar seus erros e refazer questões."
+        Page.Community, Page.Publication -> "Conecte-se para explorar, importar ou publicar materiais."
+        Page.Exams -> "Conecte-se para abrir ou continuar um simulado."
+        else -> "Este baralho precisa ser baixado enquanto houver conexão para abrir offline."
+    }
+    ScreenFrame(page.title, onBack) {
+        PanelCard {
+            Caption("SEM INTERNET", Accent)
+            Spacer(Modifier.height(8.dp))
+            Text(message, color = Ink)
+            Spacer(Modifier.height(10.dp))
+            TextButton(onClick = onDecks) { Text("Ver flashcards baixados", color = Accent) }
         }
     }
 }
 
 @Composable
-private fun Stat(label: String, value: Int, glyph: Glyph, modifier: Modifier) {
-    Surface(modifier, color = Panel, shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Edge)) {
-        Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LineIcon(glyph, Accent, Modifier.size(17.dp))
-                Text(value.toString(), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            }
-            Text(label, color = Muted, style = MaterialTheme.typography.labelMedium)
-        }
-    }
+internal fun PendingPage(title: String, error: String?, onBack: () -> Unit) {
+    ScreenFrame(title, onBack) { Text(error ?: title, color = Muted) }
 }
 
 @Composable
-private fun CoverTile(deck: Deck, remaining: Int, saving: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(9.dp)).clickable(enabled = !saving, role = Role.Button, onClick = onClick),
-    ) {
-        CoverArt(deck.cover, Modifier.fillMaxWidth().aspectRatio(1.57f))
-        Spacer(Modifier.height(7.dp))
-        Title(deck.title, 18)
-        Text(remainingLabel(remaining), color = Muted, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-internal fun DeckList(
-    decks: List<Deck>,
-    progress: StudyProgress,
-    saving: Boolean,
-    saveError: Boolean,
-    onOpen: (Deck) -> Unit,
-) {
-    Column {
-        BrandBar()
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Title("Baralhos", 39, Modifier.semantics { heading() })
-                Text("Escolha um tema para revisar.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-            }
-            if (saveError) SaveError()
-            decks.forEach { deck ->
-                DeckRow(deck, progress.remaining(deck), saving) { onOpen(deck) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DeckRow(deck: Deck, remaining: Int, saving: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        enabled = !saving,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(13.dp),
-        color = Panel,
-        border = BorderStroke(1.dp, Edge),
-    ) {
-        Row(
-            Modifier.padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp),
-        ) {
-            CoverArt(deck.cover, Modifier.size(67.dp, 74.dp))
+internal fun LinkCard(title: String, detail: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), color = Panel,
+        shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Edge)) {
+        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Title(deck.title, 21)
-                Text(deck.description, color = Muted, style = MaterialTheme.typography.bodySmall)
-                Text(remainingLabel(remaining), color = Accent, style = MaterialTheme.typography.labelMedium)
+                Title(title, 21)
+                if (detail.isNotBlank()) Text(detail, color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
-            LineIcon(Glyph.Arrow, Muted, Modifier.size(16.dp))
-            Spacer(Modifier.width(1.dp))
+            Spacer(Modifier.width(12.dp))
+            LineIcon(Glyph.Arrow, Accent, Modifier.size(17.dp))
         }
     }
 }
 
-private fun remainingLabel(remaining: Int) = when (remaining) {
-    0 -> "Revisão concluída"
-    1 -> "1 cartão a revisar"
-    else -> "$remaining cartões a revisar"
+@Composable
+internal fun CheckLine(label: String, checked: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(checked, role = Role.Checkbox, onValueChange = { onToggle() })
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Checkbox(checked, onCheckedChange = null)
+        Text(label, color = Ink, modifier = Modifier.weight(1f))
+    }
 }
 
 @Composable
-internal fun SaveError() {
-    Text("Não foi possível salvar. Tente novamente.", color = Accent, style = MaterialTheme.typography.bodyMedium)
+internal fun <T> MenuPicker(label: String, value: String, choices: List<T>, name: (T) -> String, onSelect: (T) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(),
+            enabled = choices.isNotEmpty(), border = BorderStroke(1.dp, Edge)) {
+            Text("$label · $value", Modifier.weight(1f), color = Ink)
+            Spacer(Modifier.width(7.dp))
+            LineIcon(Glyph.Down, Accent, Modifier.size(15.dp))
+        }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            choices.forEach { choice ->
+                DropdownMenuItem(text = { Text(name(choice)) }, onClick = {
+                    expanded = false
+                    onSelect(choice)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TopicPickers(filter: TopicFilter, available: List<TopicFilter> = topics, onChange: (TopicFilter) -> Unit) {
+    val areas = listOf("") + available.map { it.area }.distinct()
+    val subjects = listOf("") + available.filter { filter.area.isBlank() || it.area == filter.area }
+        .map { it.subject }.distinct()
+    MenuPicker("Área", filter.area.ifBlank { "Todas" }, areas, { it.ifBlank { "Todas" } }) {
+        onChange(TopicFilter(it))
+    }
+    MenuPicker("Assunto", filter.subject.ifBlank { "Todos" }, subjects, { it.ifBlank { "Todos" } }) {
+        onChange(filter.copy(subject = it))
+    }
+}
+
+@Composable
+internal fun <T> ChoiceChips(options: List<T>, current: T, name: (T) -> String, select: (T) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { choice ->
+            FilterChip(current == choice, { select(choice) }, { Text(name(choice)) })
+        }
+    }
 }
