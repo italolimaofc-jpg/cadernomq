@@ -1,3 +1,4 @@
+import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
@@ -35,7 +36,7 @@ function DeckPage() {
   const { deckId } = Route.useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { ready, decks, cards, deckImages, updateDeck, deleteDeck, duplicateDeck, createDeck, appendDeckImage, importDeckImages, addCards, updateCard, deleteCard, duplicateCard } = useFlashcards();
+  const { ready, loadError, decks, cards, deckImages, updateDeck, deleteDeck, duplicateDeck, createDeck, appendDeckImage, importDeckImages, addCards, updateCard, deleteCard, duplicateCard } = useFlashcards();
   const offlinePending = useRef(false);
   const [offlineError, setOfflineError] = useState<string | null>(null);
   const [savingOffline, setSavingOffline] = useState(false);
@@ -61,6 +62,10 @@ function DeckPage() {
   const dueN = deckCards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)).length;
 
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
+  if (loadError) return <div className="mx-auto max-w-2xl space-y-4">
+    <Link to="/flashcards" className="study-back-link"><ArrowLeft aria-hidden="true" /> Voltar aos flashcards</Link>
+    <FlashcardLoadStatus scope={loadError} />
+  </div>;
   if (!deck)
     return (
       <div className="space-y-3 py-16 text-center text-muted-foreground">

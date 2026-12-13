@@ -1,3 +1,4 @@
+import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { useServerFn } from "@tanstack/react-start";
 import { useAiSettings } from "@/lib/use-ai-settings";
@@ -36,7 +37,7 @@ function FlashcardsHome() {
   const { session } = useSession();
   const ai = useAiSettings();
   const generateErrors = useServerFn(generateFlashcardsFromErrors);
-  const { ready, decks, cards, createDeck, importDeckImages, addCards } = useFlashcards();
+  const { ready, loadError, decks, cards, createDeck, importDeckImages, addCards } = useFlashcards();
   const store = useStore();
   const pub = usePublicStats();
   const [showImport, setShowImport] = useState(false);
@@ -130,7 +131,9 @@ function FlashcardsHome() {
         <h1 className="study-title">Flashcards</h1>
       </header>
 
-      {due.length > 0 && (
+      {loadError && <FlashcardLoadStatus scope={loadError} />}
+
+      {!loadError && due.length > 0 && (
         <section className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-6" aria-labelledby="revisar-hoje">
           <div className="min-w-0">
             <h2 id="revisar-hoje" className="study-section-title">Revisar hoje</h2>
@@ -154,7 +157,7 @@ function FlashcardsHome() {
         ].map(({ n, l }) => (
           <div key={l} className="flex min-w-0 flex-col">
             <dt className="text-sm text-muted-foreground">{l}</dt>
-            <dd className="font-display text-2xl">{n}</dd>
+            <dd className="font-display text-2xl">{loadError && l !== "Baralhos" ? "—" : loadError === "decks" && !decks.length ? "—" : n}</dd>
           </div>
         ))}
       </dl>
@@ -206,7 +209,7 @@ function FlashcardsHome() {
           </div>
         )}
         {decks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum baralho ainda. Crie o primeiro, gere com IA ou importe um JSON.</p>
+          !loadError && <p className="text-sm text-muted-foreground">Nenhum baralho ainda. Crie o primeiro, gere com IA ou importe um JSON.</p>
         ) : shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhum baralho encontrado.</p>
         ) : (
@@ -224,14 +227,14 @@ function FlashcardsHome() {
                   >
                     <div className="min-w-0">
                       <p className="font-display text-xl font-semibold">{d.name}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">{d.area} · {d.subject} · {dc.length} {dc.length === 1 ? "cartão" : "cartões"}{dueN ? ` · ${dueN} para revisar` : ""}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{d.area} · {d.subject} · {loadError ? "cartões a confirmar" : `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}${dueN ? ` · ${dueN} para revisar` : ""}`}</p>
                     </div>
-                    <div className="col-start-1 row-start-2 w-full max-w-32 sm:col-start-auto sm:row-start-auto">
+                    {!loadError && <div className="col-start-1 row-start-2 w-full max-w-32 sm:col-start-auto sm:row-start-auto">
                       <div className="progress-track"><div className="progress-fill" style={{ width: dc.length ? `${(done / dc.length) * 100}%` : 0 }} /></div>
                       <p className="mt-1 text-xs text-success sm:text-right">
                         {done}/{dc.length} dominados
                       </p>
-                    </div>
+                    </div>}
                     <ChevronRight className="col-start-2 row-start-1 size-4 shrink-0 text-muted-foreground sm:col-start-auto sm:row-start-auto" aria-hidden="true" />
                   </Link>
                 </li>
@@ -243,7 +246,7 @@ function FlashcardsHome() {
 
       <section className="space-y-3" aria-labelledby="flashcards-stats">
         <h2 id="flashcards-stats" className="study-section-title">Estatísticas</h2>
-        <FlashcardStats cards={cards} />
+        {!loadError && <FlashcardStats cards={cards} />}
       </section>
 
       <section className="space-y-3 border-t border-border pt-4" aria-labelledby="flashcards-errors">

@@ -1,3 +1,4 @@
+import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Maximize2 } from "lucide-react";
@@ -59,7 +60,7 @@ function Estudar() {
 }
 
 function StudySession({ deckId }: { deckId: string }) {
-  const { ready, decks, cards, deckImages, reviewCard } = useFlashcards();
+  const { ready, loadError, decks, cards, deckImages, reviewCard } = useFlashcards();
   const { session: account } = useSession();
   const overdueOnly = deckId === "vencidos";
   const reviewAll = deckId === "hoje" || overdueOnly;
@@ -122,7 +123,7 @@ function StudySession({ deckId }: { deckId: string }) {
   const [drag, setDrag] = useState(0);
   const deck = decks.find((d) => d.id === deckId);
   // Freeze the queue once cards load so DB updates don't reshuffle the session.
-  if (session === null && ready && base.length) setSession(base);
+  if (session === null && ready && !loadError && base.length) setSession(base);
   const queue = session ?? base;
   const card = queue[idx];
   const imageKey = card ? flashcardImageKey(card) : null;
@@ -148,6 +149,10 @@ function StudySession({ deckId }: { deckId: string }) {
   }, [finished]);
 
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
+  if (loadError) return <div className="mx-auto max-w-2xl space-y-4">
+    <Link to="/flashcards" className="study-back-link"><ArrowLeft aria-hidden="true" /> Voltar aos flashcards</Link>
+    <FlashcardLoadStatus scope={loadError} />
+  </div>;
   if (!queue.length) {
     return (
       <div className="py-16 text-center">
