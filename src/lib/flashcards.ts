@@ -1,5 +1,6 @@
 import { readFlashcardPages } from "./flashcard-collection-load";
 import { useQuery } from "@tanstack/react-query";
+import { trackWebWrite } from "./web-release";
 import { useEffect, useState, useCallback } from "react";
 import { useSession } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
@@ -391,7 +392,7 @@ export function useFlashcards() {
     };
     // Optimistic: update local state now, persist in the background with retries.
     set({ cards: state.cards.map((c) => (c.id === card.id ? { ...c, ...values } : c)) });
-    void persistReview(card.id, values, { card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery });
+    trackWebWrite(persistReview(card.id, values, { card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery }));
   }, []);
 
   return { ...visible, createDeck, createImageDeck, appendDeckImage, importDeckImages, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };

@@ -1,4 +1,4 @@
-const CACHE = "caderno-flashcards-shell-v7";
+const CACHE = "caderno-flashcards-shell-v8";
 const ROOT = "/flashcards-offline/";
 const ENTRY = ROOT + "index.html";
 const FILES = {
@@ -15,6 +15,8 @@ const AREAS =
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
+      const keys = await caches.keys();
+      const migrating = keys.some((key) => /^caderno-flashcards-shell-v[1-7]$/.test(key)) && !keys.includes(CACHE);
       const cache = await caches.open(CACHE);
       try {
         // Consume each response before requesting the next asset.
@@ -37,9 +39,14 @@ self.addEventListener("install", (event) => {
         await caches.delete(CACHE);
         throw error;
       }
-      await self.skipWaiting();
+      // Existing pages have no update button. Adopt the corrected worker
+      // without reloading them; their next navigation uses fresh HTML.
+      if (migrating) await self.skipWaiting();
     })(),
   );
+});
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "CADERNO_ACTIVATE_UPDATE") event.waitUntil(self.skipWaiting());
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -72,7 +79,9 @@ self.addEventListener("fetch", (event) => {
         if (self.navigator.onLine !== false) {
           try {
             const preloaded = await Promise.resolve(event.preloadResponse).catch(() => undefined);
-            if (preloaded) return preloaded;
+            // A legacy preload can be cached SSR that points at old bundles.
+            if (preloaded?.headers.get("x-caderno-navigation") === "fresh") return preloaded;
+            if (preloaded?.body) void preloaded.body.cancel().catch(() => {});
             return await fetch(request, { cache: "no-store" });
           } catch {
             // A reachable network may still be unable to contact the app.
