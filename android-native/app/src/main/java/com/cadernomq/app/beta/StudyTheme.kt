@@ -136,6 +136,8 @@ internal fun PanelCard(
 internal enum class Glyph(val path: String) {
     Home("M3,10 L12,3 L21,10 V21 H15 V14 H9 V21 H3 Z"),
     Library("M4,5 H7 V20 H4 Z M10,4 H13 V20 H10 Z M16,6 L19,5 L23,19 L20,20 Z"),
+    Bank("M4,3 H17 L20,6 V21 H4 Z M15,3 V8 H20 M8,12 H16 M8,16 H16"),
+    More("M4,12 a1,1 0,1 0,2,0 a1,1 0,1 0,-2,0 M11,12 a1,1 0,1 0,2,0 a1,1 0,1 0,-2,0 M18,12 a1,1 0,1 0,2,0 a1,1 0,1 0,-2,0"),
     Arrow("M4,12 H20 M13,5 L20,12 L13,19"),
     Back("M20,12 H4 M11,5 L4,12 L11,19"),
     Stack("M12,3 L21,8 L12,13 L3,8 Z M3,12 L12,17 L21,12 M3,16 L12,21 L21,16"),

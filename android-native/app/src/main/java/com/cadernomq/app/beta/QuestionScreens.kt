@@ -36,36 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun QuestionCatalog(
-    state: AccountProgress, onBack: () -> Unit, onBank: (QuestionBank) -> Unit, onOpen: (QuestionRun) -> Unit,
-) {
-    var area by rememberSaveable { mutableStateOf("") }
-    var subject by rememberSaveable { mutableStateOf("") }
-    val filter = TopicFilter(area, subject)
-    val bank = state.bank
-    val forBank = questions.filter { it.bank == bank }
-    val results = forBank.filter { filter.includes(it.area, it.subject) }
-    ScreenFrame("Questões", onBack) {
-        Caption("DADOS DE DEMONSTRAÇÃO")
-        ChoiceChips(QuestionBank.entries, bank, QuestionBank::label) {
-            area = ""
-            subject = ""
-            onBank(it)
-        }
-        TopicPickers(filter, forBank.map { TopicFilter(it.area, it.subject) }.distinct()) {
-            area = it.area
-            subject = it.subject
-        }
-        Text("${results.size} questões neste filtro", color = Muted)
-        results.groupBy(DemoQuestion::subject).forEach { (topic, items) ->
-            LinkCard(topic, "${items.size} questões · ${bank.label}") {
-                onOpen(QuestionRun("bank/${bank.name}/${items.joinToString(",") { it.id }}", topic, items.map(DemoQuestion::id)))
-            }
-        }
-    }
-}
-
-@Composable
 internal fun QuestionScreen(
     run: QuestionRun, account: AccountProgress, onBack: () -> Unit, error: String?,
     onChange: ((QuestionRun) -> QuestionRun) -> Unit, onSubmit: (DemoQuestion) -> Unit,
@@ -231,12 +201,13 @@ internal fun AnswerTable(table: ExplanationTable) {
 
 @Composable
 internal fun Errors(
-    state: AccountProgress, onBack: () -> Unit, onSettings: (Int, Int) -> Unit, onPractice: (List<String>) -> Unit,
+    state: AccountProgress, onBack: () -> Unit, initial: ErrorContext,
+    onSettings: (Int, Int) -> Unit, onPractice: (List<String>) -> Unit,
 ) {
-    var area by rememberSaveable { mutableStateOf("") }
-    var subject by rememberSaveable { mutableStateOf("") }
-    var bank by rememberSaveable { mutableStateOf(QuestionBank.Mine) }
-    var ready by rememberSaveable { mutableStateOf(false) }
+    var area by rememberSaveable { mutableStateOf(initial.area) }
+    var subject by rememberSaveable { mutableStateOf(initial.subject) }
+    var bank by rememberSaveable { mutableStateOf(initial.bank) }
+    var ready by rememberSaveable { mutableStateOf(initial.readyOnly) }
     val filter = TopicFilter(area, subject)
     val now = System.currentTimeMillis()
     val wrong = questions.filter { question ->

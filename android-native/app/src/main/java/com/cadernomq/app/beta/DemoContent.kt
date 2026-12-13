@@ -47,7 +47,7 @@ internal val builtInDecks = demoDecks.map { deck ->
     deck.copy(area = area, cards = cards)
 } + annotatedDeck
 
-internal val questions = listOf(
+internal val questions = withBankExamples(listOf(
     DemoQuestion(
         "q-mitral", QuestionBank.Mine, CLINIC, CARDIO,
         "Qual valva cardíaca separa o átrio esquerdo do ventrículo esquerdo?",
@@ -115,7 +115,7 @@ internal val questions = listOf(
         2,
         "O néfron inclui um corpúsculo renal e os túbulos renais.",
     ),
-)
+))
 
 internal val topics = questions.map { TopicFilter(it.area, it.subject) }.distinct()
 

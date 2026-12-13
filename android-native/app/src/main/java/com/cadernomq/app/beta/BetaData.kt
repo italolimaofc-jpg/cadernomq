@@ -42,6 +42,12 @@ internal data class DemoQuestion(
     val comment: String,
     val table: ExplanationTable? = null,
     val image: CardImage? = null,
+    val kind: QuestionType = QuestionType.Closed,
+    val difficulty: Difficulty? = null,
+    val pdf: String? = null,
+    val institution: String? = null,
+    val year: Int? = null,
+    val labels: List<String> = emptyList(),
 )
 
 internal data class ExplanationTable(val header: List<String>, val rows: List<List<String>>)
@@ -166,6 +172,7 @@ internal data class AccountProgress(
     val importedDecks: List<Deck> = emptyList(),
     val importedSummaries: List<StudySummary> = emptyList(),
     val imports: Set<String> = emptySet(),
+    val plan: PanelPlan = PanelPlan(),
 ) {
     fun grade(deckId: String, cardId: String, id: String, rating: Rating, now: Long): AccountProgress {
         if (cardId in study.ratings) return this

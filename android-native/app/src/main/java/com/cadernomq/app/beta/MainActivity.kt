@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,6 +108,7 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
     val decks = builtInDecks + state.importedDecks
     val reading = summaries + state.importedSummaries
     var path by rememberSaveable { mutableStateOf(betaJson.encodeToString(listOf(Destination(Page.Dashboard)))) }
+    val screenStates = rememberSaveableStateHolder()
     val stack = remember(path) { betaJson.decodeFromString<List<Destination>>(path) }
     val current = stack.last()
 
@@ -142,7 +144,8 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
         if (online && state.pending.isNotEmpty()) store.sync()
     }
 
-    val top = current.page in setOf(Page.Dashboard, Page.Explore, Page.Flashcards)
+    val top = mainTabs.any { it.page == current.page }
+    val blocked = !online && current.page !in setOf(Page.Explore, Page.Flashcards, Page.Review)
     BackHandler(stack.size > 1 || current.page != Page.Dashboard, onBack = ::back)
     Scaffold(
         containerColor = Graphite,
@@ -155,15 +158,19 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
     ) { inset ->
         Box(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 590.dp).fillMaxSize()) {
-                if (!online && current.page !in setOf(Page.Explore, Page.Flashcards, Page.Review)) {
+                screenStates.SaveableStateProvider("${workspace.accountId}/${current.page}/${current.id}/$blocked") {
+                if (blocked) {
                     val page = if (current.page == Page.Solve) Page.Questions else current.page
-                    OfflinePage(page, if (current.page == Page.Dashboard) null else ::back) {
+                    OfflinePage(page, if (top) null else ::back) {
                         navigate(Destination(Page.Flashcards))
                     }
                 } else when (current.page) {
-                    Page.Dashboard -> Dashboard(state, decks, ::navigate) { id ->
-                        store.account { it.copy(checks = if (id in it.checks) it.checks - id else it.checks + id) }
-                    }
+                    Page.Dashboard -> Dashboard(state, decks, ::navigate,
+                        onTask = { id -> store.account {
+                            it.copy(checks = if (id in it.checks) it.checks - id else it.checks + id)
+                        } },
+                        onPlan = { edit -> store.account { it.copy(plan = edit(it.plan)) } },
+                    )
                     Page.Explore -> Explore(workspace.accountId, online, ::navigate) { owner ->
                         store.switchAccount(owner)
                         path = betaJson.encodeToString(listOf(Destination(Page.Explore)))
@@ -199,9 +206,12 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                             )
                         }
                     }
-                    Page.Questions -> QuestionCatalog(state, ::back, { bank -> store.account { it.copy(bank = bank) } }) {
-                        startRun(it)
-                    }
+                    Page.Questions -> BankScreen(state, { bank -> store.account { it.copy(bank = bank) } },
+                        onOpen = { run, questionId ->
+                            store.account { it.openBankRun(run, questionId) }
+                            navigate(Destination(Page.Solve, run.id))
+                        },
+                    )
                     Page.Solve -> {
                         val run = state.runs[current.id]
                         if (run == null) PendingPage("Abrindo questões", store.error, ::back)
@@ -231,7 +241,7 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                         if (summary != null) SummaryRead(summary, ::back)
                         else PendingPage("Resumo indisponível", null, ::back)
                     }
-                    Page.Notebooks -> Notebooks(state, ::back,
+                    Page.Notebooks -> Notebooks(state,
                         onOpen = { navigate(Destination(Page.Notebook, it.id)) },
                         onCreate = { title -> store.account {
                             if (it.notebooks.any { book -> normalized(book.title) == normalized(title) }) it
@@ -255,6 +265,8 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                         )
                     }
                     Page.Errors -> Errors(state, ::back,
+                        initial = if (current.id.isBlank()) ErrorContext()
+                        else betaJson.decodeFromString<ErrorContext>(current.id),
                         onSettings = { goal, gap -> store.account { it.copy(goal = goal, gap = gap) } },
                         onPractice = { startRun(QuestionRun(newId(), "Refazer erros", it), fresh = true) },
                     )
@@ -287,6 +299,7 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                             startRun(QuestionRun(newId(), "Simulado · ${bank.label}", ids, timedAt = System.currentTimeMillis()), true)
                         },
                     )
+                }
                 }
             }
         }

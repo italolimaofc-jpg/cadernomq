@@ -76,13 +76,13 @@ internal fun SummaryRead(summary: StudySummary, onBack: () -> Unit) {
 
 @Composable
 internal fun Notebooks(
-    state: AccountProgress, onBack: () -> Unit, onOpen: (QuestionNotebook) -> Unit, onCreate: (String) -> Unit,
+    state: AccountProgress, onOpen: (QuestionNotebook) -> Unit, onCreate: (String) -> Unit,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var opening by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     val alreadyUsed = state.notebooks.any { normalized(it.title) == normalized(name) }
-    ScreenFrame("Cadernos", onBack) {
+    ScreenFrame("Cadernos") {
         Caption("CADERNOS DE QUESTÕES")
         OutlinedTextField(search, { search = it }, label = { Text("Buscar cadernos") },
             modifier = Modifier.fillMaxWidth(), singleLine = true)

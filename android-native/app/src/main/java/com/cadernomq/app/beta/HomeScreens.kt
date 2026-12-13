@@ -52,7 +52,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun BrandBar() {
@@ -107,14 +109,13 @@ internal fun StudyNavigation(page: Page, onSelect: (Page) -> Unit) {
                 Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup().padding(5.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                listOf(Page.Dashboard to Glyph.Home, Page.Flashcards to Glyph.Stack, Page.Explore to Glyph.Library)
-                    .forEach { (item, icon) ->
-                        val current = item == page
+                mainTabs.forEach { tab ->
+                        val current = tab.page == page
                         val color = if (current) Accent else Muted
                         Column(
                             Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(9.dp))
-                                .selectable(current, role = Role.Tab, onClick = { onSelect(item) })
-                                .padding(3.dp),
+                                .selectable(current, role = Role.Tab, onClick = { onSelect(tab.page) })
+                                .padding(horizontal = 1.dp, vertical = 3.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -122,8 +123,9 @@ internal fun StudyNavigation(page: Page, onSelect: (Page) -> Unit) {
                                 Modifier.width(48.dp).height(27.dp).clip(RoundedCornerShape(8.dp))
                                     .background(if (current) Color(0xFF3A242C) else Color.Transparent),
                                 contentAlignment = Alignment.Center,
-                            ) { LineIcon(icon, color, Modifier.size(18.dp)) }
-                            Text(item.title, color = color, style = MaterialTheme.typography.labelMedium,
+                            ) { LineIcon(tab.icon, color, Modifier.size(18.dp)) }
+                            Text(tab.label, color = color, style = MaterialTheme.typography.labelMedium,
+                                fontSize = 11.sp, textAlign = TextAlign.Center,
                                 fontWeight = if (current) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
@@ -132,19 +134,24 @@ internal fun StudyNavigation(page: Page, onSelect: (Page) -> Unit) {
     }
 }
 
-private val studyLinks = listOf(
-    Page.Questions to "Escolher um assunto e resolver questões",
-    Page.Flashcards to "Baralhos de texto, imagens e setas",
+internal data class MainTab(val page: Page, val label: String, val icon: Glyph)
+
+internal val mainTabs = listOf(
+    MainTab(Page.Dashboard, "Painel", Glyph.Home), MainTab(Page.Questions, "Banco", Glyph.Bank),
+    MainTab(Page.Notebooks, "Cadernos", Glyph.Library), MainTab(Page.Flashcards, "Flashcards", Glyph.Stack),
+    MainTab(Page.Explore, "Mais", Glyph.More),
+)
+
+private val moreLinks = listOf(
     Page.Area to "Resumos, flashcards e questões por assunto",
-    Page.Notebooks to "Organizar e resolver questões salvas",
-    Page.Errors to "Refazer questões e acompanhar tentativas",
     Page.Community to "Explorar e importar materiais de demonstração",
     Page.Exams to "Praticar com simulados de demonstração",
+    Page.Errors to "Refazer questões e acompanhar tentativas",
 )
 
 @Composable
-internal fun Dashboard(
-    state: AccountProgress, decks: List<Deck>, go: (Destination) -> Unit, onTask: (String) -> Unit,
+internal fun StudyResume(
+    state: AccountProgress, decks: List<Deck>, go: (Destination) -> Unit,
 ) {
     val last = state.last ?: Destination(Page.Review, state.study.resumeDeck(decks).id)
     val title = when (last.page) {
@@ -158,8 +165,6 @@ internal fun Dashboard(
     val total = deck?.itemIds?.size ?: run?.questions?.size
     val reviewed = deck?.let { it.itemIds.size - state.study.remaining(it) }
         ?: run?.work?.values?.count { it.submitted != null }
-    ScreenFrame("Estudo em foco.") {
-        Caption("DADOS DE DEMONSTRAÇÃO")
         Surface(
             shape = RoundedCornerShape(17.dp), color = Color(0xFF30232C),
             border = BorderStroke(1.dp, Color(0xFF633945)),
@@ -183,38 +188,16 @@ internal fun Dashboard(
                 }
             }
         }
-        val totalDeck = decks.sumOf { it.itemIds.size }
-        val reviewedDeck = totalDeck - decks.sumOf(state.study::remaining)
-        PanelCard {
-            Title("Seu progresso", 22)
-            Text("$reviewedDeck de $totalDeck flashcards avaliados", color = Muted)
-            Text("${state.attempts.size} de ${questions.size} questões respondidas", color = Muted)
-            Text("${state.attempts.count { it.value.lastOrNull()?.needsReview(state.goal) == true }} questões na revisão de erros", color = Muted)
-        }
-        examTasks.forEach { exam ->
-            PanelCard {
-                Title("Checklist de provas", 23)
-                Text(exam.title, color = Muted)
-                val checked = exam.tasks.count { it.first in state.checks }
-                Text("$checked de ${exam.tasks.size} concluídos", color = Accent,
-                    style = MaterialTheme.typography.labelMedium)
-                exam.tasks.forEach { (id, label) ->
-                    CheckLine(label, id in state.checks) { onTask(id) }
-                }
-            }
-        }
-        Title("Atalhos de estudo", 23)
-        studyLinks.forEach { (page, detail) -> LinkCard(page.title, detail) { go(Destination(page)) } }
-    }
 }
 
 @Composable
 internal fun Explore(accountId: String, online: Boolean, go: (Destination) -> Unit, onAccount: (String) -> Unit) {
-    ScreenFrame("Explorar") {
+    ScreenFrame("Mais") {
         Caption("DADOS DE DEMONSTRAÇÃO")
-        MenuPicker("Conta da demonstração", demoAccountName(accountId), listOf(DEMO_A, DEMO_B), ::demoAccountName, onAccount)
         if (!online) Text("Sem internet. A revisão está disponível para flashcards baixados.", color = Accent)
-        studyLinks.forEach { (page, detail) -> LinkCard(page.title, detail) { go(Destination(page)) } }
+        moreLinks.forEach { (page, detail) -> LinkCard(page.title, detail) { go(Destination(page)) } }
+        Title("Conta", 22)
+        MenuPicker("Conta da demonstração", demoAccountName(accountId), listOf(DEMO_A, DEMO_B), ::demoAccountName, onAccount)
     }
 }
 
@@ -231,7 +214,7 @@ internal fun OfflinePage(page: Page, onBack: (() -> Unit)?, onDecks: () -> Unit)
         Page.Exams -> "Conecte-se para abrir ou continuar um simulado."
         else -> "Este baralho precisa ser baixado enquanto houver conexão para abrir offline."
     }
-    ScreenFrame(page.title, onBack) {
+    ScreenFrame(mainTabs.firstOrNull { it.page == page }?.label ?: page.title, onBack) {
         PanelCard {
             Caption("SEM INTERNET", Accent)
             Spacer(Modifier.height(8.dp))
