@@ -1,4 +1,4 @@
-const CACHE = "caderno-flashcards-shell-v6";
+const CACHE = "caderno-flashcards-shell-v7";
 const ROOT = "/flashcards-offline/";
 const ENTRY = ROOT + "index.html";
 const FILES = {
@@ -44,6 +44,8 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
+      // Start the online document request in parallel with cold worker startup.
+      try { await self.registration.navigationPreload?.enable(); } catch { /* normal fetch remains available */ }
       await self.clients.claim();
       for (const key of await caches.keys()) {
         if (key.startsWith("caderno-flashcards-shell-") && key !== CACHE) await caches.delete(key);
@@ -69,6 +71,8 @@ self.addEventListener("fetch", (event) => {
         // Do not reuse HTTP-cached SSR when no network is available for its scripts.
         if (self.navigator.onLine !== false) {
           try {
+            const preloaded = await Promise.resolve(event.preloadResponse).catch(() => undefined);
+            if (preloaded) return preloaded;
             return await fetch(request, { cache: "no-store" });
           } catch {
             // A reachable network may still be unable to contact the app.

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, type Question, type Result } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -6,11 +6,13 @@ import { Check, ChevronDown, Eraser, Layers, MessageSquareText, Minus, Pencil, S
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 import { TextWithTables } from "./RichText";
 import { QuestionCommentContent } from "./QuestionCommentContent";
-import { QuestionToCard } from "./QuestionToCard";
-import { DeepenSheet } from "./DeepenSheet";
 import { ReportButton } from "./ReportButton";
 import { QuestionImages } from "./QuestionImages";
 import { nativeFeedback } from "@/lib/native";
+
+const QuestionToCard = lazy(() => import("./QuestionToCard").then(({ QuestionToCard }) => ({ default: QuestionToCard })));
+const DeepenSheet = lazy(() => import("./DeepenSheet").then(({ DeepenSheet }) => ({ default: DeepenSheet })));
+const detailLoading = <p className="text-sm text-muted-foreground" role="status">Carregando ferramenta…</p>;
 
 export function QuestionCard({
   q,
@@ -264,7 +266,7 @@ export function QuestionCard({
       </div>
       {card && (
         <div className="mt-4">
-          <QuestionToCard
+          <Suspense fallback={detailLoading}><QuestionToCard
             src={{
               area: q.area,
               subject: q.subject,
@@ -275,10 +277,10 @@ export function QuestionCard({
               images: q.images,
             }}
             onClose={() => setCard(false)}
-          />
+          /></Suspense>
         </div>
       )}
-      {deep && <DeepenSheet q={q} open={deep} onOpenChange={setDeep} trigger={deepenButton} />}
+      {deep && <Suspense fallback={detailLoading}><DeepenSheet q={q} open={deep} onOpenChange={setDeep} trigger={deepenButton} /></Suspense>}
       {onSelect && (
         <footer className="mt-2 flex justify-end">
           <label className="grid size-11 cursor-pointer place-items-center">
