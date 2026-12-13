@@ -90,8 +90,9 @@ const markdownProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkRe
 
 export function toSummaryTree(content: string): Root {
   const isHtml = /^\s*<(?:p|h[1-6]|ul|ol|blockquote|pre|table|div|img|hr|aside|figure)\b/i.test(content);
-  const processor = isHtml ? htmlProcessor : markdownProcessor;
-  return processor.runSync(processor.parse(content)) as Root;
+  return isHtml
+    ? htmlProcessor.runSync(htmlProcessor.parse(content))
+    : markdownProcessor.runSync(markdownProcessor.parse(content));
 }
 
 export function stringifySummaryTree(tree: Root): string {
