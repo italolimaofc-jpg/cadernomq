@@ -13,6 +13,21 @@ const content = `<h2>Texto do resumo</h2><div data-summary-image-row="true">
 
 afterEach(cleanup);
 
+it("prioriza a primeira de 250 imagens e conserva dimensões conhecidas e o original", () => {
+  const figures = Array.from({ length: 250 }, (_, index) =>
+    `<figure><img src="/imagem-${index}.png" width="640" height="480" alt="Figura ${index + 1}"></figure>`,
+  ).join("");
+  const { container } = render(<SummaryReader content={figures} />);
+  const images = container.querySelectorAll("img");
+  expect(images).toHaveLength(250);
+  expect(images[0]).toHaveAttribute("loading", "eager");
+  expect(images[0]).toHaveAttribute("fetchpriority", "high");
+  expect(container.querySelectorAll('img[loading="lazy"][decoding="async"]')).toHaveLength(249);
+  expect(images[249]).toHaveAttribute("width", "640");
+  expect(images[249]).toHaveAttribute("height", "480");
+  expect(images[249]).toHaveAttribute("src", "/imagem-249.png");
+});
+
 it("abre a figura na leitura, navega e volta ao resumo sem fechá-lo", async () => {
   const close = vi.fn();
   const changeFullscreen = vi.fn();

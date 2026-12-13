@@ -44,10 +44,11 @@ export function useInvalidateSummaryCatalog(userId: string | null) {
 }
 
 export function useSummaryDetail(userId: string | null, id: string | null, publicOnly = false) {
-  return useQuery({
+  const detail = useQuery({
     queryKey: ["summary-detail", userId, id, publicOnly],
     enabled: !!userId && !!id,
     gcTime: 0,
+    refetchOnWindowFocus: "always",
     retry: false,
     queryFn: async ({ signal }) => {
       let query = supabase.from("summaries").select(`${columns},content`).eq("id", id!);
@@ -57,6 +58,8 @@ export function useSummaryDetail(userId: string | null, id: string | null, publi
       return data;
     },
   });
+  // On revalidation the query library may retain prior data alongside an error.
+  return { ...detail, data: detail.isError ? undefined : detail.data };
 }
 
 export function useSummaryExcerpts(

@@ -19,6 +19,7 @@ const schema: typeof defaultSchema = {
     input: [["type", "checkbox"], "checked", "disabled"],
     aside: [["dataSummaryCallout", "true"], "dataCalloutTitle", "dataCalloutColor"],
     figure: [["dataSummaryImage", "true"], "dataSummaryImageWidth"],
+    img: [...(defaultSchema.attributes?.["img"] ?? []), "width", "height"],
     div: [...(defaultSchema.attributes?.["div"] ?? []), ["dataSummaryImageRow", "true"]],
     th: ["colSpan", "rowSpan"], td: ["colSpan", "rowSpan"],
   },
@@ -51,7 +52,14 @@ function normalizeFormatting() {
           else child.properties["style"] = `width: ${width}%`;
         }
         if (child.tagName === "input") child.properties["disabled"] = true;
-        if (child.tagName === "img") child.properties["referrerPolicy"] = "no-referrer";
+        if (child.tagName === "img") {
+          child.properties["referrerPolicy"] = "no-referrer";
+          for (const dimension of ["width", "height"] as const) {
+            const value = Number(child.properties[dimension]);
+            if (Number.isSafeInteger(value) && value > 0) child.properties[dimension] = value;
+            else delete child.properties[dimension];
+          }
+        }
         if (child.tagName === "a") {
           child.properties["target"] = "_blank";
           child.properties["rel"] = ["noopener", "noreferrer"];
@@ -80,13 +88,23 @@ function normalizeFormatting() {
 const htmlProcessor = unified().use(rehypeParse, { fragment: true }).use(rehypeSanitize, schema).use(normalizeFormatting).use(rehypeStringify);
 const markdownProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype).use(rehypeSanitize, schema).use(normalizeFormatting).use(rehypeStringify);
 
-export function toSummaryHtml(content: string): string {
+export function toSummaryTree(content: string): Root {
   const isHtml = /^\s*<(?:p|h[1-6]|ul|ol|blockquote|pre|table|div|img|hr|aside|figure)\b/i.test(content);
-  return String((isHtml ? htmlProcessor : markdownProcessor).processSync(content));
+  return isHtml
+    ? htmlProcessor.runSync(htmlProcessor.parse(content))
+    : markdownProcessor.runSync(markdownProcessor.parse(content));
+}
+
+export function stringifySummaryTree(tree: Root): string {
+  return htmlProcessor.stringify(tree);
+}
+
+export function toSummaryHtml(content: string): string {
+  return stringifySummaryTree(toSummaryTree(content));
 }
 
 export function summaryExcerpt(content: string): string {
-  const tree = unified().use(rehypeParse, { fragment: true }).parse(toSummaryHtml(content));
+  const tree = toSummaryTree(content);
   function text(node: Root | Element): string {
     return node.children.map((child) => child.type === "text" ? child.value : child.type === "element" ? text(child) : "").join(" ");
   }

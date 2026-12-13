@@ -1,14 +1,10 @@
 import { useMemo, useRef, useState, type MouseEvent } from "react";
-import { unified } from "unified";
-import rehypeParse from "rehype-parse";
-import rehypeStringify from "rehype-stringify";
 import type { Element, Root, RootContent } from "hast";
-import { toSummaryHtml } from "@/lib/summary-content";
+import { stringifySummaryTree, toSummaryTree } from "@/lib/summary-content";
 import { ImageViewer, type GalleryImage, type GalleryRequest } from "./ImageViewer";
 
 import { SummaryReadingHighlights } from "./SummaryReadingHighlights";
 
-const htmlTools = unified().use(rehypeParse, { fragment: true }).use(rehypeStringify);
 const control = (index: number, child: RootContent, linked = false): Element => ({
   type: "element",
   tagName: "button",
@@ -27,10 +23,8 @@ const control = (index: number, child: RootContent, linked = false): Element => 
 
 /** Only the already-sanitized copy for reading gets interactive controls. */
 function withImageControls(content: string) {
-  const html = toSummaryHtml(content);
+  const tree = toSummaryTree(content);
   const images: GalleryImage[] = [];
-  if (!/<img\b/i.test(html)) return { html, images };
-  const tree = htmlTools.parse(html);
   function wrap(parent: Root | Element, linked?: number[]) {
     const next: RootContent[] = [];
     for (const child of parent.children) {
@@ -38,6 +32,9 @@ function withImageControls(content: string) {
       const { src, alt } = child.properties;
       if (child.tagName === "img" && typeof src === "string" && src.trim()) {
         const index = images.push({ src, alt: typeof alt === "string" && alt.trim() ? alt : `Imagem ${images.length + 1} do resumo` }) - 1;
+        child.properties.loading = index === 0 ? "eager" : "lazy";
+        child.properties.decoding = "async";
+        if (index === 0) child.properties.fetchPriority = "high";
         if (linked) { linked.push(index); next.push(child); }
         else next.push(control(index, child));
       } else if (child.tagName === "a" && !linked) {
@@ -55,7 +52,7 @@ function withImageControls(content: string) {
     parent.children = next as typeof parent.children;
   }
   wrap(tree);
-  return { html: htmlTools.stringify(tree), images };
+  return { html: stringifySummaryTree(tree), images };
 }
 
 export function SummaryReader({ content, fullWidth = false }: { content: string; fullWidth?: boolean }) {
