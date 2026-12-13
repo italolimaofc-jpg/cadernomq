@@ -757,7 +757,7 @@ function BancoPublico() {
         {isAdmin && editing !== "new" && editing?.id === q.id ? (
           <>
             {explanationSource
-              ? <QuestionExplanation id={q.id} source={explanationSource}>{edit}</QuestionExplanation>
+              ? <QuestionExplanation id={q.id} source={explanationSource} onCancel={() => setEditing(null)}>{edit}</QuestionExplanation>
               : edit(q.explanation)}
             {actions}
           </>

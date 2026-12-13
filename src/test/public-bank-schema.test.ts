@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchPublicPage, insertPublicQuestions, pickSimulado } from "@/lib/public-bank";
+import { fetchPublicExplanation, fetchPublicPage, insertPublicQuestions, pickSimulado } from "@/lib/public-bank";
 import { parsePublicSearch } from "@/lib/public-query";
 import { parseQuestionsJson } from "@/lib/json-import";
 import { PUBLIC_TAGS_UNAVAILABLE } from "@/lib/public-tags";
@@ -35,6 +35,39 @@ beforeEach(() => {
 });
 
 describe("Banco Público durante a atualização do banco de dados", () => {
+  it("adia comentários fechados e carrega os modelos discursivos em uma consulta", async () => {
+    const discursiveId = "00000000-0000-0000-0000-000000000002";
+    const explanation = "Comentário original, com formatação.\n| A | B |";
+    transport.mockImplementation(async input => {
+      const url = endpoint(input);
+      const projection = url.searchParams.get("select");
+      if (url.pathname.endsWith("/user_answers")) return Response.json([]);
+      if (projection === "id,explanation") return Response.json([{ id: discursiveId, explanation: "Modelo" }]);
+      if (projection === "explanation") return Response.json({ explanation });
+      expect(projection?.split(",")).not.toContain("explanation");
+      return Response.json([question, { ...question, id: discursiveId, tipo: "discursiva" }]);
+    });
+    const signal = new AbortController().signal;
+    const page = await fetchPublicPage(parsePublicSearch({}), { signal, deferComments: true, userId: "fixture" });
+    expect(page.questions).toMatchObject([{ explanationDeferred: true, explanation: null }, { explanation: "Modelo" }]);
+    expect(transport).toHaveBeenCalledTimes(3);
+    expect(await fetchPublicExplanation(question.id, signal)).toBe(explanation);
+    expect(transport).toHaveBeenCalledTimes(4);
+  });
+
+  it("cancela a busca anterior sem iniciar uma consulta de respostas", async () => {
+    const controller = new AbortController();
+    transport.mockImplementationOnce(async (_input, init) => {
+      expect(init?.signal).toBe(controller.signal);
+      controller.abort();
+      return Response.json([question]);
+    });
+    await expect(fetchPublicPage(parsePublicSearch({ search: "teste" }), {
+      deferComments: true, signal: controller.signal,
+    })).rejects.toMatchObject({ name: "AbortError" });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
   it("carrega a página e o total no esquema anterior sem solicitar a coluna tags", async () => {
     transport.mockImplementation(async (input) => {
       const url = endpoint(input);

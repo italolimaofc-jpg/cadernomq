@@ -17,10 +17,11 @@ const detailLoading = <p className="text-sm text-muted-foreground" role="status"
 
 type ExplanationSource = { owner: string; load: (signal: AbortSignal) => Promise<string | null> };
 
-export function QuestionExplanation({ id, source, children }: {
+export function QuestionExplanation({ id, source, children, onCancel }: {
   id: string;
   source: ExplanationSource;
   children: (text: string | null) => ReactNode;
+  onCancel?: () => void;
 }) {
   const detail = useQuery({
     queryKey: ["public-question-explanation", source.owner, id],
@@ -28,13 +29,15 @@ export function QuestionExplanation({ id, source, children }: {
     staleTime: 60_000,
     retry: false,
   });
-  if (detail.isError) return (
-    <div role="alert">
-      Não foi possível carregar o comentário.{" "}
-      <button type="button" className="quiet-action underline" onClick={() => void detail.refetch()}>Tentar novamente</button>
+  if (detail.isError || detail.data === undefined) return (
+    <div>
+      {detail.isError ? <div role="alert">
+        Não foi possível carregar o comentário.{" "}
+        <button type="button" className="quiet-action underline" onClick={() => void detail.refetch()}>Tentar novamente</button>
+      </div> : <p role="status">Carregando comentário…</p>}
+      {onCancel && <button type="button" className="quiet-action" onClick={onCancel}>Cancelar</button>}
     </div>
   );
-  if (detail.data === undefined) return <p role="status">Carregando comentário…</p>;
   return children(detail.data);
 }
 
@@ -115,8 +118,8 @@ export function QuestionCard({
   const g = done ? grade(q, selected) : null;
   const studyLayout = layout === "study";
   const subject = q.subject?.trim() || q.area;
-  const withExplanation = (render: (text: string | null) => ReactNode) => explanationSource
-    ? <QuestionExplanation id={q.id} source={explanationSource}>{render}</QuestionExplanation>
+  const withExplanation = (render: (text: string | null) => ReactNode, onCancel?: () => void) => explanationSource
+    ? <QuestionExplanation id={q.id} source={explanationSource} {...(onCancel && { onCancel })}>{render}</QuestionExplanation>
     : render(q.explanation);
   const headerActions = ((hl.length > 0 && onHighlights) || onEdit || notebookAction) && (
     <div className={cn("ml-auto flex", studyLayout && "shrink-0 self-start")}>
@@ -308,12 +311,12 @@ export function QuestionCard({
               images: q.images,
             }}
             onClose={() => setCard(false)}
-          /></Suspense>)}
+          /></Suspense>, () => setCard(false))}
         </div>
       )}
       {deep && withExplanation((explanation) => <Suspense fallback={detailLoading}><DeepenSheet
         q={{ ...q, explanation }} open={deep} onOpenChange={setDeep} trigger={deepenButton}
-      /></Suspense>)}
+      /></Suspense>, () => setDeep(false))}
       {onSelect && (
         <footer className="mt-2 flex justify-end">
           <label className="grid size-11 cursor-pointer place-items-center">

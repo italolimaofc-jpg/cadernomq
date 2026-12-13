@@ -12,7 +12,7 @@ import { useAdminRole } from "./account";
 import { pushHist, grade, questionType, TIPO_DB, useSession, type Attempt, type Question } from "./store";
 
 export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string; tags: string[]; explanationDeferred?: true };
-export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo" | "tags"> & { tags?: string[] };
+export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo" | "tags" | "explanationDeferred"> & { tags?: string[] };
 
 /** Only inserts new questions. RLS continues to enforce the administrator role. */
 export async function insertPublicQuestions(inputs: PublicInput[]) {
@@ -303,7 +303,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     setLocal(prev => { const out = { ...prev }; for (const id of new Set([...Object.keys(attemptsRef.current), ...Object.keys(next.attempts)])) out[id] = next.attempts[id] ?? null; return out; });
     attemptsRef.current = next.attempts;
   };
-  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] }), qc.invalidateQueries({ queryKey: publicReviewKey(uid) }), qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) })]); }, [qc, uid]);
+  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: ['public-question-explanation', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] }), qc.invalidateQueries({ queryKey: publicReviewKey(uid) }), qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) })]); }, [qc, uid]);
   useEffect(() => {
     if (!enabled || !uid || readyIds !== undefined || !query.data || (filters.page + 1) * PAGE_SIZE >= query.data.total || query.isPlaceholderData) return;
     const next = { ...filters, page: filters.page + 1 };
