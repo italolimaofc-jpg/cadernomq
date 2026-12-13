@@ -1,4 +1,5 @@
 /** JSON import/export for flashcard decks. */
+import { joinFlashcardBack, splitFlashcardBack } from "./flashcard-back";
 import { imageAnnotation, isFlashcardImage, type ImageAnnotation } from "./flashcard-image";
 
 export type CardDraft = {
@@ -56,7 +57,11 @@ function parseCards(list: unknown[], annotated: boolean) {
   let duplicates = 0;
   const cards: CardDraft[] = list.map((c: any, i) => {
     const front = str(c?.front ?? c?.frente ?? c?.pergunta ?? c?.question);
-    const back = str(c?.back ?? c?.verso ?? c?.resposta ?? c?.answer);
+    const rawBack = str(c?.back ?? c?.verso ?? c?.resposta ?? c?.answer);
+    const extra = !annotated ? str(c?.complemento ?? c?.complement) : "";
+    if (extra && !rawBack) throw new Error(`Cartão ${i + 1}: informe uma resposta curta para usar o complemento.`);
+    const parts = splitFlashcardBack(rawBack);
+    const back = extra ? joinFlashcardBack(parts.answer, [...new Set([parts.complement, extra].filter(Boolean))].join("\n\n")) : rawBack;
     const image = !annotated && typeof c?.image === "string" && isFlashcardImage(c.image) ? c.image : null;
     const side = c?.image_side === "front" ? "front" : "back";
     if ((!front && !(image && side === "front")) || (!back && !(image && side === "back"))) {

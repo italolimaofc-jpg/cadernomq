@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { parseFlashcardZip } from "../lib/flashcard-zip";
+import { splitFlashcardBack } from "../lib/flashcard-back";
+import { FLASHCARD_ZIP_TEMPLATE, parseFlashcardZip } from "../lib/flashcard-zip";
 import { parseDeckJson } from "../lib/flashcard-json";
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jhXcAAAAASUVORK5CYII=";
@@ -21,6 +22,30 @@ describe("ZIP de flashcards de frente e verso", () => {
     const deck = await parseFlashcardZip(file);
     expect(deck.images).toEqual([]);
     expect(deck.cards.map(({image, image_side}) => [image, image_side])).toEqual([[data, "front"], [data, "back"]]);
+  });
+  it("importa o próprio modelo ZIP com resposta curta e complemento, preservando a imagem", async () => {
+    const imported = await parseFlashcardZip(await mockZip(FLASHCARD_ZIP_TEMPLATE, { "imagens/circulo.png": png }));
+    const [example, imageOnly] = imported.cards;
+    expect(splitFlashcardBack(example!.back)).toEqual({
+      answer: "Um círculo.",
+      complement: FLASHCARD_ZIP_TEMPLATE.cards[0]!.complemento,
+    });
+    expect(example).toMatchObject({ image: data, image_side: "front" });
+    expect(imageOnly).toMatchObject({ back: "", image: data, image_side: "back" });
+  });
+  it("importa complemento multilinha e mantém os cartões sem complemento intactos", async () => {
+    const complement = "Primeiro parágrafo.\n\nReferência: material de estudo.";
+    const result = await parseFlashcardZip(await mockZip([
+      { front: "Um", back: "Resposta curta", complemento: complement, image: "imagens/card.png", image_side: "back" },
+      { front: "Dois", back: "Resposta longa sem rótulos\nSegunda linha." },
+    ]));
+    expect(splitFlashcardBack(result.cards[0]!.back)).toEqual({ answer: "Resposta curta", complement });
+    expect(result.cards[1]!.back).toBe("Resposta longa sem rótulos\nSegunda linha.");
+  });
+  it("rejeita complemento sem resposta curta mesmo quando o verso tem imagem", async () => {
+    await expect(parseFlashcardZip(await mockZip([
+      { front: "Um", back: "", complemento: "Detalhe", image: "imagens/card.png", image_side: "back" },
+    ]))).rejects.toThrow(/Cartão 1.*resposta curta/);
   });
   it("não descarta imagens diferentes com a mesma pergunta", async () => {
     const byteVariant = png.replace("x8AAw", "x8ABw");
