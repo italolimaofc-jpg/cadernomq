@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { flashcardImageKey, flashcardImagePosition, useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { MASTERY_LABEL, isDue } from "@/lib/srs";
 import { downloadOfflineDeck } from "@/lib/flashcards-offline";
+import { ImageViewer, type GalleryRequest } from "@/components/ImageViewer";
 import { FlashcardEditor } from "@/components/FlashcardEditor";
 import { FlashcardArrowColor } from "@/components/FlashcardArrowColor";
 import { DeckActions } from "@/components/DeckActions";
@@ -271,6 +272,7 @@ function CardRow({ card, onEdit, onDuplicate, onDelete }: {
   onDelete?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  const [imageRequest, setImageRequest] = useState<GalleryRequest | null>(null);
   return (
     <div>
       <button type="button" className="block min-h-11 w-full rounded-sm text-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
@@ -285,7 +287,13 @@ function CardRow({ card, onEdit, onDuplicate, onDelete }: {
       {open && (
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-sm text-muted-foreground">{card.back}</p>
-          {card.image && <img src={card.image} alt="" loading="lazy" className="mt-2 max-h-48 rounded" />}
+          {card.image && <button type="button" className="mt-2 block max-w-full cursor-zoom-in rounded focus-visible:outline-ring" aria-haspopup="dialog" aria-label="Ver imagem em tela cheia"
+            onClick={(event) => {
+              if (card.image) setImageRequest({ images: [{ src: card.image, alt: "Imagem do flashcard" }], index: 0, opener: event.currentTarget });
+            }}>
+            <img src={card.image} alt="" loading="lazy" className="max-h-48 max-w-full rounded object-contain" />
+          </button>}
+          <ImageViewer request={imageRequest} title="Imagem do flashcard" onClose={() => setImageRequest(null)} />
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="chip" onClick={onEdit}>Editar</button>
             {onDuplicate && <button type="button" className="chip" onClick={onDuplicate}>Duplicar</button>}

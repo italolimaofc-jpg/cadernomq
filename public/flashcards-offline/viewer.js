@@ -27,6 +27,30 @@ export function mountOfflineDecks(container, owner) {
   const title = (text) => {
     feedback.textContent = text;
   };
+  const dialog = el("dialog", null, "offline-image-dialog");
+  dialog.setAttribute("aria-label", "Imagem do flashcard");
+  const heading = el("header", null, "offline-image-header");
+  const close = button("Fechar imagem", () => dialog.close());
+  close.autofocus = true;
+  heading.append(el("strong", "Imagem do flashcard"), close);
+  const imageViewport = el("div", null, "offline-image-viewport");
+  dialog.append(heading, imageViewport);
+  container.append(dialog);
+  let restoreImageFocus;
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    const restore = restoreImageFocus;
+    restoreImageFocus = undefined;
+    imageViewport.replaceChildren();
+    restore?.();
+  });
+
+  function showImage(content, restore) {
+    imageViewport.replaceChildren(content);
+    restoreImageFocus = restore;
+    if (!dialog.open) dialog.showModal();
+  }
+
   let pending = 0;
   let navigation = 0;
   let mounted = true;
@@ -37,6 +61,8 @@ export function mountOfflineDecks(container, owner) {
       : "Revise os baralhos baixados neste aparelho.";
   }
   async function menu() {
+    restoreImageFocus = undefined;
+    if (dialog.open) dialog.close();
     const step = ++navigation;
     screen.replaceChildren();
     delete screen.dataset.studying;
@@ -100,14 +126,24 @@ export function mountOfflineDecks(container, owner) {
       return false;
     }
     const img = el("img", null, simple ? "simple" : "");
-    img.addEventListener(
-      "error",
-      () => (simple ? img.replaceWith(message()) : parent.replaceChildren(message())),
-      { once: true },
-    );
+    if (!simple) img.addEventListener("error", () => parent.replaceChildren(message()), { once: true });
     img.src = source;
     img.alt = simple ? "Imagem do cartão" : "Imagem de estudo";
-    parent.append(img);
+    if (simple) {
+      const trigger = button("", () => {
+        const full = el("img", null, "offline-image-expanded");
+        full.src = source;
+        full.alt = img.alt;
+        showImage(full, () => trigger.focus({ preventScroll: true }));
+      }, "offline-image-trigger");
+      trigger.setAttribute("aria-label", "Ver imagem em tela cheia");
+      trigger.setAttribute("aria-haspopup", "dialog");
+      trigger.append(img, el("span", "Tela cheia", "offline-image-chip"));
+      img.addEventListener("error", () => trigger.replaceWith(message()), { once: true });
+      parent.append(trigger);
+    } else {
+      parent.append(img);
+    }
     return true;
   }
   function svg(tag) {
@@ -230,10 +266,13 @@ export function mountOfflineDecks(container, owner) {
             tip.setAttribute("fill", color);
             overlay.append(line, tip);
           }
-          const select = () => {
+          const select = (event) => {
             opened.add(c.id);
             active = c.id;
+            const target = event.currentTarget;
+            const insideDialog = dialog.open && dialog.contains(target);
             render();
+            if (insideDialog) imageViewport.querySelectorAll(".pin")[index]?.focus({ preventScroll: true });
           };
           if (a.mask && !opened.has(c.id)) {
             const mask = button(String(index + 1), select, "mask");
@@ -269,6 +308,17 @@ export function mountOfflineDecks(container, owner) {
       }
       item.append(picture);
       const actions = el("div", null, "row");
+      const expand = button("Ver imagem em tela cheia", openGroupPhoto);
+      expand.setAttribute("aria-haspopup", "dialog");
+      actions.append(expand);
+      function openGroupPhoto() {
+        showImage(picture, () => {
+          render();
+          screen.querySelector(".offline-group-expand")?.focus({ preventScroll: true });
+        });
+      }
+      expand.classList.add("offline-group-expand");
+      if (dialog.open) openGroupPhoto();
       actions.append(
         button(clean ? "Mostrar marcações" : "Só imagem", () => {
           clean = !clean;
