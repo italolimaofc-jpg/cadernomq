@@ -6,13 +6,13 @@ import { toast } from "sonner";
 import { ChevronDown, Pencil, Search, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PAGE_SIZE, parsePublicSearch, type PublicFilters } from "@/lib/public-query";
-import { fetchAllPublicSelectionIds, usePublicBank, type PublicQuestion } from "@/lib/public-bank";
+import { fetchAllPublicSelectionIds, fetchPublicExplanation, usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { findPublicImportMatches, replacePublicImported } from "@/lib/public-duplicate-review";
 import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
-import { QuestionCard } from "@/components/QuestionCard";
+import { QuestionCard, QuestionExplanation } from "@/components/QuestionCard";
 import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { FacetPicker } from "@/components/FacetPicker";
 import { parseQuestionImagePresentation, type QuestionImagePresentation } from "@/lib/question-image-presentation";
@@ -65,7 +65,7 @@ function BancoPublico() {
   const { hls, saveHl } = usePublicHighlights();
   const sp = Route.useSearch();
   const navigate = Route.useNavigate();
-  const bank = usePublicBank(sp);
+  const bank = usePublicBank(sp, true, undefined, true);
   const userId = useSession().session?.user.id;
   const { questions, attempts, isAdmin } = bank;
   const { area, subject, banca, tipo, ano, tags, status, sort, page, q } = sp;
@@ -706,6 +706,11 @@ function BancoPublico() {
 
   function renderQuestion(q: PublicQuestion, i: number) {
     const attempt = attempts[q.id];
+    const explanationSource = q.explanationDeferred && userId
+      ? { owner: userId, load: (signal: AbortSignal) => fetchPublicExplanation(q.id, signal) }
+      : undefined;
+    const edit = (explanation: string | null) => <PublicForm key={q.id}
+      q={{ ...q, explanation }} onClose={() => setEditing(null)} onSave={bank.save} />;
     const metadata = q.instituicao || q.ano ? (
       <span>{[q.instituicao, q.ano].filter(Boolean).join(" · ")}</span>
     ) : null;
@@ -751,12 +756,15 @@ function BancoPublico() {
       <div key={q.id + round} className="min-w-0">
         {isAdmin && editing !== "new" && editing?.id === q.id ? (
           <>
-            <PublicForm key={q.id} q={q} onClose={() => setEditing(null)} onSave={bank.save} />
+            {explanationSource
+              ? <QuestionExplanation id={q.id} source={explanationSource}>{edit}</QuestionExplanation>
+              : edit(q.explanation)}
             {actions}
           </>
         ) : (
           <QuestionCard
             q={q}
+            explanationSource={explanationSource}
             index={i}
             attempt={attempt}
             selected={sel.has(q.id)}

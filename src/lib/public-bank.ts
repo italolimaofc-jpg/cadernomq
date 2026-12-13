@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAdminRole } from "./account";
 import { pushHist, grade, questionType, TIPO_DB, useSession, type Attempt, type Question } from "./store";
 
-export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string; tags: string[] };
+export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string; tags: string[]; explanationDeferred?: true };
 export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo" | "tags"> & { tags?: string[] };
 
 /** Only inserts new questions. RLS continues to enforce the administrator role. */
@@ -43,16 +43,18 @@ export async function insertPublicQuestions(inputs: PublicInput[]) {
 }
 
 type Meta = { kind: string; value: string; parent: string; n: number };
-type DbRow = Omit<Database['public']['Tables']['public_questions']['Row'], 'tags' | 'tag_keys' | 'image_presentation'> & { tags?: string[]; image_presentation?: unknown };
+type DbRow = Omit<Database['public']['Tables']['public_questions']['Row'], 'tags' | 'tag_keys' | 'image_presentation' | 'explanation'> & { tags?: string[]; image_presentation?: unknown; explanation?: string | null };
 type AnswerRow = Database['public']['Tables']['user_answers']['Row'];
 export function mapPublicQuestion(r: DbRow): PublicQuestion {
-  return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation, images: r.images ?? [], imagePresentation: parseQuestionImagePresentation(r.image_presentation, r.images?.length ?? 0), instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo, tags: r.tags ?? [] };
+  return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation ?? null, images: r.images ?? [], imagePresentation: parseQuestionImagePresentation(r.image_presentation, r.images?.length ?? 0), instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo, tags: r.tags ?? [] };
 }
 function mapAttempt(a: AnswerRow): Attempt {
   return { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as NonNullable<Attempt['result']> } : {}), ...((a.detail as object | null) ?? {}) };
 }
 export type PublicPage = { questions: PublicQuestion[]; attempts: Record<string, Attempt>; total: number };
-function publicQuestionsQuery(columns: "*" | "id", filters: PublicFilters, count?: "exact") {
+const PUBLIC_LIST_COLUMNS = 'id,banca,instituicao,ano,area,subject,statement,options,answer,images,image_presentation,tipo,tags';
+
+function publicQuestionsQuery(columns: "*" | "id" | typeof PUBLIC_LIST_COLUMNS, filters: PublicFilters, count?: "exact") {
   let query = supabase.from('public_questions').select(columns, count ? { count } : {});
   if (filters.area.length) query = query.in('area', filters.area);
   if (filters.subject.length) query = query.in('subject', filters.subject);
@@ -141,32 +143,69 @@ export async function fetchAllPublicSelectionIds(filters: PublicFilters, userId:
   }
 }
 
-export async function fetchPublicPage(filters: PublicFilters): Promise<PublicPage> {
+export async function fetchPublicExplanation(id: string, signal: AbortSignal) {
+  const { data, error } = await supabase.from('public_questions').select('explanation')
+    .eq('id', id).abortSignal(signal).single();
+  if (error || !data) throw new Error('Não foi possível carregar o comentário.');
+  return data.explanation;
+}
+
+export async function fetchPublicPage(
+  filters: PublicFilters,
+  { signal, userId, deferComments = false }: { signal?: AbortSignal; userId?: string; deferComments?: boolean } = {},
+): Promise<PublicPage> {
+  signal?.throwIfAborted();
   if (filters.status === 'Todas' && filters.sort !== 'random' && filters.sort !== 'resp') {
-    // Read the available columns while the database and frontend versions are rolling out.
-    let query = publicQuestionsQuery('*', filters, 'exact');
     const column = filters.sort.startsWith('ano-') ? 'ano' : filters.sort === 'area' ? 'area' : filters.sort === 'assunto' ? 'subject' : filters.sort === 'instituicao' ? 'institution_filter' : 'created_at';
-    query = query.order(column, { ascending: !['padrao', 'ano-desc'].includes(filters.sort), nullsFirst: false }).order('created_at', { ascending: false }).order('id');
-    const { data, error, count } = await query.range(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE - 1).returns<DbRow[]>();
+    const readPage = (columns: '*' | typeof PUBLIC_LIST_COLUMNS) => {
+      const query = publicQuestionsQuery(columns, filters, 'exact')
+        .order(column, { ascending: !['padrao', 'ano-desc'].includes(filters.sort), nullsFirst: false }).order('created_at', { ascending: false }).order('id')
+        .range(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE - 1).returns<DbRow[]>();
+      return signal ? query.abortSignal(signal) : query;
+    };
+    let deferred = deferComments;
+    let result = await readPage(deferred ? PUBLIC_LIST_COLUMNS : '*');
+    if (deferred && result.error?.code === '42703' && /\b(tags|image_presentation)\b/.test(result.error.message)) {
+      deferred = false;
+      result = await readPage('*');
+    }
+    signal?.throwIfAborted();
+    const { data, error, count } = result;
     if (error && filters.tags.length && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
     if (error && error.code !== 'PGRST103') throw new Error('Não foi possível carregar as questões. Tente novamente.');
     const rows = data ?? [];
     const attempts: Record<string, Attempt> = {};
-    if (rows.length) {
-      const answers = await supabase.from('user_answers').select('*').eq('bank', 'public').in('question_id', rows.map(r => r.id)).limit(PAGE_SIZE);
-      if (answers.error) throw new Error('Não foi possível carregar suas respostas.');
-      for (const a of answers.data ?? []) attempts[a.question_id] = mapAttempt(a);
-    }
+    const modelIds = deferred ? rows.filter(r => r.tipo === TIPO_DB.Discursivas).map(r => r.id) : [];
+    const answersQuery = supabase.from('user_answers').select('*').eq('bank', 'public').in('question_id', rows.map(r => r.id)).limit(PAGE_SIZE);
+    if (userId) answersQuery.eq('user_id', userId);
+    const modelsQuery = supabase.from('public_questions').select('id,explanation').in('id', modelIds);
+    const [answers, models] = await Promise.all([
+      rows.length ? (signal ? answersQuery.abortSignal(signal) : answersQuery) : null,
+      modelIds.length ? (signal ? modelsQuery.abortSignal(signal) : modelsQuery) : null,
+    ]);
+    signal?.throwIfAborted();
+    if (answers?.error) throw new Error('Não foi possível carregar suas respostas.');
+    if (models?.error) throw new Error('Não foi possível carregar as respostas modelo.');
+    for (const a of answers?.data ?? []) attempts[a.question_id] = mapAttempt(a);
+    const explanations = new Map(models?.data?.map(row => [row.id, row.explanation]));
     let total = count ?? 0;
-    if (error?.code === 'PGRST103') {
-      const first = await fetchPublicPage({ ...filters, page: 0 });
+    if (error?.code === 'PGRST103' && filters.page > 0) {
+      const first = await fetchPublicPage({ ...filters, page: 0 }, { ...(signal && { signal }), ...(userId && { userId }), deferComments });
       total = first.total;
     }
-    return { questions: rows.map(mapPublicQuestion), attempts, total };
+    const questions = rows.map(row => {
+      if (!deferred) return mapPublicQuestion(row);
+      if (row.tipo === TIPO_DB.Discursivas) return mapPublicQuestion({ ...row, explanation: explanations.get(row.id) ?? null });
+      return { ...mapPublicQuestion(row), explanationDeferred: true as const };
+    });
+    return { questions, attempts, total };
   }
   // Advanced order/status runs in PostgreSQL. Data API never receives an unbounded bank read.
-  await requirePublicTagFilters(filters.tags);
-  const { data, error } = await supabase.rpc('public_questions_page', { p_filters: filters, p_offset: filters.page * PAGE_SIZE, p_limit: PAGE_SIZE });
+  await requirePublicTagFilters(filters.tags, signal);
+  signal?.throwIfAborted();
+  const query = supabase.rpc('public_questions_page', { p_filters: filters, p_offset: filters.page * PAGE_SIZE, p_limit: PAGE_SIZE });
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
+  signal?.throwIfAborted();
   if (error) throw new Error('Não foi possível carregar as questões. Tente novamente.');
   const result = data as unknown as { rows: (DbRow & { saved_attempt: AnswerRow | null })[]; total: number };
   const attempts: Record<string, Attempt> = {};
@@ -181,10 +220,11 @@ export async function fetchQuestionsByIds(ids: string[]): Promise<PublicQuestion
   const byId = new Map((data ?? []).map(r => [r.id, mapPublicQuestion(r)]));
   return ids.flatMap(id => { const q = byId.get(id); return q ? [q] : []; });
 }
-async function requirePublicTagFilters(tags: string[]) {
+async function requirePublicTagFilters(tags: string[], signal?: AbortSignal) {
   if (!tags.length) return;
   // Older RPCs accept the JSON filter object and silently ignore unknown keys.
-  const { error } = await supabase.rpc('search_public_tags' as never, { p_limit: 0 } as never);
+  const query = supabase.rpc('search_public_tags' as never, { p_limit: 0 } as never);
+  const { error } = await (signal ? query.abortSignal(signal) : query);
   if (!error) return;
   if (isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
   throw new Error('Não foi possível verificar o filtro de tags.');
@@ -231,17 +271,17 @@ async function fetchReadyReviewPage(ids: readonly string[], total: number, userI
   return { questions: ids.flatMap((id) => byId.get(id) ?? []), attempts, total };
 }
 
-export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true, readyIds?: readonly string[]) {
+export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true, readyIds?: readonly string[], deferComments = false) {
   const { session } = useSession();
   const uid = session?.user.id;
   const filters = parsePublicSearch(input);
   const qc = useQueryClient();
   const readyPageIds = readyIds?.slice(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE);
   const query = useQuery({
-    queryKey: readyPageIds ? ['public-page', uid, filters, 'ready', readyIds?.length, readyPageIds] : ['public-page', uid, filters],
-    queryFn: ({ signal }) => readyPageIds && uid ? fetchReadyReviewPage(readyPageIds, readyIds?.length ?? 0, uid, signal) : fetchPublicPage(filters),
+    queryKey: readyPageIds ? ['public-page', uid, filters, 'ready', readyIds?.length, readyPageIds] : ['public-page', uid, filters, deferComments],
+    queryFn: ({ signal }) => readyPageIds && uid ? fetchReadyReviewPage(readyPageIds, readyIds?.length ?? 0, uid, signal) : fetchPublicPage(filters, { signal, ...(uid && { userId: uid }), deferComments }),
     enabled: !!uid && enabled,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) => query?.queryKey[1] === uid ? keepPreviousData(previous) : undefined,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
@@ -267,8 +307,13 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
   useEffect(() => {
     if (!enabled || !uid || readyIds !== undefined || !query.data || (filters.page + 1) * PAGE_SIZE >= query.data.total || query.isPlaceholderData) return;
     const next = { ...filters, page: filters.page + 1 };
-    void qc.prefetchQuery({ queryKey: ['public-page', uid, next], queryFn: () => fetchPublicPage(next), staleTime: 60_000 });
-  }, [enabled, uid, readyIds, query.data, query.isPlaceholderData, JSON.stringify(filters), qc]);
+    const queryKey = ['public-page', uid, next, deferComments];
+    void qc.prefetchQuery({ queryKey, queryFn: ({ signal }) => fetchPublicPage(next, { signal, userId: uid, deferComments }), staleTime: 60_000 });
+    return () => {
+      const prefetch = qc.getQueryCache().find({ queryKey, exact: true });
+      if (!prefetch?.getObserversCount()) void qc.cancelQueries({ queryKey, exact: true });
+    };
+  }, [enabled, uid, readyIds, query.data, query.isPlaceholderData, JSON.stringify(filters), qc, deferComments]);
   const answer = useCallback(async (q: PublicQuestion, selected: string, response?: string, ms?: number) => {
     const g = grade(q, selected);
     const st = nextStreak(attemptsRef.current[q.id], g.correct, getReviewCfg().gapH);
