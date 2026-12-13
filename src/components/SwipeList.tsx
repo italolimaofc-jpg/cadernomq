@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -13,18 +13,21 @@ type Props = {
   totalPages?: number;
   onNextPage?: () => void;
   onPrevPage?: () => void;
+  onLoadMore?: (() => void) | undefined;
   /** Number of questions before this list (for absolute numbering). */
   offset?: number;
   grandTotal?: number;
 };
 
 /** Question list; on phones it is a one-per-screen pager with swipe and a counter bar. */
-export function SwipeList({ className, children, resetKey, page, totalPages, onNextPage, onPrevPage, offset = 0, grandTotal }: Props) {
+export function SwipeList({ className, children, resetKey, page, totalPages, onNextPage, onPrevPage, onLoadMore, offset = 0, grandTotal }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const mobile = useIsMobile();
   const [i, setI] = useState(0);
   const [n, setN] = useState(0);
   const previousPage = useRef(page);
+  const pendingAdvance = useRef<number | null>(null);
+  const edgeTouch = useRef<{ x: number; y: number } | null>(null);
   const [active, setActive] = useState(false);
   useEffect(() => {
     if (!mobile) return;
@@ -48,6 +51,12 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
     if (!el || !mobile) return;
     const upd = () => {
       setN(el.children.length);
+      const advance = pendingAdvance.current;
+      if (advance !== null && el.children[advance]) {
+        pendingAdvance.current = null;
+        const target = el.children[advance]!;
+        el.scrollTo({ left: target.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft, behavior: "instant" as ScrollBehavior });
+      }
       const positions = [...el.children].map((child) => child.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft);
       let nearest = 0;
       positions.forEach((left, index) => { if (Math.abs(left - el.scrollLeft) < Math.abs((positions[nearest] ?? 0) - el.scrollLeft)) nearest = index; });
@@ -61,6 +70,7 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
   useEffect(() => {
     const el = ref.current;
     if (!el || !mobile) return;
+    pendingAdvance.current = null;
     const backwards = page !== undefined && previousPage.current !== undefined && page < previousPage.current;
     previousPage.current = page;
     const index = backwards ? Math.max(0, el.children.length - 1) : 0;
@@ -85,7 +95,11 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
   const hasPrev = multi && page !== undefined && page > 0 && !!onPrevPage;
   const go = (d: number) => {
     const el = ref.current; if (!el) return;
-    if (d > 0 && i >= n - 1) { if (hasNext) onNextPage?.(); return; }
+    if (d > 0 && i >= n - 1) {
+      if (hasNext) onNextPage?.();
+      else if (onLoadMore) { pendingAdvance.current = n; onLoadMore(); }
+      return;
+    }
     if (d < 0 && i <= 0) { if (hasPrev) onPrevPage?.(); return; }
     const t = Math.min(n - 1, Math.max(0, i + d));
     const child = el.children[t];
@@ -94,9 +108,25 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
     top();
   };
   const atEnd = i >= n - 1, atStart = i <= 0;
+  const startTouch = (event: TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    edgeTouch.current = mobile && atEnd && onLoadMore && event.touches.length === 1 && touch
+      ? { x: touch.clientX, y: touch.clientY }
+      : null;
+  };
+  const endTouch = (event: TouchEvent<HTMLDivElement>) => {
+    const start = edgeTouch.current;
+    edgeTouch.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch || !atEnd) return;
+    const distance = start.x - touch.clientX;
+    if (distance > 48 && distance > 1.5 * Math.abs(touch.clientY - start.y)) go(1);
+  };
   return (
     <>
-      <div ref={ref} className={`swipe-list ${mobile && n > 0 ? "has-pager" : ""} ${className ?? ""}`}>{children}</div>
+      <div ref={ref} onTouchStart={onLoadMore ? startTouch : undefined}
+        onTouchEnd={onLoadMore ? endTouch : undefined} onTouchCancel={() => { edgeTouch.current = null; }}
+        className={`swipe-list ${mobile && n > 0 ? "has-pager" : ""} ${className ?? ""}`}>{children}</div>
       {mobile && active && n > 0 && createPortal(
         <nav className="pager-bar" aria-label="Navegar entre questões">
           <Button variant="ghost" size="icon" title="Questão anterior" aria-label={atStart && hasPrev ? "Página anterior" : "Questão anterior"} disabled={atStart && !hasPrev} onClick={() => go(-1)}><ChevronLeft /></Button>
@@ -104,7 +134,7 @@ export function SwipeList({ className, children, resetKey, page, totalPages, onN
             <span>Questão {offset + Math.min(i + 1, n)} de {grandTotal ?? offset + n}</span>
             {multi && <span className="text-xs text-muted-foreground">{`Página ${(page ?? 0) + 1} de ${totalPages}`}</span>}
           </span>
-          <Button variant="ghost" size="icon" title="Próxima questão" aria-label={atEnd && hasNext ? "Próxima página" : "Próxima questão"} disabled={atEnd && !hasNext} onClick={() => go(1)}><ChevronRight /></Button>
+          <Button variant="ghost" size="icon" title="Próxima questão" aria-label={atEnd && hasNext ? "Próxima página" : "Próxima questão"} disabled={atEnd && !hasNext && !onLoadMore} onClick={() => go(1)}><ChevronRight /></Button>
         </nav>, document.body,
       )}
     </>
