@@ -1,3 +1,4 @@
+import { readFlashcardPages } from "./flashcard-collection-load";
 import { useEffect, useState, useCallback } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -41,13 +42,12 @@ export type Flashcard = {
 };
 
 type DeckImage = { id: string; deck_id: string; position: number };
-type State = { ready: boolean; decks: Deck[]; cards: Flashcard[]; deckImages: DeckImage[] };
-let state: State = { ready: false, decks: [], cards: [], deckImages: [] };
+type State = { ready: boolean; loadError: "decks" | "cards" | "images" | null; decks: Deck[]; cards: Flashcard[]; deckImages: DeckImage[] };
+let state: State = { ready: false, loadError: null, decks: [], cards: [], deckImages: [] };
 const listeners = new Set<() => void>();
 let started = false;
 let loadGeneration = 0;
 let cacheVersion = 0;
-const CARD_PAGE_SIZE = 500;
 let accountId: string | null = null;
 
 function set(p: Partial<State>) {
@@ -56,44 +56,38 @@ function set(p: Partial<State>) {
   listeners.forEach((l) => l());
 }
 
-// PostgREST caps unpaged responses. The oldest cards otherwise fill the response
-// and recently added cards can appear to disappear after reloading the store.
-async function readCards(column: "user_id" | "deck_id", value: string) {
-  const cards = new Map<string, Flashcard>();
-  for (let offset = 0; ; ) {
-    const { data, error } = await supabase.from("flashcards").select("*").eq(column, value)
-      .order("created_at").order("id").range(offset, offset + CARD_PAGE_SIZE - 1);
-    if (error || !data) throw new Error("Não foi possível carregar os cartões.");
-    if (!data.length) return [...cards.values()];
-    for (const card of data as Flashcard[]) cards.set(card.id, card);
-    offset += data.length;
-    if (data.length < CARD_PAGE_SIZE) return [...cards.values()];
-  }
+function readCards(column: "user_id" | "deck_id", value: string) {
+  return readFlashcardPages<Flashcard>(async (offset, size) => {
+    const result = await supabase.from("flashcards").select("*").eq(column, value)
+      .order("created_at").order("id").range(offset, offset + size - 1);
+    return { ...result, data: result.data as Flashcard[] | null };
+  });
 }
 
 async function load(session: Session | null): Promise<void> {
   const generation = ++loadGeneration;
   const version = cacheVersion;
-  if (!session) return set({ ready: true, decks: [], cards: [], deckImages: [] });
-  try {
-    const [decks, cards, images] = await Promise.all([
-      supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id).order("created_at", { ascending: false }),
-      readCards("user_id", session.user.id),
-      supabase.from("flashcard_deck_images").select("id,deck_id,position"),
-    ]);
-    if (generation !== loadGeneration) return;
-    if (version !== cacheVersion) return load(session);
-    if (decks.error || (images.error && images.error.code !== "PGRST205")) {
-      throw new Error("Não foi possível carregar os baralhos.");
-    }
-    set({ ready: true, decks: (decks.data ?? []) as Deck[], cards, deckImages: images.data ?? [] });
-  } catch (error) {
-    // A failed refresh must not replace the previous, valid list with an empty one.
-    if (generation === loadGeneration) {
-      console.warn("[flashcards] falha ao carregar a coleção", error);
-      set({ ready: true });
-    }
-  }
+  if (!session) return set({ ready: true, loadError: null, decks: [], cards: [], deckImages: [] });
+  const [decks, cards, images] = await Promise.allSettled([
+    supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id).order("created_at", { ascending: false }),
+    readCards("user_id", session.user.id),
+    supabase.from("flashcard_deck_images").select("id,deck_id,position"),
+  ]);
+  if (generation !== loadGeneration) return;
+  if (version !== cacheVersion) return load(session);
+
+  const nextDecks = decks.status === "fulfilled" && !decks.value.error ? (decks.value.data ?? []) as Deck[] : null;
+  const nextCards = cards.status === "fulfilled" ? cards.value : null;
+  const nextImages = images.status === "fulfilled" && (!images.value.error || images.value.error.code === "PGRST205")
+    ? images.value.data ?? [] : null;
+  const loadError = !nextDecks ? "decks" : !nextCards ? "cards" : !nextImages ? "images" : null;
+  set({
+    ready: true,
+    loadError,
+    ...(nextDecks ? { decks: nextDecks } : {}),
+    ...(nextCards ? { cards: nextCards } : {}),
+    ...(nextImages ? { deckImages: nextImages } : {}),
+  });
 }
 
 export async function refreshFlashcards() {
@@ -110,7 +104,7 @@ function start() {
       const nextAccount = session?.user.id ?? null;
       if (nextAccount !== accountId) {
         accountId = nextAccount;
-        set({ ready: false, decks: [], cards: [], deckImages: [] });
+        set({ ready: false, loadError: null, decks: [], cards: [], deckImages: [] });
       }
       if (!session) void load(null);
       else setTimeout(() => { if (accountId === nextAccount) void load(session); }, 0);
