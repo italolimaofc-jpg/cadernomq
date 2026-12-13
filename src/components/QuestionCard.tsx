@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, type Question, type Result } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,32 @@ import { nativeFeedback } from "@/lib/native";
 const QuestionToCard = lazy(() => import("./QuestionToCard").then(({ QuestionToCard }) => ({ default: QuestionToCard })));
 const DeepenSheet = lazy(() => import("./DeepenSheet").then(({ DeepenSheet }) => ({ default: DeepenSheet })));
 const detailLoading = <p className="text-sm text-muted-foreground" role="status">Carregando ferramenta…</p>;
+
+type ExplanationSource = { owner: string; load: (signal: AbortSignal) => Promise<string | null> };
+
+export function QuestionExplanation({ id, source, children, onCancel }: {
+  id: string;
+  source: ExplanationSource;
+  children: (text: string | null) => ReactNode;
+  onCancel?: () => void;
+}) {
+  const detail = useQuery({
+    queryKey: ["public-question-explanation", source.owner, id],
+    queryFn: ({ signal }) => source.load(signal),
+    staleTime: 60_000,
+    retry: false,
+  });
+  if (detail.isError || detail.data === undefined) return (
+    <div>
+      {detail.isError ? <div role="alert">
+        Não foi possível carregar o comentário.{" "}
+        <button type="button" className="quiet-action underline" onClick={() => void detail.refetch()}>Tentar novamente</button>
+      </div> : <p role="status">Carregando comentário…</p>}
+      {onCancel && <button type="button" className="quiet-action" onClick={onCancel}>Cancelar</button>}
+    </div>
+  );
+  return children(detail.data);
+}
 
 export function QuestionCard({
   q,
@@ -33,6 +60,7 @@ export function QuestionCard({
   publicMetadata,
   publicActions,
   notebookAction,
+  explanationSource,
   layout = "default",
 }: {
   q: Question;
@@ -53,6 +81,7 @@ export function QuestionCard({
   publicMetadata?: ReactNode;
   publicActions?: ReactNode;
   notebookAction?: ReactNode;
+  explanationSource?: ExplanationSource | undefined;
   layout?: "default" | "study";
 }) {
   const hl = highlights ?? [];
@@ -89,6 +118,9 @@ export function QuestionCard({
   const g = done ? grade(q, selected) : null;
   const studyLayout = layout === "study";
   const subject = q.subject?.trim() || q.area;
+  const withExplanation = (render: (text: string | null) => ReactNode, onCancel?: () => void) => explanationSource
+    ? <QuestionExplanation id={q.id} source={explanationSource} {...(onCancel && { onCancel })}>{render}</QuestionExplanation>
+    : render(q.explanation);
   const headerActions = ((hl.length > 0 && onHighlights) || onEdit || notebookAction) && (
     <div className={cn("ml-auto flex", studyLayout && "shrink-0 self-start")}>
       {notebookAction}
@@ -234,8 +266,10 @@ export function QuestionCard({
               <span className="text-xs font-medium text-muted-foreground">Gabarito: {q.answer}</span>
             )}
           </p>
-          {type !== "Discursivas" && q.explanation?.trim() && (
-            <QuestionComment key={q.id} text={q.explanation} />
+          {type !== "Discursivas" && (explanationSource || q.explanation?.trim()) && (
+            <QuestionComment key={q.id}>{() => withExplanation((text) => text?.trim()
+              ? <QuestionCommentContent text={text} />
+              : <p>Sem comentários cadastrados.</p>)}</QuestionComment>
           )}
           {fresh && (
             <button
@@ -266,21 +300,23 @@ export function QuestionCard({
       </div>
       {card && (
         <div className="mt-4">
-          <Suspense fallback={detailLoading}><QuestionToCard
+          {withExplanation((explanation) => <Suspense fallback={detailLoading}><QuestionToCard
             src={{
               area: q.area,
               subject: q.subject,
               statement: q.statement,
               options: q.options ?? [],
               answer: q.answer ?? "",
-              explanation: q.explanation ?? "",
+              explanation: explanation ?? "",
               images: q.images,
             }}
             onClose={() => setCard(false)}
-          /></Suspense>
+          /></Suspense>, () => setCard(false))}
         </div>
       )}
-      {deep && <Suspense fallback={detailLoading}><DeepenSheet q={q} open={deep} onOpenChange={setDeep} trigger={deepenButton} /></Suspense>}
+      {deep && withExplanation((explanation) => <Suspense fallback={detailLoading}><DeepenSheet
+        q={{ ...q, explanation }} open={deep} onOpenChange={setDeep} trigger={deepenButton}
+      /></Suspense>, () => setDeep(false))}
       {onSelect && (
         <footer className="mt-2 flex justify-end">
           <label className="grid size-11 cursor-pointer place-items-center">
@@ -298,7 +334,7 @@ export function QuestionCard({
   );
 }
 
-function QuestionComment({ text }: { text: string }) {
+function QuestionComment({ children }: { children: () => ReactNode }) {
   const [open, setOpen] = useState(false);
   const contentId = useId();
 
@@ -322,7 +358,7 @@ function QuestionComment({ text }: { text: string }) {
         <ChevronDown aria-hidden="true" className={cn("opacity-80", open && "rotate-180")} />
       </Button>
       <div id={contentId} hidden={!open} className="study-comment-enter mt-1 min-w-0 text-muted-foreground">
-        {open && <QuestionCommentContent text={text} />}
+        {open && children()}
       </div>
     </div>
   );
