@@ -6,7 +6,10 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -55,25 +58,45 @@ private fun onlineConnection(): Boolean {
     val connectivity = remember(context) {
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     }
-    fun current(): Boolean = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-    var online by remember(connectivity) { mutableStateOf(current()) }
+    var online by remember(connectivity) { mutableStateOf(connectivity.isValidated()) }
     DisposableEffect(connectivity) {
+        var observed = connectivity.activeNetwork
+        val main = Handler(Looper.getMainLooper())
+        val refreshLegacy = Runnable { online = connectivity.isValidated() }
         val listener = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { online = current() }
-            override fun onLost(network: Network) { online = current() }
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                online = current()
+            override fun onAvailable(network: Network) {
+                if (Build.VERSION.SDK_INT >= 26) observed = network else main.post(refreshLegacy)
+            }
+
+            override fun onLost(network: Network) {
+                if (Build.VERSION.SDK_INT < 26) main.post(refreshLegacy)
+                else if (network == observed) {
+                    observed = null
+                    online = false
+                }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (Build.VERSION.SDK_INT < 26) main.post(refreshLegacy)
+                else if (network == observed) {
+                    online = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                }
             }
         }
-        connectivity.registerNetworkCallback(
-            NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
-            listener,
+        if (Build.VERSION.SDK_INT >= 24) connectivity.registerDefaultNetworkCallback(listener)
+        else connectivity.registerNetworkCallback(
+            NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), listener,
         )
-        onDispose { connectivity.unregisterNetworkCallback(listener) }
+        onDispose {
+            connectivity.unregisterNetworkCallback(listener)
+            main.removeCallbacks(refreshLegacy)
+        }
     }
     return online
 }
+
+internal fun ConnectivityManager.isValidated(): Boolean =
+    getNetworkCapabilities(activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
 internal fun newId(): String = UUID.randomUUID().toString()
 

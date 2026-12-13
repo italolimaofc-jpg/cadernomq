@@ -3,6 +3,7 @@ package com.cadernomq.app.beta
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.ConnectivityManager
 import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +56,10 @@ internal class BetaStore(private val app: Context) {
 
     fun switchAccount(id: String) = change { it.copy(accountId = id) }
 
-    fun sync() = account(AccountProgress::reconcile)
+    fun sync() = change { workspace ->
+        val network = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        if (network.isValidated()) workspace.updateAccount(AccountProgress::reconcile) else workspace
+    }
 
     fun download(deck: Deck) {
         if (downloading) return
