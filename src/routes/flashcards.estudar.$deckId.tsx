@@ -7,6 +7,8 @@ import { flashcardImageKey, flashcardImagePosition, getFlashcardImage, useFlashc
 import { useSession } from "@/lib/store";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
+import { FlashcardComplement } from "@/components/FlashcardComplement";
+import { splitFlashcardBack } from "@/lib/flashcard-back";
 import { ImageViewer, type GalleryRequest } from "@/components/ImageViewer";
 import { ImageFlashcardStudy } from "@/components/ImageFlashcardPreview";
 
@@ -101,7 +103,7 @@ function StudySession({ deckId }: { deckId: string }) {
         if (k.flipped) k.rate(r);
         else { k.setPre(r); k.setFlipped(true); }
       } else if (e.key === " " || e.key === "Enter") {
-        const control = t?.closest("a[href], button, [role='button']");
+        const control = t?.closest("a[href], button, summary, [role='button']");
         if (control && control !== cardButton.current) return;
         e.preventDefault();
         if (k.flipped && k.pre) k.rate(k.pre);
@@ -223,6 +225,8 @@ function StudySession({ deckId }: { deckId: string }) {
     layer.dataset["tiltActive"] = "true";
   }
 
+  const { answer, complement } = splitFlashcardBack(card?.back ?? "");
+  const photoInComplement = !!complement && card?.image_side !== "front";
   const img = card?.image;
   const imgSide = card?.image_side ?? "back";
   const visibleImage = img && (flipped ? imgSide === "back" : imgSide === "front") ? img : null;
@@ -327,14 +331,22 @@ function StudySession({ deckId }: { deckId: string }) {
                       <p className="text-xs font-semibold text-primary-text">
                         Resposta
                       </p>
-                      <p className="reading max-w-prose whitespace-pre-wrap">{card.back}</p>
-                    {img && imgSide === "back" && <img src={img} alt="" data-review-photo className="max-h-56 max-w-full cursor-zoom-in rounded object-contain" />}
+                      <p className="reading max-w-prose whitespace-pre-wrap">{answer}</p>
+                    {img && imgSide === "back" && !photoInComplement && <img src={img} alt="" data-review-photo className="max-h-56 max-w-full cursor-zoom-in rounded object-contain" />}
                     <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
                   </div>
                 </button>
               </div>
             </div>
           </div>
+
+          {flipped && !!complement && <FlashcardComplement key={card.id} text={complement}>
+            {photoInComplement && img && <button ref={zoomButton} type="button"
+              className="block max-w-full cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-ring"
+              aria-haspopup="dialog" aria-label="Ver imagem em tela cheia" onClick={openImage}>
+              <img src={img} alt="" className="max-h-56 max-w-full rounded object-contain" />
+            </button>}
+          </FlashcardComplement>}
 
           <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Navegação da revisão">
             <button type="button" className="quiet-action disabled:opacity-50" disabled={idx === 0} onClick={() => go(idx - 1)}>← Anterior</button>
@@ -344,7 +356,7 @@ function StudySession({ deckId }: { deckId: string }) {
             <button type="button" className="quiet-action" onClick={() => go(idx + 1)}>Pular →</button>
           </div>
 
-          {visibleImage && <div className="flex justify-center">
+          {visibleImage && (!flipped || !photoInComplement) && <div className="flex justify-center">
             <button ref={zoomButton} type="button" className="quiet-action min-h-11" aria-haspopup="dialog" onClick={openImage}>
               <Maximize2 className="size-4" aria-hidden="true" /> Ver imagem em tela cheia
             </button>

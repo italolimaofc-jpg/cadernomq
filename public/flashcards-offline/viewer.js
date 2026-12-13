@@ -1,5 +1,17 @@
 import { activeOwner, listDecks, listReviews, removeDeck, saveReview } from "./store.js";
 
+const BACK_SECTION = /(?:^|\n)[ \t]*(\*\*)?(informa(?:ç|c)(?:ã|a)o[ \t]+completa|complemento|refer(?:ê|e)ncia(?:s)?(?:[ \t]+origina(?:l|is))?)[ \t]*(?::(?:\*\*)?|(?:\*\*)?:|(?:\*\*)?(?=[ \t]*(?:\r?\n|$)))[ \t]*/iu;
+
+function splitFlashcardBack(back) {
+  const text = back.trim();
+  const section = BACK_SECTION.exec(text);
+  if (!section?.index) return { answer: text, complement: "" };
+  const answer = text.slice(0, section.index).trimEnd();
+  const start = section.index + section[0].length;
+  const complement = (section[2].toLowerCase() === "complemento" ? text.slice(start) : text.slice(section.index)).trim();
+  return answer && complement ? { answer, complement } : { answer: text, complement: "" };
+}
+
 const ratings = [
   ["nao_sei", "Não sei"],
   ["dificil", "Tenho dificuldade"],
@@ -384,9 +396,19 @@ export function mountOfflineDecks(container, owner) {
             }),
           );
         else {
-          item.append(el("p", card.back, "card-copy answer"));
+          const { answer, complement } = splitFlashcardBack(card.back);
+          if (answer) item.append(el("p", answer, "card-copy answer"));
+          let media = item;
+          if (complement) {
+            const details = el("details", null, "offline-complement");
+            const body = el("div", null, "offline-complement-body");
+            body.append(el("p", complement));
+            details.append(el("summary", "Complemento"), body);
+            item.append(details);
+            media = body;
+          }
           if (card.image && card.imageSide !== "front")
-            addImage(item, localImage(deck, card.image));
+            addImage(media, localImage(deck, card.image));
           rateButtons(item, card);
         }
       }

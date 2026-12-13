@@ -113,3 +113,7 @@
 .offline-image-header { display: flex; justify-content: space-between; align-items: center; padding: max(.5rem, env(safe-area-inset-top)) 1rem .5rem; border-bottom: 1px solid #45414a; gap: .5rem; }
 .offline-image-viewport { min-height: 0; min-width: 0; flex: 1; display: grid; place-items: center; overflow: auto; padding: .5rem; }
 .offline-image-expanded, .offline-decks .offline-image-viewport .figure img { display: block; max-width: 100%; max-height: calc(100dvh - 6rem); height: auto; object-fit: contain; }
+
+.offline-decks .offline-complement { margin: .75rem 0; overflow: hidden; border: 1px solid var(--border, #45414a); border-radius: .75rem; text-align: left; }
+.offline-decks .offline-complement summary { min-height: 2.75rem; box-sizing: border-box; padding: .7rem 1rem; cursor: pointer; color: var(--primary-text); font-weight: 600; }
+.offline-complement-body { padding: .25rem 1rem .75rem; border-top: 1px solid var(--border, #45414a); white-space: pre-wrap; overflow-wrap: anywhere; }
