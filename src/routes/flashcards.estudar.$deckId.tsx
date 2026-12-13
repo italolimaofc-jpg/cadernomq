@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { flashcardImageKey, flashcardImagePosition, getFlashcardImage, useFlashcards, type Flashcard } from "@/lib/flashcards";
+import { flashcardImageKey, flashcardImagePosition, getFlashcardImage, useFlashcardPhoto, useFlashcards, type Flashcard } from "@/lib/flashcards";
 import { useSession } from "@/lib/store";
 import { isDue, RATINGS, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
@@ -126,6 +126,7 @@ function StudySession({ deckId }: { deckId: string }) {
   if (session === null && ready && !loadError && base.length) setSession(base);
   const queue = session ?? base;
   const card = queue[idx];
+  const photo = useFlashcardPhoto(card, ready && !loadError, account?.user.id);
   const imageKey = card ? flashcardImageKey(card) : null;
   const imageDeck = imageKey ? decks.find((d) => d.id === card?.deck_id) : undefined;
   const imageCards = imageKey ? cards.filter((c) => flashcardImageKey(c) === imageKey) : [];
@@ -210,7 +211,7 @@ function StudySession({ deckId }: { deckId: string }) {
     go(idx + 1);
     cardButton.current?.focus({ preventScroll: true });
   }
-  keys.current = imageKey || imageRequest ? null : { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
+  keys.current = imageKey || imageRequest || (photo.loadingPhoto && !(flipped ? card?.back : card?.front)?.trim()) ? null : { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
 
   function moveTilt(event: PointerEvent<HTMLDivElement>) {
     const layer = tiltLayer.current;
@@ -232,7 +233,7 @@ function StudySession({ deckId }: { deckId: string }) {
 
   const { answer, complement } = splitFlashcardBack(card?.back ?? "");
   const photoInComplement = !!complement && card?.image_side !== "front";
-  const img = card?.image;
+  const img = photo.image;
   const imgSide = card?.image_side ?? "back";
   const visibleImage = img && (flipped ? imgSide === "back" : imgSide === "front") ? img : null;
   function openImage() {
@@ -361,6 +362,8 @@ function StudySession({ deckId }: { deckId: string }) {
             <button type="button" className="quiet-action" onClick={() => go(idx + 1)}>Pular →</button>
           </div>
 
+          {photo.loadingPhoto && <p role="status" className="text-center text-sm text-muted-foreground">Verificando imagem do cartão…</p>}
+          {photo.photoError && <button type="button" className="quiet-action" onClick={() => void photo.refetch()}>Tentar carregar a imagem novamente</button>}
           {visibleImage && (!flipped || !photoInComplement) && <div className="flex justify-center">
             <button ref={zoomButton} type="button" className="quiet-action min-h-11" aria-haspopup="dialog" onClick={openImage}>
               <Maximize2 className="size-4" aria-hidden="true" /> Ver imagem em tela cheia

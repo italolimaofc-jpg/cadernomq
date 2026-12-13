@@ -1,10 +1,11 @@
+import { useSession } from "@/lib/store";
 import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { flashcardImageKey, flashcardImagePosition, useFlashcards, type Flashcard } from "@/lib/flashcards";
+import { flashcardImageKey, flashcardImagePosition, useFlashcardPhoto, useFlashcards, withDeckPhotos, type Flashcard } from "@/lib/flashcards";
 import { MASTERY_LABEL, isDue } from "@/lib/srs";
 import { downloadOfflineDeck } from "@/lib/flashcards-offline";
 import { ImageViewer, type GalleryRequest } from "@/components/ImageViewer";
@@ -34,6 +35,7 @@ export const Route = createFileRoute("/flashcards/$deckId")({
 
 function DeckPage() {
   const { deckId } = Route.useParams();
+  const { session } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { ready, loadError, decks, cards, deckImages, updateDeck, deleteDeck, duplicateDeck, createDeck, appendDeckImage, importDeckImages, addCards, updateCard, deleteCard, duplicateCard } = useFlashcards();
@@ -56,6 +58,8 @@ function DeckPage() {
   const deckCards = useMemo(() => cards.filter((c) => c.deck_id === deckId)
     .sort((a, b) => flashcardImagePosition(a, imagePositions) - flashcardImagePosition(b, imagePositions)
       || (a.image_position ?? 0) - (b.image_position ?? 0)), [cards, deckId, imagePositions]);
+  const editingItem = deckCards.find((c) => c.id === editingCard);
+  const editPhoto = useFlashcardPhoto(editingItem, !!editingItem, session?.user.id);
   const imageCount = imagePositions.size + Number(!!deck?.image_source);
   const filtered = deckCards.filter((c) => !search || `${c.front} ${c.back} ${c.tags.join(" ")}`.toLowerCase().includes(search.toLowerCase()));
   const dominados = deckCards.filter((c) => c.mastery === "dominado").length;
@@ -82,7 +86,7 @@ function DeckPage() {
     setSavingOffline(true);
     setOfflineError(null);
     try {
-      await downloadOfflineDeck(deck, deckCards);
+      await downloadOfflineDeck(deck, await withDeckPhotos(deckId, deckCards));
       toast.success("Baralho baixado para estudar offline.");
     } catch (error) {
       setOfflineError(error instanceof Error ? error.message : "Não foi possível baixar o baralho.");
@@ -127,7 +131,8 @@ function DeckPage() {
     try {
       const { data, error } = await supabase.rpc("export_flashcard_deck", { target_deck_id: deckId });
       if (error?.code === "PGRST202" && deck && !deckCards.some((card) => card.image_id)) {
-        downloadDeckPayload(buildDeckJson(deck.name, deckCards.map((card) => ({
+        const fullCards = await withDeckPhotos(deckId, deckCards);
+        downloadDeckPayload(buildDeckJson(deck.name, fullCards.map((card) => ({
           ...card, annotation: card.image_annotation ?? undefined,
         })), deck.image_source));
       } else {
@@ -251,14 +256,18 @@ function DeckPage() {
                 {!c.image_annotation.maskOnly && <FlashcardArrowColor initialColor={c.image_annotation.color} name="arrowColor" />}
                 <button type="submit" className="chip">Salvar</button>{" "}
                 <button type="button" className="chip" onClick={() => setEditingCard(null)}>Cancelar</button>
-              </form> : <FlashcardEditor
-                initial={{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: c.image, image_side: c.image_side }}
-                onSave={async (nc) => { await updateCard(c.id, nc); toast.success("Cartão salvo"); setEditingCard(null); }}
+              </form> : editPhoto.photoError ? <div role="alert">
+                Não foi possível conferir a imagem do cartão.{" "}
+                <button type="button" className="chip" onClick={() => void editPhoto.refetch()}>Tentar novamente</button>{" "}
+                <button type="button" className="chip" onClick={() => setEditingCard(null)}>Cancelar</button>
+              </div> : editPhoto.image === undefined ? <p role="status">Preparando edição…</p> : <FlashcardEditor
+                initial={{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: editPhoto.image, image_side: c.image_side }}
+                onSave={async (nc) => { await updateCard(c.id, nc); queryClient.removeQueries({ queryKey: ["flashcard-photo", session?.user.id, c.id] }); toast.success("Cartão salvo"); setEditingCard(null); }}
                 onCancel={() => setEditingCard(null)}
               />
             ) : (
-              <CardRow card={c} onEdit={() => setEditingCard(c.id)}
-                onDuplicate={c.image_annotation ? undefined : () => duplicateCard(c.id).then(() => toast.success("Cartão duplicado"))}
+              <CardRow card={c} owner={session?.user.id} onEdit={() => setEditingCard(c.id)}
+                onDuplicate={c.image_annotation ? undefined : () => duplicateCard(c.id).then(() => toast.success("Cartão duplicado"), (error) => toast.error(error.message))}
                 onDelete={c.image_annotation && deckCards.filter((card) => flashcardImageKey(card) === flashcardImageKey(c)).length === 1 ?
                   undefined : () => { if (confirm("Excluir este cartão?")) deleteCard(c.id).then(() => toast.success("Cartão excluído")); }} />
             )}
@@ -270,13 +279,16 @@ function DeckPage() {
   );
 }
 
-function CardRow({ card, onEdit, onDuplicate, onDelete }: {
+function CardRow({ card, owner, onEdit, onDuplicate, onDelete }: {
   card: Flashcard;
+  owner?: string | undefined;
   onEdit: () => void;
   onDuplicate?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  const photo = useFlashcardPhoto(card, open, owner);
+  const image = photo.image;
   const [imageRequest, setImageRequest] = useState<GalleryRequest | null>(null);
   return (
     <div>
@@ -292,11 +304,13 @@ function CardRow({ card, onEdit, onDuplicate, onDelete }: {
       {open && (
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-sm text-muted-foreground">{card.back}</p>
-          {card.image && <button type="button" className="mt-2 block max-w-full cursor-zoom-in rounded focus-visible:outline-ring" aria-haspopup="dialog" aria-label="Ver imagem em tela cheia"
+          {photo.loadingPhoto && <p role="status">Verificando imagem do cartão…</p>}
+          {photo.photoError && <button type="button" className="chip" onClick={() => void photo.refetch()}>Tentar carregar a imagem novamente</button>}
+          {image && <button type="button" className="mt-2 block max-w-full cursor-zoom-in rounded focus-visible:outline-ring" aria-haspopup="dialog" aria-label="Ver imagem em tela cheia"
             onClick={(event) => {
-              if (card.image) setImageRequest({ images: [{ src: card.image, alt: "Imagem do flashcard" }], index: 0, opener: event.currentTarget });
+              if (image) setImageRequest({ images: [{ src: image, alt: "Imagem do flashcard" }], index: 0, opener: event.currentTarget });
             }}>
-            <img src={card.image} alt="" loading="lazy" className="max-h-48 max-w-full rounded object-contain" />
+            <img src={image} alt="" loading="lazy" className="max-h-48 max-w-full rounded object-contain" />
           </button>}
           <ImageViewer request={imageRequest} title="Imagem do flashcard" onClose={() => setImageRequest(null)} />
           <div className="mt-3 flex flex-wrap gap-2">

@@ -1,4 +1,5 @@
 import { readFlashcardPages } from "./flashcard-collection-load";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useCallback } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,7 +28,7 @@ export type Flashcard = {
   tags: string[];
   difficulty: string | null;
   origin: string;
-  image: string | null;
+  image?: string | null;
   image_side: "front" | "back";
   image_annotation?: ImageAnnotation | null;
   image_id?: string | null;
@@ -42,34 +43,79 @@ export type Flashcard = {
 };
 
 type DeckImage = { id: string; deck_id: string; position: number };
-type State = { ready: boolean; loadError: "decks" | "cards" | "images" | null; decks: Deck[]; cards: Flashcard[]; deckImages: DeckImage[] };
-let state: State = { ready: false, loadError: null, decks: [], cards: [], deckImages: [] };
+type State = { ready: boolean; decksReady: boolean; loadError: "decks" | "cards" | "images" | null; decks: Deck[]; cards: Flashcard[]; deckImages: DeckImage[] };
+let state: State = { ready: false, decksReady: false, loadError: null, decks: [], cards: [], deckImages: [] };
 const listeners = new Set<() => void>();
 let started = false;
 let loadGeneration = 0;
 let cacheVersion = 0;
 let accountId: string | null = null;
 
-function set(p: Partial<State>) {
-  if (p.cards || p.decks || p.deckImages) cacheVersion++;
+function set(p: Partial<State>, trackMutation = true) {
+  if (trackMutation && (p.cards || p.decks || p.deckImages)) cacheVersion++;
   state = { ...state, ...p };
   listeners.forEach((l) => l());
 }
 
+// Keep encoded media out of collection, dashboard and search queries.
+const CARD_FIELDS = "id,deck_id,front,back,area,subject,tags,difficulty,origin,image_side,image_annotation,image_id,image_position,next_due,interval_days,ease,reps,mastery,last_rating,created_at";
+
 function readCards(column: "user_id" | "deck_id", value: string) {
   return readFlashcardPages<Flashcard>(async (offset, size) => {
-    const result = await supabase.from("flashcards").select("*").eq(column, value)
+    const result = await supabase.from("flashcards").select(CARD_FIELDS).eq(column, value)
       .order("created_at").order("id").range(offset, offset + size - 1);
     return { ...result, data: result.data as Flashcard[] | null };
+  }, 500);
+}
+
+async function readCardPhoto(id: string) {
+  const { data, error } = await supabase.from("flashcards").select("image").eq("id", id).single();
+  if (error || !data) throw new Error("Não foi possível carregar a imagem do cartão.");
+  return data.image;
+}
+
+export function useFlashcardPhoto(card: Flashcard | undefined, enabled: boolean, owner?: string) {
+  const query = useQuery({
+    queryKey: ["flashcard-photo", owner, card?.id],
+    enabled: !!owner && !!card && enabled && card.image === undefined && !card.image_annotation,
+    queryFn: () => readCardPhoto(card!.id),
+    staleTime: 60_000,
+    gcTime: 120_000,
+    retry: 1,
   });
+  return { ...query, image: card?.image !== undefined ? card.image : query.data,
+    loadingPhoto: query.fetchStatus === "fetching" && query.data === undefined && card?.image === undefined,
+    photoError: card?.image === undefined && query.isError };
+}
+
+/** Only explicit downloads/exports need all the images from one deck. */
+export async function withDeckPhotos(deckId: string, cards: Flashcard[]) {
+  const owner = accountId;
+  if (!owner) throw new Error("Entre na conta para carregar as imagens.");
+  const media = await readFlashcardPages<{ id: string; image: string | null }>(async (offset, size) => {
+    return await supabase.from("flashcards").select("id,image").eq("deck_id", deckId)
+      .eq("user_id", owner).not("image", "is", null).order("id").range(offset, offset + size - 1);
+  }, 10);
+  if (owner !== accountId) throw new Error("A conta mudou durante o download.");
+  const byId = new Map(media.map(({ id, image }) => [id, image]));
+  return cards.map((card) => ({ ...card, image: byId.get(card.id) ?? null }));
 }
 
 async function load(session: Session | null): Promise<void> {
   const generation = ++loadGeneration;
   const version = cacheVersion;
-  if (!session) return set({ ready: true, loadError: null, decks: [], cards: [], deckImages: [] });
+  if (!session) return set({ ready: true, decksReady: true, loadError: null, decks: [], cards: [], deckImages: [] });
+  const deckRequest = supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id)
+    .order("created_at", { ascending: false }).then((result) => {
+      if (generation === loadGeneration && version === cacheVersion) {
+        set({ decksReady: true,
+          ...(result.error ? { loadError: "decks" } : { decks: (result.data ?? []) as Deck[], loadError: null }),
+        }, false);
+      }
+      return result;
+    });
   const [decks, cards, images] = await Promise.allSettled([
-    supabase.from("flashcard_decks").select("*").eq("user_id", session.user.id).order("created_at", { ascending: false }),
+    deckRequest,
     readCards("user_id", session.user.id),
     supabase.from("flashcard_deck_images").select("id,deck_id,position"),
   ]);
@@ -83,6 +129,7 @@ async function load(session: Session | null): Promise<void> {
   const loadError = !nextDecks ? "decks" : !nextCards ? "cards" : !nextImages ? "images" : null;
   set({
     ready: true,
+    decksReady: true,
     loadError,
     ...(nextDecks ? { decks: nextDecks } : {}),
     ...(nextCards ? { cards: nextCards } : {}),
@@ -102,9 +149,11 @@ function start() {
     if (event === "TOKEN_REFRESHED") return;
     if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
       const nextAccount = session?.user.id ?? null;
+      // Supabase may emit SIGNED_IN again when refocusing an already signed-in tab.
+      if (event === "SIGNED_IN" && nextAccount && nextAccount === accountId) return;
       if (nextAccount !== accountId) {
         accountId = nextAccount;
-        set({ ready: false, loadError: null, decks: [], cards: [], deckImages: [] });
+        set({ ready: false, decksReady: false, loadError: null, decks: [], cards: [], deckImages: [] });
       }
       if (!session) void load(null);
       else setTimeout(() => { if (accountId === nextAccount) void load(session); }, 0);
@@ -292,7 +341,10 @@ export function useFlashcards() {
   const duplicateCard = useCallback(async (id: string) => {
     const c = state.cards.find((x) => x.id === id);
     if (!c) return;
-    await addCards(c.deck_id, [{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: c.image, image_side: c.image_side }], c.origin);
+    const owner = accountId;
+    const image = c.image === undefined ? await readCardPhoto(c.id) : c.image;
+    if (owner !== accountId) throw new Error("A conta mudou durante a duplicação.");
+    await addCards(c.deck_id, [{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image, image_side: c.image_side }], c.origin);
   }, []);
 
   /** Records a review: updates the card's SRS state and logs the review. */
