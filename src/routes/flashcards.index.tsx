@@ -37,7 +37,7 @@ function FlashcardsHome() {
   const { session } = useSession();
   const ai = useAiSettings();
   const generateErrors = useServerFn(generateFlashcardsFromErrors);
-  const { ready, loadError, decks, cards, createDeck, importDeckImages, addCards } = useFlashcards();
+  const { ready, decksReady, loadError, decks, cards, createDeck, importDeckImages, addCards } = useFlashcards();
   const store = useStore();
   const pub = usePublicStats();
   const [showImport, setShowImport] = useState(false);
@@ -45,6 +45,7 @@ function FlashcardsHome() {
   const [aiCards, setAiCards] = useState<GeneratedCard[] | null>(null);
   const [generating, setGenerating] = useState(false);
 
+  const haveStats = ready && !loadError;
   const now = Date.now();
   const due = cards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null, now));
   const dominados = cards.filter((c) => c.mastery === "dominado");
@@ -63,11 +64,11 @@ function FlashcardsHome() {
     const t = q.trim().toLowerCase();
     return decks
       .filter((d) => !t || `${d.name} ${d.area} ${d.subject}`.toLowerCase().includes(t))
-      .filter((d) => diff === "Todas" || info.get(d.id)?.label === diff)
+      .filter((d) => !haveStats || diff === "Todas" || info.get(d.id)?.label === diff)
       .sort((a, b) => sort === "az" ? a.name.localeCompare(b.name) : sort === "za" ? b.name.localeCompare(a.name)
-        : sort === "antigos" ? a.created_at.localeCompare(b.created_at) : sort === "dificil" ? info.get(b.id)!.avg - info.get(a.id)!.avg
+        : sort === "antigos" ? a.created_at.localeCompare(b.created_at) : sort === "dificil" && haveStats ? info.get(b.id)!.avg - info.get(a.id)!.avg
         : b.created_at.localeCompare(a.created_at));
-  }, [decks, cards, q, diff, sort]);
+  }, [decks, cards, q, diff, sort, haveStats]);
 
   /** Wrong-answer ranking across private + public banks (min. 3 answered per subject). */
   const ranking = useMemo(() => {
@@ -123,7 +124,7 @@ function FlashcardsHome() {
     }
   }
 
-  if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
+  if (!decksReady) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
@@ -133,7 +134,7 @@ function FlashcardsHome() {
 
       {loadError && <FlashcardLoadStatus scope={loadError} />}
 
-      {!loadError && due.length > 0 && (
+      {haveStats && due.length > 0 && (
         <section className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-6" aria-labelledby="revisar-hoje">
           <div className="min-w-0">
             <h2 id="revisar-hoje" className="study-section-title">Revisar hoje</h2>
@@ -157,7 +158,7 @@ function FlashcardsHome() {
         ].map(({ n, l }) => (
           <div key={l} className="flex min-w-0 flex-col">
             <dt className="text-sm text-muted-foreground">{l}</dt>
-            <dd className="font-display text-2xl">{loadError && l !== "Baralhos" ? "—" : loadError === "decks" && !decks.length ? "—" : n}</dd>
+            <dd className="font-display text-2xl">{!haveStats && l !== "Baralhos" ? "—" : loadError === "decks" && !decks.length ? "—" : n}</dd>
           </div>
         ))}
       </dl>
@@ -190,6 +191,7 @@ function FlashcardsHome() {
             />
             <select
               aria-label="Dificuldade"
+              disabled={!haveStats}
               className="field text-sm"
               value={diff}
               onChange={(e) => setDiff(e.target.value)}
@@ -204,7 +206,7 @@ function FlashcardsHome() {
             >
               <option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option>
               <option value="az">Nome A–Z</option><option value="za">Nome Z–A</option>
-              <option value="dificil">Mais difíceis</option>
+              <option value="dificil" disabled={!haveStats}>Mais difíceis</option>
             </select>
           </div>
         )}
@@ -227,9 +229,9 @@ function FlashcardsHome() {
                   >
                     <div className="min-w-0">
                       <p className="font-display text-xl font-semibold">{d.name}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">{d.area} · {d.subject} · {loadError ? "cartões a confirmar" : `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}${dueN ? ` · ${dueN} para revisar` : ""}`}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{d.area} · {d.subject} · {!haveStats ? (loadError ? "cartões a confirmar" : "carregando cartões…") : `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}${dueN ? ` · ${dueN} para revisar` : ""}`}</p>
                     </div>
-                    {!loadError && <div className="col-start-1 row-start-2 w-full max-w-32 sm:col-start-auto sm:row-start-auto">
+                    {haveStats && <div className="col-start-1 row-start-2 w-full max-w-32 sm:col-start-auto sm:row-start-auto">
                       <div className="progress-track"><div className="progress-fill" style={{ width: dc.length ? `${(done / dc.length) * 100}%` : 0 }} /></div>
                       <p className="mt-1 text-xs text-success sm:text-right">
                         {done}/{dc.length} dominados
@@ -246,7 +248,7 @@ function FlashcardsHome() {
 
       <section className="space-y-3" aria-labelledby="flashcards-stats">
         <h2 id="flashcards-stats" className="study-section-title">Estatísticas</h2>
-        {!loadError && <FlashcardStats cards={cards} />}
+        {haveStats && <FlashcardStats cards={cards} />}
       </section>
 
       <section className="space-y-3 border-t border-border pt-4" aria-labelledby="flashcards-errors">

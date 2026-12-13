@@ -6,13 +6,14 @@ const canShrink = (error: PageError | null, status: number) =>
 /** Encoded photos can make even a page within the row limit too large. */
 export async function readFlashcardPages<T extends { id: string }>(
   read: (offset: number, size: number) => PromiseLike<PageResult<T>>,
+  initialSize = 50,
 ) {
   const cards = new Map<string, T>();
-  for (let offset = 0, size = 50; ; ) {
+  for (let offset = 0, size = initialSize; ; ) {
     const { data, error, status } = await read(offset, size);
     if (error || !data) {
       if (size > 1 && canShrink(error, status)) {
-        size = size === 50 ? 10 : 1;
+        size = size > 50 ? 50 : size > 10 ? 10 : 1;
         continue;
       }
       throw new Error("Não foi possível carregar os cartões.");
