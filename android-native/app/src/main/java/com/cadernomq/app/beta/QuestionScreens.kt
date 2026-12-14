@@ -2,6 +2,7 @@ package com.cadernomq.app.beta
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,15 +11,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,13 +41,17 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun QuestionScreen(
-    run: QuestionRun, account: AccountProgress, onBack: () -> Unit, error: String?,
-    onChange: ((QuestionRun) -> QuestionRun) -> Unit, onSubmit: (DemoQuestion) -> Unit,
+    run: QuestionRun, account: AccountProgress, onBack: (() -> Unit)?, error: String?,
+    onChange: ((QuestionRun) -> QuestionRun) -> Unit, onSubmit: (DemoQuestion, Int?) -> Unit,
     onSave: (String, List<String>) -> Unit,
+    onGenerate: ((DemoQuestion, String, String, String) -> Unit)? = null,
+    cardDecks: List<Deck> = emptyList(),
+    leading: (@Composable () -> Unit)? = null,
+    group: String = "",
 ) {
     val question = questions.firstOrNull { it.id == run.questions.getOrNull(run.index) }
     if (question == null) {
-        PendingPage("Questão indisponível", null, onBack)
+        PendingPage("Questão indisponível", null, onBack ?: {})
         return
     }
     if (run.expired(System.currentTimeMillis())) {
@@ -54,32 +62,61 @@ internal fun QuestionScreen(
     fun move(index: Int) = onChange { it.move(index, System.currentTimeMillis()) }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(run.title, onBack)
+        if (onBack != null) ScreenTitle(run.title, onBack)
         key(question.id) {
             val work = run.work[question.id] ?: QuestionWork()
+            val open = question.kind == QuestionType.Open
             val history = account.attempts[question.id].orEmpty()
             val attempt = history.firstOrNull { it.id == work.submitted }
             val scroll = rememberScrollState()
             var showComments by rememberSaveable(work.submitted) { mutableStateOf(false) }
             var photo by rememberSaveable { mutableStateOf(false) }
             var chooseNotebook by rememberSaveable { mutableStateOf(false) }
+            var makeCard by rememberSaveable { mutableStateOf(false) }
             var savedTo by rememberSaveable { mutableStateOf<String?>(null) }
 
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Questão ${run.index + 1} de ${run.questions.size}", color = Ink, fontWeight = FontWeight.Bold)
+                leading?.invoke()
+                Column(Modifier.fillMaxWidth().studySwipe { move(run.index - it) }) {
+                    if (group.isNotBlank()) Caption(group)
+                    Text("Questão ${run.index + 1} de ${run.questions.size}", color = Ink, fontWeight = FontWeight.Bold)
+                }
                 PanelCard {
                     Column(Modifier.fillMaxWidth().studySwipe { move(run.index - it) }) {
                         Caption(question.subject.uppercase())
                         Spacer(Modifier.height(9.dp))
-                        Text(question.prompt, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                        SelectionContainer {
+                            Text(question.prompt, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                     question.image?.let {
                         Spacer(Modifier.height(10.dp))
                         ImagePreview(it) { photo = true }
                     }
                 }
-                Column(Modifier.selectableGroup().studySwipe { move(run.index - it) },
+                if (open) {
+                    OutlinedTextField(work.response, { value ->
+                        onChange { it.editResponse(question.id) { draft -> draft.copy(response = value.take(4000)) } }
+                    }, label = { Text("Sua resposta") }, minLines = 3, maxLines = 8,
+                        enabled = attempt == null && !run.finished, modifier = Modifier.fillMaxWidth())
+                    if (!work.modelVisible && attempt == null) {
+                        PrimaryAction("Enviar resposta", {
+                            onChange { it.editResponse(question.id) { draft -> draft.copy(modelVisible = true) } }
+                        }, enabled = work.response.isNotBlank() && !run.finished)
+                    } else {
+                        PanelCard {
+                            Caption("RESPOSTA MODELO", Accent)
+                            Text(question.comment, color = Ink)
+                            if (attempt == null) {
+                                Text("Como foi?", color = Muted)
+                                listOf("Acertei", "Parcial", "Errei").forEachIndexed { index, label ->
+                                    TextButton(onClick = { onSubmit(question, index) }) { Text(label) }
+                                }
+                            }
+                        }
+                    }
+                } else Column(Modifier.selectableGroup().studySwipe { move(run.index - it) },
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     question.answers.forEachIndexed { index, option ->
                         OptionRow(option, index, work.choice == index, attempt != null || run.finished,
@@ -88,12 +125,15 @@ internal fun QuestionScreen(
                         }
                     }
                 }
+                if (leading != null && !open && work.submitted == null && !run.finished) {
+                    PrimaryAction("Enviar resposta", { onSubmit(question, null) }, enabled = work.choice != null)
+                }
                 if (attempt != null) {
                     PanelCard {
-                        Caption(if (attempt.correct) "ACERTOU" else "RESPOSTA INCORRETA",
+                        Caption(if (attempt.correct) "ACERTOU" else if (open && attempt.choice == 1) "PARCIAL" else "RESPOSTA INCORRETA",
                             if (attempt.correct) Color(0xFF9DD3BE) else Accent)
                         Spacer(Modifier.height(6.dp))
-                        Text("Gabarito: ${letter(question.correct)} · ${question.answers[question.correct]}", color = Ink)
+                        if (!open) Text("Gabarito: ${letter(question.correct)} · ${question.answers[question.correct]}", color = Ink)
                         TextButton(onClick = { showComments = !showComments }) {
                             Text(if (showComments) "Ocultar comentários" else "Mostrar comentários")
                         }
@@ -107,6 +147,9 @@ internal fun QuestionScreen(
                     }
                 }
                 TextButton(onClick = { chooseNotebook = true }) { Text("Salvar questão em um caderno") }
+                if (onGenerate != null && history.lastOrNull()?.needsReview(account.goal) == true) {
+                    TextButton(onClick = { makeCard = true }) { Text("Gerar flashcard") }
+                }
                 savedTo?.let { title ->
                     if (account.notebooks.any { it.title == title && question.id in it.ids }) {
                         Text("Salva em $title", color = Muted)
@@ -121,8 +164,8 @@ internal fun QuestionScreen(
             HorizontalDivider(color = Edge)
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (work.submitted == null && !run.finished) {
-                    PrimaryAction("Enviar resposta", { onSubmit(question) }, enabled = work.choice != null)
+                if (leading == null && !open && work.submitted == null && !run.finished) {
+                    PrimaryAction("Enviar resposta", { onSubmit(question, null) }, enabled = work.choice != null)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ move(run.index - 1) }, Modifier.weight(1f), enabled = run.index > 0) {
@@ -138,6 +181,10 @@ internal fun QuestionScreen(
             }
 
             if (photo) question.image?.let { ImageViewer(it) { photo = false } }
+            if (makeCard && onGenerate != null) ErrorCardEditor(question, cardDecks, { makeCard = false }) { deck, front, back ->
+                onGenerate(question, deck, front, back)
+                makeCard = false
+            }
             if (chooseNotebook) {
                 AlertDialog(
                     onDismissRequest = { chooseNotebook = false },
@@ -184,7 +231,8 @@ private fun OptionRow(label: String, index: Int, selected: Boolean, locked: Bool
 
 @Composable
 internal fun AnswerTable(table: ExplanationTable) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Graphite)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Graphite)
+        .horizontalScroll(rememberScrollState()).widthIn(min = (table.header.size * 116).dp, max = 580.dp)) {
         (listOf(table.header) + table.rows).forEachIndexed { index, row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {

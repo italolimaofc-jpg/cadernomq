@@ -105,7 +105,11 @@ internal fun newId(): String = UUID.randomUUID().toString()
 private fun StudyApp(store: BetaStore, online: Boolean) {
     val workspace = store.data
     val state = workspace.account
-    val decks = builtInDecks + state.importedDecks
+    val decks = remember(state.importedDecks, state.addedCards) {
+        (builtInDecks + state.importedDecks).map { deck ->
+            state.addedCards[deck.id]?.let { deck.copy(cards = deck.cards + it) } ?: deck
+        }
+    }
     val reading = summaries + state.importedSummaries
     var path by rememberSaveable { mutableStateOf(betaJson.encodeToString(listOf(Destination(Page.Dashboard)))) }
     val screenStates = rememberSaveableStateHolder()
@@ -113,6 +117,16 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
     val current = stack.last()
 
     fun navigate(destination: Destination) {
+        if (destination.page == Page.Questions && destination.id.isNotEmpty()) {
+            val bank = QuestionBank.entries.firstOrNull { it.name == destination.id } ?: state.bank
+            store.account { it.copy(bank = bank) }
+            navigate(Destination(Page.Questions))
+            return
+        }
+        if (online && destination.page == Page.Area && destination.id.isNotEmpty()) {
+            val topic = betaJson.decodeFromString<TopicFilter>(destination.id)
+            store.account { it.copy(filters = topic, studyTab = StudyTab.Summaries, lastTopic = topic.takeIf { t -> t.subject.isNotBlank() } ?: it.lastTopic) }
+        }
         val activeStack = betaJson.decodeFromString<List<Destination>>(path)
         if (destination != activeStack.last()) path = betaJson.encodeToString(activeStack + destination)
         if (online && destination.page in setOf(Page.Area, Page.Summary, Page.Solve, Page.Notebook, Page.Review)) {
@@ -170,6 +184,8 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                             it.copy(checks = if (id in it.checks) it.checks - id else it.checks + id)
                         } },
                         onPlan = { edit -> store.account { it.copy(plan = edit(it.plan)) } },
+                        loadFailed = store.loadFailed,
+                        onReload = { store.reload() },
                     )
                     Page.Explore -> Explore(workspace.accountId, online, ::navigate) { owner ->
                         store.switchAccount(owner)
@@ -206,11 +222,28 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                             )
                         }
                     }
-                    Page.Questions -> BankScreen(state, { bank -> store.account { it.copy(bank = bank) } },
-                        onOpen = { run, questionId ->
-                            store.account { it.openBankRun(run, questionId) }
-                            navigate(Destination(Page.Solve, run.id))
-                        },
+                    Page.DueReview -> DueReview(decks, state, ::back, store.error) { deck, card, rating ->
+                        store.account { it.grade(deck, card, newId(), rating, System.currentTimeMillis(), dueOnly = true) }
+                    }
+                    Page.Questions -> BankScreen(state, store.error, { bank -> store.account { it.copy(bank = bank) } },
+                        onFilters = { bank, filters -> store.account {
+                            val run = it.inlineBankRun(bank, filters, reset = true)
+                            it.copy(bankOptions = it.bankOptions + (bank to filters), runs = it.runs + (run.id to run))
+                        } },
+                        onChange = { run, edit -> store.account {
+                            val bank = state.bank
+                            val latest = it.inlineBankRun(bank, it.bankOptions[bank] ?: BankFilters.initial(bank))
+                            it.copy(runs = it.runs + (run.id to edit(latest)), last = Destination(Page.Questions, bank.name))
+                        } },
+                        onSubmit = { run, question, grade -> store.account {
+                            val bank = question.bank
+                            val latest = it.inlineBankRun(bank, it.bankOptions[bank] ?: BankFilters.initial(bank))
+                            it.copy(runs = it.runs + (run.id to latest), last = Destination(Page.Questions, bank.name))
+                                .submit(run.id, question, newId(), System.currentTimeMillis(), grade)
+                        } },
+                        onSave = { notebook, ids -> store.account {
+                            it.copy(notebooks = it.notebooks.map { book -> if (book.id == notebook) book.add(ids) else book })
+                        } },
                     )
                     Page.Solve -> {
                         val run = state.runs[current.id]
@@ -220,19 +253,25 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                                 val old = account.runs[run.id] ?: return@account account
                                 account.copy(runs = account.runs + (run.id to edit(old)))
                             } },
-                            onSubmit = { question -> store.account {
-                                it.submit(run.id, question, newId(), System.currentTimeMillis())
+                            onSubmit = { question, grade -> store.account {
+                                it.submit(run.id, question, newId(), System.currentTimeMillis(), grade)
                             } },
                             onSave = { notebook, ids -> store.account {
                                 it.copy(notebooks = it.notebooks.map { book ->
                                     if (book.id == notebook) book.add(ids) else book
                                 })
                             } },
+                            onGenerate = if (run.title == "Refazer erros") { question, deck, front, answer ->
+                                store.account { it.saveErrorCard(question, deck, front, answer) }
+                            } else null,
+                            cardDecks = decks.filter { it.diagrams.isEmpty() },
                         )
                     }
                     Page.Area -> StudyArea(
                         state, decks, reading, ::back, ::navigate,
-                        onFilter = { filter -> store.account { it.copy(filters = filter) } },
+                        onFilter = { filter -> store.account {
+                            it.copy(filters = filter, lastTopic = filter.takeIf { topic -> topic.subject.isNotBlank() } ?: it.lastTopic)
+                        } },
                         onTab = { tab -> store.account { it.copy(studyTab = tab) } },
                         onQuestions = { startRun(it) },
                     )

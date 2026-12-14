@@ -25,7 +25,12 @@ internal class BetaStore(private val app: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lock = Mutex()
 
-    var data by mutableStateOf(load())
+    var loadFailed by mutableStateOf(false)
+        private set
+    var data by mutableStateOf(runCatching(::load).getOrElse {
+        loadFailed = true
+        DemoWorkspace()
+    })
         private set
     var error by mutableStateOf<String?>(null)
         private set
@@ -48,9 +53,14 @@ internal class BetaStore(private val app: Context) {
 
     fun change(update: (DemoWorkspace) -> DemoWorkspace) {
         scope.launch {
-            lock.withLock { persist(update(data)) }
+            lock.withLock { if (!loadFailed) persist(update(data)) }
         }
     }
+
+    fun reload() = runCatching(::load).onSuccess {
+        data = it
+        loadFailed = false
+    }.isSuccess
 
     fun account(update: (AccountProgress) -> AccountProgress) = change { it.updateAccount(update) }
 
@@ -62,7 +72,7 @@ internal class BetaStore(private val app: Context) {
     }
 
     fun download(deck: Deck) {
-        if (downloading) return
+        if (downloading || loadFailed) return
         val owner = data.accountId
         downloading = true
         scope.launch {

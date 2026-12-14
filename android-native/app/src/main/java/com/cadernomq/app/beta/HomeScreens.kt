@@ -157,11 +157,16 @@ internal fun StudyResume(
     val title = when (last.page) {
         Page.Review -> decks.find { it.id == last.id }?.title ?: "Flashcards"
         Page.Solve -> state.runs[last.id]?.title ?: "Questões"
+        Page.Questions -> QuestionBank.entries.firstOrNull { it.name == last.id }?.label ?: "Banco"
         Page.Notebook -> state.notebooks.find { it.id == last.id }?.title ?: "Cadernos"
         else -> last.page.title
     }
     val deck = decks.firstOrNull { last.page == Page.Review && it.id == last.id }
-    val run = state.runs[last.id].takeIf { last.page == Page.Solve }
+    val run = when (last.page) {
+        Page.Solve -> state.runs[last.id]
+        Page.Questions -> state.runs["bank/v3/${last.id}"]
+        else -> null
+    }
     val total = deck?.itemIds?.size ?: run?.questions?.size
     val reviewed = deck?.let { it.itemIds.size - state.study.remaining(it) }
         ?: run?.work?.values?.count { it.submitted != null }

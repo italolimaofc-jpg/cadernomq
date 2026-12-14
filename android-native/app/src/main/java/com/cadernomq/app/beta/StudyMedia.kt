@@ -42,7 +42,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -74,7 +77,9 @@ internal fun Modifier.studySwipe(enabled: Boolean = true, onSwipe: (Int) -> Unit
             while (true) {
                 val event = awaitPointerEvent()
                 val point = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (event.changes.any { it.id != down.id && it.pressed } || point.isConsumed) break
+                if (event.changes.any { it.id != down.id && it.pressed } || point.isConsumed ||
+                    !claimed && point.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                ) break
                 val move = point.position - down.position
                 if (!claimed && abs(move.y) > viewConfiguration.touchSlop &&
                     abs(move.y) >= abs(move.x)
@@ -92,6 +97,46 @@ internal fun Modifier.studySwipe(enabled: Boolean = true, onSwipe: (Int) -> Unit
                     claimed = true
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun Modifier.reviewDrag(
+    enabled: Boolean, threshold: Float, onDrag: (Float) -> Unit, onFinish: (Int) -> Unit,
+): Modifier {
+    val drag by rememberUpdatedState(onDrag)
+    val finish by rememberUpdatedState(onFinish)
+    val coordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    if (!enabled) return this
+    return onGloballyPositioned { coordinates.value = it }.pointerInput(threshold) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val start = coordinates.value?.takeIf { it.isAttached }?.localToRoot(down.position) ?: down.position
+            var claimed = false
+            var direction = 0
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val point = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (event.changes.any { it.id != down.id && it.pressed } || point.isConsumed) break
+                val position = coordinates.value?.takeIf { it.isAttached }?.localToRoot(point.position) ?: point.position
+                val delta = position - start
+                val slop = viewConfiguration.touchSlop
+                if (!claimed && abs(delta.y) > slop && abs(delta.y) >= abs(delta.x)) break
+                if (!point.pressed) {
+                    if (claimed) {
+                        point.consume()
+                        direction = swipeDirection(delta.x, delta.y, threshold)
+                    }
+                    break
+                }
+                if (claimed || abs(delta.x) > slop && abs(delta.x) > abs(delta.y) * 1.5f) {
+                    claimed = true
+                    point.consume()
+                    drag(delta.x)
+                }
+            }
+            if (claimed) finish(direction)
         }
     }
 }

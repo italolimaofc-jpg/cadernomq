@@ -71,7 +71,13 @@ internal fun withBankExamples(original: List<DemoQuestion>): List<DemoQuestion> 
             series.mapIndexed { index, example -> example.question(bank, index, round) }
         }
     }
-    return initial + more
+    val written = QuestionBank.entries.map { bank ->
+        val example = series.first()
+        val reference = example.question(bank, 0, 0)
+        reference.copy(id = "demo-bank-${bank.name}-written", prompt = "Explique em uma frase: ${example.query}",
+            answers = listOf(example.answer), correct = 0, kind = QuestionType.Open)
+    }
+    return initial + more + written
 }
 
 private val institutions = listOf("ENARE", "UNICAMP")

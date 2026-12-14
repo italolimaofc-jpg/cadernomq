@@ -10,6 +10,7 @@ internal enum class Page(val title: String) {
     Summary("Resumo"), Notebooks("Cadernos"), Notebook("Caderno de questões"),
     Errors("Revisão de erros"), Solve("Resolver questões"), Community("Comunidade"),
     Publication("Publicação"), Exams("Simulados"),
+    DueReview("Flashcards vencidos"),
 }
 
 @Serializable
@@ -60,6 +61,7 @@ internal data class QuestionAttempt(
     val at: Long,
     val streak: Int? = null,
     val streakAt: Long? = null,
+    val response: String? = null,
 ) {
     fun needsReview(goal: Int) = streak?.let { it < goal } ?: !correct
 
@@ -82,7 +84,12 @@ internal fun nextAttempt(
 }
 
 @Serializable
-internal data class QuestionWork(val choice: Int? = null, val submitted: String? = null)
+internal data class QuestionWork(
+    val choice: Int? = null,
+    val submitted: String? = null,
+    val response: String = "",
+    val modelVisible: Boolean = false,
+)
 
 @Serializable
 internal data class QuestionRun(
@@ -102,7 +109,14 @@ internal data class QuestionRun(
 
     fun choose(questionId: String, choice: Int, now: Long): QuestionRun {
         if (questions.getOrNull(index) != questionId || work[questionId]?.submitted != null || finished) return this
-        return copy(work = work + (questionId to QuestionWork(choice)), timedAt = timedAt?.let { now })
+        return copy(work = work + (questionId to (work[questionId] ?: QuestionWork()).copy(choice = choice)),
+            timedAt = timedAt?.let { now })
+    }
+
+    fun editResponse(questionId: String, edit: (QuestionWork) -> QuestionWork): QuestionRun {
+        val current = work[questionId] ?: QuestionWork()
+        if (questions.getOrNull(index) != questionId || current.submitted != null || finished) return this
+        return copy(work = work + (questionId to edit(current)))
     }
 }
 
@@ -173,9 +187,14 @@ internal data class AccountProgress(
     val importedSummaries: List<StudySummary> = emptyList(),
     val imports: Set<String> = emptySet(),
     val plan: PanelPlan = PanelPlan(),
+    val bankOptions: Map<QuestionBank, BankFilters> = emptyMap(),
+    val lastTopic: TopicFilter? = null,
+    val addedCards: Map<String, List<StudyCard>> = emptyMap(),
 ) {
-    fun grade(deckId: String, cardId: String, id: String, rating: Rating, now: Long): AccountProgress {
-        if (cardId in study.ratings) return this
+    fun grade(deckId: String, cardId: String, id: String, rating: Rating, now: Long, dueOnly: Boolean = false): AccountProgress {
+        if (dueOnly) {
+            if (cardId !in dueFlashcards(now)) return this
+        } else if (cardId in study.ratings) return this
         val event = ReviewEvent(id, deckId, cardId, rating, now)
         return copy(
             study = study.copy(lastDeckId = deckId, ratings = study.ratings + (cardId to rating)),
@@ -189,19 +208,22 @@ internal data class AccountProgress(
         return copy(receipts = receipts + pending.associateBy(ReviewEvent::id), pending = emptyList())
     }
 
-    fun submit(runId: String, question: DemoQuestion, attemptId: String, now: Long): AccountProgress {
+    fun submit(runId: String, question: DemoQuestion, attemptId: String, now: Long, selfGrade: Int? = null): AccountProgress {
         val run = runs[runId] ?: return this
         val work = run.work[question.id] ?: return this
-        val choice = work.choice ?: return this
+        val open = question.kind == QuestionType.Open
+        val choice = (if (open) selfGrade else work.choice) ?: return this
         if (run.finished || run.expired(now) || run.questions.getOrNull(run.index) != question.id ||
-            work.submitted != null || choice !in question.answers.indices
+            work.submitted != null ||
+            if (open) (choice !in 0..2 || !work.modelVisible || work.response.isBlank()) else choice !in question.answers.indices
         ) return this
         val history = attempts[question.id].orEmpty()
         val attempt = nextAttempt(attemptId, choice, choice == question.correct, history.lastOrNull(), gap, now)
+            .copy(response = work.response.trim().takeIf { open })
         return copy(
             attempts = attempts + (question.id to (history + attempt)),
             runs = runs + (runId to run.copy(
-                work = run.work + (question.id to work.copy(submitted = attempt.id)),
+                work = run.work + (question.id to work.copy(choice = choice, submitted = attempt.id)),
                 timedAt = run.timedAt?.let { now },
             )),
         )

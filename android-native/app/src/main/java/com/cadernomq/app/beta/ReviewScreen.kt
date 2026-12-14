@@ -1,9 +1,27 @@
 package com.cadernomq.app.beta
 
+import android.animation.ValueAnimator
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,19 +49,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +75,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -131,69 +157,134 @@ internal fun ReviewScreen(
 private fun TextReview(card: StudyCard, position: Int, total: Int, error: String?, onRate: (Rating) -> Unit) {
     var revealed by rememberSaveable { mutableStateOf(false) }
     var openedPhoto by rememberSaveable { mutableStateOf(0) }
+    var leaving by remember { mutableStateOf(false) }
+    var drag by remember { mutableFloatStateOf(0f) }
+    var dragged by remember { mutableStateOf(false) }
+    var settling by remember { mutableStateOf(false) }
+    val transition = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val resolver = LocalContext.current.contentResolver
+    val motion = if (Build.VERSION.SDK_INT >= 26) ValueAnimator.areAnimatorsEnabled()
+    else Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+    val angle by animateFloatAsState(if (revealed) 180f else 0f, if (motion) tween(410) else snap(), label = "virada")
+    val back = angle >= 90f
+    val atRest = angle == if (revealed) 180f else 0f
+    val mayRate = revealed && atRest && !leaving && !settling && openedPhoto == 0
+    val width = LocalWindowInfo.current.containerSize.width
+    val threshold = with(density) { 96.dp.toPx() }
+    val exit = width + with(density) { 32.dp.toPx() }
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed && motion) .985f else 1f, label = "pressão")
+    val offset = if (settling || leaving) transition.value else drag
+    val gradeColor = if (offset > 0f) Color(0xFF9DD3BE) else Accent
+    val border = if (abs(offset) > 0f) {
+        lerp(if (back) Color(0xFF663C47) else Edge, gradeColor, (abs(offset) / threshold).coerceIn(0f, 1f))
+    } else if (back) Color(0xFF663C47) else Edge
     val scroll = rememberScrollState()
-    LaunchedEffect(revealed) {
-        if (revealed) {
-            withFrameNanos { }
-            scroll.animateScrollTo(scroll.maxValue)
+
+    fun flip() {
+        if (atRest && !leaving && !settling && !dragged) revealed = !revealed
+    }
+
+    fun finishSwipe(direction: Int) {
+        dragged = false
+        if (direction == 0 && drag == 0f) return
+        val previous = drag
+        scope.launch {
+            transition.snapTo(previous)
+            settling = true
+            if (direction != 0) leaving = true
+            drag = 0f
+            val target = exit * direction
+            if (motion) transition.animateTo(target, if (direction == 0) spring() else tween(190))
+            else transition.snapTo(target)
+            if (direction == 0) settling = false
+            else onRate(if (direction > 0) Rating.GOOD else Rating.AGAIN)
         }
     }
+
+    fun rate(rating: Rating) {
+        if (!mayRate || dragged || leaving) return
+        leaving = true
+        onRate(rating)
+    }
+
+    LaunchedEffect(error) {
+        if (error != null) {
+            transition.snapTo(0f)
+            leaving = false
+            settling = false
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Cartão $position de $total", color = Muted)
             StudyMeter((position - 1f) / total, Modifier.fillMaxWidth().height(4.dp))
-            PanelCard {
-                Column(Modifier.fillMaxWidth().studySwipe(revealed) {
-                    onRate(if (it > 0) Rating.GOOD else Rating.AGAIN)
-                }) {
-                    Caption(card.topic.uppercase())
+            PanelCard(
+                Modifier.graphicsLayer {
+                    rotationY = if (back) angle - 180f else angle
+                    cameraDistance = 14f * this.density
+                    translationX = if (motion) offset else 0f
+                    scaleX = scale
+                    scaleY = scale
+                }.animateContentSize(if (motion) tween(220) else snap()),
+                color = if (back) Color(0xFF30242C) else Panel, border = border,
+            ) {
+                Column(Modifier.fillMaxWidth().reviewDrag(mayRate, threshold, {
+                    dragged = true
+                    drag = it
+                }, ::finishSwipe).clickable(
+                    interactionSource = press, indication = null,
+                    onClickLabel = if (revealed) "Mostrar frente" else "Mostrar resposta",
+                    onClick = ::flip,
+                )) {
+                    Caption(if (back) "RESPOSTA" else card.topic.uppercase(), if (back) Accent else Muted)
                     Spacer(Modifier.height(7.dp))
-                    Title(card.question, 28)
+                    Title(if (back) card.answer else card.question, if (back) 24 else 28)
+                    if (back) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Deslize o cartão para avaliar.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                card.image?.let {
+                val image = if (back) card.backImage else card.image
+                image?.let {
                     Spacer(Modifier.height(12.dp))
-                    ImagePreview(it) { openedPhoto = 1 }
+                    ImagePreview(it) { if (atRest && !leaving) openedPhoto = if (back) 2 else 1 }
                 }
             }
-            if (revealed) {
-                PanelCard(color = Color(0xFF30242C), border = Color(0xFF663C47)) {
-                    Column(Modifier.fillMaxWidth().studySwipe { onRate(if (it > 0) Rating.GOOD else Rating.AGAIN) }) {
-                        Caption("RESPOSTA", Accent)
-                        Spacer(Modifier.height(6.dp))
-                        Title(card.answer, 24)
-                        card.complement?.let {
-                            Spacer(Modifier.height(10.dp))
-                            HorizontalDivider(color = Edge)
-                            Spacer(Modifier.height(8.dp))
-                            Caption("COMPLEMENTO")
-                            Text(it, color = Muted)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text("Deslize a resposta para avaliar.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                    card.backImage?.let {
-                        Spacer(Modifier.height(9.dp))
-                        ImagePreview(it) { openedPhoto = 2 }
-                    }
+            AnimatedVisibility(back && card.complement != null,
+                enter = fadeIn(if (motion) tween(180) else snap()) + expandVertically(if (motion) tween(220) else snap()),
+                exit = fadeOut(if (motion) tween(140) else snap()) + shrinkVertically(if (motion) tween(180) else snap()),
+            ) {
+                PanelCard {
+                    Caption("COMPLEMENTO")
+                    Text(card.complement.orEmpty(), color = Muted)
                 }
             }
         }
         HorizontalDivider(color = Edge)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             error?.let { Text(it, color = Accent) }
-            if (revealed) Ratings(onRate)
-            else PrimaryAction("Mostrar resposta", { revealed = true }, glyph = Glyph.Down)
+            if (revealed) {
+                TextButton(onClick = ::flip, enabled = atRest && !leaving && !settling && !dragged) {
+                    Text("Mostrar frente", color = Accent)
+                }
+                Ratings(enabled = mayRate && !dragged, onRate = ::rate)
+            } else PrimaryAction("Mostrar resposta", ::flip, enabled = atRest, glyph = Glyph.Down)
         }
     }
     when (openedPhoto) {
         1 -> card.image?.let { ImageViewer(it) { openedPhoto = 0 } }
-        2 -> if (revealed) card.backImage?.let { ImageViewer(it) { openedPhoto = 0 } }
+        2 -> if (back) card.backImage?.let { ImageViewer(it) { openedPhoto = 0 } }
     }
 }
 
 @Composable
-private fun Ratings(onRate: (Rating) -> Unit) {
+private fun Ratings(enabled: Boolean = true, onRate: (Rating) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(Rating.AGAIN, Rating.HARD, Rating.GOOD).forEach { rating ->
             val color = when (rating) {
@@ -201,7 +292,7 @@ private fun Ratings(onRate: (Rating) -> Unit) {
                 Rating.HARD -> Color(0xFFF2BE93)
                 else -> Color(0xFF9DD3BE)
             }
-            OutlinedButton(onClick = { onRate(rating) }, modifier = Modifier.weight(1f),
+            OutlinedButton(onClick = { onRate(rating) }, modifier = Modifier.weight(1f), enabled = enabled,
                 border = BorderStroke(1.dp, Edge), shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 8.dp)) {
@@ -312,9 +403,11 @@ private fun DiagramLayer(
                     border = BorderStroke(1.dp, if (mark.id == state.active) Ink else Accent),
                 ) {
                     Box(Modifier.fillMaxSize().padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
-                        Text(if (opened) mark.answer else "${mark.number}", color = Ink, fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2, textAlign = TextAlign.Center,
-                            overflow = TextOverflow.Ellipsis)
+                        Crossfade(opened, animationSpec = tween(160), label = "máscara") { visible ->
+                            Text(if (visible) mark.answer else "${mark.number}", color = Ink, fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2, textAlign = TextAlign.Center,
+                                overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }

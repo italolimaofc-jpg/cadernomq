@@ -19,6 +19,7 @@ internal data class StudyCard(
     val complement: String? = null,
     val image: CardImage? = null,
     val backImage: CardImage? = null,
+    val createdAt: Long? = null,
 )
 
 @Serializable
@@ -82,7 +83,7 @@ internal enum class Cover { Heart, Neuron, Lungs, Kidney }
 
 @Serializable
 internal enum class Rating(val label: String) {
-    AGAIN("Não sei"), HARD("Dificuldade"), GOOD("Sei"), EASY("Fácil"),
+    AGAIN("Não sei"), HARD("Tenho dificuldade"), GOOD("Sei"), EASY("Fácil"),
 }
 
 @Serializable

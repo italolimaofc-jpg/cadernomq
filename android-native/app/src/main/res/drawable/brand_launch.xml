@@ -1,5 +1,5 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/brand_launch_background" />
-    <item android:width="96dp" android:height="96dp" android:gravity="center"
-        android:drawable="@drawable/caderno_splash_site" />
+    <item android:width="194dp" android:height="40dp" android:gravity="center"
+        android:drawable="@drawable/brand_wordmark" />
 </layer-list>

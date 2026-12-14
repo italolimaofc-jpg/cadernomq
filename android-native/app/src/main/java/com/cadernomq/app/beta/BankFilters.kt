@@ -135,7 +135,7 @@ internal fun filteredBank(
         BankOrder.RecentYear -> rows.sortedBy { it.year?.unaryMinus() ?: Int.MAX_VALUE }
         BankOrder.OldYear -> rows.sortedBy { it.year ?: Int.MAX_VALUE }
         BankOrder.Institution -> rows.sortedWith(textOrder(DemoQuestion::institution))
-        BankOrder.Random -> rows.shuffled(Random(filters.seed))
+        BankOrder.Random -> all.shuffled(Random(filters.seed)).filter(rows.toHashSet()::contains)
     }
 }
 
@@ -169,8 +169,23 @@ internal fun AccountProgress.openBankRun(run: QuestionRun, questionId: String): 
     val legacy = runs.values.filter { it.id.startsWith("bank/${bank.name}/") }
         .flatMap { it.work.entries }.associate { it.key to it.value }
     val graded = run.questions.mapNotNull { id ->
-        attempts[id]?.lastOrNull()?.let { id to QuestionWork(it.choice, it.id) }
+        attempts[id]?.lastOrNull()?.let { id to QuestionWork(it.choice, it.id, it.response.orEmpty(), it.response != null) }
     }.toMap()
     val chosen = run.copy(index = position, work = legacy + previous?.work.orEmpty() + graded)
     return copy(runs = runs + (chosen.id to chosen), last = Destination(Page.Solve, chosen.id))
+}
+
+internal fun AccountProgress.inlineBankRun(bank: QuestionBank, filters: BankFilters, reset: Boolean = false): QuestionRun {
+    val id = "bank/v3/${bank.name}"
+    val previous = runs[id]
+    val results = filteredBank(questions, bank, filters, attempts)
+    val ids = groupBank(results, filters.group).flatMap { it.questions }.map(DemoQuestion::id).distinct()
+    val current = previous?.questions?.getOrNull(previous.index).takeUnless { reset }
+    // Leave feedback visible until the learner moves, even when answering removes this item from a filter.
+    val visible = if (current != null && current !in ids && previous?.work?.get(current)?.submitted != null) {
+        ids.toMutableList().apply { add(previous.index.coerceIn(0, size), current) }
+    } else ids
+    val position = visible.indexOf(current).coerceAtLeast(0)
+    val run = QuestionRun(id, bank.label, visible, position, previous?.work.orEmpty())
+    return visible.getOrNull(position)?.let { openBankRun(run, it).runs[id] } ?: run
 }
