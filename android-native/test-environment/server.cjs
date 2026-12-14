@@ -10,8 +10,10 @@ const dependencies = createRequire(resolve(dependencyRoot, "package.json"));
 const { PGlite } = dependencies("@electric-sql/pglite");
 const { pg_trgm } = dependencies("@electric-sql/pglite/contrib/pg_trgm");
 const db = new PGlite({ extensions: { pg_trgm } });
-const siteOrigin = "http://127.0.0.1:4383";
-const endpoint = "http://127.0.0.1:4382";
+const port = Number(process.env.CADERNO_TEST_API_PORT || 4382);
+const sitePort = Number(process.env.CADERNO_TEST_SITE_PORT || 4383);
+const siteOrigin = `http://127.0.0.1:${sitePort}`;
+const endpoint = `http://127.0.0.1:${port}`;
 const publishable = "caderno-isolado-public";
 const password = process.env.CADERNO_TEST_PASSWORD || "caderno-teste-06";
 const signingKey = randomBytes(32);
@@ -215,7 +217,7 @@ async function dispatch(request, response) {
   response.setHeader("Content-Type", "application/json");
   response.setHeader("Access-Control-Allow-Origin", siteOrigin);
   response.setHeader("Access-Control-Allow-Headers", "*");
-  response.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
+  response.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
   response.setHeader("Access-Control-Expose-Headers", "Content-Range");
   if (request.method === "OPTIONS") return reply(response, 204);
   const url = new URL(request.url, endpoint);
@@ -265,6 +267,16 @@ async function dispatch(request, response) {
   }
   if (!readableTables.has(target)) return reply(response, 404, { message: "Tabela indisponível" });
   const table = "public." + field(target), object = (request.headers.accept || "").includes("vnd.pgrst.object");
+  if (request.method === "DELETE") {
+    const params = url.searchParams;
+    if (target !== "user_answers" || params.get("bank") !== "eq.public" || !params.has("question_id")) {
+      return reply(response, 405, { message: "Refazer exige uma questão do Banco Público" });
+    }
+    const args = [];
+    const where = filterQuery(params, args);
+    await authContext(session.user, tx => tx.query("delete from public.user_answers" + where, args));
+    return reply(response, 204);
+  }
   const result = await authContext(session.user, async tx => {
     if (request.method === "GET") return readRows(tx, table, url.searchParams, request.headers);
     if (!writableTables.has(target)) throw new Error("Use a API autorizada para este recurso");
@@ -281,7 +293,7 @@ setup().then(() => {
     console.error(request.method, new URL(request.url, endpoint).pathname, error.code || "request", error.message);
     if (!response.headersSent) reply(response, 400, { code: error.code || "test_error", message: error.message });
     else response.end();
-  })).listen(4382, "127.0.0.1", () => console.log("Caderno isolado em " + endpoint));
+  })).listen(port, "127.0.0.1", () => console.log("Caderno isolado em " + endpoint));
 }).catch(error => {
   console.error(error.message);
   process.exitCode = 1;

@@ -14,3 +14,7 @@ O APK debug usa `127.0.0.1:4382`. O adaptador de homologação executa as migra�
 Na conta autora, responda a primeira questão de cada banco no Android. O adaptador devolve HTTP 503 após gravar a primeira submissão Android de cada banco. Use **Tentar enviar novamente**. O banco confirma o mesmo UUID e mantém uma tentativa por questão.
 
 Com Playwright instalado, `CADERNO_PLAYWRIGHT_ROOT` pode apontar para seu diretório. Rode `node android-native/test-environment/verify-web.cjs` depois das duas respostas no Android. O roteiro usa a interface do site para conferir as respostas e os indicadores de 7 dias, responde às duas segundas questões, repete a comparação e verifica o isolamento da segunda conta. A opção `empty` valida o site antes da primeira resposta.
+
+O roteiro `node android-native/test-environment/verify-web.cjs refazer` verifica o botão **Refazer** do Banco Público. Use uma instância nova, pois o roteiro registra respostas nas duas contas. Ele verifica se a questão reabre e aceita outra resposta e se as respostas da outra questão e da outra conta continuam registradas.
+
+Para fazer esse teste em paralelo com uma sessão em uso, defina `CADERNO_TEST_API_PORT` e `CADERNO_TEST_SITE_PORT` no servidor e no roteiro. Inicie uma segunda cópia do site na porta correspondente, apontando `VITE_SUPABASE_URL` e `SUPABASE_URL` para a nova porta da API. A sessão usada pelo APK continua nas portas padrão.

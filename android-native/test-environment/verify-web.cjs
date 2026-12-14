@@ -3,8 +3,8 @@ const { createRequire } = require("node:module");
 const { resolve } = require("node:path");
 const { chromium } = createRequire(resolve(process.env.CADERNO_PLAYWRIGHT_ROOT || ".", "package.json"))("playwright");
 
-const site = "http://127.0.0.1:4383";
-const api = "http://127.0.0.1:4382";
+const site = `http://127.0.0.1:${Number(process.env.CADERNO_TEST_SITE_PORT || 4383)}`;
+const api = `http://127.0.0.1:${Number(process.env.CADERNO_TEST_API_PORT || 4382)}`;
 const password = process.env.CADERNO_TEST_PASSWORD || "caderno-teste-06";
 const apikey = "caderno-isolado-public";
 const author = "autora@teste.local", reader = "leitora@teste.local";
@@ -87,6 +87,45 @@ async function apiFor(email) {
   };
 }
 
+async function answerOnSite(page, article, choice) {
+  const save = page.waitForResponse(res => res.url().includes("/rest/v1/user_answers") &&
+    res.request().method() === "POST", { timeout: 30000 });
+  await article.getByRole("button", { name: choice }).click();
+  assert((await save).ok(), "A questão deve ser gravada pelo site");
+}
+
+async function verifyPublicRedo(browser, authorPage, queryA) {
+  const bank = banks[1];
+  const first = await openBank(authorPage, bank);
+  const next = authorPage.locator("article").filter({ hasText: bank.next }).first();
+  await answerOnSite(authorPage, first, /Opção alfa/);
+  await answerOnSite(authorPage, next, /Opção beta/);
+
+  const readerUser = await login(browser, reader);
+  const readerQuestion = await openBank(readerUser.page, bank);
+  await answerOnSite(readerUser.page, readerQuestion, /Opção beta/);
+  const queryB = await apiFor(reader);
+  const filter = "select=question_id,selected&bank=eq.public&order=question_id";
+  const readerBefore = await queryB("user_answers", filter);
+  const authorBefore = await queryA("user_answers", filter);
+  assert.deepEqual(authorBefore.map(a => a.selected), ["A", "B"]);
+  assert.deepEqual(readerBefore.map(a => a.selected), ["B"]);
+
+  const deleted = authorPage.waitForResponse(res => res.url().includes("/rest/v1/user_answers") &&
+    res.request().method() === "DELETE", { timeout: 30000 });
+  await first.getByRole("button", { name: "Refazer", exact: true }).click();
+  assert.equal((await deleted).status(), 204);
+  await first.getByRole("status").waitFor({ state: "hidden", timeout: 25000 });
+  assert.deepEqual(await queryA("user_answers", filter), [authorBefore[1]]);
+  assert.deepEqual(await queryB("user_answers", filter), readerBefore);
+
+  await answerOnSite(authorPage, first, /Opção beta/);
+  await first.getByRole("status").filter({ hasText: /Resposta correta: A/ }).waitFor({ timeout: 25000 });
+  assert.deepEqual((await queryA("user_answers", filter)).map(a => a.selected), ["B", "B"]);
+  assert.deepEqual(await queryB("user_answers", filter), readerBefore);
+  console.log("Refazer no Banco Público: a questão reabriu, aceitou a nova resposta e preservou a outra questão e a outra conta");
+}
+
 async function verify() {
   const browser = await chromium.launch({
     executablePath: process.env.CADERNO_CHROMIUM || "C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe",
@@ -96,6 +135,10 @@ async function verify() {
   try {
     const user = await login(browser, author);
     const queryA = await apiFor(author);
+    if (process.argv[2] === "refazer") {
+      await verifyPublicRedo(browser, user.page, queryA);
+      return;
+    }
     if (process.argv[2] === "empty") {
       for (const bank of banks) await openBank(user.page, bank);
       await siteStats(user.page, null);
