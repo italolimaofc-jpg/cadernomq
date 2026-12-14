@@ -25,3 +25,11 @@
 - PDF question extraction runs sequential batches of at most 25 pages; Gemini receives PDF bytes for scanned pages while other providers receive client-extracted text, preserving global page numbers.
 - Summary content uses a shared sanitized HTML/legacy-Markdown pipeline, with Tiptap loaded lazily after hydration; this preserves older content and keeps shared summaries safe during SSR.
 - Summary autosave serializes writes and acknowledges only the saved payload; this prevents slower requests from overwriting or marking newer edits as persisted.
+
+## Redesign do Site (`redesign-site`)
+
+- Work exclusively on branch `redesign-site`; never merge into `main`, push to GitHub, publish to production, or run DB migrations.
+- Official visual references live in `docs/redesign/references/Caderno-Guia-de-Design-Site-Desktop.pdf` and `Caderno-Guia-de-Design-Site-Mobile.pdf`.
+- Approved palette: background `#121214`, surface `#1E1E24`, wine accent `#45232E`, primary action `#CB2537`, text `#F4F4F6`; Fraunces serif for headings and IBM Plex Sans for UI/reading.
+- Keep Android (`android/`, `native-shell/`, `NativeRuntime.tsx`, `.native-app`, `public/flashcards-offline/`) isolated and untouched; reserve 3D illustrations for the Painel hero, Área de Estudo hero, and Caderno covers while keeping questions and filters clean.
+- Continuity docs for Codex/Antigravity handoff: `docs/redesign/DESIGN_SYSTEM.md`, `docs/redesign/IMPLEMENTATION_PLAN.md`, `docs/redesign/PROGRESS.md`, and `docs/redesign/HANDOFF.md`.

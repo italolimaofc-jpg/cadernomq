@@ -1,23 +1,42 @@
 import { accountQueryKey, useAccountProfile, useAdminRole } from "@/lib/account";
 import {
-  CircleUser,
-  Globe,
-  GraduationCap,
-  Library,
-  Plus,
-  Ellipsis,
+  BookOpen,
   BookOpenCheck,
-  NotebookPen,
-  LayoutDashboard,
+  ChevronDown,
+  CircleUser,
+  Ellipsis,
+  FileText,
+  GraduationCap,
+  Home,
+  Layers,
+  LogOut,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Settings,
+  ShieldCheck,
+  TriangleAlert,
+  Users,
 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { AiSettings } from "@/components/ByokDialog";
+import { useAiSettings } from "@/lib/use-ai-settings";
+import { DEFAULT_CFG, getReviewCfg, setReviewCfg } from "@/lib/review";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OWNER_EMAIL } from "@/lib/owner";
 import {
@@ -30,7 +49,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { Fragment, useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -177,12 +196,20 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   useOfflineFlashcardSync(ready, session?.user.id ?? null, reportPendingOfflineReviews);
   const { data: displayName } = useAccountProfile();
   const { data: isAdmin } = useAdminRole();
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reviewCfg, setReviewState] = useState(DEFAULT_CFG);
+  const aiSettings = useAiSettings();
+  useEffect(() => {
+    setReviewState(getReviewCfg());
+  }, []);
   useEffect(() => () => {
     queryClient.removeQueries({ queryKey: accountQueryKey(accountVersion) });
   }, [accountVersion, queryClient]);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isCallback = pathname === "/auth/callback";
   const flashcardsTab = pathname === "/flashcards" || pathname.startsWith("/flashcards/");
+  const isOwner = session?.user.email?.toLowerCase() === OWNER_EMAIL;
   const wide = [
     "/",
     "/banco-publico",
@@ -233,115 +260,99 @@ function App({ queryClient }: { queryClient: QueryClient }) {
           {(session || offline) && (
             <>
               <div className="topbar-tabs">
+                <span className="hidden h-5 w-px bg-border lg:inline-block" aria-hidden="true" />
                 <Link reloadDocument={offline} to="/painel" className="nav-link">
-                  Painel
+                  <Home className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Painel</span>
                 </Link>
-                <Link reloadDocument={offline} to="/banco-publico" className="nav-link">
-                  Banco Público
+                <Link reloadDocument={offline} to="/banco-publico" className="nav-link" aria-label="Banco Público">
+                  <Users className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Público</span>
                 </Link>
                 <Link reloadDocument={offline} to="/" className="nav-link" activeOptions={{ exact: true }}>
-                  Meu Banco
+                  <Layers className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Meu Banco</span>
                 </Link>
                 <Link reloadDocument={offline} to="/caderno" className="nav-link">
-                  Caderno
+                  <BookOpen className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Caderno</span>
                 </Link>
-                <Link reloadDocument={offline} to="/area-estudo" className="nav-link">
-                  Área de Estudo
+                <Link reloadDocument={offline} to="/area-estudo" className="nav-link" aria-label="Área de Estudo">
+                  <GraduationCap className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Estudo</span>
                 </Link>
+                <span className="hidden h-5 w-px bg-border lg:inline-block" aria-hidden="true" />
               </div>
-              <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
+              <div className="flex shrink-0 items-center gap-1">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="min-h-11 px-2"
+                      className="min-h-10 rounded-full px-3 text-muted-foreground hover:bg-card hover:text-foreground data-[state=open]:bg-brand-wine data-[state=open]:text-foreground"
                       aria-label="Mais destinos"
                     >
-                      <Ellipsis aria-hidden="true" /> Mais
+                      <Ellipsis className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                      <span>Mais</span>
+                      <ChevronDown className="hidden size-3.5 opacity-75 md:inline" strokeWidth={1.75} aria-hidden="true" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuContent align="end" className="w-60">
                     <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/erros">Revisar erros</Link>
+                      <Link reloadDocument={offline} to="/flashcards">
+                        <Layers aria-hidden="true" /> Flashcards
+                      </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/simulado">Simulado</Link>
+                      <Link reloadDocument={offline} to="/simulado">
+                        <FileText aria-hidden="true" /> Simulados
+                      </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/flashcards">Flashcards</Link>
+                      <Link reloadDocument={offline} to="/erros">
+                        <RotateCcw aria-hidden="true" /> Revisão de erros
+                      </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/comunidade">Comunidade</Link>
+                      <Link reloadDocument={offline} to="/comunidade">
+                        <Users aria-hidden="true" /> Comunidade
+                      </Link>
                     </DropdownMenuItem>
-                    {session?.user.email?.toLowerCase() === OWNER_EMAIL && (
-                      <DropdownMenuItem asChild>
-                        <Link reloadDocument={offline} to="/admins">Admins</Link>
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  className="size-11 shrink-0 px-0 lg:w-auto lg:px-3"
-                >
-                  <Link reloadDocument={offline} to="/adicionar" aria-label="Adicionar questão">
-                    <Plus />
-                    <span className="hidden lg:inline">Adicionar</span>
-                  </Link>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="hidden lg:inline-flex"
-                  aria-label="Guia do Usuário"
-                  title="Guia do Usuário"
-                  onClick={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}
-                >
-                  <BookOpenCheck />
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="min-h-11 px-2"
-                      aria-label={displayName || session?.user.email ? `Menu da conta de ${displayName ?? session?.user.email}` : "Menu da conta"}
-                      title="Menu da conta"
-                    >
-                      <CircleUser />
-                      <span className="hidden max-w-24 truncate min-[1400px]:inline">
-                        {displayName ?? session?.user.email}
-                      </span>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-52">
-                    {isAdmin && (
-                      <DropdownMenuItem asChild className="cursor-pointer rounded-lg px-3 py-2.5">
-                        <Link reloadDocument={offline} to="/relatos">Erros reportados</Link>
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      className="cursor-pointer rounded-lg px-3 py-2.5"
-                      onSelect={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}
-                    >
-                      Guia do Usuário / Tutorial
+                    <DropdownMenuItem asChild>
+                      <Link reloadDocument={offline} to="/adicionar">
+                        <Plus aria-hidden="true" /> Adicionar questão
+                      </Link>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      className="cursor-pointer rounded-lg px-3 py-2.5"
-                      onSelect={() => void switchAccount()}
-                    >
-                      Trocar conta
+                    {(displayName || session?.user.email) && (
+                      <DropdownMenuLabel className="truncate px-3 py-1 text-xs font-normal text-muted-foreground">
+                        {displayName ?? session?.user.email}
+                      </DropdownMenuLabel>
+                    )}
+                    <DropdownMenuItem onSelect={() => setAccountOpen(true)}>
+                      <CircleUser aria-hidden="true" /> Minha conta
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="cursor-pointer rounded-lg px-3 py-2.5"
-                      onSelect={() => void signOut()}
-                    >
-                      Sair
+                    <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+                      <Settings aria-hidden="true" /> Configurações
                     </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}>
+                      <BookOpenCheck aria-hidden="true" /> Guia do Usuário
+                    </DropdownMenuItem>
+                    {(isAdmin || isOwner) && <DropdownMenuSeparator />}
+                    {isAdmin && (
+                      <DropdownMenuItem asChild>
+                        <Link reloadDocument={offline} to="/relatos">
+                          <TriangleAlert aria-hidden="true" /> Erros reportados
+                        </Link>
+                      </DropdownMenuItem>
+                    )}
+                    {isOwner && (
+                      <DropdownMenuItem asChild>
+                        <Link reloadDocument={offline} to="/admins">
+                          <ShieldCheck aria-hidden="true" /> Admins
+                        </Link>
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -352,19 +363,19 @@ function App({ queryClient }: { queryClient: QueryClient }) {
       {session && (
         <nav className="bottom-nav" aria-label="Navegação principal">
           <Link reloadDocument={offline} to="/painel" className="bn-item">
-            <LayoutDashboard aria-hidden="true" />
+            <Home aria-hidden="true" />
             <span>Painel</span>
           </Link>
           <Link reloadDocument={offline} to="/banco-publico" className="bn-item" aria-label="Banco Público">
-            <Globe aria-hidden="true" />
+            <Users aria-hidden="true" />
             <span>Público</span>
           </Link>
           <Link reloadDocument={offline} to="/" className="bn-item" activeOptions={{ exact: true }}>
-            <Library aria-hidden="true" />
+            <Layers aria-hidden="true" />
             <span>Meu Banco</span>
           </Link>
           <Link reloadDocument={offline} to="/caderno" className="bn-item">
-            <NotebookPen aria-hidden="true" />
+            <BookOpen aria-hidden="true" />
             <span>Caderno</span>
           </Link>
           <Link reloadDocument={offline} to="/area-estudo" className="bn-item" aria-label="Área de Estudo">
@@ -373,6 +384,126 @@ function App({ queryClient }: { queryClient: QueryClient }) {
           </Link>
         </nav>
       )}
+      <Dialog open={accountOpen} onOpenChange={setAccountOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Minha conta</DialogTitle>
+            <DialogDescription>
+              {displayName ? `${displayName} · ` : ""}
+              {session?.user.email ?? "Sessão offline"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2.5">
+            {isAdmin && (
+              <Button asChild variant="outline" className="min-h-11 w-full justify-start" onClick={() => setAccountOpen(false)}>
+                <Link reloadDocument={offline} to="/relatos">
+                  <TriangleAlert aria-hidden="true" /> Erros reportados
+                </Link>
+              </Button>
+            )}
+            {isOwner && (
+              <Button asChild variant="outline" className="min-h-11 w-full justify-start" onClick={() => setAccountOpen(false)}>
+                <Link reloadDocument={offline} to="/admins">
+                  <ShieldCheck aria-hidden="true" /> Administradores
+                </Link>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 w-full justify-start"
+              onClick={() => {
+                setAccountOpen(false);
+                void switchAccount();
+              }}
+            >
+              <RefreshCw aria-hidden="true" /> Trocar conta
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 w-full justify-start text-destructive hover:text-destructive"
+              onClick={() => {
+                setAccountOpen(false);
+                void signOut();
+              }}
+            >
+              <LogOut aria-hidden="true" /> Sair
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Configurações</DialogTitle>
+            <DialogDescription>
+              Preferências de revisão, chave própria de IA e guia do usuário.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-5">
+            <section className="space-y-3 border-b border-border pb-4">
+              <h3 className="text-sm font-semibold text-foreground">Revisão de erros</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  Acertos para sair da revisão
+                  <select
+                    className="field text-sm"
+                    value={reviewCfg.goal}
+                    onChange={(e) => {
+                      const next = { ...reviewCfg, goal: Number(e.target.value) };
+                      setReviewState(next);
+                      setReviewCfg(next);
+                      toast.success("Configuração de revisão salva.");
+                    }}
+                  >
+                    {[1, 2, 3].map((n) => (
+                      <option key={n} value={n}>{n} {n === 1 ? "acerto" : "acertos"}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  Intervalo mínimo (horas)
+                  <select
+                    className="field text-sm"
+                    value={reviewCfg.gapH}
+                    onChange={(e) => {
+                      const next = { ...reviewCfg, gapH: Number(e.target.value) };
+                      setReviewState(next);
+                      setReviewCfg(next);
+                      toast.success("Intervalo de revisão salvo.");
+                    }}
+                  >
+                    {[0, 4, 12, 24, 48].map((h) => (
+                      <option key={h} value={h}>{h === 0 ? "Sem espera" : `${h}h`}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </section>
+            <section className="space-y-2 border-b border-border pb-4">
+              <h3 className="text-sm font-semibold text-foreground">Inteligência Artificial</h3>
+              <AiSettings settings={aiSettings} />
+            </section>
+            <div className="flex flex-wrap justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT));
+                }}
+              >
+                <BookOpenCheck aria-hidden="true" /> Abrir Guia do Usuário
+              </Button>
+              <Button type="button" className="min-h-11" onClick={() => setSettingsOpen(false)}>
+                Concluir
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
       <main
         id="conteudo"
         tabIndex={-1}
