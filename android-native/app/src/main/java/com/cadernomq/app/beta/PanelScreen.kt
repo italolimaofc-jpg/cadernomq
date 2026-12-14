@@ -63,6 +63,8 @@ private enum class DashboardTab(val label: String) {
 internal fun Dashboard(
     state: AccountProgress, decks: List<Deck>, go: (Destination) -> Unit, onTask: (String) -> Unit,
     onPlan: ((PanelPlan) -> PanelPlan) -> Unit, loadFailed: Boolean, onReload: () -> Unit,
+    catalog: List<DemoQuestion> = questions, remoteDue: Map<String, String>? = null,
+    connected: Boolean = false, syncError: String? = null,
 ) {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -75,9 +77,9 @@ internal fun Dashboard(
     var bank by rememberSaveable { mutableStateOf(QuestionBank.Mine) }
     var period by rememberSaveable { mutableStateOf(PanelPeriod.Month) }
     val tabs = rememberSaveableStateHolder()
-    val answers = remember(state.attempts) { panelAnswers(state) }
+    val answers = remember(state.attempts, catalog) { panelAnswers(state, catalog) }
     val reviews = remember(state.pending, state.receipts) { state.reviewEvents }
-    val pending = remember(state.attempts, state.goal, bank, now) { needsReview(state, bank, now) }
+    val pending = remember(state.attempts, state.goal, bank, now, catalog) { needsReview(state, bank, now, catalog = catalog) }
 
     Column(Modifier.fillMaxSize()) {
         BrandBar()
@@ -95,16 +97,16 @@ internal fun Dashboard(
                 } else {
                     if (tab == DashboardTab.Today) {
                         Title("Estudo em foco.", 31, Modifier.semantics { heading() })
-                        Caption("DADOS DE DEMONSTRAÇÃO")
+                        Caption(if (connected) "HOMOLOGAÇÃO" else "DADOS DE DEMONSTRAÇÃO")
                     }
                     if (tab != DashboardTab.Planning) {
                         PanelChoices(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
                     }
                     when (tab) {
                         DashboardTab.Today -> {
-                            val due = remember(reviews, now, decks) {
+                            val due = remember(reviews, now, decks, remoteDue) {
                                 val liveIds = decks.map(Deck::id).toSet()
-                                state.dueFlashcards(now).count { it.value in liveIds }
+                                (remoteDue ?: state.dueFlashcards(now)).count { it.value in liveIds }
                             }
                             val ready = pending.count { state.attempts[it.id]?.lastOrNull()?.waitMillis(state.gap, now) == 0L }
                             val topic = state.lastTopic ?: state.filters.takeIf { it.subject.isNotBlank() }
@@ -112,7 +114,7 @@ internal fun Dashboard(
 
                             val lastBank = when (state.last?.page) {
                                 Page.Questions -> QuestionBank.entries.firstOrNull { it.name == state.last.id }
-                                Page.Solve -> state.runs[state.last.id]?.questions?.firstOrNull()?.let { id -> questions.find { it.id == id }?.bank }
+                                Page.Solve -> state.runs[state.last.id]?.questions?.firstOrNull()?.let { id -> catalog.find { it.id == id }?.bank }
                                 else -> null
                             }
                             if (lastBank == null || lastBank == bank) StudyResume(state, decks, go)
@@ -147,6 +149,10 @@ internal fun Dashboard(
                             PanelHeading("Calendário")
                             PanelCalendar(state.plan, days, now, onPlan)
                         }
+                    }
+                    if (connected && tab != DashboardTab.Planning) {
+                        syncError?.let { Text(it, color = Accent) }
+                        TextButton(onClick = onReload) { Text("Atualizar painel") }
                     }
                 }
             }

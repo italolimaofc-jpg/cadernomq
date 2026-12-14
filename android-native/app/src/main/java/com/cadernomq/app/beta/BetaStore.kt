@@ -62,7 +62,10 @@ internal class BetaStore(private val app: Context) {
         loadFailed = false
     }.isSuccess
 
-    fun account(update: (AccountProgress) -> AccountProgress) = change { it.updateAccount(update) }
+    fun account(update: (AccountProgress) -> AccountProgress) {
+        val owner = data.accountId
+        change { workspace -> if (workspace.accountId == owner) workspace.updateAccount(update) else workspace }
+    }
 
     fun switchAccount(id: String) = change { it.copy(accountId = id) }
 

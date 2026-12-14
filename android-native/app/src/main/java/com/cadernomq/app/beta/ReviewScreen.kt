@@ -85,10 +85,11 @@ import kotlin.math.sin
 internal fun FlashcardCatalog(
     decks: List<Deck>, state: AccountProgress, online: Boolean, downloading: Boolean, error: String?,
     onOpen: (Deck) -> Unit, onDownload: (Deck) -> Unit, onSync: () -> Unit,
+    connected: Boolean = false,
 ) {
     val shown = if (online) decks else state.downloaded.values.toList()
     ScreenFrame("Flashcards") {
-        Caption("DADOS DE DEMONSTRAÇÃO")
+        Caption(if (connected) "HOMOLOGAÇÃO" else "DADOS DE DEMONSTRAÇÃO")
         if (!online) Text("Sem internet · apenas baralhos baixados", color = Accent)
         if (state.pending.isNotEmpty()) {
             PanelCard {
@@ -97,7 +98,8 @@ internal fun FlashcardCatalog(
                 else Text("A fila será sincronizada ao reconectar.", color = Muted)
             }
         } else if (online && state.receipts.isNotEmpty()) {
-            Text("Fila de demonstração sincronizada neste aparelho.", color = Muted)
+            Text(if (connected) "Avaliações confirmadas pela homologação."
+                else "Fila de demonstração sincronizada neste aparelho.", color = Muted)
         }
         error?.let { Text(it, color = Accent) }
         if (shown.isEmpty()) PanelCard { Text("Você ainda não baixou um baralho. Conecte-se para baixar.", color = Muted) }

@@ -172,7 +172,8 @@ internal fun AccountProgress.dueFlashcards(now: Long): Map<String, String> {
 
 internal fun needsReview(
     state: AccountProgress, bank: QuestionBank, now: Long, readyOnly: Boolean = false,
-): List<DemoQuestion> = questions.filter { question ->
+    catalog: List<DemoQuestion> = questions,
+): List<DemoQuestion> = catalog.filter { question ->
     val attempt = state.attempts[question.id]?.lastOrNull()
     question.bank == bank && attempt?.needsReview(state.goal) == true &&
         (!readyOnly || attempt.waitMillis(state.gap, now) == 0L)

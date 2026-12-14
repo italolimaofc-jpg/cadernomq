@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +40,7 @@ import java.util.UUID
 
 class BetaApplication : Application() {
     internal val store by lazy { BetaStore(this) }
+    internal val backend by lazy { TestBankStore(this) }
 }
 
 class MainActivity : ComponentActivity() {
@@ -48,8 +50,20 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        val store = (application as BetaApplication).store
-        setContent { StudyTheme { StudyApp(store, onlineConnection()) } }
+        val app = application as BetaApplication
+        setContent {
+            StudyTheme {
+                val online = onlineConnection()
+                val session = app.backend.session
+                if (session == null) TestSignIn(app.backend, online)
+                else key(session.user.id) {
+                    val scope = "test/${session.user.id}"
+                    LaunchedEffect(scope) { app.store.switchAccount(scope) }
+                    if (app.store.data.accountId == scope) StudyApp(app.store, app.backend, session, online)
+                    else ScreenFrame("Caderno") { androidx.compose.material3.Text("Abrindo conta de teste…") }
+                }
+            }
+        }
     }
 }
 
@@ -102,15 +116,18 @@ internal fun ConnectivityManager.isValidated(): Boolean =
 internal fun newId(): String = UUID.randomUUID().toString()
 
 @Composable
-private fun StudyApp(store: BetaStore, online: Boolean) {
+private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSession, online: Boolean) {
     val workspace = store.data
-    val state = workspace.account
-    val decks = remember(state.importedDecks, state.addedCards) {
-        (builtInDecks + state.importedDecks).map { deck ->
+    val remote = backend.data
+    val catalog = remote?.questions.orEmpty()
+    val attempts = remote?.attempts.orEmpty()
+    val state = workspace.account.copy(attempts = attempts)
+    val decks = remember(remote?.decks, state.importedDecks, state.addedCards) {
+        (remote?.decks.orEmpty() + state.importedDecks).map { deck ->
             state.addedCards[deck.id]?.let { deck.copy(cards = deck.cards + it) } ?: deck
         }
     }
-    val reading = summaries + state.importedSummaries
+    val reading = state.importedSummaries
     var path by rememberSaveable { mutableStateOf(betaJson.encodeToString(listOf(Destination(Page.Dashboard)))) }
     val screenStates = rememberSaveableStateHolder()
     val stack = remember(path) { betaJson.decodeFromString<List<Destination>>(path) }
@@ -148,14 +165,48 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
         val destination = Destination(Page.Solve, run.id)
         store.account { account ->
             val saved = account.runs[run.id]
-            val use = if (fresh || saved == null || saved.expired(System.currentTimeMillis())) run else saved
+            val use = if (fresh || saved == null || saved.expired(System.currentTimeMillis())) {
+                run.copy(work = run.questions.mapNotNull { id ->
+                    attempts[id]?.lastOrNull()?.id?.let { id to QuestionWork(redo = true, redoFrom = it) }
+                }.toMap())
+            } else saved
             account.copy(runs = account.runs + (use.id to use), last = destination)
         }
         navigate(destination)
     }
 
-    LaunchedEffect(online, workspace.accountId, state.pending.size) {
-        if (online && state.pending.isNotEmpty()) store.sync()
+    fun submit(run: QuestionRun, question: DemoQuestion, grade: Int?) {
+        if (!online) return
+        val work = run.work[question.id] ?: QuestionWork()
+        backend.submit(question, work, grade, state.gap) {
+            val saved = backend.data?.attempts?.get(question.id)?.lastOrNull()
+            store.account {
+                val latest = it.runs[run.id] ?: run
+                val nextWork = latest.work + (question.id to work.copy(
+                    choice = saved?.choice ?: work.choice, submitted = saved?.id, redo = false, redoFrom = null,
+                ))
+                it.copy(runs = it.runs + (run.id to latest.copy(work = nextWork)))
+            }
+        }
+    }
+
+    fun synchronizeReviews() {
+        if (!online) return
+        backend.syncReviews(state.pending) { ids ->
+            store.account {
+                val completed = it.pending.filter { event -> event.id in ids }
+                it.copy(pending = it.pending.filterNot { event -> event.id in ids },
+                    receipts = it.receipts + completed.associateBy(ReviewEvent::id))
+            }
+        }
+    }
+
+    LaunchedEffect(online, current.page) {
+        if (online && current.page in setOf(Page.Dashboard, Page.Questions, Page.Flashcards, Page.Errors)) backend.refresh()
+    }
+
+    LaunchedEffect(online, state.pending) {
+        if (online && state.pending.isNotEmpty()) synchronizeReviews()
     }
 
     val top = mainTabs.any { it.page == current.page }
@@ -178,6 +229,11 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                     OfflinePage(page, if (top) null else ::back) {
                         navigate(Destination(Page.Flashcards))
                     }
+                } else if (remote == null && current.page in setOf(Page.Dashboard, Page.Questions, Page.Errors)) {
+                    ScreenFrame(current.page.title, if (top) null else ::back) {
+                        androidx.compose.material3.Text(backend.error ?: "Carregando dados da conta…", color = Muted)
+                        if (!backend.loading) PrimaryAction("Tentar novamente", backend::refresh)
+                    }
                 } else when (current.page) {
                     Page.Dashboard -> Dashboard(state, decks, ::navigate,
                         onTask = { id -> store.account {
@@ -185,17 +241,15 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                         } },
                         onPlan = { edit -> store.account { it.copy(plan = edit(it.plan)) } },
                         loadFailed = store.loadFailed,
-                        onReload = { store.reload() },
+                        onReload = backend::refresh, catalog = catalog, remoteDue = remote?.due.orEmpty(),
+                        connected = true, syncError = backend.error,
                     )
-                    Page.Explore -> Explore(workspace.accountId, online, ::navigate) { owner ->
-                        store.switchAccount(owner)
-                        path = betaJson.encodeToString(listOf(Destination(Page.Explore)))
-                    }
+                    Page.Explore -> TestExplore(session.user.email, online, ::navigate, backend::signOut)
                     Page.Flashcards -> FlashcardCatalog(
-                        decks, state, online, store.downloading, store.error,
+                        decks, state, online, store.downloading, backend.error ?: store.error,
                         onOpen = { navigate(Destination(Page.Review, it.id)) },
                         onDownload = store::download,
-                        onSync = store::sync,
+                        onSync = ::synchronizeReviews, connected = true,
                     )
                     Page.Review -> {
                         val deck = if (online) decks.firstOrNull { it.id == current.id }
@@ -222,49 +276,49 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                             )
                         }
                     }
-                    Page.DueReview -> DueReview(decks, state, ::back, store.error) { deck, card, rating ->
-                        store.account { it.grade(deck, card, newId(), rating, System.currentTimeMillis(), dueOnly = true) }
+                    Page.DueReview -> DueReview(decks, state, ::back, store.error, remote?.due.orEmpty()) { deck, card, rating ->
+                        store.account {
+                            if (it.pending.any { event -> event.cardId == card }) it
+                            else it.copy(study = it.study.copy(ratings = it.study.ratings - card))
+                                .grade(deck, card, newId(), rating, System.currentTimeMillis())
+                        }
                     }
-                    Page.Questions -> BankScreen(state, store.error, { bank -> store.account { it.copy(bank = bank) } },
+                    Page.Questions -> BankScreen(state, backend.error ?: store.error, { bank -> store.account { it.copy(bank = bank) } },
                         onFilters = { bank, filters -> store.account {
-                            val run = it.inlineBankRun(bank, filters, reset = true)
+                            val run = it.copy(attempts = attempts).inlineBankRun(bank, filters, reset = true, catalog = catalog)
                             it.copy(bankOptions = it.bankOptions + (bank to filters), runs = it.runs + (run.id to run))
                         } },
                         onChange = { run, edit -> store.account {
                             val bank = state.bank
-                            val latest = it.inlineBankRun(bank, it.bankOptions[bank] ?: BankFilters.initial(bank))
+                            val latest = it.copy(attempts = attempts)
+                                .inlineBankRun(bank, it.bankOptions[bank] ?: BankFilters.initial(bank), catalog = catalog)
                             it.copy(runs = it.runs + (run.id to edit(latest)), last = Destination(Page.Questions, bank.name))
                         } },
-                        onSubmit = { run, question, grade -> store.account {
-                            val bank = question.bank
-                            val latest = it.inlineBankRun(bank, it.bankOptions[bank] ?: BankFilters.initial(bank))
-                            it.copy(runs = it.runs + (run.id to latest), last = Destination(Page.Questions, bank.name))
-                                .submit(run.id, question, newId(), System.currentTimeMillis(), grade)
-                        } },
+                        onSubmit = ::submit,
                         onSave = { notebook, ids -> store.account {
                             it.copy(notebooks = it.notebooks.map { book -> if (book.id == notebook) book.add(ids) else book })
                         } },
+                        catalog = catalog, onRefresh = backend::refresh,
+                        pendingAnswers = backend.pendingAnswers.keys, sending = backend.sending,
                     )
                     Page.Solve -> {
                         val run = state.runs[current.id]
                         if (run == null) PendingPage("Abrindo questões", store.error, ::back)
-                        else QuestionScreen(run, state, ::back, store.error,
+                        else QuestionScreen(run, state, ::back, backend.error ?: store.error,
                             onChange = { edit -> store.account { account ->
                                 val old = account.runs[run.id] ?: return@account account
                                 account.copy(runs = account.runs + (run.id to edit(old)))
                             } },
-                            onSubmit = { question, grade -> store.account {
-                                it.submit(run.id, question, newId(), System.currentTimeMillis(), grade)
-                            } },
+                            onSubmit = { question, grade -> submit(run, question, grade) },
                             onSave = { notebook, ids -> store.account {
                                 it.copy(notebooks = it.notebooks.map { book ->
                                     if (book.id == notebook) book.add(ids) else book
                                 })
                             } },
-                            onGenerate = if (run.title == "Refazer erros") { question, deck, front, answer ->
-                                store.account { it.saveErrorCard(question, deck, front, answer) }
-                            } else null,
+                            onGenerate = backend::createErrorCard,
                             cardDecks = decks.filter { it.diagrams.isEmpty() },
+                            catalog = catalog, connected = true, pendingAnswers = backend.pendingAnswers.keys,
+                            sending = backend.sending,
                         )
                     }
                     Page.Area -> StudyArea(
@@ -273,7 +327,7 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                             it.copy(filters = filter, lastTopic = filter.takeIf { topic -> topic.subject.isNotBlank() } ?: it.lastTopic)
                         } },
                         onTab = { tab -> store.account { it.copy(studyTab = tab) } },
-                        onQuestions = { startRun(it) },
+                        onQuestions = { startRun(it) }, catalog = catalog, connected = true,
                     )
                     Page.Summary -> {
                         val summary = reading.firstOrNull { it.id == current.id }
@@ -300,7 +354,7 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                                 // The session key changes if its collection gains new questions.
                                 val key = "notebook/${notebook.id}/${ids.joinToString(",")}"
                                 startRun(QuestionRun(key, notebook.title, ids))
-                            },
+                            }, catalog = catalog,
                         )
                     }
                     Page.Errors -> Errors(state, ::back,
@@ -308,6 +362,7 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                         else betaJson.decodeFromString<ErrorContext>(current.id),
                         onSettings = { goal, gap -> store.account { it.copy(goal = goal, gap = gap) } },
                         onPractice = { startRun(QuestionRun(newId(), "Refazer erros", it), fresh = true) },
+                        catalog = catalog, connected = true,
                     )
                     Page.Community -> Community(workspace, decks, reading, ::back,
                         onOpen = { navigate(Destination(Page.Publication, it.id)) },
@@ -334,7 +389,7 @@ private fun StudyApp(store: BetaStore, online: Boolean) {
                     Page.Exams -> Exams(state, ::back,
                         onOpen = { navigate(Destination(Page.Solve, it.id)) },
                         onNew = { bank ->
-                            val ids = questions.filter { it.bank == bank }.map(DemoQuestion::id)
+                            val ids = catalog.filter { it.bank == bank }.map(DemoQuestion::id)
                             startRun(QuestionRun(newId(), "Simulado · ${bank.label}", ids, timedAt = System.currentTimeMillis()), true)
                         },
                     )

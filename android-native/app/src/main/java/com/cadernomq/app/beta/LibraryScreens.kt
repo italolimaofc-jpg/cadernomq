@@ -25,12 +25,13 @@ internal fun StudyArea(
     state: AccountProgress, decks: List<Deck>, reading: List<StudySummary>,
     onBack: () -> Unit, onOpen: (Destination) -> Unit, onFilter: (TopicFilter) -> Unit,
     onTab: (StudyTab) -> Unit, onQuestions: (QuestionRun) -> Unit,
+    catalog: List<DemoQuestion> = questions, connected: Boolean = false,
 ) {
     val filter = state.filters
     val tab = state.studyTab
     ScreenFrame("Área de Estudo", onBack) {
-        Caption("DADOS DE DEMONSTRAÇÃO")
-        TopicPickers(filter, onChange = onFilter)
+        Caption(if (connected) "HOMOLOGAÇÃO" else "DADOS DE DEMONSTRAÇÃO")
+        TopicPickers(filter, catalog.map { TopicFilter(it.area, it.subject) }.distinct(), onChange = onFilter)
         ChoiceChips(StudyTab.entries, tab, StudyTab::label, onTab)
         when (tab) {
             StudyTab.Summaries -> {
@@ -48,7 +49,7 @@ internal fun StudyArea(
                 } }
             }
             StudyTab.Questions -> {
-                val items = questions.filter { filter.includes(it.area, it.subject) }
+                val items = catalog.filter { filter.includes(it.area, it.subject) }
                 if (items.isEmpty()) Text("Nenhuma questão para este assunto.", color = Muted)
                 items.groupBy(DemoQuestion::subject).forEach { (title, grouped) ->
                     val ids = grouped.map(DemoQuestion::id)
@@ -116,11 +117,12 @@ internal fun Notebooks(
 @Composable
 internal fun NotebookScreen(
     notebook: QuestionNotebook, onBack: () -> Unit, onSave: (List<String>) -> Unit, onOpen: (List<String>) -> Unit,
+    catalog: List<DemoQuestion> = questions,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var search by rememberSaveable { mutableStateOf("") }
-    val saved = notebook.ids.mapNotNull { id -> questions.firstOrNull { it.id == id } }
+    val saved = notebook.ids.mapNotNull { id -> catalog.firstOrNull { it.id == id } }
     ScreenFrame(notebook.title, onBack) {
         Text("${saved.size} questões no caderno", color = Muted)
         PrimaryAction("Resolver caderno", { onOpen(saved.map(DemoQuestion::id)) }, enabled = saved.isNotEmpty())
@@ -135,7 +137,7 @@ internal fun NotebookScreen(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(search, { search = it }, label = { Text("Buscar no Banco") }, singleLine = true)
-                val matches = questions.filter {
+                val matches = catalog.filter {
                     it.id !in notebook.ids && normalized(search) in normalized(it.subject + " " + it.prompt)
                 }
                 if (matches.isEmpty()) Text("Nenhuma questão disponível neste recorte.", color = Muted)

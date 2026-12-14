@@ -49,6 +49,9 @@ internal data class DemoQuestion(
     val institution: String? = null,
     val year: Int? = null,
     val labels: List<String> = emptyList(),
+    val answerLetters: List<String> = emptyList(),
+    val answerKey: String? = null,
+    val statements: List<String> = emptyList(),
 )
 
 internal data class ExplanationTable(val header: List<String>, val rows: List<List<String>>)
@@ -62,6 +65,7 @@ internal data class QuestionAttempt(
     val streak: Int? = null,
     val streakAt: Long? = null,
     val response: String? = null,
+    val selected: String? = null,
 ) {
     fun needsReview(goal: Int) = streak?.let { it < goal } ?: !correct
 
@@ -89,6 +93,9 @@ internal data class QuestionWork(
     val submitted: String? = null,
     val response: String = "",
     val modelVisible: Boolean = false,
+    val sequence: Map<Int, String> = emptyMap(),
+    val redo: Boolean = false,
+    val redoFrom: String? = null,
 )
 
 @Serializable

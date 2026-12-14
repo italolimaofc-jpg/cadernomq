@@ -23,9 +23,12 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun DueReview(
     decks: List<Deck>, state: AccountProgress, onBack: () -> Unit, error: String?,
+    remoteDue: Map<String, String>? = null,
     onRate: (String, String, Rating) -> Unit,
 ) {
-    val due = remember(state.pending, state.receipts) { state.dueFlashcards(System.currentTimeMillis()) }
+    val due = remember(state.pending, state.receipts, remoteDue) {
+        (remoteDue ?: state.dueFlashcards(System.currentTimeMillis())) - state.pending.map(ReviewEvent::cardId).toSet()
+    }
     val original = decks.firstOrNull { it.id in due.values }
     if (original == null) {
         ScreenFrame("Flashcards vencidos", onBack) { Text("Nenhum cartão agendado para agora.", color = Muted) }

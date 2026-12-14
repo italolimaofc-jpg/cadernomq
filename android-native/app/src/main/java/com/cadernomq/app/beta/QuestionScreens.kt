@@ -48,8 +48,12 @@ internal fun QuestionScreen(
     cardDecks: List<Deck> = emptyList(),
     leading: (@Composable () -> Unit)? = null,
     group: String = "",
+    catalog: List<DemoQuestion> = questions,
+    connected: Boolean = false,
+    pendingAnswers: Set<String> = emptySet(),
+    sending: String? = null,
 ) {
-    val question = questions.firstOrNull { it.id == run.questions.getOrNull(run.index) }
+    val question = catalog.firstOrNull { it.id == run.questions.getOrNull(run.index) }
     if (question == null) {
         PendingPage("Questão indisponível", null, onBack ?: {})
         return
@@ -68,6 +72,12 @@ internal fun QuestionScreen(
             val open = question.kind == QuestionType.Open
             val history = account.attempts[question.id].orEmpty()
             val attempt = history.firstOrNull { it.id == work.submitted }
+            val awaiting = question.id in pendingAnswers
+            val isSending = sending == question.id
+            val sequence = question.statements.isNotEmpty()
+            val canSubmit = !isSending && (awaiting || if (sequence) work.sequence.size == question.statements.size else work.choice != null)
+            val submitLabel = if (awaiting && !isSending) "Tentar enviar novamente"
+                else if (isSending) "Enviando…" else "Enviar resposta"
             val scroll = rememberScrollState()
             var showComments by rememberSaveable(work.submitted) { mutableStateOf(false) }
             var photo by rememberSaveable { mutableStateOf(false) }
@@ -99,7 +109,7 @@ internal fun QuestionScreen(
                     OutlinedTextField(work.response, { value ->
                         onChange { it.editResponse(question.id) { draft -> draft.copy(response = value.take(4000)) } }
                     }, label = { Text("Sua resposta") }, minLines = 3, maxLines = 8,
-                        enabled = attempt == null && !run.finished, modifier = Modifier.fillMaxWidth())
+                        enabled = attempt == null && !run.finished && !awaiting && !isSending, modifier = Modifier.fillMaxWidth())
                     if (!work.modelVisible && attempt == null) {
                         PrimaryAction("Enviar resposta", {
                             onChange { it.editResponse(question.id) { draft -> draft.copy(modelVisible = true) } }
@@ -111,29 +121,49 @@ internal fun QuestionScreen(
                             if (attempt == null) {
                                 Text("Como foi?", color = Muted)
                                 listOf("Acertei", "Parcial", "Errei").forEachIndexed { index, label ->
-                                    TextButton(onClick = { onSubmit(question, index) }) { Text(label) }
+                                    TextButton(onClick = { onSubmit(question, index) }, enabled = !awaiting && !isSending) { Text(label) }
                                 }
+                                if (awaiting) PrimaryAction(submitLabel, { onSubmit(question, null) }, enabled = !isSending)
+                            }
+                        }
+                    }
+                } else if (sequence) {
+                    question.statements.forEachIndexed { index, statement ->
+                        Text("${index + 1}. $statement", color = Ink)
+                        val selected = attempt?.selected?.getOrNull(index)?.toString() ?: work.sequence[index]
+                        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("V", "F").forEach { choice ->
+                                OutlinedButton(
+                                    onClick = { onChange { it.editResponse(question.id) { draft ->
+                                        draft.copy(sequence = draft.sequence + (index to choice))
+                                    } } },
+                                    enabled = attempt == null && !awaiting && !isSending && !run.finished,
+                                    border = BorderStroke(1.dp, if (selected == choice) Accent else Edge),
+                                ) { Text(if (choice == "V") "Verdadeiro" else "Falso") }
                             }
                         }
                     }
                 } else Column(Modifier.selectableGroup().studySwipe { move(run.index - it) },
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     question.answers.forEachIndexed { index, option ->
-                        OptionRow(option, index, work.choice == index, attempt != null || run.finished,
+                        OptionRow(option, index, work.choice == index, attempt != null || run.finished || awaiting || isSending,
                             if (attempt == null) null else question.correct) {
                             onChange { it.choose(question.id, index, System.currentTimeMillis()) }
                         }
                     }
                 }
                 if (leading != null && !open && work.submitted == null && !run.finished) {
-                    PrimaryAction("Enviar resposta", { onSubmit(question, null) }, enabled = work.choice != null)
+                    PrimaryAction(submitLabel, { onSubmit(question, null) }, enabled = canSubmit)
                 }
                 if (attempt != null) {
                     PanelCard {
                         Caption(if (attempt.correct) "ACERTOU" else if (open && attempt.choice == 1) "PARCIAL" else "RESPOSTA INCORRETA",
                             if (attempt.correct) Color(0xFF9DD3BE) else Accent)
                         Spacer(Modifier.height(6.dp))
-                        if (!open) Text("Gabarito: ${letter(question.correct)} · ${question.answers[question.correct]}", color = Ink)
+                        if (sequence) Text("Gabarito: ${question.answerKey.orEmpty()}", color = Ink)
+                        else if (!open && question.correct in question.answers.indices) {
+                            Text("Gabarito: ${question.answerLetters.getOrNull(question.correct) ?: letter(question.correct)} · ${question.answers[question.correct]}", color = Ink)
+                        }
                         TextButton(onClick = { showComments = !showComments }) {
                             Text(if (showComments) "Ocultar comentários" else "Mostrar comentários")
                         }
@@ -143,6 +173,13 @@ internal fun QuestionScreen(
                                 Spacer(Modifier.height(9.dp))
                                 AnswerTable(it)
                             }
+                        }
+                    }
+                    if (connected && !run.finished) {
+                        TextButton(onClick = { onChange {
+                            it.copy(work = it.work + (question.id to QuestionWork(redo = true, redoFrom = attempt.id)))
+                        } }) {
+                            Text("Responder novamente")
                         }
                     }
                 }
@@ -165,7 +202,7 @@ internal fun QuestionScreen(
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (leading == null && !open && work.submitted == null && !run.finished) {
-                    PrimaryAction("Enviar resposta", { onSubmit(question, null) }, enabled = work.choice != null)
+                    PrimaryAction(submitLabel, { onSubmit(question, null) }, enabled = canSubmit)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ move(run.index - 1) }, Modifier.weight(1f), enabled = run.index > 0) {
@@ -251,6 +288,7 @@ internal fun AnswerTable(table: ExplanationTable) {
 internal fun Errors(
     state: AccountProgress, onBack: () -> Unit, initial: ErrorContext,
     onSettings: (Int, Int) -> Unit, onPractice: (List<String>) -> Unit,
+    catalog: List<DemoQuestion> = questions, connected: Boolean = false,
 ) {
     var area by rememberSaveable { mutableStateOf(initial.area) }
     var subject by rememberSaveable { mutableStateOf(initial.subject) }
@@ -258,20 +296,20 @@ internal fun Errors(
     var ready by rememberSaveable { mutableStateOf(initial.readyOnly) }
     val filter = TopicFilter(area, subject)
     val now = System.currentTimeMillis()
-    val wrong = questions.filter { question ->
+    val wrong = catalog.filter { question ->
         val last = state.attempts[question.id]?.lastOrNull()
         last != null && question.bank == bank && last.needsReview(state.goal) &&
             (!ready || last.waitMillis(state.gap, now) == 0L) &&
             filter.includes(question.area, question.subject)
     }
     ScreenFrame("Revisão de erros", onBack) {
-        Caption("DADOS DE DEMONSTRAÇÃO")
+        Caption(if (connected) "HOMOLOGAÇÃO" else "DADOS DE DEMONSTRAÇÃO")
         ChoiceChips(QuestionBank.entries, bank, QuestionBank::label) {
             bank = it
             area = ""
             subject = ""
         }
-        TopicPickers(filter, questions.filter { it.bank == bank }.map { TopicFilter(it.area, it.subject) }.distinct()) {
+        TopicPickers(filter, catalog.filter { it.bank == bank }.map { TopicFilter(it.area, it.subject) }.distinct()) {
             area = it.area
             subject = it.subject
         }

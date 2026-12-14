@@ -47,18 +47,26 @@ internal fun BankScreen(
     onChange: (QuestionRun, (QuestionRun) -> QuestionRun) -> Unit,
     onSubmit: (QuestionRun, DemoQuestion, Int?) -> Unit,
     onSave: (String, List<String>) -> Unit,
+    catalog: List<DemoQuestion> = questions,
+    onRefresh: (() -> Unit)? = null,
+    pendingAnswers: Set<String> = emptySet(),
+    sending: String? = null,
 ) {
     val bank = state.bank
     val filters = state.bankOptions[bank] ?: BankFilters.initial(bank)
-    val bankRows = remember(bank) { questions.filter { it.bank == bank } }
-    val run = remember(bank, filters, state.runs, state.attempts) { state.inlineBankRun(bank, filters) }
+    val bankRows = remember(bank, catalog) { catalog.filter { it.bank == bank } }
+    val run = remember(bank, filters, state.runs, state.attempts, catalog) { state.inlineBankRun(bank, filters, catalog = catalog) }
     var sheet by rememberSaveable(bank) { mutableStateOf(false) }
     val edit: (BankFilters) -> Unit = { if (it != filters) onFilters(bank, it) }
     val defaults = BankFilters.initial(bank)
     val active = filters.activeFilters(defaults)
     val header: @Composable () -> Unit = {
         Title("Banco", 32)
-        Caption("DADOS DE DEMONSTRAÇÃO")
+        if (onRefresh == null) Caption("DADOS DE DEMONSTRAÇÃO")
+        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Caption("HOMOLOGAÇÃO", modifier = Modifier.weight(1f))
+            TextButton(onClick = onRefresh) { Text("Atualizar") }
+        }
         ChoiceChips(QuestionBank.entries, bank, QuestionBank::label, onBank)
         TopicFacets(bank, bankRows, filters, edit)
         TextButton(onClick = { sheet = true }) {
@@ -84,7 +92,8 @@ internal fun BankScreen(
                 }
                 QuestionScreen(run, state, null, error,
                     onChange = { onChange(run, it) }, onSubmit = { question, grade -> onSubmit(run, question, grade) }, onSave = onSave,
-                    leading = header, group = group,
+                    leading = header, group = group, catalog = catalog, connected = onRefresh != null,
+                    pendingAnswers = pendingAnswers, sending = sending,
                 )
             }
         }

@@ -150,6 +150,7 @@ private val moreLinks = listOf(
 internal fun StudyResume(
     state: AccountProgress, decks: List<Deck>, go: (Destination) -> Unit,
 ) {
+    if (state.last == null && decks.isEmpty()) return
     val last = state.last ?: Destination(Page.Review, state.study.resumeDeck(decks).id)
     val title = when (last.page) {
         Page.Review -> decks.find { it.id == last.id }?.title ?: "Flashcards"
@@ -179,6 +180,20 @@ internal fun Explore(accountId: String, online: Boolean, go: (Destination) -> Un
         moreLinks.forEach { (page, detail) -> LinkCard(page.title, detail) { go(Destination(page)) } }
         Title("Conta", 22)
         MenuPicker("Conta da demonstração", demoAccountName(accountId), listOf(DEMO_A, DEMO_B), ::demoAccountName, onAccount)
+    }
+}
+
+@Composable
+internal fun TestExplore(email: String, online: Boolean, go: (Destination) -> Unit, onSignOut: () -> Unit) {
+    ScreenFrame("Mais") {
+        Caption("HOMOLOGAÇÃO")
+        if (!online) Text("Sem internet. A revisão está disponível para flashcards baixados.", color = Accent)
+        moreLinks.filterNot { it.first == Page.Community }.forEach { (page, detail) ->
+            LinkCard(page.title, detail) { go(Destination(page)) }
+        }
+        Title("Conta de teste", 22)
+        Text(email, color = Muted)
+        TextButton(onClick = onSignOut) { Text("Sair da conta", color = Accent) }
     }
 }
 
