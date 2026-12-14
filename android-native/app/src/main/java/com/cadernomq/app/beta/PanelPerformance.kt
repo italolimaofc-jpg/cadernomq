@@ -4,9 +4,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,28 +26,36 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 import kotlin.math.floor
 
 private val chartLine = Color(0xFF9DD3BE)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Performance(answers: List<PanelAnswer>, bank: QuestionBank) {
     val score = answers.score()
-    Text("${score.total} respostas · ${score.right} acertos · ${score.wrong} erros", color = Ink)
-    Text(score.percent?.let { "$it% de aproveitamento" } ?: "Sem respostas neste período.", color = Muted)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        listOf("${score.total} respostas", "${score.right} acertos", "${score.wrong} erros").forEach {
+            Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    Text(score.percent?.let { "$it% de aproveitamento" } ?: "Sem respostas neste período.",
+        color = Muted, style = MaterialTheme.typography.bodyMedium)
     val days = remember(answers) { answers.chartDays() }
+    PerformanceChart(days)
     if (days.isEmpty()) return
 
-    PerformanceChart(days)
-
-    Title("Desempenho por tema", 21)
+    PanelDivider()
+    Title("Desempenho por tema", 23, Modifier.semantics { heading() })
     val groups = if (bank == QuestionBank.Mine) PanelGroup.entries else listOf(PanelGroup.Area, PanelGroup.Subject)
     var selected by rememberSaveable(bank) { mutableStateOf(PanelGroup.Area) }
     var expanded by rememberSaveable(bank) { mutableStateOf(false) }
-    ChoiceChips(groups, selected, PanelGroup::label) {
+    PanelChoices(groups, selected, PanelGroup::label) {
         selected = it
         expanded = false
     }
@@ -60,31 +71,36 @@ internal fun Performance(answers: List<PanelAnswer>, bank: QuestionBank) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PerformanceChart(days: List<ChartDay>) {
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var showData by rememberSaveable { mutableStateOf(false) }
-    val rawMax = days.maxOf { it.score.total }
+    val rawMax = days.maxOfOrNull { it.score.total } ?: 1
     val step = ceil(rawMax / 4.0).toInt()
     val maximum = maxOf(rawMax, step * 4)
-    Text("Respostas (barras)", color = Accent)
-    Text("Aproveitamento (linha)", color = chartLine)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Respostas (barras)", color = Accent, style = MaterialTheme.typography.labelMedium)
+        Text("Aproveitamento (linha)", color = chartLine, style = MaterialTheme.typography.labelMedium)
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(Modifier.height(142.dp), verticalArrangement = Arrangement.SpaceBetween) {
             listOf(maximum, maximum / 2, 0).forEach { Caption(it.toString()) }
         }
-        Canvas(Modifier.weight(1f).height(138.dp)
-            .semantics { contentDescription = "Gráfico de respostas e aproveitamento. Use Ver dados do gráfico para ler os valores." }
-            .pointerInput(days) {
-                detectTapGestures { tap ->
-                    val index = floor(tap.x * days.size / size.width).toInt().coerceIn(days.indices)
-                    picked = days[index].date
-                }
-            }) {
+        val interaction = if (days.isEmpty()) Modifier else Modifier.pointerInput(days) {
+            detectTapGestures { tap ->
+                val index = floor(tap.x * days.size / size.width).toInt().coerceIn(days.indices)
+                picked = days[index].date
+            }
+        }
+        Canvas(Modifier.weight(1f).height(138.dp).semantics {
+            contentDescription = if (days.isEmpty()) "Gráfico de respostas e aproveitamento sem atividade neste período."
+            else "Gráfico de respostas e aproveitamento. Use Ver dados do gráfico para ler os valores."
+        }.then(interaction)) {
             val pad = 4.dp.toPx()
             val height = size.height - pad * 2
-            val slot = size.width / days.size
+            val slot = size.width / days.size.coerceAtLeast(1)
             val barWidth = (slot * .52f).coerceAtMost(34.dp.toPx())
             listOf(0f, .5f, 1f).forEach { tick ->
                 val y = pad + height * tick
@@ -109,9 +125,13 @@ private fun PerformanceChart(days: List<ChartDay>) {
             listOf("100%", "50%", "0%").forEach { Caption(it) }
         }
     }
-    val axisDates = listOf(days.first(), days.last()).distinct()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        axisDates.forEach { Caption(dateLabel(it.date)) }
+    if (days.isEmpty()) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Caption(dateLabel(days.first().date), modifier = Modifier.weight(1f))
+        if (days.size > 1) {
+            Text(dateLabel(days.last().date), Modifier.weight(1f), color = Muted,
+                style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End)
+        }
     }
     days.firstOrNull { it.date == picked }?.let { day ->
         Text(day.description(), color = Ink)

@@ -1,11 +1,15 @@
 package com.cadernomq.app.beta
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -13,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -30,20 +36,28 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import kotlinx.coroutines.delay
+
+private enum class DashboardTab(val label: String) {
+    Today("Hoje"), Performance("Desempenho"), Planning("Planejamento"),
+}
 
 @Composable
 internal fun Dashboard(
@@ -57,132 +71,206 @@ internal fun Dashboard(
             now = System.currentTimeMillis()
         }
     }
-    val answers = remember(state.attempts) { panelAnswers(state) }
-    val reviews = remember(state.pending, state.receipts) { state.reviewEvents }
-    val days = remember(answers, reviews, state.addedCards, state.importedDecks) {
-        val created = (state.importedDecks.flatMap { it.cards } + state.addedCards.values.flatten()).mapNotNull(StudyCard::createdAt)
-        timeline(answers, reviews, created = created)
-    }
-    val actualDue = remember(reviews, now, decks) {
-        val liveIds = decks.map(Deck::id).toSet()
-        state.dueFlashcards(now).count { it.value in liveIds }
-    }
+    var tab by rememberSaveable { mutableStateOf(DashboardTab.Today) }
     var bank by rememberSaveable { mutableStateOf(QuestionBank.Mine) }
     var period by rememberSaveable { mutableStateOf(PanelPeriod.Month) }
-    val inPeriod = remember(answers, bank, period, now) { panelPeriod(answers, bank, period, now) }
+    val tabs = rememberSaveableStateHolder()
+    val answers = remember(state.attempts) { panelAnswers(state) }
+    val reviews = remember(state.pending, state.receipts) { state.reviewEvents }
     val pending = remember(state.attempts, state.goal, bank, now) { needsReview(state, bank, now) }
-    val ready = pending.count { state.attempts[it.id]?.lastOrNull()?.waitMillis(state.gap, now) == 0L }
 
-    ScreenFrame("Estudo em foco.") {
-        Caption("DADOS DE DEMONSTRAÇÃO")
-        ChoiceChips(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
-        if (loadFailed) {
-            PanelCard {
-                Title("Painel indisponível", 23)
-                Text("Não foi possível carregar a atividade, a fila de revisão e o planejamento.", color = Muted)
-                TextButton(onClick = onReload) { Text("Tentar novamente", color = Accent) }
-            }
-        } else {
-            val lastBank = when (state.last?.page) {
-                Page.Questions -> QuestionBank.entries.firstOrNull { it.name == state.last.id }
-                Page.Solve -> state.runs[state.last.id]?.questions?.firstOrNull()?.let { id -> questions.find { it.id == id }?.bank }
-                else -> null
-            }
-            if (lastBank == null || lastBank == bank) StudyResume(state, decks, go)
-            TodayActions(bank, ready, actualDue, state.lastTopic ?: state.filters.takeIf { it.subject.isNotBlank() }, go)
-            DashboardSection("Checklist de provas") { PanelChecklists(state, onTask, onPlan) }
-            DashboardSection("Desempenho", initiallyOpen = true) {
-                ChoiceChips(PanelPeriod.entries, period, PanelPeriod::label) { period = it }
-                Performance(inPeriod, bank)
-            }
-            DashboardSection("Prioridades de estudo", initiallyOpen = true) {
-                Priorities(bank, period, pending, inPeriod, go)
-            }
-            DashboardSection("Metas e calendário") {
-                val activity = days[dateKey(now)] ?: PanelDay()
-                Title("Progresso de estudo", 21)
-                Text("Metas diárias e planejamento do Meu Banco.", color = Muted)
-                Text("Hoje ${activity.points} · Total ${days.values.sumOf(PanelDay::points)} · Melhor ${days.values.maxOfOrNull(PanelDay::points) ?: 0}", color = Ink)
-                GoalLine("Questões hoje", activity.answered, state.plan.questionGoal)
-                GoalLine("Flashcards criados hoje", activity.created, state.plan.creationGoal)
-                GoalLine("Flashcards estudados hoje", activity.flashcards, state.plan.reviewGoal)
-                GoalsEditor(state.plan, onPlan)
-                PanelCalendar(state.plan, days, now, onPlan)
-            }
-            DashboardSection("Criar flashcards dos seus erros") {
-                key(bank) { ErrorCardsTools(bank, pending, go) }
+    Column(Modifier.fillMaxSize()) {
+        BrandBar()
+        DashboardTabs(tab) { tab = it }
+        tabs.SaveableStateProvider(tab.name) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (loadFailed) {
+                    Title("Painel indisponível", 23)
+                    Text("Não foi possível carregar a atividade, a fila de revisão e o planejamento.", color = Muted)
+                    TextButton(onClick = onReload) { Text("Tentar novamente", color = Accent) }
+                } else {
+                    if (tab == DashboardTab.Today) {
+                        Title("Estudo em foco.", 31, Modifier.semantics { heading() })
+                        Caption("DADOS DE DEMONSTRAÇÃO")
+                    }
+                    if (tab != DashboardTab.Planning) {
+                        PanelChoices(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
+                    }
+                    when (tab) {
+                        DashboardTab.Today -> {
+                            val due = remember(reviews, now, decks) {
+                                val liveIds = decks.map(Deck::id).toSet()
+                                state.dueFlashcards(now).count { it.value in liveIds }
+                            }
+                            val ready = pending.count { state.attempts[it.id]?.lastOrNull()?.waitMillis(state.gap, now) == 0L }
+                            val topic = state.lastTopic ?: state.filters.takeIf { it.subject.isNotBlank() }
+                            TodayActions(bank, ready, pending.size, due, topic, go)
+
+                            val lastBank = when (state.last?.page) {
+                                Page.Questions -> QuestionBank.entries.firstOrNull { it.name == state.last.id }
+                                Page.Solve -> state.runs[state.last.id]?.questions?.firstOrNull()?.let { id -> questions.find { it.id == id }?.bank }
+                                else -> null
+                            }
+                            if (lastBank == null || lastBank == bank) StudyResume(state, decks, go)
+                        }
+                        DashboardTab.Performance -> {
+                            val inPeriod = remember(answers, bank, period, now) { panelPeriod(answers, bank, period, now) }
+                            PanelChoices(PanelPeriod.entries, period, PanelPeriod::label) { period = it }
+                            Performance(inPeriod, bank)
+                            PanelDivider()
+                            PanelHeading("Prioridades de estudo")
+                            Priorities(bank, period, pending, inPeriod, go)
+                        }
+                        DashboardTab.Planning -> {
+                            val days = remember(answers, reviews, state.addedCards, state.importedDecks) {
+                                val created = (state.importedDecks.flatMap { it.cards } +
+                                    state.addedCards.values.flatten()).mapNotNull(StudyCard::createdAt)
+                                timeline(answers, reviews, created = created)
+                            }
+                            PanelHeading("Checklist de provas")
+                            PanelChecklists(state, onTask, onPlan)
+
+                            PanelDivider()
+                            PanelHeading("Metas")
+                            val activity = days[dateKey(now)] ?: PanelDay()
+                            Text("Hoje ${activity.points} · Total ${days.values.sumOf(PanelDay::points)} · Melhor ${days.values.maxOfOrNull(PanelDay::points) ?: 0}", color = Ink)
+                            GoalLine("Questões hoje", activity.answered, state.plan.questionGoal)
+                            GoalLine("Flashcards criados hoje", activity.created, state.plan.creationGoal)
+                            GoalLine("Flashcards estudados hoje", activity.flashcards, state.plan.reviewGoal)
+                            GoalsEditor(state.plan, onPlan)
+
+                            PanelDivider()
+                            PanelHeading("Calendário")
+                            PanelCalendar(state.plan, days, now, onPlan)
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun DashboardTabs(current: DashboardTab, onSelect: (DashboardTab) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.Bottom) {
+        DashboardTab.entries.forEach { tab ->
+            val active = current == tab
+            Column(
+                Modifier.weight(if (tab == DashboardTab.Today) .76f else 1.12f)
+                    .heightIn(min = 48.dp).selectable(active, role = Role.Tab, onClick = { onSelect(tab) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                Text(
+                    tab.label,
+                    Modifier.padding(horizontal = 2.dp, vertical = 13.dp),
+                    color = if (active) Accent else Muted,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                )
+                HorizontalDivider(thickness = 2.dp, color = if (active) Accent else Color.Transparent)
+            }
+        }
+    }
+    HorizontalDivider(color = Edge)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> PanelChoices(options: List<T>, current: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        options.forEach { option ->
+            val active = current == option
+            Box(
+                Modifier.heightIn(min = 48.dp).clip(shape)
+                    .selectable(active, role = Role.RadioButton, onClick = { onSelect(option) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = shape,
+                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    border = if (active) null else BorderStroke(1.dp, Edge),
+                ) {
+                    Text(label(option), Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else Muted,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PanelDivider() {
+    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Edge)
+}
+
+@Composable
+private fun PanelHeading(title: String) {
+    Title(title, 23, Modifier.semantics { heading() })
 }
 
 private fun TopicFilter.destination() = Destination(Page.Area, betaJson.encodeToString(this))
 
 @Composable
 private fun TodayActions(
-    bank: QuestionBank, ready: Int, due: Int, topic: TopicFilter?, go: (Destination) -> Unit,
+    bank: QuestionBank, ready: Int, pending: Int, due: Int, topic: TopicFilter?, go: (Destination) -> Unit,
 ) {
     val topicTitle = topic?.subject ?: "Estudar por assunto"
     val topicSubtitle = topic?.let { "${it.area} · Área de Estudo" } ?: "Escolha um tema na Área de Estudo."
     val topicLabel = if (topic == null) "Escolher assunto" else "Retomar assunto"
     val reviewTitle = quantity(ready, "questão pronta", "questões prontas")
     val openTopic = { go((topic ?: TopicFilter()).destination()) }
-    val openReview = { go(ErrorContext(bank, readyOnly = ready > 0).destination()) }
 
-    PanelCard {
-        Title("Estudar hoje", 24)
-        Spacer(Modifier.height(10.dp))
-        Caption("PRÓXIMA AÇÃO", Accent)
-        Spacer(Modifier.height(5.dp))
+    Spacer(Modifier.height(3.dp))
+    Caption("PRÓXIMA AÇÃO", Accent)
+    if (ready > 0) {
+        Title(reviewTitle, 27)
+        PrimaryAction("Refazer agora", { go(ErrorContext(bank, readyOnly = true).destination()) }, glyph = Glyph.Arrow)
+    } else {
+        Title(topicTitle, 27)
+        Text(topicSubtitle, color = Muted)
+        PrimaryAction(topicLabel, openTopic, glyph = Glyph.Arrow)
+    }
+    Spacer(Modifier.height(4.dp))
+    Column {
         if (ready > 0) {
-            Title(reviewTitle, 20)
-            Text("Refaça questões que já contam para a revisão.", color = Muted)
-            Spacer(Modifier.height(8.dp))
-            PrimaryAction("Refazer agora", openReview)
-        } else {
-            Title(topicTitle, 20)
-            Text(topicSubtitle, color = Muted)
-            Spacer(Modifier.height(8.dp))
-            PrimaryAction(topicLabel, openTopic)
+            PanelActionRow(topicLabel, topic?.let { "${it.subject} · ${it.area}" } ?: topicSubtitle, openTopic)
         }
-        Spacer(Modifier.height(10.dp))
-        if (ready > 0) LinkCard(topicTitle, topicSubtitle, onClick = openTopic)
-        else LinkCard("Ver revisão", "$reviewTitle · ${bank.label}", onClick = openReview)
-        Spacer(Modifier.height(8.dp))
-        LinkCard(
-            if (due > 0) "Revisar vencidos" else "Abrir flashcards",
-            quantity(due, "flashcard vencido", "flashcards vencidos"),
+        PanelActionRow(
+            "Revisão de questões",
+            if (pending > 0) "${quantity(pending, "questão na fila", "questões na fila")} · ${bank.label}"
+            else "Nenhuma pendência · ${bank.label}",
+        ) { go(ErrorContext(bank).destination()) }
+        PanelActionRow(
+            "Flashcards vencidos",
+            if (due > 0) "${quantity(due, "cartão vencido", "cartões vencidos")} · Revisar agora"
+            else "Nenhum vencido · Abrir flashcards",
         ) { go(Destination(if (due > 0) Page.DueReview else Page.Flashcards)) }
     }
 }
 
 @Composable
-internal fun SectionToggle(title: String, expanded: Boolean, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
-            .semantics { stateDescription = if (expanded) "Expandido" else "Recolhido" },
+internal fun PanelActionRow(title: String, detail: String, onClick: () -> Unit) {
+    HorizontalDivider(color = Edge)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleMedium)
-        LineIcon(Glyph.Down, Accent, Modifier.size(18.dp).rotate(if (expanded) 180f else 0f))
-    }
-}
-
-@Composable
-private fun DashboardSection(
-    title: String, initiallyOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit,
-) {
-    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
-    PanelCard {
-        SectionToggle(title, open) { open = !open }
-        if (open) {
-            HorizontalDivider(color = Edge)
-            Column(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-                content = content,
-            )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = Ink, style = MaterialTheme.typography.titleSmall)
+            Text(detail, color = Muted, style = MaterialTheme.typography.bodySmall)
         }
+        LineIcon(Glyph.Arrow, Accent, Modifier.size(17.dp))
     }
 }
 
@@ -246,7 +334,7 @@ private fun Priorities(
     go: (Destination) -> Unit,
 ) {
     var mode by rememberSaveable { mutableStateOf(PanelGroup.Subject) }
-    ChoiceChips(listOf(PanelGroup.Area, PanelGroup.Subject), mode, PanelGroup::label) { mode = it }
+    PanelChoices(listOf(PanelGroup.Area, PanelGroup.Subject), mode, PanelGroup::label) { mode = it }
     Title("Mais pendências", 19)
     Text("Fila atual de revisão · ${bank.label}", color = Muted)
     val queue = reviewPriorities(pending, mode == PanelGroup.Area)
@@ -254,10 +342,12 @@ private fun Priorities(
     queue.take(3).forEach { item ->
         val detail = listOf(item.area.takeIf { item.subject.isNotBlank() }, quantity(item.amount, "questão", "questões"))
             .filterNotNull().joinToString(" · ")
-        LinkCard(item.subject.ifBlank { item.area }, detail) {
+        PanelActionRow(item.subject.ifBlank { item.area }, detail) {
             go(ErrorContext(bank, item.area, item.subject).destination())
         }
     }
+    ErrorCardsAction(bank, pending, go)
+    Spacer(Modifier.height(8.dp))
     Title("Menor aproveitamento", 19)
     Text("${period.label} · mínimo de 5 respostas por grupo", color = Muted)
     val rows = answers.rank(mode)
@@ -270,37 +360,59 @@ private fun Priorities(
     weak.take(3).forEach { row ->
         val detail = listOfNotNull(row.area.takeIf { row.subject.isNotBlank() },
             "${row.score.right}/${row.score.total} · ${row.score.percent}%").joinToString(" · ")
-        LinkCard(row.title, detail) { go(TopicFilter(row.area, row.subject).destination()) }
+        PanelActionRow(row.title, detail) { go(TopicFilter(row.area, row.subject).destination()) }
     }
     val small = rows.size - weak.size
     if (small > 0) Text("Amostra pequena: ${quantity(small, "grupo", "grupos")} com menos de 5 respostas.", color = Muted)
 }
 
 @Composable
-private fun ErrorCardsTools(bank: QuestionBank, queue: List<DemoQuestion>, go: (Destination) -> Unit) {
-    Text("Abra uma questão da fila do ${bank.label}, toque em Gerar flashcard e edite antes de salvar.", color = Muted)
-    if (queue.isEmpty()) {
-        Text("Nenhuma questão pendente de revisão neste banco.", color = Muted)
-        return
-    }
-    var area by rememberSaveable { mutableStateOf("") }
-    var subject by rememberSaveable { mutableStateOf("") }
+private fun ErrorCardsAction(bank: QuestionBank, queue: List<DemoQuestion>, go: (Destination) -> Unit) {
+    var open by rememberSaveable(bank) { mutableStateOf(false) }
+    var area by rememberSaveable(bank) { mutableStateOf("") }
+    var subject by rememberSaveable(bank) { mutableStateOf("") }
+    PanelActionRow("Criar flashcards dos seus erros", "Escolha questões da fila de revisão") { open = true }
+    if (!open) return
+
     val areas = queue.map { it.area }.distinct().sortedBy(::tagKey)
     val activeArea = area.takeIf { it in areas }.orEmpty()
     val subjects = queue.filter { it.area == activeArea }.map { it.subject }.distinct().sortedBy(::tagKey)
     val activeSubject = subject.takeIf { it in subjects }.orEmpty()
-    MenuPicker("Área", activeArea.ifBlank { "Todas as áreas" }, listOf("") + areas, { it.ifBlank { "Todas as áreas" } }) {
-        area = it
-        subject = ""
-    }
-    if (activeArea.isNotBlank()) {
-        MenuPicker("Assunto", activeSubject.ifBlank { "Todos os assuntos" }, listOf("") + subjects,
-            { it.ifBlank { "Todos os assuntos" } }) { subject = it }
-    }
     val count = queue.count { TopicFilter(activeArea, activeSubject).includes(it.area, it.subject) }
-    Text(quantity(count, "questão para revisar", "questões para revisar"), color = Muted)
-    PrimaryAction("Abrir questões", { go(ErrorContext(bank, activeArea, activeSubject).destination()) })
-    Text("Os flashcards salvos aparecem em Estudar hoje quando vencerem.", color = Muted)
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Title("Criar flashcards dos seus erros", 23) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (queue.isEmpty()) {
+                    Text("Nenhuma questão pendente de revisão no ${bank.label}.", color = Muted)
+                } else {
+                    Text("Abra uma questão do ${bank.label} e toque em Gerar flashcard.", color = Muted)
+                    MenuPicker("Área", activeArea.ifBlank { "Todas as áreas" }, listOf("") + areas,
+                        { it.ifBlank { "Todas as áreas" } }) {
+                        area = it
+                        subject = ""
+                    }
+                    if (activeArea.isNotBlank()) {
+                        MenuPicker("Assunto", activeSubject.ifBlank { "Todos os assuntos" }, listOf("") + subjects,
+                            { it.ifBlank { "Todos os assuntos" } }) { subject = it }
+                    }
+                    Text(quantity(count, "questão para revisar", "questões para revisar"), color = Muted)
+                    Text("Os flashcards salvos aparecem em Hoje quando vencerem.", color = Muted)
+                }
+            }
+        },
+        confirmButton = {
+            if (queue.isNotEmpty()) TextButton(onClick = {
+                open = false
+                go(ErrorContext(bank, activeArea, activeSubject).destination())
+            }) { Text("Abrir questões") }
+        },
+        dismissButton = { TextButton({ open = false }) { Text("Fechar") } },
+    )
 }
 
 @Composable
