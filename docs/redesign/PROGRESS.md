@@ -1,7 +1,7 @@
 # Progresso do Redesign — Caderno
 
 - **Branch atual**: `redesign-site`
-- **Progresso geral estimado**: 35% (Fases 1, 2 e 3 concluídas; iniciando Fase 4 — Painel)
+- **Progresso geral estimado**: 50% (Fases 1–3 e Lote A `Painel` concluídos; iniciando Lote B `Banco Público` & `Meu Banco`)
 
 ## Progresso por Área
 
@@ -9,9 +9,9 @@
 | --- | --- | --- |
 | Diagnóstico e inventário | Concluído | Rotas, testes baseline, build e PDFs de referência analisados |
 | Design system (`styles.css`, `ui/*`, ilustrações) | Concluído | Paleta `#121214`/`#1E1E24`/`#45232E`/`#CB2537`/`#F4F4F6`, pílulas, `EditorialIllustrations.tsx`, `NotebookCover.tsx` 3D |
-| Estrutura global (`__root.tsx`) | Concluído | Cabeçalho desktop/mobile, 5 abas em pílula vinho, menu `Mais` compacto com Conta/Configurações/Admin condicional, bottom nav 5 abas |
-| Painel (`/painel`) | Em andamento | Subabas Hoje / Desempenho / Planejamento, hero 3D, Para revisar, gráfico composto |
-| Banco Público (`/banco-publico`) | Pendente | 2 colunas desktop, bottom sheet mobile, chips vinho, QuestionCard limpo |
+| Estrutura global (`__root.tsx`) | Concluído | Cabeçalho desktop/mobile, 5 abas em pílula vinho, menu `Mais` compacto, bottom nav 5 abas |
+| Painel (`/painel`) | Concluído | Subabas `Hoje` / `Desempenho` / `Planejamento`, hero 3D `Retome seu estudo`, `Para revisar`, gráfico composto vinho/carmesim |
+| Banco Público (`/banco-publico`) | Em andamento | 2 colunas desktop, bottom sheet mobile, chips vinho, `QuestionCard` limpo |
 | Meu Banco (`/`) | Pendente | 2 colunas desktop, botão Importar PDF no cabeçalho, chips vinho |
 | Caderno (`/caderno`, `/caderno/$id`) | Pendente | Capas 3D aplicadas na galeria, busca/Novo caderno no cabeçalho, faixa Comunidade |
 | Área de Estudo (`/area-estudo`) | Pendente | Seletores Área/Assunto no topo, hero Retomar assunto, 3 subabas em pílula |

@@ -2,20 +2,12 @@
 
 ## Estado Atual
 - **Branch**: `redesign-site` (sem merge na `main` e sem `git push`).
-- **Fase atual**: Fase 4 — Lote A (`Painel`).
-- **Último checkpoint verificado**: `app-routing.test.tsx` (3/3), `tutorial-dialog.test.tsx` (2/2) e `vite build` passando após Fases 2 e 3.
+- **Fase atual**: Fase 4 — Lote B (`Banco Público`, `Meu Banco` e `QuestionCard`).
+- **Último checkpoint verificado**: Todos os 6 arquivos de teste do Painel (12/12 testes) e `vite build` passaram após redesign do Painel.
 - **Próxima tarefa**:
-  1. Redesenhar `/painel` (`painel.tsx`, `DashboardToday.tsx`, `DashboardPerformance.tsx`, `DashboardPerformanceChart.tsx`, `PainelHome.tsx`, `ExamChecklists.tsx`).
-  2. Validar testes do Painel (`dashboard-today.test.tsx`, `dashboard-performance.test.ts`, `dashboard-error-cards.test.tsx`, `exam-checklists.test.tsx`) e commitar localmente.
+  1. Redesenhar `QuestionCard.tsx`, `banco-publico.tsx` e `index.tsx` com coluna esquerda fixa de `Filtros` no desktop, `Sheet` inferior para `Mais filtros` no mobile, etiquetas removíveis em Vinho (`#45232E`), e área de leitura limpa à direita.
+  2. Rodar testes dos bancos e commitar localmente.
 
 ## Arquivos Modificados até o momento
-- `AGENTS.md`
-- `docs/redesign/DESIGN_SYSTEM.md`
-- `docs/redesign/IMPLEMENTATION_PLAN.md`
-- `docs/redesign/PROGRESS.md`
-- `docs/redesign/HANDOFF.md`
-- `src/styles.css`
-- `src/components/EditorialIllustrations.tsx`
-- `src/components/NotebookCover.tsx`
-- `src/components/ui/button.tsx`, `tabs.tsx`, `dropdown-menu.tsx`, `dialog.tsx`, `sheet.tsx`
-- `src/routes/__root.tsx`
+- Commit `0020b3e`: docs base, `AGENTS.md`, `styles.css`, `EditorialIllustrations.tsx`, `NotebookCover.tsx`, `ui/*`, `__root.tsx`
+- Lote A (`Painel`): `src/routes/painel.tsx`, `src/components/DashboardToday.tsx`, `src/components/DashboardPerformance.tsx`, `src/components/DashboardPerformanceChart.tsx`, `src/components/PainelHome.tsx`
