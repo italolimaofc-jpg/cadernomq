@@ -14,6 +14,8 @@ A alternativa abaixo exercita o fluxo padrão do Supabase com um cliente própri
 
 ## Configuração isolada
 
+Para usar o APK configurável e os dados sintéticos, siga o [passo a passo do kit](pkce-setup/PASSO-A-PASSO.md). As opções abaixo também permitem compilar um APK já vinculado a um projeto de teste.
+
 1. Use um projeto Supabase de homologação com o esquema e as políticas de leitura do Caderno. Use contas e registros de teste, com um caderno e um baralho de nomes distintos vinculados à mesma conta. A conexão Supabase usada na verificação não listou um projeto acessível de homologação. O projeto Lovable **Triagem caderno** não tem banco Cloud habilitado.
 2. No projeto Google Cloud de teste, use um cliente OAuth **Web application**. Em **Authorized redirect URIs**, autorize `https://<ref-homologacao>.supabase.co/auth/v1/callback`. Em **Supabase → Authentication → Providers → Google**, configure o ID e o segredo próprios de homologação. O segredo fica no painel. Se o consentimento estiver em modo de teste, adicione a conta de teste. [Configuração Google do Supabase](https://supabase.com/docs/guides/auth/social-login/auth-google)
 3. Em **Supabase → Authentication → URL Configuration → Redirect URLs**, autorize estas duas URLs exatas para o teste. Use a URL Web como **Site URL** somente no projeto de homologação.

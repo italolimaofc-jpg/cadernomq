@@ -42,8 +42,34 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
 class BetaApplication : Application() {
+    internal var stagingProject by mutableStateOf<StagingProject?>(null)
+        private set
     internal val store by lazy { BetaStore(this) }
-    internal val backend by lazy { SupabaseStore(this) }
+    internal val backend by lazy {
+        if (BuildConfig.PKCE_STAGE_SETUP) {
+            val project = checkNotNull(stagingProject)
+            SupabaseStore(this, project.api(), "supabase_session_${project.ref}")
+        } else SupabaseStore(this)
+    }
+
+    internal val browserAuthOrigin: String?
+        get() = if (BuildConfig.PKCE_STAGE_SETUP) stagingProject?.origin else BuildConfig.SUPABASE_URL
+
+    override fun onCreate() {
+        super.onCreate()
+        if (BuildConfig.PKCE_STAGE_SETUP) {
+            val prefs = getSharedPreferences("staging_project", Context.MODE_PRIVATE)
+            stagingProject = StagingProject.parse(prefs.getString("ref", "").orEmpty(), prefs.getString("key", "").orEmpty())
+        }
+    }
+
+    internal fun configureStaging(project: StagingProject): Boolean {
+        if (!BuildConfig.PKCE_STAGE_SETUP || stagingProject != null) return false
+        val stored = getSharedPreferences("staging_project", Context.MODE_PRIVATE).edit()
+            .putString("ref", project.ref).putString("key", project.publishableKey).commit()
+        if (stored) stagingProject = project
+        return stored
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -57,13 +83,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             StudyTheme {
                 val online = onlineConnection()
-                val session = app.backend.session
-                if (session == null) SignIn(this@MainActivity, app.backend, online)
-                else key(session.user.id) {
-                    val scope = "supabase/${session.user.id}"
-                    LaunchedEffect(scope) { app.store.switchAccount(scope) }
-                    if (app.store.data.accountId == scope) StudyApp(app.store, app.backend, session, online)
-                    else ScreenFrame("Caderno") { Text("Abrindo sua conta…") }
+                val staging = app.stagingProject
+                if (BuildConfig.PKCE_STAGE_SETUP && staging == null) {
+                    StagingSetup(online = online, onConfigured = app::configureStaging)
+                } else {
+                    val backend = app.backend
+                    val session = backend.session
+                    if (session == null) SignIn(this@MainActivity, backend, online)
+                    else key(session.user.id) {
+                        val scope = if (staging == null) "supabase/${session.user.id}"
+                        else "supabase/${staging.ref}/${session.user.id}"
+                        LaunchedEffect(scope) { app.store.switchAccount(scope) }
+                        if (app.store.data.accountId == scope) StudyApp(app.store, backend, session, online)
+                        else ScreenFrame("Caderno") { Text("Abrindo sua conta…") }
+                    }
                 }
             }
         }

@@ -55,6 +55,9 @@ internal class SupabaseApi(
     private val publicKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
     private val emailLinkOrigins: Set<String> = setOf(origin, BuildConfig.SUPABASE_CANONICAL_URL),
 ) {
+    suspend fun googleEnabled(): Boolean =
+        (request("/auth/v1/settings") as? JsonObject)?.obj("external")?.bool("google") == true
+
     suspend fun signIn(email: String, password: String): SupabaseSession =
         token("password", buildJsonObject { put("email", email); put("password", password) })
 

@@ -15,6 +15,7 @@ internal fun Context.clearBrowserGoogleAttempt() {
 
 internal fun Activity.openBrowserGoogle(): Boolean {
     if (!BuildConfig.GOOGLE_PKCE_STAGING) return false
+    val origin = (application as BetaApplication).browserAuthOrigin ?: return false
     val attempt = BrowserGoogleAttempt.create(System.currentTimeMillis())
     val stored = browserGooglePrefs().edit()
         .putString("state", attempt.state)
@@ -23,7 +24,7 @@ internal fun Activity.openBrowserGoogle(): Boolean {
         .commit()
     if (!stored) return false
     return try {
-        val authorize = Uri.parse(attempt.authorizeUrl(BuildConfig.SUPABASE_URL))
+        val authorize = Uri.parse(attempt.authorizeUrl(origin))
         startActivity(Intent(Intent.ACTION_VIEW, authorize).addCategory(Intent.CATEGORY_BROWSABLE))
         true
     } catch (_: ActivityNotFoundException) {
@@ -43,7 +44,8 @@ class BrowserGoogleReturnActivity : Activity() {
     }
 
     private fun consumeReturn(uri: String?) {
-        if (uri == null) return
+        val app = application as BetaApplication
+        if (uri == null || app.browserAuthOrigin == null) return
         val prefs = browserGooglePrefs()
         val state = prefs.getString("state", null) ?: return
         val verifier = prefs.getString("verifier", null) ?: return
@@ -55,7 +57,7 @@ class BrowserGoogleReturnActivity : Activity() {
         }
         val result = attempt.readReturn(uri, now) ?: return
         if (!prefs.edit().clear().commit()) return
-        val backend = (application as BetaApplication).backend
+        val backend = app.backend
         when (result) {
             is BrowserGoogleReturn.Code -> backend.signInWithBrowserGoogle(result)
             BrowserGoogleReturn.Denied -> backend.browserGoogleDenied()

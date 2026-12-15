@@ -35,14 +35,16 @@ internal class SupabaseStore(
     private val clearGoogle: suspend () -> Unit,
     private val scope: CoroutineScope,
 ) {
-    constructor(context: Context) : this(
-        api = SupabaseApi(),
+    constructor(
+        context: Context, api: SupabaseApi = SupabaseApi(), sessionPreferences: String = "supabase_session",
+    ) : this(
+        api = api,
         initialSession = kotlin.runCatching {
-            context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE).getString("session", null)
+            context.getSharedPreferences(sessionPreferences, Context.MODE_PRIVATE).getString("session", null)
                 ?.let { betaJson.decodeFromString<SupabaseSession>(it) }
         }.getOrNull(),
         saveSession = { session ->
-            context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE).edit()
+            context.getSharedPreferences(sessionPreferences, Context.MODE_PRIVATE).edit()
                 .putString("session", session?.let { betaJson.encodeToString(it) }).apply()
             if (BuildConfig.GOOGLE_PKCE_STAGING) context.clearBrowserGoogleAttempt()
         },
