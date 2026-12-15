@@ -30,7 +30,7 @@ export type CoverColor = keyof typeof notebookCoverColors;
 export type CoverPreset = { theme: CoverTheme; color: CoverColor };
 
 export function notebookPresetUrl({ theme, color }: CoverPreset) {
-  return `/notebook-covers/${theme}-${color}.webp`;
+  return `/notebook-covers/frontal/${theme}-${color}.webp`;
 }
 
 /** Recognize the versioned identifier carried in the final WebP metadata chunk. */

@@ -41,7 +41,7 @@ def art(icon, tone):
         f'<path d="M{34+x} {258+x/2}h166q13 0 13-14V28" opacity="{opacity}"/>'
         for x, opacity in [(0, .40), (3, .35), (6, .23)]
     )
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 320">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 228 289">
     <defs>
       <linearGradient id="cover" x2=".85" y2="1"><stop stop-color="{top}"/><stop offset=".48" stop-color="{middle}"/><stop offset="1" stop-color="{dark}"/></linearGradient>
       <linearGradient id="paper" x1=".5" x2="1" y2="1"><stop stop-color="#fff0dc"/><stop offset=".65" stop-color="#ebcfb6"/><stop offset="1" stop-color="#967264"/></linearGradient>
@@ -53,8 +53,8 @@ def art(icon, tone):
         <path d="M2 0v1M1 2v1" stroke="#170910" stroke-width=".55" opacity=".21"/>
       </pattern>
     </defs>
-    <ellipse cx="140" cy="284" rx="126" ry="27" fill="url(#shadow)"/>
-    <g transform="matrix(1 -.019 -.23 1 75 23)">
+    <ellipse cx="114" cy="270" rx="113" ry="18" fill="url(#shadow)"/>
+    <g transform="translate(1 1)">
       <rect x="23" y="15" width="202" height="258" rx="14" fill="{dark}" stroke="{rim}" stroke-opacity=".48" stroke-width="2"/>
       <rect x="27" y="15" width="192" height="252" rx="13" fill="url(#paper)" stroke="#9c7766"/>
       <g stroke="#77524b" fill="none" stroke-width="1">{page_lines}</g>
@@ -73,12 +73,13 @@ def render(pair):
         source = Path(folder) / "cover.svg"
         png = source.with_suffix(".png")
         source.write_text(art(icon, tone))
-        run(["inkscape", str(source), "--export-width=360", f"--export-filename={png}"], check=True, capture_output=True)
+        run(["inkscape", str(source), "--export-width=320", f"--export-filename={png}"], check=True, capture_output=True)
         # Keep the identity with the image through the existing upload/copy pipeline.
         xmp = f'<caderno-cover version="1" theme="{icon}" color="{tone}"/>'.encode()
         with Image.open(png) as image:
-            image.save(Path("public/notebook-covers") / f"{icon}-{tone}.webp", quality=85, method=6, xmp=xmp)
+            image.save(Path("public/notebook-covers/frontal") / f"{icon}-{tone}.webp", quality=85, method=6, xmp=xmp)
 
 if __name__ == "__main__":
+    Path("public/notebook-covers/frontal").mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(render, product(ICONS, TONES)))

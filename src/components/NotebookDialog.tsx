@@ -140,7 +140,7 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
               }} />}
             {selectedPreset ? (
               <figure className="grid justify-items-center gap-2 rounded-lg border border-border p-2">
-                <img src={notebookPresetUrl(selectedPreset)} alt="" width={360} height={384} className="w-28" />
+                <img src={notebookPresetUrl(selectedPreset)} alt="" width={320} height={406} className="w-28" />
                 <figcaption className="text-sm">Prévia: {notebookCoverThemes[selectedPreset.theme]} · {notebookCoverColors[selectedPreset.color]}</figcaption>
               </figure>
             ) : <div className="overflow-hidden rounded-lg border border-border">

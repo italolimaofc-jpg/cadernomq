@@ -1,4 +1,4 @@
-import { readNotebookPreset } from "@/lib/notebook-cover-presets";
+import { notebookPresetUrl, readNotebookPreset } from "@/lib/notebook-cover-presets";
 import { isNativeShell } from "@/lib/platform";
 import { BookOpen, Bookmark, HeartPulse, Microscope, Save, Stethoscope } from "lucide-react";
 import { useState } from "react";
@@ -32,6 +32,9 @@ function hashTone(seed: string | undefined): "wine" | "cream" {
   return sum % 2 === 0 ? "cream" : "wine";
 }
 
+const galleryCoverFrameClass = "relative grid aspect-[4/4.3] w-full place-items-center px-3 pt-2 pb-4";
+const galleryCoverFaceClass = "relative h-full w-full max-w-[11.5rem]";
+
 export function NotebookCover({ src, isDefault = false, variant = "default", title }: {
   src: string | null | undefined;
   isDefault?: boolean;
@@ -63,12 +66,19 @@ export function NotebookCover({ src, isDefault = false, variant = "default", tit
       </div>
     );
   }
-  if (!isNativeShell && variant === "gallery" && !isDefault && showImage && readNotebookPreset(src)) {
+  const preset = !isNativeShell && variant === "gallery" && !isDefault && showImage
+    ? readNotebookPreset(src)
+    : null;
+  const presetImage = preset ? notebookPresetUrl(preset) : null;
+  if (presetImage && presetImage !== failed) {
     return (
-      <div className="relative grid aspect-[4/4.3] w-full place-items-center">
-        <img src={src} alt="" loading="lazy" width={360} height={384}
-          className="h-full w-full object-contain motion-safe:transition-transform motion-safe:group-hover:scale-[1.02]"
-          onError={() => setFailed(src)} />
+      <div className={galleryCoverFrameClass}>
+        <div className={cn(galleryCoverFaceClass, "motion-safe:transition-transform motion-safe:group-hover:scale-[1.02]")}>
+          {/* The artwork includes the page edges and ribbon beyond the shared cover face. */}
+          <img src={presetImage} alt="" loading="lazy" width={320} height={406}
+            className="absolute inset-0 h-[112%] w-[106.5%] max-w-none"
+            onError={() => setFailed(presetImage)} />
+        </div>
       </div>
     );
   }
@@ -78,10 +88,11 @@ export function NotebookCover({ src, isDefault = false, variant = "default", tit
     const isWine = tone === "wine";
 
     return (
-      <div className="relative grid aspect-[4/4.3] w-full place-items-center px-3 pt-2 pb-4">
+      <div className={galleryCoverFrameClass}>
         <div
           className={cn(
-            "relative h-full w-full max-w-[11.5rem] rounded-r-2xl rounded-l-md shadow-[0_18px_28px_-10px_rgba(0,0,0,0.8)] transition-transform duration-200 group-hover:scale-[1.02]",
+            galleryCoverFaceClass,
+            "rounded-r-2xl rounded-l-md shadow-[0_18px_28px_-10px_rgba(0,0,0,0.8)] transition-transform duration-200 group-hover:scale-[1.02]",
             !showImage && (isWine
               ? "border border-[#7E3443]/60 bg-gradient-to-br from-[#612230] via-[#45232E] to-[#271017] text-[#F4E6E8]"
               : "border border-[#F5E6D6]/70 bg-gradient-to-br from-[#F0DEC9] via-[#E5CCB4] to-[#CFAF93] text-[#5D242E]"),

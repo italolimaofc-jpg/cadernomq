@@ -95,7 +95,7 @@ describe("capas dos cadernos", () => {
   });
 
   it("salva uma capa de outro tema e reabre com tema e cor selecionados", async () => {
-    const bytes = readFileSync("public/notebook-covers/pediatria-creme.webp");
+    const bytes = readFileSync("public/notebook-covers/frontal/pediatria-creme.webp");
     const base64 = bytes.toString("base64");
     vi.stubGlobal(
       "fetch",
@@ -140,6 +140,19 @@ describe("capas dos cadernos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
     await waitFor(() =>
       expect(saveCard).toHaveBeenLastCalledWith("abc", "Revisão geral", undefined),
+    );
+  });
+
+  it("exibe a arte frontal mesmo quando o caderno ainda contém a imagem original", () => {
+    const tagged = btoa(
+      'imagem anterior XMP 0000<caderno-cover version="1" theme="pediatria" color="creme"/>',
+    );
+    const { container } = render(
+      <NotebookCover src={`data:image/webp;base64,${tagged}`} variant="gallery" />,
+    );
+    expect(container.querySelector("img")).toHaveAttribute(
+      "src",
+      "/notebook-covers/frontal/pediatria-creme.webp",
     );
   });
 

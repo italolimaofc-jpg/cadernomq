@@ -54,8 +54,8 @@ export function NotebookCoverPicker({
                 src={notebookPresetUrl({ theme, color })}
                 alt=""
                 loading="lazy"
-                width={360}
-                height={384}
+                width={320}
+                height={406}
                 className="w-full"
               />
               <span>{notebookCoverThemes[theme]}</span>

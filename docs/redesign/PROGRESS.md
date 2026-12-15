@@ -73,8 +73,12 @@ A entrada é a aplicação local. A captura de paginação é uma montagem em na
 
 ## Biblioteca de capas
 
-O diálogo web de criação e edição oferece 17 temas em quatro cores. As 68 imagens WebP de 360 × 384 px têm fundo transparente e pesam cerca de 19–23 KB por variação. A arte usa a mesma perspectiva, textura, iluminação, páginas creme e marcador vermelho. O roteiro de geração fica em `scripts/render-notebook-covers.py`.
+O diálogo web de criação e edição oferece 17 temas em quatro cores. As 68 imagens WebP de 320 × 406 px têm fundo transparente e têm menos de 48 KB por variação. A arte usa a mesma perspectiva, textura, iluminação, páginas creme e marcador vermelho. O roteiro de geração fica em `scripts/render-notebook-covers.py`.
 
 A escolha salva a imagem pelo mesmo fluxo de upload. O identificador de tema e cor segue nos metadados do WebP, o que permite restaurar a seleção durante a edição e exibir a capa inteira na galeria. Capas personalizadas, cadernos anteriores e a capa de Questões salvas conservam seus fluxos. A biblioteca é exclusiva do site. O Android continua usando seu renderizador de imagens existente. Nenhuma alteração de esquema ou migração foi necessária.
 
 Build e TypeScript passaram. A suíte sem banco passou com 351 testes. A rodada final direcionada passou com 80. O Chromium decodificou os 68 WebP e verificou a seleção, a prévia e o acesso ao botão de criar em 360, 390, 430, 768, 1024, 1440 e 1920 px, nos dois temas. O diálogo foi montado isoladamente e o salvamento foi verificado com armazenamento simulado.
+
+### Posição frontal das capas
+
+As variações da biblioteca agora usam a posição vertical e frontal de Questões salvas, com o mesmo enquadramento na galeria web. Capas de biblioteca já armazenadas são reconhecidas pelos metadados e usam a nova arte ao abrir a galeria ou a prévia. As imagens personalizadas seguem o tratamento original.
