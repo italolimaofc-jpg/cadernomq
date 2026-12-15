@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -104,8 +105,13 @@ internal fun StudyNavigation(page: Page, onSelect: (Page) -> Unit) {
             mainTabs.forEach { tab ->
                 val current = tab.page == page
                 val color = if (current) Ink else Muted
+                val width = when (tab.page) {
+                    Page.Flashcards -> 1.20f
+                    Page.Notebooks -> 1.06f
+                    else -> .92f
+                }
                 Column(
-                    Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(17.dp))
+                    Modifier.weight(width).heightIn(min = 52.dp).clip(RoundedCornerShape(17.dp))
                         .background(if (current) ActiveWine else Color.Transparent)
                         .selectable(current, role = Role.Tab, onClick = { onSelect(tab.page) })
                         .padding(horizontal = 1.dp, vertical = 5.dp),
@@ -114,6 +120,7 @@ internal fun StudyNavigation(page: Page, onSelect: (Page) -> Unit) {
                 ) {
                     LineIcon(tab.icon, color, Modifier.size(19.dp))
                     Text(tab.label, color = color, fontSize = 10.sp, textAlign = TextAlign.Center,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (current) FontWeight.Bold else FontWeight.Medium)
                 }
             }
