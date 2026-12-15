@@ -44,6 +44,19 @@ describe("capas dos cadernos", () => {
     expect(container.querySelector("[data-default-notebook-cover]")).not.toBeInTheDocument();
   });
 
+  it("exibe apenas a imagem personalizada na galeria e mantém a capa padrão se ela falhar", () => {
+    const src = "data:image/png;base64,cG5n";
+    const { container } = render(<NotebookCover src={src} variant="gallery" isDefault />);
+    const image = container.querySelector("img")!;
+    expect(image).toHaveAttribute("src", src);
+    expect(image.parentElement?.children).toHaveLength(1);
+    expect(container.querySelector("[aria-hidden]")).toBeNull();
+
+    fireEvent.error(image);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[data-default-notebook-cover]")).toBeInTheDocument();
+  });
+
   it("cola uma imagem no campo, mostra prévia e usa o mesmo salvamento de arquivo", async () => {
     const onClose = vi.fn();
     render(<NotebookDialog userId="user" mode="create" onClose={onClose} />);
@@ -95,22 +108,20 @@ describe("capas dos cadernos", () => {
   });
 
   it("salva uma capa de outro tema e reabre com tema e cor selecionados", async () => {
-    const bytes = readFileSync("public/notebook-covers/frontal/pediatria-creme.webp");
+    const bytes = readFileSync("public/notebook-covers/frontal/pediatria-azul.webp");
     const base64 = bytes.toString("base64");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        blob: async () => new Blob([Uint8Array.from(bytes)], { type: "image/webp" }),
-      }),
-    );
+    const fetchCover = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob([Uint8Array.from(bytes)], { type: "image/webp" }),
+    });
+    vi.stubGlobal("fetch", fetchCover);
     const { unmount } = render(<NotebookDialog userId="user" mode="create" onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText("Nome do caderno"), {
       target: { value: "Revisão geral" },
     });
-    fireEvent.change(screen.getByLabelText("Cor das capas"), { target: { value: "creme" } });
+    fireEvent.change(screen.getByLabelText("Cor das capas"), { target: { value: "azul" } });
     fireEvent.click(screen.getByRole("radio", { name: "Pediatria" }));
-    expect(screen.getByText("Prévia: Pediatria · Creme")).toBeInTheDocument();
+    expect(screen.getByText("Prévia: Pediatria · Azul")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Criar caderno" }));
     await waitFor(() =>
       expect(saveCard).toHaveBeenCalledExactlyOnceWith(null, "Revisão geral", {
@@ -118,6 +129,7 @@ describe("capas dos cadernos", () => {
         base64,
       }),
     );
+    expect(fetchCover).toHaveBeenCalledWith("/notebook-covers/frontal/pediatria-azul.webp");
     unmount();
 
     useNotebookCover.mockReturnValue({ data: `data:image/webp;base64,${base64}` });
@@ -135,7 +147,7 @@ describe("capas dos cadernos", () => {
         onClose={() => {}}
       />,
     );
-    expect(screen.getByLabelText("Cor das capas")).toHaveValue("creme");
+    expect(screen.getByLabelText("Cor das capas")).toHaveValue("azul");
     expect(screen.getByRole("radio", { name: "Pediatria" })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
     await waitFor(() =>

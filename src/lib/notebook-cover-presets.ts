@@ -23,6 +23,11 @@ export const notebookCoverColors = {
   vermelho: "Vermelho",
   creme: "Creme",
   preto: "Preto",
+  azul: "Azul",
+  rosa: "Rosa",
+  verde: "Verde",
+  amarelo: "Amarelo",
+  roxo: "Roxo",
 } as const;
 
 export type CoverTheme = keyof typeof notebookCoverThemes;

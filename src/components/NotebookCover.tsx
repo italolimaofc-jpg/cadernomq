@@ -21,10 +21,17 @@ const coverPalette: Record<CoverColor, string> = {
   vermelho: "border-[#AA424D]/60 bg-gradient-to-br from-[#AF3542] via-[#852531] to-[#4E1420] text-[#F4E6E8]",
   creme: "border-[#F5E6D6]/70 bg-gradient-to-br from-[#F0DEC9] via-[#E5CCB4] to-[#CFAF93] text-[#5D242E]",
   preto: "border-[#5C555B]/60 bg-gradient-to-br from-[#3B373D] via-[#29262C] to-[#171519] text-[#F4E6E8]",
+  azul: "border-[#4B80C3]/60 bg-gradient-to-br from-[#3263A4] via-[#214A83] to-[#142844] text-[#E9F3FF]",
+  rosa: "border-[#C76B95]/60 bg-gradient-to-br from-[#A94473] via-[#83345C] to-[#4A1936] text-[#FFEDF5]",
+  verde: "border-[#518F6E]/60 bg-gradient-to-br from-[#397654] via-[#2B5941] to-[#193529] text-[#EAF8EF]",
+  amarelo: "border-[#E3BD67]/70 bg-gradient-to-br from-[#BA8A39] via-[#90661F] to-[#52370F] text-[#FFF6DC]",
+  roxo: "border-[#9770BB]/60 bg-gradient-to-br from-[#76519D] via-[#593776] to-[#351C4A] text-[#F7EDFF]",
 };
 
 const galleryCoverFrameClass = "relative grid aspect-[4/4.3] w-full place-items-center px-3 pt-2 pb-4";
 const galleryCoverFaceClass = "relative h-full w-full max-w-[11.5rem]";
+const galleryCoverEffectsClass =
+  "shadow-[0_18px_28px_-10px_rgba(0,0,0,0.8)] transition-transform duration-200 group-hover:scale-[1.02]";
 
 export function NotebookCover({ src, isDefault = false, variant = "default", choice, compact = false }: {
   src: string | null | undefined;
@@ -60,18 +67,35 @@ export function NotebookCover({ src, isDefault = false, variant = "default", cho
   }
   if (variant === "gallery") {
     const preset = isDefault ? null : choice ?? (showImage ? readNotebookPreset(src) : null);
-    const showCustomImage = showImage && !preset;
+    const frameClass = cn(galleryCoverFrameClass, compact && "px-1.5 pb-3 pt-1");
+    if (showImage && !preset) {
+      return (
+        <div className={frameClass}>
+          <div className={cn(galleryCoverFaceClass, galleryCoverEffectsClass, "overflow-hidden rounded-2xl")}>
+            <img
+              src={src}
+              alt=""
+              loading="lazy"
+              className="absolute inset-0 size-full object-cover"
+              onError={() => setFailed(src)}
+            />
+          </div>
+        </div>
+      );
+    }
+
     const color = preset?.color ?? "vinho";
     const onCream = color === "creme";
     const Icon = isDefault ? Bookmark : BookOpen;
 
     return (
-      <div className={cn(galleryCoverFrameClass, compact && "px-1.5 pb-3 pt-1")}>
+      <div className={frameClass}>
         <div
           className={cn(
             galleryCoverFaceClass,
-            "rounded-r-2xl rounded-l-md shadow-[0_18px_28px_-10px_rgba(0,0,0,0.8)] transition-transform duration-200 group-hover:scale-[1.02]",
-            showCustomImage ? "overflow-hidden border border-border bg-muted" : cn("border", coverPalette[color]),
+            galleryCoverEffectsClass,
+            "rounded-r-2xl rounded-l-md border",
+            coverPalette[color],
           )}
         >
           {/* Spine shadow crease */}
@@ -79,27 +103,21 @@ export function NotebookCover({ src, isDefault = false, variant = "default", cho
             aria-hidden="true"
             className={cn(
               "pointer-events-none absolute inset-y-0 left-0 z-20 w-3.5 border-r",
-              showCustomImage
-                ? "border-black/25 bg-gradient-to-r from-black/45 to-transparent"
-                : onCream
-                  ? "border-[#9C785C]/35 bg-gradient-to-r from-[#8A674C]/30 via-white/20 to-transparent"
-                  : "border-black/35 bg-gradient-to-r from-black/35 via-white/5 to-transparent",
+              onCream
+                ? "border-[#9C785C]/35 bg-gradient-to-r from-[#8A674C]/30 via-white/20 to-transparent"
+                : "border-black/35 bg-gradient-to-r from-black/35 via-white/5 to-transparent",
             )}
           />
 
           {/* Layered pages along right and bottom edges */}
-          {!showCustomImage && (
-            <>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-1.5 -right-1 w-1.5 rounded-r-sm border-y border-r border-[#C4AE9A]/60 bg-[#E6D5C4]"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute right-1 -bottom-1.5 left-2.5 h-2 rounded-b-sm border-x border-b border-[#B39B85]/60 bg-gradient-to-b from-[#DFCEBC] to-[#C8B29D]"
-              />
-            </>
-          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-1.5 -right-1 w-1.5 rounded-r-sm border-y border-r border-[#C4AE9A]/60 bg-[#E6D5C4]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-1 -bottom-1.5 left-2.5 h-2 rounded-b-sm border-x border-b border-[#B39B85]/60 bg-gradient-to-b from-[#DFCEBC] to-[#C8B29D]"
+          />
 
           {/* Red ribbon bookmark tucked between pages near the spine */}
           <div
@@ -108,28 +126,18 @@ export function NotebookCover({ src, isDefault = false, variant = "default", cho
             style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)" }}
           />
 
-          {showCustomImage ? (
-            <img
-              src={src}
-              alt=""
-              loading="lazy"
-              className="size-full object-cover"
-              onError={() => setFailed(src)}
-            />
-          ) : (
-            <div aria-hidden="true" data-default-notebook-cover={isDefault || undefined} className="relative z-10 grid size-full place-items-center">
-              <div className={cn(
-                "grid aspect-square w-14 max-w-[60%] place-items-center rounded-2xl border",
-                compact && "rounded-md",
-                onCream ? "border-[#6B2B37]/20 bg-white/25" : "border-[#F4E6E8]/20 bg-black/15",
-              )}>
-                {preset ? (
-                  <span data-cover-symbol={preset.theme} className="size-[58%] bg-current [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]"
-                    style={{ maskImage: `url("/notebook-covers/symbols/${preset.theme}.svg")` }} />
-                ) : <Icon className="size-8" strokeWidth={1.6} />}
-              </div>
+          <div aria-hidden="true" data-default-notebook-cover={isDefault || undefined} className="relative z-10 grid size-full place-items-center">
+            <div className={cn(
+              "grid aspect-square w-14 max-w-[60%] place-items-center rounded-2xl border",
+              compact && "rounded-md",
+              onCream ? "border-[#6B2B37]/20 bg-white/25" : "border-[#F4E6E8]/20 bg-black/15",
+            )}>
+              {preset ? (
+                <span data-cover-symbol={preset.theme} className="size-[58%] bg-current [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]"
+                  style={{ maskImage: `url("/notebook-covers/symbols/${preset.theme}.svg")` }} />
+              ) : <Icon className="size-8" strokeWidth={1.6} />}
             </div>
-          )}
+          </div>
         </div>
       </div>
     );
