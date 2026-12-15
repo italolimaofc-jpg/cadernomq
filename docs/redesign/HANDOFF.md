@@ -15,3 +15,7 @@ Ver [resultados, capturas e limitações](PROGRESS.md). Para repetir a suíte se
 1. Comparar cada rota do inventário com os guias nas seis larguras em ambiente de homologação com acesso autorizado e sem alterar produção. Verificar filtros, seleção, paginação, comentários, histórico e revisão.
 2. Conferir o menu por perfil, o leitor de tela e o APK em dispositivo, incluindo a inicialização offline. O frontend compartilhado mantém risco residual de diferenças de layout.
 3. Resolver lint antes do aceite. Não misturar uma reformatação integral do repositório com o redesign.
+
+## Refinamento posterior
+
+O PR #60 recebeu os ajustes de densidade, autenticação, temas e paginação descritos no [progresso](PROGRESS.md). A validação local de entrada e componentes inclui 430 px e os dois temas.

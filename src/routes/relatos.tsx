@@ -50,7 +50,7 @@ function Relatos() {
   if (isError) return <p role="alert" className="py-16 text-center text-muted-foreground">Não foi possível verificar o acesso.</p>;
   if (!isAdmin) return <p className="py-16 text-center text-muted-foreground">Página disponível apenas para administradores.</p>;
   return (
-    <div className="space-y-6">
+    <div className="report-catalog space-y-6">
       <h1 className="page-title">Erros reportados</h1>
       <div className="report-status flex gap-2" role="group" aria-label="Situação dos relatos">
         {["pendente", "resolvido", "descartado"].map((s) => <button key={s} aria-pressed={st === s} className={cn("chip capitalize", st === s && "chip-active")} onClick={() => setSt(s)}>{s}</button>)}

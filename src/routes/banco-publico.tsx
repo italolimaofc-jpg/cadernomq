@@ -354,7 +354,12 @@ function BancoPublico() {
         </dl>
       </header>
 
-      {(isAdmin || done > 0) && (
+      {(isAdmin || done > 0) && <details open={isNativeShell || undefined} className="bank-tools">
+        <summary className="web-only quiet-action">
+          <SlidersHorizontal aria-hidden="true" className="size-4" />
+          {isAdmin ? "Gerenciar banco" : "Gerenciar progresso"}
+          <ChevronDown aria-hidden="true" className="size-4" />
+        </summary>
         <div className="flex flex-wrap gap-2">
           {isAdmin && (
             <Button variant="outline" onClick={() => setEditing("new")}>
@@ -377,7 +382,6 @@ function BancoPublico() {
             </button>
           )}
         </div>
-      )}
       {isAdmin && (
         <details className="border-b border-border pb-2">
           <summary className="min-h-11 cursor-pointer rounded-sm py-2 text-sm font-medium">
@@ -394,6 +398,7 @@ function BancoPublico() {
           />
         </details>
       )}
+      </details>}
       {isAdmin && editing === "new" && (
         <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />
       )}

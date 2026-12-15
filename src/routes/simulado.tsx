@@ -213,7 +213,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto exam-builder max-w-5xl space-y-6">
       <header className="border-b border-border pb-4">
         <h1 ref={heading} tabIndex={-1} className="study-title">Criar simulado</h1>
         <p className="mt-2 text-muted-foreground">Escolha o banco e os temas para praticar. Simulados incompletos ficam salvos neste navegador por 24 horas desde a última atividade.</p>

@@ -122,7 +122,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
   useEffect(() => { if (bank === 'publico' && pub.ready && !pub.isFetching && !pub.isPlaceholderData && page >= pages) setPage(pages - 1); }, [bank, pub.ready, pub.isFetching, pub.isPlaceholderData, page, pages]);
 
   return (
-    <div className="mx-auto min-w-0 max-w-6xl space-y-5 sm:space-y-6">
+    <div className="mx-auto min-w-0 review-catalog max-w-6xl space-y-5 sm:space-y-6">
       <header className="border-b border-border pb-4">
         <h1 className="study-title">Revisão de erros</h1>
         {!privateUnavailable && <p role="status" className="mt-2 text-muted-foreground">

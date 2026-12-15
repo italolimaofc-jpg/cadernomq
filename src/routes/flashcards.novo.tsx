@@ -77,7 +77,7 @@ function NovoBaralho() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="deck-creation mx-auto max-w-2xl space-y-6">
       <h1 className="study-title">Criar flashcards</h1>
       {!deckId && <button type="button" className="chip min-h-11" aria-expanded={imagePreview} disabled={saving}
         onClick={() => setImagePreview(value => !value)}>

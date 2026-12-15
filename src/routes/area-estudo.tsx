@@ -364,7 +364,7 @@ function StudyCatalog({ userId }: { userId: string | null }) {
   ];
 
   return (
-    <div className="mx-auto min-w-0 max-w-5xl space-y-5">
+    <div className="mx-auto min-w-0 max-w-5xl study-catalog space-y-5">
       <header className="border-b border-border pb-4">
         <h1 ref={heading} tabIndex={-1} className="study-title">Área de Estudo</h1>
         <p className="mt-2 text-muted-foreground">Estude o mesmo assunto com resumos, flashcards e questões.</p>
@@ -392,7 +392,7 @@ function StudyCatalog({ userId }: { userId: string | null }) {
             </label>
           </div>
 
-          <section className="web-only hero-wine-surface flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
+          <section className="web-only hero-wine-surface study-catalog-hero flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
             <StackedNotebooksHeroIllustration className="order-last w-1/3 max-w-56 sm:order-first" />
             <div className="min-w-0">
               <h2 className="study-section-title">{lastTopic ? "Retomar assunto" : "Estudar por assunto"}</h2>

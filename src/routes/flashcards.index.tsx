@@ -127,7 +127,7 @@ function FlashcardsHome() {
 
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
+    <div className="mx-auto flashcards-catalog max-w-6xl space-y-6 sm:space-y-8">
       <header className="border-b border-border pb-4">
         <h1 className="study-title">Flashcards</h1>
       </header>

@@ -299,7 +299,7 @@ function Painel() {
   );
 
   return (
-    <div className="mx-auto min-w-0 max-w-6xl space-y-6 pb-8 sm:space-y-8">
+    <div className="mx-auto min-w-0 max-w-6xl dashboard-page space-y-6 pb-8 sm:space-y-8">
       <header className="space-y-4 border-b border-border pb-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
@@ -385,8 +385,8 @@ function Painel() {
                 Nenhuma resposta registrada neste período e banco.
               </p>
             ) : (
-              <div className="grid min-w-0 items-center gap-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-10">
-                <dl className="divide-y divide-border border-y border-border">
+              <div className="grid min-w-0 items-center gap-6 md:grid-cols-[minmax(9rem,1fr)_minmax(0,3fr)] lg:gap-10">
+                <dl className="dashboard-indicators divide-y divide-border border-y border-border">
                   {([
                     { label: "Respostas", value: stats.total.toLocaleString("pt-BR"), Icon: FileText },
                     { label: "Corretas", value: stats.right.toLocaleString("pt-BR"), Icon: CheckCircle2 },

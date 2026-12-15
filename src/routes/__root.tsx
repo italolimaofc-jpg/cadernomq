@@ -455,7 +455,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                       <ChevronDown className="hidden size-3.5 opacity-75 md:inline" strokeWidth={1.75} aria-hidden="true" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuContent align="end" className="web-more-menu w-60" sideOffset={6}>
                     <DropdownMenuItem asChild>
                       <Link reloadDocument={offline} to="/flashcards">
                         <Layers aria-hidden="true" /> Flashcards

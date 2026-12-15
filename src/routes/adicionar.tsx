@@ -97,7 +97,7 @@ function Adicionar() {
   }
 
   return (
-    <div className="mx-auto min-w-0 max-w-2xl space-y-4">
+    <div className="question-creation mx-auto min-w-0 max-w-2xl space-y-4">
       <header className="border-b border-border pb-4">
         <Link to="/" className="study-back-link mb-2">
           <ArrowLeft aria-hidden="true" /> Meu Banco

@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -9,19 +10,34 @@ import { Button } from "@/components/ui/button";
 function GoogleLogo() {
   return (
     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
-      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
-      <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
-      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+      />
     </svg>
   );
 }
 
 function googleMsg(e: unknown): string {
   const m = (e instanceof Error ? e.message : String(e ?? "")).toLowerCase();
-  if (!navigator.onLine || m.includes("network") || m.includes("fetch")) return "Sem conexão com a internet. Verifique sua rede e tente novamente.";
-  if (m.includes("cancel") || m.includes("closed") || m.includes("denied")) return "Login com o Google cancelado.";
-  if (m.includes("popup") || m.includes("blocked")) return "O navegador bloqueou a janela do Google. Permita pop-ups e tente novamente.";
+  if (!navigator.onLine || m.includes("network") || m.includes("fetch"))
+    return "Sem conexão com a internet. Verifique sua rede e tente novamente.";
+  if (m.includes("cancel") || m.includes("closed") || m.includes("denied"))
+    return "Login com o Google cancelado.";
+  if (m.includes("popup") || m.includes("blocked"))
+    return "O navegador bloqueou a janela do Google. Permita pop-ups e tente novamente.";
   return "Não foi possível entrar com o Google. Tente novamente ou use e-mail e senha.";
 }
 
@@ -34,8 +50,11 @@ export function AuthForm() {
   const [gBusy, setGBusy] = useState(false);
   const [gErr, setGErr] = useState<string | null>(null);
 
+  const [formError, setFormError] = useState<string | null>(null);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    setFormError(null);
     setBusy(true);
     try {
       if (mode === "entrar") {
@@ -43,14 +62,17 @@ export function AuthForm() {
         if (error) throw new Error("E-mail ou senha incorretos.");
       } else {
         const { data, error } = await supabase.auth.signUp({
-          email, password,
+          email,
+          password,
           options: { emailRedirectTo: window.location.origin, data: { display_name: name } },
         });
         if (error) throw error;
         if (!data.session) toast.success("Conta criada! Confirme pelo link enviado ao seu e-mail.");
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao entrar");
+      const message = err instanceof Error ? err.message : "Erro ao entrar";
+      if (isNativeShell) toast.error(message);
+      else setFormError(message);
     } finally {
       setBusy(false);
     }
@@ -63,12 +85,18 @@ export function AuthForm() {
     try {
       const { Capacitor } = await import("@capacitor/core");
       if (Capacitor.isNativePlatform()) {
-        try { await startNativeGoogle(); }
-        catch { throw new Error("Não foi possível abrir o navegador para entrar com o Google."); }
+        try {
+          await startNativeGoogle();
+        } catch {
+          throw new Error("Não foi possível abrir o navegador para entrar com o Google.");
+        }
         setGBusy(false);
         return;
       }
-      const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin, extraParams: { prompt: "select_account" } });
+      const r = await lovable.auth.signInWithOAuth("google", {
+        redirect_uri: window.location.origin,
+        extraParams: { prompt: "select_account" },
+      });
       if (r.error) throw r.error;
       if (!r.redirected) setGBusy(false);
     } catch (e) {
@@ -83,7 +111,9 @@ export function AuthForm() {
     <div className="mx-auto auth-page max-w-sm space-y-6 py-10">
       <div>
         <h1 className="page-title">{mode === "entrar" ? "Entrar" : "Criar conta"}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Suas questões, erros e comentários ficam salvos na sua conta.</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Suas questões, erros e comentários ficam salvos na sua conta.
+        </p>
       </div>
       <div className="paper-card space-y-4 p-6">
         <Button
@@ -97,17 +127,72 @@ export function AuthForm() {
           {gBusy ? <Loader2 className="animate-spin" /> : <GoogleLogo />}
           <span>{gBusy ? "Conectando ao Google…" : "Continuar com o Google"}</span>
         </Button>
-        {gErr && <p role="alert" className="text-center text-xs text-destructive">{gErr}</p>}
-        <p className="text-center text-xs text-muted-foreground">ou</p>
+        {gErr && (
+          <p role="alert" className="text-center text-xs text-destructive">
+            {gErr}
+          </p>
+        )}
+        <p className="auth-divider text-center text-xs text-muted-foreground">ou</p>
         <form onSubmit={submit} className="space-y-3">
           {mode === "criar" && (
-            <input className="auth-input" autoComplete="name" aria-label="Seu nome" placeholder="Seu nome" value={name} onChange={(e) => setName(e.target.value)} required />
+            <label className="auth-field">
+              <span className="web-only">Seu nome</span>
+              <input
+                className="auth-input"
+                autoComplete="name"
+                aria-label="Seu nome"
+                placeholder="Seu nome"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </label>
           )}
-          <input className="auth-input" type="email" autoComplete="email" aria-label="E-mail" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <input className="auth-input" type="password" aria-label="Senha (mín. 6 caracteres)" autoComplete={mode === "entrar" ? "current-password" : "new-password"} placeholder="Senha (mín. 6 caracteres)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <button className="btn-primary w-full" disabled={busy}>{busy ? "Aguarde…" : mode === "entrar" ? "Entrar" : "Criar conta"}</button>
+          <label className="auth-field">
+            <span className="web-only">E-mail</span>
+            <input
+              className="auth-input"
+              type="email"
+              autoComplete="email"
+              aria-label="E-mail"
+              placeholder="E-mail"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </label>
+          <label className="auth-field">
+            <span className="web-only">Senha</span>
+            <input
+              className="auth-input"
+              type="password"
+              aria-label="Senha (mín. 6 caracteres)"
+              autoComplete={mode === "entrar" ? "current-password" : "new-password"}
+              placeholder="Senha (mín. 6 caracteres)"
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </label>
+          {formError && (
+            <p role="alert" className="status-panel text-sm">
+              {formError}
+            </p>
+          )}
+          <button className="btn-primary w-full" aria-busy={busy} disabled={busy}>
+            {busy ? "Aguarde…" : mode === "entrar" ? "Entrar" : "Criar conta"}
+          </button>
         </form>
-        <button type="button" className="text-xs text-muted-foreground underline" onClick={() => setMode(mode === "entrar" ? "criar" : "entrar")}>
+        <button
+          type="button"
+          className="auth-switch text-xs text-muted-foreground underline"
+          disabled={busy || gBusy}
+          onClick={() => {
+            setFormError(null);
+            setMode(mode === "entrar" ? "criar" : "entrar");
+          }}
+        >
           {mode === "entrar" ? "Não tem conta? Criar conta" : "Já tem conta? Entrar"}
         </button>
       </div>

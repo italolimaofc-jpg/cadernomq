@@ -29,3 +29,44 @@ A main era da6fce0. Os dois commits do Antigravity mudaram 21 arquivos. Apenas o
 A entrada é a tela local real. As demais capturas mostram componentes isolados, com links de teste e opções reduzidas, sem sessão, registros ou questões. As páginas 4 e 8 do guia desktop e 3 e 4 do mobile orientaram coluna lateral, cabeçalho, barra fixa, pílula ativa e menu ancorado. Os filtros aplicam imediatamente e o botão Ver questões fecha a folha. Conteúdo autenticado e fidelidade completa ainda não foram comparados.
 
 [Entrada 390](capturas/auth390.png) · [Entrada 1440](capturas/auth1440.png) · [Mais 360](capturas/menu360.png) · [Filtros 390](capturas/sheet390.png) · [Mais 768](capturas/menu768.png) · [Mais 1024](capturas/menu1024.png) · [Colunas 1920](capturas/bank1920.png)
+
+## Refinamento do PR #60
+
+A auditoria usou os guias desktop (9 páginas) e mobile (5 páginas) e as capturas do Lovable. A tabela distingue comparação com prancha, inspeção de código e o que ainda depende de homologação autenticada. Os guias não têm pranchas de login, tema claro ou rotas secundárias. Nessas telas, usamos os padrões de tipografia, superfície, controles e navegação descritos nos guias.
+
+| Tela | Referência e ajuste |
+| --- | --- |
+| Entrada e cadastro | Aplicação do sistema visual ao formulário, com rótulos persistentes, separador, ação principal e erro inline no site. Validação local em ambos os temas. Falta um mockup específico para aceite de fidelidade. |
+| Painel | Desktop p. 3 e mobile p. 3. Reduzidos os espaços acima das subabas, altura do hero e do gráfico. Indicadores agrupados e três colunas no celular. Gradiente do gráfico isolado por instância, com escala ajustada para pouco volume. |
+| Banco Público | Desktop p. 4 e mobile p. 3. Filtros mais estreitos e leitura mais compacta. Criação, duplicatas, importação JSON e reset ficam em seção expansível sob as mesmas condições de antes. |
+| Meu Banco | Desktop p. 5 e mobile p. 3. Mesmos ajustes de proporção nos filtros e na leitura. Atalho de PDF, ordenação, seleção e importação já estavam disponíveis. |
+| Caderno | Desktop p. 6 e mobile p. 4. Capas reaproveitadas, grade que acomoda múltiplos títulos e largura limitada para uma única capa. Busca sem resultado oferece limpar o termo. Coleção vazia oferece criar caderno. |
+| Detalhe de caderno | Padrões da p. 6 desktop. Cabeçalho do detalhe e paginação com área de leitura protegida. |
+| Área de Estudo | Desktop p. 7 e mobile p. 4. Hero menos alto, arte proporcional, listas de resumos mais compactas e títulos de abas legíveis no celular. Seleção, importação e editor permanecem disponíveis. |
+| Flashcards | Inspeção de métricas, busca e lista. Superfície e espaçamento alinhados às telas de estudo. |
+| Detalhe do baralho | Inspeção de cabeçalho e ações. Cabeçalho e botão de estudo mais contidos. |
+| Estudo de flashcards | Barra de avaliação alinhada ao espaço reservado pela navegação. Revisão de imagens, atalhos e estados por inspeção. |
+| Criação de flashcards | Inspeção de formulário e prévia. Espaçamento e largura dos campos adaptados. |
+| Flashcards com IA | Inspeção de formulário e estados de processamento. Mesma superfície da criação manual. |
+| Simulado | Inspeção do gerador e da resolução. Cabeçalho mais compacto no gerador. Resolução usa a correção do paginador compartilhado. |
+| Revisão de erros | Inspeção da alternância dos bancos, filtros e resolução. Cabeçalho mais compacto e paginação compartilhada. |
+| Comunidade | Inspeção das três abas, listas e prévias. Cabeçalho mais compacto, títulos longos quebram linha, e as abas podem quebrar em duas linhas no celular. |
+| Adicionar questão | Inspeção de cadastro manual e JSON. Espaçamento do formulário alinhado ao restante do site. |
+| Administradores | E-mails longos quebram linha e o campo de e-mail tem rótulo acessível. Condição de proprietário preservada. |
+| Relatos | Filtros se distribuem na largura disponível e a superfície tem espaçamento menor em celular. Condição de administrador preservada. |
+| Callback OAuth | Revisado por inspeção. Usa os tokens compartilhados e preserva o fluxo existente. |
+| Mais, modais, estados | Desktop p. 8 e mobile p. 4. Menu com distância do acionador, altura limitada pelo Radix e alvos de 44 px no celular. Estados de erro e superfícies usam tokens nos dois temas. |
+
+No site, o tema segue a preferência do sistema operacional. A paleta clara adapta os papéis dos tokens e usa uma variante da marca com texto escuro. Nenhum arquivo do APK, runtime nativo, cache offline, esquema ou migração foi editado.
+
+[Entrada escura](capturas/refinamento/login-dark-390.png) · [Entrada clara](capturas/refinamento/login-light-390.png) · [Entrada desktop](capturas/refinamento/login-dark-1440.png) · [Paginação isolada](capturas/refinamento/paginacao-dark-430.png)
+
+A entrada é a aplicação local. A captura de paginação é uma montagem em navegador dos componentes reais com conteúdo mínimo de teste isolado, sem sessão. O gráfico foi renderizado na mesma montagem. Quaisquer dados de teste ficaram fora da aplicação.
+
+### Resultados do refinamento
+
+- Build e TypeScript passaram. A suíte sem banco passou com 280 testes em 69 arquivos.
+- Chromium em tema claro e escuro nas larguras 360, 390, 430, 768, 1024, 1440 e 1920. Entrada e componentes isolados sem rolagem horizontal. Troca entre login e cadastro sem enviar formulário. Na montagem isolada, a próxima questão alterou o contador, o paginador encostou na barra inferior sem sobreposição e o controle focado permaneceu acima das duas barras.
+- As 17 rotas protegidas verificadas no site local exibiram a tela de entrada sem sessão. Não há validação visual autenticada nova. As capturas fornecidas pelo usuário permitiram comparação das telas principais antes do refinamento.
+- ESLint comparado na main da6fce0 e no redesign com configuração e dependências iguais. A main tem 6.545 erros, dos quais 6.533 são do Prettier. O redesign tem 7.746, dos quais 7.736 são do Prettier. A diferença líquida de formatação é de 1.203, concentrada em __root, banco-publico, index, painel e DashboardToday. Os dez erros fora do Prettier já existem na main. São seis ocorrências de no-explicit-any, duas de no-control-regex, uma de no-unused-expressions e uma de rules-of-hooks. O lint global continua reprovado.
+- Pendente em ambiente autenticado autorizado: capturas finais por rota e perfil, validação visual de coleção com vários cadernos e capas próprias, verificação dos fluxos que persistem registros, OAuth e leitor de tela. Sem teste do APK ou de offline em dispositivo.
