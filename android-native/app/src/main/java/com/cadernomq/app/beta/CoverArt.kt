@@ -1,5 +1,9 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -49,29 +53,44 @@ private fun Cover.path() = when (this) {
 }
 
 @Composable
-internal fun CoverArt(cover: Cover, modifier: Modifier = Modifier) {
+internal fun CoverArt(cover: Cover, modifier: Modifier = Modifier, saved: Boolean = false) {
     val palette = cover.palette()
-    val drawing = remember(cover) { PathParser().parsePathString(cover.path()).toPath() }
-    Box(modifier.clip(RoundedCornerShape(9.dp)).background(palette.background)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val designSize = size.minDimension * 0.90f
-            val center = Offset(size.width * 0.53f, size.height * 0.50f)
-            val origin = center - Offset(designSize / 2, designSize / 2)
-            val inset = size.minDimension * 0.10f
-            drawRect(Color.Black.copy(alpha = 0.22f), size = Size(size.width * 0.055f, size.height))
-            drawLine(palette.line.copy(alpha = 0.30f), Offset(size.width * 0.065f, 0f),
-                Offset(size.width * 0.065f, size.height), 1.dp.toPx())
-            drawRoundRect(
-                palette.line.copy(alpha = 0.32f),
-                topLeft = Offset(inset, inset),
-                size = Size(size.width - 2 * inset, size.height - 2 * inset),
-                cornerRadius = CornerRadius(5.dp.toPx()),
-                style = Stroke(1.dp.toPx()),
-            )
-            drawCircle(palette.line.copy(alpha = 0.20f), designSize * 0.41f, center, style = Stroke(1.dp.toPx()))
-            translate(origin.x, origin.y) {
-                scale(designSize / 104f, designSize / 104f, Offset.Zero) {
-                    drawPath(drawing, palette.mark, style = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    val drawing = remember(cover, saved) {
+        PathParser().parsePathString(if (saved) "M33,23 H71 V79 L52,67 L33,79 Z" else cover.path()).toPath()
+    }
+    Canvas(modifier.clip(RoundedCornerShape(12.dp))) {
+        drawRect(Brush.linearGradient(listOf(Wine, Graphite)))
+        val unit = size.minDimension / 112f
+        val width = 68 * unit
+        val height = 80 * unit
+        val left = (size.width - width) * .5f
+        val top = (size.height - height) * .42f
+        val corner = CornerRadius(5 * unit)
+        rotate(-12f) {
+            drawRoundRect(Color.Black.copy(alpha = .45f), Offset(left + 5 * unit, top + 9 * unit), Size(width, height), corner)
+            drawRoundRect(palette.background, Offset(left + 2 * unit, top + 6 * unit), Size(width, height), corner)
+            drawRoundRect(Color(0xFFCFAD9B), Offset(left + 4 * unit, top + 3 * unit), Size(width - 3 * unit, height + 2 * unit), corner)
+            val ribbon = Path().apply {
+                moveTo(left + 11 * unit, top + height - 3 * unit)
+                lineTo(left + 19 * unit, top + height - 3 * unit)
+                lineTo(left + 19 * unit, top + height + 13 * unit)
+                lineTo(left + 15 * unit, top + height + 10 * unit)
+                lineTo(left + 11 * unit, top + height + 13 * unit)
+                close()
+            }
+            drawPath(ribbon, Red)
+            val front = if (saved) Wine else palette.background
+            drawRoundRect(Brush.linearGradient(listOf(front, Color(0xFF301923)),
+                start = Offset(left, top), end = Offset(left + width, top + height)),
+                Offset(left, top), Size(width, height), corner)
+            drawRoundRect(palette.line.copy(alpha = .55f), Offset(left + 3 * unit, top + 3 * unit),
+                Size(width - 6 * unit, height - 6 * unit), corner, style = Stroke(unit))
+            drawLine(palette.line.copy(alpha = .5f), Offset(left + 7 * unit, top + 4 * unit),
+                Offset(left + 7 * unit, top + height - 4 * unit), unit)
+            translate(left + 13 * unit, top + 17 * unit) {
+                scale(unit * .43f, unit * .43f, Offset.Zero) {
+                    drawPath(drawing, if (saved) Ink else palette.mark,
+                        style = Stroke(2.0f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
         }

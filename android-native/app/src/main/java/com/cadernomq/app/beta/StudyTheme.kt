@@ -1,5 +1,21 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.layout.BoxScope
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
@@ -34,12 +50,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val Graphite = Color(0xFF1A181C)
-internal val Panel = Color(0xFF242127)
-internal val Edge = Color(0xFF403941)
-internal val Ink = Color(0xFFF8F1EB)
+internal val Graphite = Color(0xFF121214)
+internal val Panel = Color(0xFF1E1E24)
+internal val Edge = Color(0xFF40343E)
+internal val Ink = Color(0xFFF4F4F6)
 internal val Muted = Color(0xFFC2B7BE)
-internal val Red = Color(0xFFEF343B)
+internal val Red = Color(0xFFCB2537)
+internal val Wine = Color(0xFF45232E)
+internal val ActiveWine = Color(0xFF702438)
 internal val Accent = Color(0xFFFF7479)
 
 @Composable
@@ -48,6 +66,10 @@ internal fun StudyTheme(content: @Composable () -> Unit) {
         colorScheme = darkColorScheme(
             primary = Accent,
             onPrimary = Graphite,
+            secondaryContainer = ActiveWine,
+            onSecondaryContainer = Ink,
+            surfaceContainer = Panel,
+            surfaceContainerHigh = Color(0xFF28252B),
             background = Graphite,
             onBackground = Ink,
             surface = Panel,
@@ -99,10 +121,10 @@ internal fun PrimaryAction(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = 50.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Red,
-            contentColor = Color(0xFF180408),
+            contentColor = Color.White,
             disabledContainerColor = Edge,
             disabledContentColor = Muted,
         ),
@@ -111,7 +133,7 @@ internal fun PrimaryAction(
         Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         if (glyph != null) {
             Spacer(Modifier.width(10.dp))
-            LineIcon(glyph, Color(0xFF180408), Modifier.size(18.dp))
+            LineIcon(glyph, Color.White, Modifier.size(18.dp))
         }
     }
 }
@@ -146,6 +168,11 @@ internal enum class Glyph(val path: String) {
     Close("M5,5 L19,19 M19,5 L5,19"),
     Plus("M6,12 H18 M12,6 V18"),
     Minus("M6,12 H18"),
+    Calendar("M4,6 H20 V21 H4 Z M8,3 V8 M16,3 V8 M4,11 H20"),
+    Folder("M3,6 H10 L12,8 H21 V20 H3 Z"),
+    People("M9,11 a3,3 0,1 0,0,-6 a3,3 0,1 0,0,6 M2,20 V18 Q2,14 9,14 Q16,14 16,18 V20 M17,5 Q23,8 17,11 M19,14 Q22,15 22,19"),
+    Target("M12,3 V6 M12,18 V21 M3,12 H6 M18,12 H21 M6,12 a6,6 0,1 0,12,0 a6,6 0,1 0,-12,0"),
+    Bookmark("M7,4 H17 V20 L12,16 L7,20 Z"),
     Down("M5,9 L12,16 L19,9"),
 }
 
@@ -170,5 +197,44 @@ internal fun StudyMeter(fraction: Float, modifier: Modifier = Modifier) {
             val progress = Offset(start.x + (end.x - start.x) * fraction.coerceAtMost(1f), start.y)
             drawLine(Accent, start, progress, stroke, StrokeCap.Round)
         }
+    }
+}
+
+internal fun Modifier.editorialSurface() = clip(RoundedCornerShape(18.dp)).drawWithContent {
+    drawRect(Brush.linearGradient(listOf(Color(0xFF542333), Color(0xFF24171E))))
+    val ribbon = Path().apply {
+        moveTo(0f, size.height)
+        cubicTo(size.width * .32f, size.height * .65f, size.width * .64f, size.height * .94f, size.width, size.height * .46f)
+        lineTo(size.width, size.height)
+        close()
+    }
+    drawPath(ribbon, Brush.horizontalGradient(listOf(Color(0xFF342029), Color(0xFF712739))))
+    drawContent()
+}
+
+@Composable
+internal fun StudyHighlight(
+    title: String, illustration: Int, modifier: Modifier = Modifier, eyebrow: String? = null,
+    detail: String? = null, action: String? = null, onAction: (() -> Unit)? = null,
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 140.dp).editorialSurface().padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            eyebrow?.let { Caption(it, Ink) }
+            Title(title, 25)
+            detail?.let { Text(it, color = Ink, style = MaterialTheme.typography.bodySmall) }
+            if (action != null && onAction != null) {
+                Button(onClick = onAction, shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(action, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        Image(painterResource(illustration), null,
+            Modifier.weight(.68f).height(116.dp), contentScale = ContentScale.Fit)
     }
 }

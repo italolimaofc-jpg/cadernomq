@@ -1,5 +1,16 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.aspectRatio
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +42,10 @@ internal fun StudyArea(
     val tab = state.studyTab
     ScreenFrame("Área de Estudo", onBack) {
         Caption(if (connected) "HOMOLOGAÇÃO" else "DADOS DE DEMONSTRAÇÃO")
+        state.lastTopic?.let { last ->
+            StudyHighlight("Retomar assunto", R.drawable.study_book, detail = last.subject, action = "Continuar",
+                onAction = { onFilter(last) })
+        }
         TopicPickers(filter, catalog.map { TopicFilter(it.area, it.subject) }.distinct(), onChange = onFilter)
         ChoiceChips(StudyTab.entries, tab, StudyTab::label, onTab)
         when (tab) {
@@ -84,14 +99,22 @@ internal fun Notebooks(
     var name by rememberSaveable { mutableStateOf("") }
     val alreadyUsed = state.notebooks.any { normalized(it.title) == normalized(name) }
     ScreenFrame("Cadernos") {
-        Caption("CADERNOS DE QUESTÕES")
         OutlinedTextField(search, { search = it }, label = { Text("Buscar cadernos") },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         PrimaryAction("Criar caderno", { opening = true })
         val shown = state.notebooks.filter { normalized(search) in normalized(it.title) }
         if (shown.isEmpty()) Text("Nenhum caderno encontrado.", color = Muted)
-        shown.forEach { notebook ->
-            LinkCard(notebook.title, "${notebook.ids.size} questões salvas") { onOpen(notebook) }
+        shown.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                pair.forEach { notebook ->
+                    GalleryTile(
+                        title = notebook.title, detail = "${notebook.ids.size} questões",
+                        cover = Cover.entries[Math.floorMod(notebook.id.hashCode(), Cover.entries.size)],
+                        modifier = Modifier.weight(1f), saved = notebook.id == SAVED_NOTEBOOK,
+                    ) { onOpen(notebook) }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
     if (opening) AlertDialog(onDismissRequest = { opening = false },
@@ -191,7 +214,19 @@ internal fun Community(
         if (items.isEmpty()) Text("Nenhuma publicação encontrada.", color = Muted)
         items.forEach { item ->
             val author = if (item.owner == owner) "Sua publicação" else demoAccountName(item.owner)
-            LinkCard(item.title, author) { onOpen(item) }
+            Surface(onClick = { onOpen(item) }, color = Graphite) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    CoverArt(item.deck?.cover ?: Cover.entries[Math.floorMod(item.title.hashCode(), Cover.entries.size)],
+                        Modifier.size(73.dp, 76.dp))
+                    Column(Modifier.weight(1f)) {
+                        Title(item.title, 21)
+                        Text(author, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    LineIcon(Glyph.Arrow, Accent, Modifier.size(18.dp))
+                }
+            }
+            PanelDivider()
         }
     }
 
@@ -265,4 +300,19 @@ private fun ReadOnlyPhoto(image: CardImage) {
     var open by rememberSaveable { mutableStateOf(false) }
     ImagePreview(image) { open = true }
     if (open) ImageViewer(image) { open = false }
+}
+
+@Composable
+private fun GalleryTile(
+    title: String, detail: String, cover: Cover, modifier: Modifier, saved: Boolean, onClick: () -> Unit,
+) {
+    Surface(onClick = onClick, modifier = modifier, color = Panel, shape = RoundedCornerShape(13.dp)) {
+        Column {
+            CoverArt(cover, Modifier.fillMaxWidth().aspectRatio(1.32f), saved = saved)
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                Title(title, 19)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+        }
+    }
 }

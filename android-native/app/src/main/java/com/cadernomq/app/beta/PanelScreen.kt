@@ -1,5 +1,7 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.background
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,10 +97,8 @@ internal fun Dashboard(
                     Text("Não foi possível carregar a atividade, a fila de revisão e o planejamento.", color = Muted)
                     TextButton(onClick = onReload) { Text("Tentar novamente", color = Accent) }
                 } else {
-                    if (tab == DashboardTab.Today) {
-                        Title("Estudo em foco.", 31, Modifier.semantics { heading() })
-                        Caption(if (connected) "HOMOLOGAÇÃO" else "DADOS DE DEMONSTRAÇÃO")
-                    }
+                    if (tab != DashboardTab.Today) Title(tab.label, 34, Modifier.semantics { heading() })
+                    if (!connected) Caption("DADOS DE DEMONSTRAÇÃO")
                     if (tab != DashboardTab.Planning) {
                         PanelChoices(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
                     }
@@ -110,7 +110,7 @@ internal fun Dashboard(
                             }
                             val ready = pending.count { state.attempts[it.id]?.lastOrNull()?.waitMillis(state.gap, now) == 0L }
                             val topic = state.lastTopic ?: state.filters.takeIf { it.subject.isNotBlank() }
-                            TodayActions(bank, ready, pending.size, due, topic, go)
+                            TodayActions(bank, ready, pending.size, due, topic, go) { tab = DashboardTab.Planning }
 
                             val lastBank = when (state.last?.page) {
                                 Page.Questions -> QuestionBank.entries.firstOrNull { it.name == state.last.id }
@@ -133,6 +133,7 @@ internal fun Dashboard(
                                     state.addedCards.values.flatten()).mapNotNull(StudyCard::createdAt)
                                 timeline(answers, reviews, created = created)
                             }
+                            PlanningWeek(state.plan, now)
                             PanelHeading("Checklist de provas")
                             PanelChecklists(state, onTask, onPlan)
 
@@ -168,19 +169,20 @@ private fun DashboardTabs(current: DashboardTab, onSelect: (DashboardTab) -> Uni
             val active = current == tab
             Column(
                 Modifier.weight(if (tab == DashboardTab.Today) .76f else 1.12f)
-                    .heightIn(min = 48.dp).selectable(active, role = Role.Tab, onClick = { onSelect(tab) }),
+                    .heightIn(min = 45.dp).padding(2.dp).clip(RoundedCornerShape(18.dp))
+                    .background(if (active) ActiveWine else Color.Transparent)
+                    .selectable(active, role = Role.Tab, onClick = { onSelect(tab) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     tab.label,
                     Modifier.padding(horizontal = 2.dp, vertical = 13.dp),
-                    color = if (active) Accent else Muted,
+                    color = if (active) Ink else Muted,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     textAlign = TextAlign.Center,
                 )
-                HorizontalDivider(thickness = 2.dp, color = if (active) Accent else Color.Transparent)
             }
         }
     }
@@ -228,6 +230,7 @@ private fun TopicFilter.destination() = Destination(Page.Area, betaJson.encodeTo
 @Composable
 private fun TodayActions(
     bank: QuestionBank, ready: Int, pending: Int, due: Int, topic: TopicFilter?, go: (Destination) -> Unit,
+    onChecklist: () -> Unit,
 ) {
     val topicTitle = topic?.subject ?: "Estudar por assunto"
     val topicSubtitle = topic?.let { "${it.area} · Área de Estudo" } ?: "Escolha um tema na Área de Estudo."
@@ -235,36 +238,36 @@ private fun TodayActions(
     val reviewTitle = quantity(ready, "questão pronta", "questões prontas")
     val openTopic = { go((topic ?: TopicFilter()).destination()) }
 
-    Spacer(Modifier.height(3.dp))
-    Caption("PRÓXIMA AÇÃO", Accent)
-    if (ready > 0) {
-        Title(reviewTitle, 27)
-        PrimaryAction("Refazer agora", { go(ErrorContext(bank, readyOnly = true).destination()) }, glyph = Glyph.Arrow)
-    } else {
-        Title(topicTitle, 27)
-        Text(topicSubtitle, color = Muted)
-        PrimaryAction(topicLabel, openTopic, glyph = Glyph.Arrow)
-    }
-    Spacer(Modifier.height(4.dp))
+    StudyHighlight(
+        title = if (ready > 0) reviewTitle else if (topic != null) "Retome seu estudo" else topicTitle,
+        eyebrow = "Próxima ação",
+        illustration = R.drawable.study_book,
+        detail = if (ready > 0) bank.label else topic?.subject,
+        action = if (ready > 0) "Refazer agora" else "Continuar",
+        onAction = if (ready > 0) ({ go(ErrorContext(bank, readyOnly = true).destination()) }) else openTopic,
+    )
     Column {
         if (ready > 0) {
-            PanelActionRow(topicLabel, topic?.let { "${it.subject} · ${it.area}" } ?: topicSubtitle, openTopic)
+            PanelActionRow(topicLabel, topic?.let { "${it.subject} · ${it.area}" } ?: topicSubtitle, onClick = openTopic)
         }
         PanelActionRow(
             "Revisão de questões",
             if (pending > 0) "${quantity(pending, "questão na fila", "questões na fila")} · ${bank.label}"
             else "Nenhuma pendência · ${bank.label}",
+            glyph = Glyph.Bank,
         ) { go(ErrorContext(bank).destination()) }
         PanelActionRow(
             "Flashcards vencidos",
             if (due > 0) "${quantity(due, "cartão vencido", "cartões vencidos")} · Revisar agora"
             else "Nenhum vencido · Abrir flashcards",
+            glyph = Glyph.Stack,
         ) { go(Destination(if (due > 0) Page.DueReview else Page.Flashcards)) }
+        PanelActionRow("Checklist de provas", "Abrir planejamento", Glyph.Calendar, onChecklist)
     }
 }
 
 @Composable
-internal fun PanelActionRow(title: String, detail: String, onClick: () -> Unit) {
+internal fun PanelActionRow(title: String, detail: String, glyph: Glyph? = null, onClick: () -> Unit) {
     HorizontalDivider(color = Edge)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable(role = Role.Button, onClick = onClick)
@@ -272,6 +275,7 @@ internal fun PanelActionRow(title: String, detail: String, onClick: () -> Unit) 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        glyph?.let { LineIcon(it, Ink, Modifier.size(20.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = Ink, style = MaterialTheme.typography.titleSmall)
             Text(detail, color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -599,4 +603,27 @@ private fun PanelChecklists(
             dismissButton = { TextButton({ adding = null }) { Text("Cancelar") } },
         )
     }
+}
+
+@Composable
+private fun PlanningWeek(plan: PanelPlan, now: Long) {
+    val today = dateKey(now)
+    val monday = calendarAt(now).apply {
+        add(Calendar.DAY_OF_MONTH, -((get(Calendar.DAY_OF_WEEK) + 5) % 7))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom").forEachIndexed { i, label ->
+            val date = (monday.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
+            val selected = dateKey(date.timeInMillis) == today
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                .background(if (selected) ActiveWine else Panel).padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = Ink)
+                Text(date.get(Calendar.DAY_OF_MONTH).toString(), color = Ink)
+            }
+        }
+    }
+    val next = plan.exams.filter { it.date.isNotBlank() && it.date >= today }.minByOrNull { it.date }
+    StudyHighlight(next?.title ?: "Sem prova agendada", R.drawable.study_exam,
+        eyebrow = "Próxima prova", detail = next?.date?.let(::dateLabel))
 }

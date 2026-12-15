@@ -250,6 +250,7 @@ private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSess
                         onOpen = { navigate(Destination(Page.Review, it.id)) },
                         onDownload = store::download,
                         onSync = ::synchronizeReviews, connected = true,
+                        onDue = { navigate(Destination(Page.DueReview)) }, dueCount = remote?.due?.size ?: 0,
                     )
                     Page.Review -> {
                         val deck = if (online) decks.firstOrNull { it.id == current.id }

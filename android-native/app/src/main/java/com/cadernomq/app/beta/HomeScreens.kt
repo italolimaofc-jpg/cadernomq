@@ -56,15 +56,12 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun BrandBar() {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(painterResource(R.drawable.brand_wordmark), "Caderno",
-            Modifier.width(172.dp).height(36.dp))
-        Spacer(Modifier.width(10.dp))
-        Caption("BETA", Accent)
+            Modifier.width(147.dp).height(32.dp))
     }
-    HorizontalDivider(color = Edge)
 }
 
 @Composable
@@ -88,10 +85,10 @@ internal fun ScreenFrame(
         if (onBack == null) BrandBar() else ScreenTitle(title, onBack)
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (onBack == null) Title(title, 38, Modifier.semantics { heading() })
+            if (onBack == null) Title(title, 34, Modifier.semantics { heading() })
             content()
         }
     }
@@ -99,33 +96,26 @@ internal fun ScreenFrame(
 
 @Composable
 internal fun StudyNavigation(page: Page, onSelect: (Page) -> Unit) {
-    Surface(color = Color(0xFF211E23)) {
-        Column {
-            HorizontalDivider(color = Edge)
-            Row(
-                Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup().padding(5.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                mainTabs.forEach { tab ->
-                        val current = tab.page == page
-                        val color = if (current) Accent else Muted
-                        Column(
-                            Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(9.dp))
-                                .selectable(current, role = Role.Tab, onClick = { onSelect(tab.page) })
-                                .padding(horizontal = 1.dp, vertical = 3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Box(
-                                Modifier.width(48.dp).height(27.dp).clip(RoundedCornerShape(8.dp))
-                                    .background(if (current) Color(0xFF3A242C) else Color.Transparent),
-                                contentAlignment = Alignment.Center,
-                            ) { LineIcon(tab.icon, color, Modifier.size(18.dp)) }
-                            Text(tab.label, color = color, style = MaterialTheme.typography.labelMedium,
-                                fontSize = 11.sp, textAlign = TextAlign.Center,
-                                fontWeight = if (current) FontWeight.Bold else FontWeight.Medium)
-                        }
-                    }
+    Surface(color = Graphite) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 5.dp)
+                .clip(RoundedCornerShape(22.dp)).background(Panel).selectableGroup().padding(4.dp),
+        ) {
+            mainTabs.forEach { tab ->
+                val current = tab.page == page
+                val color = if (current) Ink else Muted
+                Column(
+                    Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(17.dp))
+                        .background(if (current) ActiveWine else Color.Transparent)
+                        .selectable(current, role = Role.Tab, onClick = { onSelect(tab.page) })
+                        .padding(horizontal = 1.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    LineIcon(tab.icon, color, Modifier.size(19.dp))
+                    Text(tab.label, color = color, fontSize = 10.sp, textAlign = TextAlign.Center,
+                        fontWeight = if (current) FontWeight.Bold else FontWeight.Medium)
+                }
             }
         }
     }
@@ -188,8 +178,14 @@ internal fun TestExplore(email: String, online: Boolean, go: (Destination) -> Un
     ScreenFrame("Mais") {
         Caption("HOMOLOGAÇÃO")
         if (!online) Text("Sem internet. A revisão está disponível para flashcards baixados.", color = Accent)
-        moreLinks.filterNot { it.first == Page.Community }.forEach { (page, detail) ->
-            LinkCard(page.title, detail) { go(Destination(page)) }
+        moreLinks.forEach { (page, detail) ->
+            val icon = when (page) {
+                Page.Area -> Glyph.Library
+                Page.Community -> Glyph.People
+                Page.Exams -> Glyph.Bank
+                else -> Glyph.Target
+            }
+            PanelActionRow(page.title, detail, glyph = icon) { go(Destination(page)) }
         }
         Title("Conta de teste", 22)
         Text(email, color = Muted)

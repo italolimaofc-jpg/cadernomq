@@ -1,5 +1,7 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.layout.heightIn
+
 import android.animation.ValueAnimator
 import android.os.Build
 import android.provider.Settings
@@ -85,7 +87,7 @@ import kotlin.math.sin
 internal fun FlashcardCatalog(
     decks: List<Deck>, state: AccountProgress, online: Boolean, downloading: Boolean, error: String?,
     onOpen: (Deck) -> Unit, onDownload: (Deck) -> Unit, onSync: () -> Unit,
-    connected: Boolean = false,
+    connected: Boolean = false, onDue: (() -> Unit)? = null, dueCount: Int = 0,
 ) {
     val shown = if (online) decks else state.downloaded.values.toList()
     ScreenFrame("Flashcards") {
@@ -103,24 +105,20 @@ internal fun FlashcardCatalog(
         }
         error?.let { Text(it, color = Accent) }
         if (shown.isEmpty()) PanelCard { Text("Você ainda não baixou um baralho. Conecte-se para baixar.", color = Muted) }
+        if (online && onDue != null) {
+            StudyHighlight("Revisar vencidos", R.drawable.study_cards,
+                detail = if (dueCount > 0) "${dueCount} para revisar" else "Nenhum cartão vencido",
+                action = "Revisar".takeIf { dueCount > 0 }, onAction = onDue)
+        }
+        if (shown.isNotEmpty()) Title(if (online) "Meus baralhos" else "Baixados", 23)
         shown.forEach { deck ->
-            PanelCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CoverArt(deck.cover, Modifier.size(58.dp, 66.dp))
-                    Column(Modifier.weight(1f)) {
-                        Title(deck.title, 21)
-                        Text(deck.description, color = Muted, style = MaterialTheme.typography.bodySmall)
-                        Text("${state.study.remaining(deck)} a revisar", color = Accent, style = MaterialTheme.typography.labelMedium)
-                    }
+            PanelActionRow("Estudar ${deck.title}", "${state.study.remaining(deck)} a revisar", Glyph.Stack) { onOpen(deck) }
+            if (deck.id in state.downloaded) {
+                Text("Baixado para uso offline", color = Muted, style = MaterialTheme.typography.bodySmall)
+            } else if (online) {
+                TextButton(onClick = { onDownload(deck) }, enabled = !downloading) {
+                    Text("Baixar ${deck.title}", color = Accent)
                 }
-                if (deck.id in state.downloaded) {
-                    Text("Baixado para uso offline", modifier = Modifier.padding(top = 8.dp), color = Muted)
-                } else if (online) {
-                    TextButton(onClick = { onDownload(deck) }, enabled = !downloading) {
-                        Text("Baixar ${deck.title}", color = Accent)
-                    }
-                }
-                PrimaryAction("Estudar ${deck.title}", { onOpen(deck) })
             }
         }
     }
@@ -137,6 +135,7 @@ internal fun ReviewScreen(
     }
     val card = state.study.currentCard(deck)
     Column(Modifier.fillMaxSize()) {
+        BrandBar()
         ScreenTitle(deck.title, onBack)
         if (card == null) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -233,17 +232,17 @@ private fun TextReview(card: StudyCard, position: Int, total: Int, error: String
                     translationX = if (motion) offset else 0f
                     scaleX = scale
                     scaleY = scale
-                }.animateContentSize(if (motion) tween(220) else snap()),
-                color = if (back) Color(0xFF30242C) else Panel, border = border,
+                }.animateContentSize(if (motion) tween(220) else snap()).editorialSurface(),
+                color = Color.Transparent, border = border,
             ) {
-                Column(Modifier.fillMaxWidth().reviewDrag(mayRate, threshold, {
+                Column(Modifier.fillMaxWidth().heightIn(min = if (back) 118.dp else 200.dp).reviewDrag(mayRate, threshold, {
                     dragged = true
                     drag = it
                 }, ::finishSwipe).clickable(
                     interactionSource = press, indication = null,
                     onClickLabel = if (revealed) "Mostrar frente" else "Mostrar resposta",
                     onClick = ::flip,
-                )) {
+                ), verticalArrangement = Arrangement.Center) {
                     Caption(if (back) "RESPOSTA" else card.topic.uppercase(), if (back) Accent else Muted)
                     Spacer(Modifier.height(7.dp))
                     Title(if (back) card.answer else card.question, if (back) 24 else 28)
@@ -296,7 +295,11 @@ private fun Ratings(enabled: Boolean = true, onRate: (Rating) -> Unit) {
             }
             OutlinedButton(onClick = { onRate(rating) }, modifier = Modifier.weight(1f), enabled = enabled,
                 border = BorderStroke(1.dp, Edge), shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = when (rating) {
+                    Rating.AGAIN -> Panel
+                    Rating.HARD -> Wine
+                    else -> Red
+                }, contentColor = if (rating == Rating.GOOD) Color.White else color),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 8.dp)) {
                 Text(rating.label, textAlign = TextAlign.Center)
             }

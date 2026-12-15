@@ -61,13 +61,12 @@ internal fun BankScreen(
     val defaults = BankFilters.initial(bank)
     val active = filters.activeFilters(defaults)
     val header: @Composable () -> Unit = {
-        Title("Banco", 32)
-        if (onRefresh == null) Caption("DADOS DE DEMONSTRAÇÃO")
-        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Caption("HOMOLOGAÇÃO", modifier = Modifier.weight(1f))
-            TextButton(onClick = onRefresh) { Text("Atualizar") }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Title(bank.label, 31, Modifier.weight(1f))
+            if (onRefresh != null) TextButton(onClick = onRefresh) { Text("Atualizar") }
         }
-        ChoiceChips(QuestionBank.entries, bank, QuestionBank::label, onBank)
+        if (onRefresh == null) Caption("DADOS DE DEMONSTRAÇÃO")
+        PanelChoices(QuestionBank.entries, bank, QuestionBank::label, onBank)
         TopicFacets(bank, bankRows, filters, edit)
         TextButton(onClick = { sheet = true }) {
             Text(if (active.isEmpty()) "Mais filtros" else "Mais filtros (${active.size})", color = Accent)
@@ -146,7 +145,6 @@ private fun BankFilterSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(draft.search, { edit(draft.copy(search = it)) },
                     label = { Text("Buscar no enunciado") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                TopicFacets(bank, rows, draft, ::edit)
                 MultiFacet("Tipo", QuestionType.entries.associate { it.name to null }, draft.types,
                     { edit(draft.copy(types = it)) }, label = { QuestionType.valueOf(it).label })
                 if (bank == QuestionBank.Public) {
@@ -169,8 +167,10 @@ private fun BankFilterSheet(
                     edit(draft.copy(group = it))
                 }
             }
-            TextButton(onClick = { edit(BankFilters.initial(bank)) }) { Text("Limpar filtros", color = Accent) }
-            PrimaryAction("Aplicar filtros", { onApply(draft) })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { edit(BankFilters.initial(bank)) }) { Text("Limpar filtros", color = Accent) }
+                PrimaryAction("Aplicar filtros", { onApply(draft) }, Modifier.weight(1f))
+            }
         }
     }
 }

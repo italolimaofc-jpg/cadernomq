@@ -1,5 +1,8 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -85,14 +88,15 @@ internal fun QuestionScreen(
             var makeCard by rememberSaveable { mutableStateOf(false) }
             var savedTo by rememberSaveable { mutableStateOf<String?>(null) }
 
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 leading?.invoke()
                 Column(Modifier.fillMaxWidth().studySwipe { move(run.index - it) }) {
                     if (group.isNotBlank()) Caption(group)
                     Text("Questão ${run.index + 1} de ${run.questions.size}", color = Ink, fontWeight = FontWeight.Bold)
                 }
-                PanelCard {
+                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    HorizontalDivider(color = Edge, modifier = Modifier.padding(bottom = 9.dp))
                     Column(Modifier.fillMaxWidth().studySwipe { move(run.index - it) }) {
                         Caption(question.subject.uppercase())
                         Spacer(Modifier.height(9.dp))
@@ -256,13 +260,15 @@ private fun OptionRow(label: String, index: Int, selected: Boolean, locked: Bool
     val shape = RoundedCornerShape(10.dp)
     Surface(
         Modifier.fillMaxWidth().clip(shape).selectable(selected, enabled = !locked, role = Role.RadioButton, onClick = onClick),
-        color = if (selected) Color(0xFF34262E) else Panel,
-        shape = shape, border = BorderStroke(1.dp, if (selected || correct == index) color else Edge),
+        color = if (selected) Wine else Graphite,
+        shape = shape, border = if (selected || correct == index) BorderStroke(1.dp, color) else null,
     ) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.heightIn(min = 46.dp).padding(horizontal = 9.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(letter(index), color = color, fontWeight = FontWeight.Bold)
             Text(label, color = color, modifier = Modifier.weight(1f))
         }
+        if (!selected && correct != index) HorizontalDivider(color = Edge)
     }
 }
 
@@ -339,9 +345,16 @@ internal fun Exams(state: AccountProgress, onBack: () -> Unit, onOpen: (Question
         Caption("DADOS DE DEMONSTRAÇÃO")
         Text("Simulados inacabados expiram 24 horas após a última atividade.", color = Muted)
         ChoiceChips(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
-        PrimaryAction("Começar simulado", { onNew(bank) })
+        val resumable = visible.firstOrNull { !it.finished }
+        if (resumable != null) {
+            StudyHighlight("Continuar simulado", R.drawable.study_exam, detail = resumable.title,
+                action = "Continuar", onAction = { onOpen(resumable) })
+        }
+        PrimaryAction("Novo simulado", { onNew(bank) }, glyph = Glyph.Plus)
         visible.forEach { run ->
-            LinkCard(run.title, if (run.finished) "Concluído" else "Continuar simulado") { onOpen(run) }
+            if (run.id != resumable?.id) {
+                PanelActionRow(run.title, if (run.finished) "Concluído" else "Continuar simulado", Glyph.Bank) { onOpen(run) }
+            }
         }
     }
 }
