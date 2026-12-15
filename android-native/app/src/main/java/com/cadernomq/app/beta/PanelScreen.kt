@@ -77,7 +77,7 @@ internal fun Dashboard(
     }
     var tab by rememberSaveable { mutableStateOf(DashboardTab.Today) }
     var bank by rememberSaveable { mutableStateOf(QuestionBank.Mine) }
-    var period by rememberSaveable { mutableStateOf(PanelPeriod.Month) }
+    var period by rememberSaveable { mutableStateOf(PanelPeriod.Week) }
     val tabs = rememberSaveableStateHolder()
     val answers = remember(state.attempts, catalog) { panelAnswers(state, catalog) }
     val reviews = remember(state.pending, state.receipts) { state.reviewEvents }
@@ -89,8 +89,8 @@ internal fun Dashboard(
         tabs.SaveableStateProvider(tab.name) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (loadFailed) {
                     Title("Painel indisponível", 23)
@@ -99,9 +99,6 @@ internal fun Dashboard(
                 } else {
                     if (tab != DashboardTab.Today) Title(tab.label, 34, Modifier.semantics { heading() })
                     if (!connected) Caption("DADOS DE DEMONSTRAÇÃO")
-                    if (tab != DashboardTab.Planning) {
-                        PanelChoices(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
-                    }
                     when (tab) {
                         DashboardTab.Today -> {
                             val due = remember(reviews, now, decks, remoteDue) {
@@ -118,11 +115,13 @@ internal fun Dashboard(
                                 else -> null
                             }
                             if (lastBank == null || lastBank == bank) StudyResume(state, decks, go)
+                            Segments(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
                         }
                         DashboardTab.Performance -> {
                             val inPeriod = remember(answers, bank, period, now) { panelPeriod(answers, bank, period, now) }
                             PanelChoices(PanelPeriod.entries, period, PanelPeriod::label) { period = it }
-                            Performance(inPeriod, bank)
+                            Performance(inPeriod, bank, period, now)
+                            Segments(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
                             PanelDivider()
                             PanelHeading("Prioridades de estudo")
                             Priorities(bank, period, pending, inPeriod, go)
@@ -232,16 +231,16 @@ private fun TodayActions(
     bank: QuestionBank, ready: Int, pending: Int, due: Int, topic: TopicFilter?, go: (Destination) -> Unit,
     onChecklist: () -> Unit,
 ) {
-    val topicTitle = topic?.subject ?: "Estudar por assunto"
     val topicSubtitle = topic?.let { "${it.area} · Área de Estudo" } ?: "Escolha um tema na Área de Estudo."
     val topicLabel = if (topic == null) "Escolher assunto" else "Retomar assunto"
     val reviewTitle = quantity(ready, "questão pronta", "questões prontas")
     val openTopic = { go((topic ?: TopicFilter()).destination()) }
 
     StudyHighlight(
-        title = if (ready > 0) reviewTitle else if (topic != null) "Retome seu estudo" else topicTitle,
+        title = if (ready > 0) reviewTitle else "Retome seu estudo",
         eyebrow = "Próxima ação",
         illustration = R.drawable.study_book,
+        feature = true,
         detail = if (ready > 0) bank.label else topic?.subject,
         action = if (ready > 0) "Refazer agora" else "Continuar",
         onAction = if (ready > 0) ({ go(ErrorContext(bank, readyOnly = true).destination()) }) else openTopic,
@@ -251,7 +250,7 @@ private fun TodayActions(
             PanelActionRow(topicLabel, topic?.let { "${it.subject} · ${it.area}" } ?: topicSubtitle, onClick = openTopic)
         }
         PanelActionRow(
-            "Revisão de questões",
+            "Questões para revisar",
             if (pending > 0) "${quantity(pending, "questão na fila", "questões na fila")} · ${bank.label}"
             else "Nenhuma pendência · ${bank.label}",
             glyph = Glyph.Bank,
@@ -278,7 +277,7 @@ internal fun PanelActionRow(title: String, detail: String, glyph: Glyph? = null,
         glyph?.let { LineIcon(it, Ink, Modifier.size(20.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = Ink, style = MaterialTheme.typography.titleSmall)
-            Text(detail, color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (detail.isNotBlank()) Text(detail, color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         LineIcon(Glyph.Arrow, Accent, Modifier.size(17.dp))
     }
@@ -546,6 +545,7 @@ private fun PanelChecklists(
         Text("$done de ${selected.topics.size} concluídos", color = Accent)
         StudyMeter(done.toFloat() / selected.topics.size.coerceAtLeast(1), Modifier.fillMaxWidth().height(5.dp))
         selected.topics.forEach { topic ->
+            PanelDivider()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { CheckLine(topic.text, topic.id in state.checks) { onTask(topic.id) } }
                 ActionIcon(Glyph.Close, "Remover assunto ${topic.text}", onClick = {

@@ -1,5 +1,10 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -82,11 +87,13 @@ internal fun StudyTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun Title(text: String, size: Int, modifier: Modifier = Modifier, color: Color = Ink) {
+internal fun Title(text: String, size: Int, modifier: Modifier = Modifier, color: Color = Ink,
+    align: TextAlign = TextAlign.Start) {
     Text(
         text = text,
         modifier = modifier,
         color = color,
+        textAlign = align,
         style = TextStyle(
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.Bold,
@@ -169,6 +176,10 @@ internal enum class Glyph(val path: String) {
     Plus("M6,12 H18 M12,6 V18"),
     Minus("M6,12 H18"),
     Calendar("M4,6 H20 V21 H4 Z M8,3 V8 M16,3 V8 M4,11 H20"),
+    OpenBook("M12,19 Q8,16 3,18 V5 Q8,3 12,6 Q16,3 21,5 V18 Q16,16 12,19 Z M12,6 V19"),
+    Layers("M3,9 L12,4 L21,9 L12,14 Z M3,13 L12,18 L21,13 M6,17 L12,21 L18,17"),
+    Cards("M8,6 L19,4 L22,16 L18,17 M4,8 L16,10 L14,21 L2,19 Z"),
+    Filter("M3,5 H21 L15,12 V18 L10,21 V12 Z"),
     Folder("M3,6 H10 L12,8 H21 V20 H3 Z"),
     People("M9,11 a3,3 0,1 0,0,-6 a3,3 0,1 0,0,6 M2,20 V18 Q2,14 9,14 Q16,14 16,18 V20 M17,5 Q23,8 17,11 M19,14 Q22,15 22,19"),
     Target("M12,3 V6 M12,18 V21 M3,12 H6 M18,12 H21 M6,12 a6,6 0,1 0,12,0 a6,6 0,1 0,-12,0"),
@@ -200,11 +211,11 @@ internal fun StudyMeter(fraction: Float, modifier: Modifier = Modifier) {
     }
 }
 
-internal fun Modifier.editorialSurface() = clip(RoundedCornerShape(18.dp)).drawWithContent {
+internal fun Modifier.editorialSurface(radius: Int = 18) = clip(RoundedCornerShape(radius.dp)).drawWithContent {
     drawRect(Brush.linearGradient(listOf(Color(0xFF542333), Color(0xFF24171E))))
     val ribbon = Path().apply {
         moveTo(0f, size.height)
-        cubicTo(size.width * .32f, size.height * .65f, size.width * .64f, size.height * .94f, size.width, size.height * .46f)
+        cubicTo(size.width * .46f, size.height * .93f, size.width * .61f, size.height * .29f, size.width, size.height * .24f)
         lineTo(size.width, size.height)
         close()
     }
@@ -216,25 +227,50 @@ internal fun Modifier.editorialSurface() = clip(RoundedCornerShape(18.dp)).drawW
 internal fun StudyHighlight(
     title: String, illustration: Int, modifier: Modifier = Modifier, eyebrow: String? = null,
     detail: String? = null, action: String? = null, onAction: (() -> Unit)? = null,
+    feature: Boolean = false,
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 140.dp).editorialSurface().padding(14.dp),
+        modifier.fillMaxWidth().heightIn(min = if (feature) 196.dp else 122.dp)
+            .editorialSurface().padding(start = 13.dp, top = 10.dp, end = 6.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            eyebrow?.let { Caption(it, Ink) }
-            Title(title, 25)
+            eyebrow?.let { Text(it, color = Ink, style = MaterialTheme.typography.bodySmall) }
+            Title(title, if (feature) 34 else 26)
             detail?.let { Text(it, color = Ink, style = MaterialTheme.typography.bodySmall) }
             if (action != null && onAction != null) {
                 Button(onClick = onAction, shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color.White),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(action, style = MaterialTheme.typography.labelLarge)
+                    Text(action, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(5.dp))
+                    LineIcon(Glyph.Arrow, Color.White, Modifier.size(14.dp))
                 }
             }
         }
         Image(painterResource(illustration), null,
-            Modifier.weight(.68f).height(116.dp), contentScale = ContentScale.Fit)
+            Modifier.weight(if (feature) .98f else .74f).height(if (feature) 166.dp else 99.dp), contentScale = ContentScale.Fit)
+    }
+}
+
+@Composable
+internal fun <T> Segments(items: List<T>, current: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    val shell = RoundedCornerShape(20.dp)
+    Surface(shape = shell, color = Panel, border = BorderStroke(1.dp, Edge)) {
+        Row(Modifier.fillMaxWidth().selectableGroup().padding(2.dp)) {
+            items.forEach { item ->
+                val selected = current == item
+                Box(
+                    Modifier.weight(1f).heightIn(min = 40.dp).clip(shell)
+                        .background(if (selected) ActiveWine else Color.Transparent)
+                        .selectable(selected, role = Role.Tab, onClick = { onSelect(item) }).padding(3.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label(item), color = if (selected) Ink else Muted, textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
     }
 }

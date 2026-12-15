@@ -60,7 +60,7 @@ internal fun CoverArt(cover: Cover, modifier: Modifier = Modifier, saved: Boolea
     }
     Canvas(modifier.clip(RoundedCornerShape(12.dp))) {
         drawRect(Brush.linearGradient(listOf(Wine, Graphite)))
-        val unit = size.minDimension / 112f
+        val unit = size.minDimension / 103f
         val width = 68 * unit
         val height = 80 * unit
         val left = (size.width - width) * .5f
@@ -79,8 +79,9 @@ internal fun CoverArt(cover: Cover, modifier: Modifier = Modifier, saved: Boolea
                 close()
             }
             drawPath(ribbon, Red)
-            val front = if (saved) Wine else palette.background
-            drawRoundRect(Brush.linearGradient(listOf(front, Color(0xFF301923)),
+            val paper = !saved && cover in setOf(Cover.Neuron, Cover.Lungs)
+            val front = if (paper) Color(0xFFF0D5C1) else if (saved) Wine else palette.background
+            drawRoundRect(Brush.linearGradient(listOf(front, if (paper) Color(0xFFB98F80) else Color(0xFF301923)),
                 start = Offset(left, top), end = Offset(left + width, top + height)),
                 Offset(left, top), Size(width, height), corner)
             drawRoundRect(palette.line.copy(alpha = .55f), Offset(left + 3 * unit, top + 3 * unit),
@@ -89,7 +90,7 @@ internal fun CoverArt(cover: Cover, modifier: Modifier = Modifier, saved: Boolea
                 Offset(left + 7 * unit, top + height - 4 * unit), unit)
             translate(left + 13 * unit, top + 17 * unit) {
                 scale(unit * .43f, unit * .43f, Offset.Zero) {
-                    drawPath(drawing, if (saved) Ink else palette.mark,
+                    drawPath(drawing, if (paper) Wine else if (saved) Ink else palette.mark,
                         style = Stroke(2.0f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }

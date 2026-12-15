@@ -91,7 +91,7 @@ internal fun FlashcardCatalog(
 ) {
     val shown = if (online) decks else state.downloaded.values.toList()
     ScreenFrame("Flashcards") {
-        Caption(if (connected) "HOMOLOGAÇÃO" else "DADOS DE DEMONSTRAÇÃO")
+        if (!connected) Caption("DADOS DE DEMONSTRAÇÃO")
         if (!online) Text("Sem internet · apenas baralhos baixados", color = Accent)
         if (state.pending.isNotEmpty()) {
             PanelCard {
@@ -106,7 +106,7 @@ internal fun FlashcardCatalog(
         error?.let { Text(it, color = Accent) }
         if (shown.isEmpty()) PanelCard { Text("Você ainda não baixou um baralho. Conecte-se para baixar.", color = Muted) }
         if (online && onDue != null) {
-            StudyHighlight("Revisar vencidos", R.drawable.study_cards,
+            StudyHighlight("Revisar vencidos", R.drawable.study_cards, feature = true,
                 detail = if (dueCount > 0) "${dueCount} para revisar" else "Nenhum cartão vencido",
                 action = "Revisar".takeIf { dueCount > 0 }, onAction = onDue)
         }
@@ -136,8 +136,8 @@ internal fun ReviewScreen(
     val card = state.study.currentCard(deck)
     Column(Modifier.fillMaxSize()) {
         BrandBar()
-        ScreenTitle(deck.title, onBack)
         if (card == null) {
+            ScreenTitle(deck.title, onBack)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
                 PanelCard {
                     Title("Revisão concluída", 30)
@@ -147,7 +147,7 @@ internal fun ReviewScreen(
                 }
             }
         } else key(card.id) {
-            TextReview(card, deck.cards.size - state.study.remaining(deck) + 1, deck.cards.size, error) {
+            TextReview(deck.title, card, deck.cards.size - state.study.remaining(deck) + 1, deck.cards.size, error, onBack) {
                 onRate(card.id, it)
             }
         }
@@ -155,7 +155,9 @@ internal fun ReviewScreen(
 }
 
 @Composable
-private fun TextReview(card: StudyCard, position: Int, total: Int, error: String?, onRate: (Rating) -> Unit) {
+private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int, error: String?,
+    onBack: () -> Unit, onRate: (Rating) -> Unit,
+) {
     var revealed by rememberSaveable { mutableStateOf(false) }
     var openedPhoto by rememberSaveable { mutableStateOf(0) }
     var leaving by remember { mutableStateOf(false) }
@@ -221,10 +223,14 @@ private fun TextReview(card: StudyCard, position: Int, total: Int, error: String
     }
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Cartão $position de $total", color = Muted)
-            StudyMeter((position - 1f) / total, Modifier.fillMaxWidth().height(4.dp))
+        Row(Modifier.fillMaxWidth().padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            ActionIcon(Glyph.Back, "Voltar", onBack)
+            Text("$deck · $position de $total", Modifier.weight(1f).padding(end = 30.dp),
+                color = Ink, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 14.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StudyMeter((position - 1f) / total, Modifier.fillMaxWidth().height(6.dp))
             PanelCard(
                 Modifier.graphicsLayer {
                     rotationY = if (back) angle - 180f else angle
@@ -235,7 +241,9 @@ private fun TextReview(card: StudyCard, position: Int, total: Int, error: String
                 }.animateContentSize(if (motion) tween(220) else snap()).editorialSurface(),
                 color = Color.Transparent, border = border,
             ) {
-                Column(Modifier.fillMaxWidth().heightIn(min = if (back) 118.dp else 200.dp).reviewDrag(mayRate, threshold, {
+                val image = if (back) card.backImage else card.image
+                val minimum = if (back || image != null) 96.dp else 260.dp
+                Column(Modifier.fillMaxWidth().heightIn(min = minimum).reviewDrag(mayRate, threshold, {
                     dragged = true
                     drag = it
                 }, ::finishSwipe).clickable(
@@ -243,18 +251,16 @@ private fun TextReview(card: StudyCard, position: Int, total: Int, error: String
                     onClickLabel = if (revealed) "Mostrar frente" else "Mostrar resposta",
                     onClick = ::flip,
                 ), verticalArrangement = Arrangement.Center) {
-                    Caption(if (back) "RESPOSTA" else card.topic.uppercase(), if (back) Accent else Muted)
-                    Spacer(Modifier.height(7.dp))
-                    Title(if (back) card.answer else card.question, if (back) 24 else 28)
                     if (back) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("Deslize o cartão para avaliar.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Caption("RESPOSTA", Ink)
+                        Spacer(Modifier.height(5.dp))
                     }
+                    Title(if (back) card.answer else card.question, if (back) 27 else 31,
+                        Modifier.fillMaxWidth(), align = if (back) TextAlign.Start else TextAlign.Center)
                 }
-                val image = if (back) card.backImage else card.image
                 image?.let {
                     Spacer(Modifier.height(12.dp))
-                    ImagePreview(it) { if (atRest && !leaving) openedPhoto = if (back) 2 else 1 }
+                    ImagePreview(it, Modifier.heightIn(max = 185.dp)) { if (atRest && !leaving) openedPhoto = if (back) 2 else 1 }
                 }
             }
             AnimatedVisibility(back && card.complement != null,
@@ -275,7 +281,7 @@ private fun TextReview(card: StudyCard, position: Int, total: Int, error: String
                     Text("Mostrar frente", color = Accent)
                 }
                 Ratings(enabled = mayRate && !dragged, onRate = ::rate)
-            } else PrimaryAction("Mostrar resposta", ::flip, enabled = atRest, glyph = Glyph.Down)
+            } else PrimaryAction("Revelar resposta", ::flip, enabled = atRest, glyph = Glyph.Arrow)
         }
     }
     when (openedPhoto) {

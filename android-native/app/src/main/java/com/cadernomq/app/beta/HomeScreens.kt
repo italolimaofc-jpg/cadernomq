@@ -1,5 +1,7 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.layout.PaddingValues
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -57,11 +59,11 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun BrandBar() {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 7.dp),
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(painterResource(R.drawable.brand_wordmark), "Caderno",
-            Modifier.width(147.dp).height(32.dp))
+            Modifier.width(161.dp).height(34.dp))
     }
 }
 
@@ -80,16 +82,25 @@ internal fun ScreenTitle(title: String, onBack: () -> Unit, action: @Composable 
 
 @Composable
 internal fun ScreenFrame(
-    title: String, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    title: String, onBack: (() -> Unit)? = null, titleBackground: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        if (onBack == null) BrandBar() else ScreenTitle(title, onBack)
+        BrandBar()
+        if (onBack != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ActionIcon(Glyph.Back, "Voltar", onBack)
+                Title(title, 33, Modifier.weight(1f).semantics { heading() })
+            }
+        }
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (onBack == null) Title(title, 34, Modifier.semantics { heading() })
+            if (onBack == null && title.isNotBlank()) Title(title, 36, Modifier.fillMaxWidth().then(
+                if (titleBackground) Modifier.editorialSurface(14).padding(10.dp) else Modifier,
+            ).semantics { heading() })
             content()
         }
     }
@@ -131,8 +142,8 @@ internal fun StudyNavigation(page: Page, onSelect: (Page) -> Unit) {
 internal data class MainTab(val page: Page, val label: String, val icon: Glyph)
 
 internal val mainTabs = listOf(
-    MainTab(Page.Dashboard, "Painel", Glyph.Home), MainTab(Page.Questions, "Banco", Glyph.Bank),
-    MainTab(Page.Notebooks, "Cadernos", Glyph.Library), MainTab(Page.Flashcards, "Flashcards", Glyph.Stack),
+    MainTab(Page.Dashboard, "Painel", Glyph.Home), MainTab(Page.Questions, "Banco", Glyph.Layers),
+    MainTab(Page.Notebooks, "Cadernos", Glyph.OpenBook), MainTab(Page.Flashcards, "Flashcards", Glyph.Cards),
     MainTab(Page.Explore, "Mais", Glyph.More),
 )
 
@@ -176,25 +187,26 @@ internal fun Explore(accountId: String, online: Boolean, go: (Destination) -> Un
         if (!online) Text("Sem internet. A revisão está disponível para flashcards baixados.", color = Accent)
         moreLinks.forEach { (page, detail) -> LinkCard(page.title, detail) { go(Destination(page)) } }
         Title("Conta", 22)
-        MenuPicker("Conta da demonstração", demoAccountName(accountId), listOf(DEMO_A, DEMO_B), ::demoAccountName, onAccount)
+        MenuPicker("Conta da demonstração", demoAccountName(accountId), listOf(DEMO_A, DEMO_B), ::demoAccountName, onSelect = onAccount)
     }
 }
 
 @Composable
 internal fun TestExplore(email: String, online: Boolean, go: (Destination) -> Unit, onSignOut: () -> Unit) {
-    ScreenFrame("Mais") {
-        Caption("HOMOLOGAÇÃO")
+    ScreenFrame("Mais", titleBackground = true) {
         if (!online) Text("Sem internet. A revisão está disponível para flashcards baixados.", color = Accent)
-        moreLinks.forEach { (page, detail) ->
+        moreLinks.forEach { (page, _) ->
             val icon = when (page) {
                 Page.Area -> Glyph.Library
                 Page.Community -> Glyph.People
                 Page.Exams -> Glyph.Bank
                 else -> Glyph.Target
             }
-            PanelActionRow(page.title, detail, glyph = icon) { go(Destination(page)) }
+            PanelActionRow(page.title, if (page == Page.Community) "Demonstração" else "", glyph = icon) { go(Destination(page)) }
         }
-        Title("Conta de teste", 22)
+        PanelDivider()
+        Title("Minha conta", 22)
+        Caption("HOMOLOGAÇÃO", Muted)
         Text(email, color = Muted)
         TextButton(onClick = onSignOut) { Text("Sair da conta", color = Accent) }
     }
@@ -259,12 +271,18 @@ internal fun CheckLine(label: String, checked: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-internal fun <T> MenuPicker(label: String, value: String, choices: List<T>, name: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> MenuPicker(label: String, value: String, choices: List<T>, name: (T) -> String,
+    facetLayout: Boolean = false, onSelect: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(),
-            enabled = choices.isNotEmpty(), border = BorderStroke(1.dp, Edge)) {
-            Text("$label · $value", Modifier.weight(1f), color = Ink)
+            enabled = choices.isNotEmpty(), border = BorderStroke(1.dp, Edge),
+            shape = RoundedCornerShape(if (facetLayout) 8.dp else 14.dp),
+            contentPadding = PaddingValues(horizontal = if (facetLayout) 8.dp else 12.dp, vertical = 5.dp)) {
+            if (facetLayout) Column(Modifier.weight(1f)) {
+                Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
+                Text(value, color = Ink, style = MaterialTheme.typography.bodySmall)
+            } else Text("$label · $value", Modifier.weight(1f), color = Ink)
             Spacer(Modifier.width(7.dp))
             LineIcon(Glyph.Down, Accent, Modifier.size(15.dp))
         }

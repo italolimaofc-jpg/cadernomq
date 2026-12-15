@@ -1,5 +1,8 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.size
+
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 
@@ -91,15 +94,15 @@ internal fun QuestionScreen(
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 leading?.invoke()
-                Column(Modifier.fillMaxWidth().studySwipe { move(run.index - it) }) {
-                    if (group.isNotBlank()) Caption(group)
-                    Text("Questão ${run.index + 1} de ${run.questions.size}", color = Ink, fontWeight = FontWeight.Bold)
-                }
-                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                    HorizontalDivider(color = Edge, modifier = Modifier.padding(bottom = 9.dp))
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    HorizontalDivider(color = Edge, modifier = Modifier.padding(bottom = 6.dp))
                     Column(Modifier.fillMaxWidth().studySwipe { move(run.index - it) }) {
-                        Caption(question.subject.uppercase())
-                        Spacer(Modifier.height(9.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Questão", color = Muted, style = MaterialTheme.typography.labelMedium)
+                            Text(if (group.isNotBlank()) group else question.subject,
+                                color = Muted, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Spacer(Modifier.height(5.dp))
                         SelectionContainer {
                             Text(question.prompt, color = Ink, style = MaterialTheme.typography.bodyLarge)
                         }
@@ -156,9 +159,6 @@ internal fun QuestionScreen(
                         }
                     }
                 }
-                if (leading != null && !open && work.submitted == null && !run.finished) {
-                    PrimaryAction(submitLabel, { onSubmit(question, null) }, enabled = canSubmit)
-                }
                 if (attempt != null) {
                     PanelCard {
                         Caption(if (attempt.correct) "ACERTOU" else if (open && attempt.choice == 1) "PARCIAL" else "RESPOSTA INCORRETA",
@@ -205,16 +205,15 @@ internal fun QuestionScreen(
             HorizontalDivider(color = Edge)
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (leading == null && !open && work.submitted == null && !run.finished) {
+                if (!open && work.submitted == null && !run.finished) {
                     PrimaryAction(submitLabel, { onSubmit(question, null) }, enabled = canSubmit)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ move(run.index - 1) }, Modifier.weight(1f), enabled = run.index > 0) {
-                        Text("Anterior")
-                    }
-                    OutlinedButton({ move(run.index + 1) }, Modifier.weight(1f), enabled = run.index < run.questions.lastIndex) {
-                        Text("Próxima")
-                    }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    ActionIcon(Glyph.Back, "Anterior", { move(run.index - 1) }, enabled = run.index > 0)
+                    Text("Questão ${run.index + 1} de ${run.questions.size}", Modifier.weight(1f),
+                        color = Ink, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+                    ActionIcon(Glyph.Arrow, "Próxima", { move(run.index + 1) }, enabled = run.index < run.questions.lastIndex)
                 }
                 if (run.timedAt != null && !run.finished && run.questions.all { run.work[it]?.submitted != null }) {
                     TextButton(onClick = { onChange { it.copy(finished = true) } }) { Text("Concluir simulado") }
@@ -302,6 +301,7 @@ internal fun Errors(
     var ready by rememberSaveable { mutableStateOf(initial.readyOnly) }
     val filter = TopicFilter(area, subject)
     val now = System.currentTimeMillis()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val wrong = catalog.filter { question ->
         val last = state.attempts[question.id]?.lastOrNull()
         last != null && question.bank == bank && last.needsReview(state.goal) &&
@@ -309,8 +309,8 @@ internal fun Errors(
             filter.includes(question.area, question.subject)
     }
     ScreenFrame("Revisão de erros", onBack) {
-        Caption(if (connected) "HOMOLOGAÇÃO" else "DADOS DE DEMONSTRAÇÃO")
-        ChoiceChips(QuestionBank.entries, bank, QuestionBank::label) {
+        if (!connected) Caption("DADOS DE DEMONSTRAÇÃO")
+        Segments(QuestionBank.entries, bank, QuestionBank::label) {
             bank = it
             area = ""
             subject = ""
@@ -319,9 +319,8 @@ internal fun Errors(
             area = it.area
             subject = it.subject
         }
-        MenuPicker("Acertos para sair", "${state.goal}", (1..5).toList(), Int::toString) { onSettings(it, state.gap) }
-        MenuPicker("Intervalo mínimo", "${state.gap} h", listOf(0, 4, 12, 24, 48, 72), { "$it h" }) { onSettings(state.goal, it) }
         CheckLine("Somente questões prontas", ready) { ready = !ready }
+        Title("Prontas para revisar", 23)
         if (wrong.isEmpty()) {
             Text("Nenhuma questão neste recorte. As questões erradas aparecem aqui após o envio.", color = Muted)
         } else {
@@ -329,9 +328,18 @@ internal fun Errors(
             PrimaryAction("Refazer questões filtradas", { onPractice(wrong.map(DemoQuestion::id)) })
             wrong.forEach { question ->
                 val count = state.attempts[question.id].orEmpty().size
-                LinkCard(question.subject, "$count tentativas · ${question.prompt.take(94)}") {
+                PanelActionRow(question.subject, "$count tentativas · ${question.prompt.take(94)}", Glyph.Target) {
                     onPractice(listOf(question.id))
                 }
+            }
+        }
+        TextButton(onClick = { showSettings = !showSettings }) {
+            Text(if (showSettings) "Ocultar critérios de revisão" else "Critérios de revisão", color = Accent)
+        }
+        if (showSettings) {
+            MenuPicker("Acertos para sair", "${state.goal}", (1..5).toList(), Int::toString) { onSettings(it, state.gap) }
+            MenuPicker("Intervalo mínimo", "${state.gap} h", listOf(0, 4, 12, 24, 48, 72), { "$it h" }) {
+                onSettings(state.goal, it)
             }
         }
     }
@@ -343,14 +351,17 @@ internal fun Exams(state: AccountProgress, onBack: () -> Unit, onOpen: (Question
     val visible = state.runs.values.filter { it.timedAt != null && !it.expired(System.currentTimeMillis()) }
     ScreenFrame("Simulados", onBack) {
         Caption("DADOS DE DEMONSTRAÇÃO")
-        Text("Simulados inacabados expiram 24 horas após a última atividade.", color = Muted)
-        ChoiceChips(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
         val resumable = visible.firstOrNull { !it.finished }
         if (resumable != null) {
             StudyHighlight("Continuar simulado", R.drawable.study_exam, detail = resumable.title,
                 action = "Continuar", onAction = { onOpen(resumable) })
+        } else {
+            StudyHighlight("Pratique com um simulado", R.drawable.study_exam)
         }
+        Segments(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
         PrimaryAction("Novo simulado", { onNew(bank) }, glyph = Glyph.Plus)
+        Text("Simulados inacabados expiram 24 horas após a última atividade.", color = Muted,
+            style = MaterialTheme.typography.bodySmall)
         visible.forEach { run ->
             if (run.id != resumable?.id) {
                 PanelActionRow(run.title, if (run.finished) "Concluído" else "Continuar simulado", Glyph.Bank) { onOpen(run) }

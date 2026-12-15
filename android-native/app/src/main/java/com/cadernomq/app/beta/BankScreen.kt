@@ -1,5 +1,10 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,11 +71,14 @@ internal fun BankScreen(
             if (onRefresh != null) TextButton(onClick = onRefresh) { Text("Atualizar") }
         }
         if (onRefresh == null) Caption("DADOS DE DEMONSTRAÇÃO")
-        PanelChoices(QuestionBank.entries, bank, QuestionBank::label, onBank)
+        Segments(QuestionBank.entries, bank, QuestionBank::label, onBank)
         TopicFacets(bank, bankRows, filters, edit)
-        TextButton(onClick = { sheet = true }) {
-            Text(if (active.isEmpty()) "Mais filtros" else "Mais filtros (${active.size})", color = Accent)
-            LineIcon(Glyph.Down, Accent, Modifier.padding(start = 8.dp).size(14.dp))
+        TextButton(onClick = { sheet = true }, modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 4.dp)) {
+            LineIcon(Glyph.Filter, Ink, Modifier.size(15.dp))
+            Text(if (active.isEmpty()) "Mais filtros" else "Mais filtros (${active.size})",
+                color = Ink, modifier = Modifier.weight(1f).padding(start = 7.dp))
+            LineIcon(Glyph.Down, Muted, Modifier.size(14.dp))
         }
         if (active.isNotEmpty()) ActiveBankFilters(active, edit)
     }
@@ -113,17 +121,17 @@ private fun TopicFacets(
         if (bank == QuestionBank.Mine) {
             Column(Modifier.weight(1f)) {
                 MenuPicker("Área", filters.areas.firstOrNull() ?: "Todas", listOf("") + areas.keys,
-                    { it.ifBlank { "Todas as áreas" } }) {
+                    { it.ifBlank { "Todas as áreas" } }, facetLayout = true) {
                     val selected = if (it.isBlank()) emptySet() else setOf(it)
                     if (selected != filters.areas) edit(filters.changeAreas(selected))
                 }
             }
         } else {
             MultiFacet("Área", areas, filters.areas,
-                { if (it != filters.areas) edit(filters.changeAreas(it)) }, Modifier.weight(1f))
+                { if (it != filters.areas) edit(filters.changeAreas(it)) }, Modifier.weight(1f), stacked = true)
         }
         MultiFacet("Assunto", subjects.facet(DemoQuestion::subject), filters.subjects,
-            { edit(filters.copy(subjects = it)) }, Modifier.weight(1f))
+            { edit(filters.copy(subjects = it)) }, Modifier.weight(1f), stacked = true)
     }
 }
 
@@ -211,7 +219,7 @@ private fun ActiveBankFilters(active: List<ActiveBankFilter>, onRemove: (BankFil
 @Composable
 private fun MultiFacet(
     title: String, options: Map<String, Int?>, selected: Set<String>, onChange: (Set<String>) -> Unit,
-    modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE, label: (String) -> String = { it },
+    modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE, stacked: Boolean = false, label: (String) -> String = { it },
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -224,9 +232,14 @@ private fun MultiFacet(
         onClick = { open = true },
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         border = BorderStroke(1.dp, Edge),
-        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Ink),
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = Panel, contentColor = Ink),
     ) {
-        Text(current, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        if (stacked) Column(Modifier.weight(1f)) {
+            Text(title, color = Muted, style = MaterialTheme.typography.labelSmall)
+            Text(current.substringAfter(" · ", "Todas"), style = MaterialTheme.typography.bodySmall)
+        } else Text(current, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
         LineIcon(Glyph.Down, Accent, Modifier.size(15.dp))
     }
     if (open) {

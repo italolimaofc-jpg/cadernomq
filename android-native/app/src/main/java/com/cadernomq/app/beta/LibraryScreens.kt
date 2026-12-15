@@ -1,5 +1,12 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.Color
+
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
@@ -41,13 +48,16 @@ internal fun StudyArea(
     val filter = state.filters
     val tab = state.studyTab
     ScreenFrame("Área de Estudo", onBack) {
-        Caption(if (connected) "HOMOLOGAÇÃO" else "DADOS DE DEMONSTRAÇÃO")
-        state.lastTopic?.let { last ->
-            StudyHighlight("Retomar assunto", R.drawable.study_book, detail = last.subject, action = "Continuar",
-                onAction = { onFilter(last) })
-        }
+        if (!connected) Caption("DADOS DE DEMONSTRAÇÃO")
+        val last = state.lastTopic
+        StudyHighlight(
+            if (last != null) "Retomar assunto" else "Estude por assunto",
+            R.drawable.study_book, detail = last?.subject,
+            action = "Continuar".takeIf { last != null },
+            onAction = { last?.let(onFilter) },
+        )
         TopicPickers(filter, catalog.map { TopicFilter(it.area, it.subject) }.distinct(), onChange = onFilter)
-        ChoiceChips(StudyTab.entries, tab, StudyTab::label, onTab)
+        Segments(StudyTab.entries, tab, StudyTab::label, onTab)
         when (tab) {
             StudyTab.Summaries -> {
                 val items = reading.filter { filter.includes(it.area, it.subject) }
@@ -99,9 +109,16 @@ internal fun Notebooks(
     var name by rememberSaveable { mutableStateOf("") }
     val alreadyUsed = state.notebooks.any { normalized(it.title) == normalized(name) }
     ScreenFrame("Cadernos") {
-        OutlinedTextField(search, { search = it }, label = { Text("Buscar cadernos") },
-            modifier = Modifier.fillMaxWidth(), singleLine = true)
-        PrimaryAction("Criar caderno", { opening = true })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(search, { search = it }, label = { Text("Buscar por título") },
+                modifier = Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(24.dp))
+            Button(onClick = { opening = true }, shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color.White),
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp)) {
+                Text("Novo caderno")
+            }
+        }
         val shown = state.notebooks.filter { normalized(search) in normalized(it.title) }
         if (shown.isEmpty()) Text("Nenhum caderno encontrado.", color = Muted)
         shown.chunked(2).forEach { pair ->
@@ -205,11 +222,10 @@ internal fun Community(
         workspace.publications.none { it.owner == owner && it.sourceId == item.sourceId && it.kind == item.kind }
     }
     ScreenFrame("Comunidade", onBack) {
-        Caption("DEMONSTRAÇÃO · ${demoAccountName(owner).uppercase()}")
-        ChoiceChips(PublicationKind.entries, kind, PublicationKind::label) { kind = it }
         OutlinedTextField(search, { search = it }, label = { Text("Buscar na Comunidade") },
-            modifier = Modifier.fillMaxWidth(), singleLine = true)
-        TextButton(onClick = { publishing = true }) { Text("Publicar material de demonstração") }
+            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(24.dp))
+        Segments(PublicationKind.entries, kind, PublicationKind::label) { kind = it }
+        Caption("DEMONSTRAÇÃO")
         val items = workspace.publications.filter { it.kind == kind && normalized(search) in normalized(it.title) }
         if (items.isEmpty()) Text("Nenhuma publicação encontrada.", color = Muted)
         items.forEach { item ->
@@ -223,11 +239,13 @@ internal fun Community(
                         Title(item.title, 21)
                         Text(author, color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
-                    LineIcon(Glyph.Arrow, Accent, Modifier.size(18.dp))
+                    Text("Ver", color = Ink, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 6.dp))
                 }
             }
             PanelDivider()
         }
+        TextButton(onClick = { publishing = true }) { Text("Publicar material de demonstração") }
     }
 
     if (publishing) AlertDialog(
@@ -306,12 +324,17 @@ private fun ReadOnlyPhoto(image: CardImage) {
 private fun GalleryTile(
     title: String, detail: String, cover: Cover, modifier: Modifier, saved: Boolean, onClick: () -> Unit,
 ) {
-    Surface(onClick = onClick, modifier = modifier, color = Panel, shape = RoundedCornerShape(13.dp)) {
+    Surface(onClick = onClick, modifier = modifier, color = Wine, shape = RoundedCornerShape(13.dp)) {
         Column {
-            CoverArt(cover, Modifier.fillMaxWidth().aspectRatio(1.32f), saved = saved)
+            CoverArt(cover, Modifier.fillMaxWidth().aspectRatio(1.24f), saved = saved)
             Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                Title(title, 19)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = Muted)
+                Title(title, 21)
+                Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    LineIcon(Glyph.Bank, Muted, Modifier.size(12.dp))
+                    Text(detail, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Ink)
+                    LineIcon(Glyph.Arrow, Muted, Modifier.size(12.dp))
+                }
             }
         }
     }

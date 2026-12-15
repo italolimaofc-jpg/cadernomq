@@ -155,10 +155,10 @@ internal fun CardImage.painter(): Painter {
 internal fun Painter.aspect(): Float = intrinsicSize.width / intrinsicSize.height
 
 @Composable
-internal fun ImagePreview(image: CardImage, onOpen: () -> Unit) {
+internal fun ImagePreview(image: CardImage, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     val painter = image.painter()
     Box(
-        Modifier.fillMaxWidth().aspectRatio(painter.aspect()).clip(RoundedCornerShape(10.dp))
+        modifier.fillMaxWidth().aspectRatio(painter.aspect()).clip(RoundedCornerShape(10.dp))
             .clickable(role = Role.Button, onClickLabel = "Ampliar imagem", onClick = onOpen),
     ) {
         Image(painter, image.description, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)

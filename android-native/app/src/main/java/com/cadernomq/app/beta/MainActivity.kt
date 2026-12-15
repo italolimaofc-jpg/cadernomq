@@ -210,13 +210,15 @@ private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSess
     }
 
     val top = mainTabs.any { it.page == current.page }
+    val moreDestination = current.page in setOf(Page.Area, Page.Community, Page.Exams, Page.Errors)
+    val navigationPage = if (moreDestination) Page.Explore else current.page
     val blocked = !online && current.page !in setOf(Page.Explore, Page.Flashcards, Page.Review)
     BackHandler(stack.size > 1 || current.page != Page.Dashboard, onBack = ::back)
     Scaffold(
         containerColor = Graphite,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if (top) StudyNavigation(current.page) {
+            if (top || moreDestination) StudyNavigation(navigationPage) {
                 path = betaJson.encodeToString(listOf(Destination(it)))
             }
         },
