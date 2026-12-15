@@ -33,8 +33,8 @@ function hashTone(seed: string | undefined): "wine" | "cream" {
 export function NotebookCover({ src, isDefault = false, variant = "default", title }: {
   src: string | null | undefined;
   isDefault?: boolean;
-  variant?: NotebookCoverVariant;
-  title?: string;
+  variant?: NotebookCoverVariant | undefined;
+  title?: string | undefined;
 }) {
   const [failed, setFailed] = useState<string>();
   const showImage = !!src && src !== failed;

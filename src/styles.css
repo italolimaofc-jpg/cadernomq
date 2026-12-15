@@ -432,3 +432,52 @@ html:not(.native-app) {
     }
   }
 }
+
+html:not(.native-app) {
+  .notebook-shelf > ul {
+    background: radial-gradient(ellipse at 45% 40%, var(--brand-wine), transparent 68%);
+  }
+  .notebook-shelf > label input, .auth-input { border-radius: .875rem; min-height: 44px; }
+  .notebook-shelf > header button { border-radius: 999px; }
+  .auth-page .paper-card { box-shadow: 0 18px 50px #0003; border-radius: 1.5rem; }
+  .auth-page button, .study-toggle, [role="tab"], .topbar button { min-height: 44px; }
+  .app-container .page-title { font: 600 clamp(1.85rem, 4vw, 2.5rem)/1.12 var(--font-display); }
+  .app-container :is(.study-form, [data-study-form], .review-metrics, [aria-label="Filtrar materiais"]) {
+    padding: clamp(.875rem, 2vw, 1.5rem);
+    border-radius: 1rem;
+    border: 1px solid var(--border);
+    background: var(--card);
+  }
+  .review-metrics > div { min-width: 0; }
+  .app-container :is([aria-label="Banco de revisão"], [aria-label="Banco de questões"]) {
+    gap: .25rem;
+    border: 0;
+  }
+  .app-container :is(.paper-card, .status-panel) { min-width: 0; border-radius: 1rem; }
+  .app-container .field { min-height: 44px; }
+  .app-container :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  @media (min-width: 768px) {
+    .notebook-shelf {
+      display: grid;
+      grid-template-columns: 1fr minmax(12rem, 20rem) auto;
+      align-items: center;
+      gap: 1.5rem;
+      & > * { grid-column: 1 / -1; margin: 0; }
+      & > header { display: contents; }
+      & > header button { grid-area: 1 / 3; }
+      & > label { grid-area: 1 / 2; }
+      & > label span { position: absolute; clip-path: inset(50%); }
+    }
+  }
+  @media (max-width: 767px) {
+    .notebook-shelf > header button { width: 100%; }
+    .app-container [role="tab"] { font-size: .8125rem; padding-inline: .375rem; white-space: normal; }
+    .app-container .study-toggle { font-size: .8125rem; padding-inline: .65rem; }
+    .bottom-nav .bn-item { font-size: clamp(.625rem, 2.85vw, .7rem); }
+  }
+  @media (min-width: 768px) and (max-width: 900px) {
+    .topbar, .topbar-tabs .nav-link { gap: .25rem; }
+    .topbar-tabs .nav-link { padding-inline: .4rem; }
+    .topbar button { padding-inline: .5rem; }
+  }
+}

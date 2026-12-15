@@ -148,7 +148,7 @@ function FlashcardsHome() {
         </section>
       )}
 
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-3 border-y border-border py-3 tabular-nums md:grid-cols-5">
+      <dl className="review-metrics grid grid-cols-3 gap-x-3 gap-y-3 border-y border-border py-3 tabular-nums md:grid-cols-5">
         {[
           { n: cards.length, l: "Cartões" },
           { n: decks.length, l: "Baralhos" },

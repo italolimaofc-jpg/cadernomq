@@ -80,7 +80,7 @@ export function AuthForm() {
   }
 
   return (
-    <div className="mx-auto max-w-sm space-y-6 py-10">
+    <div className="mx-auto auth-page max-w-sm space-y-6 py-10">
       <div>
         <h1 className="page-title">{mode === "entrar" ? "Entrar" : "Criar conta"}</h1>
         <p className="mt-2 text-sm text-muted-foreground">Suas questões, erros e comentários ficam salvos na sua conta.</p>
@@ -101,10 +101,10 @@ export function AuthForm() {
         <p className="text-center text-xs text-muted-foreground">ou</p>
         <form onSubmit={submit} className="space-y-3">
           {mode === "criar" && (
-            <input className="auth-input" placeholder="Seu nome" value={name} onChange={(e) => setName(e.target.value)} required />
+            <input className="auth-input" autoComplete="name" aria-label="Seu nome" placeholder="Seu nome" value={name} onChange={(e) => setName(e.target.value)} required />
           )}
-          <input className="auth-input" type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <input className="auth-input" type="password" placeholder="Senha (mín. 6 caracteres)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <input className="auth-input" type="email" autoComplete="email" aria-label="E-mail" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input className="auth-input" type="password" aria-label="Senha (mín. 6 caracteres)" autoComplete={mode === "entrar" ? "current-password" : "new-password"} placeholder="Senha (mín. 6 caracteres)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
           <button className="btn-primary w-full" disabled={busy}>{busy ? "Aguarde…" : mode === "entrar" ? "Entrar" : "Criar conta"}</button>
         </form>
         <button type="button" className="text-xs text-muted-foreground underline" onClick={() => setMode(mode === "entrar" ? "criar" : "entrar")}>

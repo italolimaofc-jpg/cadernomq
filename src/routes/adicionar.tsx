@@ -117,7 +117,7 @@ function Adicionar() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="manual" className="min-w-0">
-          <form onSubmit={save} className="space-y-4">
+          <form onSubmit={save} className="study-form space-y-4">
             <div className="grid min-w-0 grid-cols-2 gap-2">
               <label className="block">
                 <span className="mb-1 block text-sm text-muted-foreground">Área</span>

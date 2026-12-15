@@ -1,4 +1,5 @@
-import { saveLastStudyTopic } from "@/lib/dashboard-today";
+import { StackedNotebooksHeroIllustration } from "@/components/EditorialIllustrations";
+import { readLastStudyTopic, saveLastStudyTopic } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
@@ -105,6 +106,7 @@ function AreaEstudo() {
 function StudyCatalog({ userId }: { userId: string | null }) {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const [lastTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
   const tab: Tab = search.tab ?? "resumo";
 
   const catalog = useSummaryCatalog(userId);
@@ -386,7 +388,20 @@ function StudyCatalog({ userId }: { userId: string | null }) {
             </label>
           </div>
 
-            <TabsList aria-label="Conteúdos de estudo" className="grid w-full grid-cols-3 overflow-visible sm:flex">
+          <section className="web-only hero-wine-surface flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
+            <StackedNotebooksHeroIllustration className="order-last w-1/3 max-w-56 sm:order-first" />
+            <div className="min-w-0">
+              <h2 className="study-section-title">{lastTopic ? "Retomar assunto" : "Estudar por assunto"}</h2>
+              <p className="my-2 text-sm">{lastTopic ? [lastTopic.area, lastTopic.subject].join(" · ") : "Escolha uma área e um assunto para reunir seus materiais."}</p>
+              <button type="button" className="btn-primary min-h-11 text-sm" onClick={() => {
+                if (lastTopic) setSearch(lastTopic);
+                const list = document.getElementById("study-tabs");
+                list?.scrollIntoView({ block: "center" });
+                requestAnimationFrame(() => list?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
+              }}>{lastTopic ? "Continuar" : "Ver conteúdos"}</button>
+            </div>
+          </section>
+            <TabsList id="study-tabs" aria-label="Conteúdos de estudo" className="grid w-full grid-cols-3 overflow-visible sm:flex">
               {tabs.map((item) => (
                 <TabsTrigger key={item.key} value={item.key} className="min-w-0 px-2 sm:px-4">
                   {item.label}

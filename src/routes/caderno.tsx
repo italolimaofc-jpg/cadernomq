@@ -35,7 +35,7 @@ function NotebookGallery({ uid }: { uid: string }) {
   const notebooks = query.data?.filter(notebook => notebookSearch(notebook.name).includes(term));
 
   return (
-    <div className="mx-auto min-w-0 max-w-6xl space-y-5">
+    <div className="mx-auto min-w-0 max-w-6xl space-y-5 notebook-shelf">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <h1 className="study-title">Caderno</h1>
         <Button type="button" className="min-h-11" onClick={() => setCreating(true)}>
@@ -55,6 +55,10 @@ function NotebookGallery({ uid }: { uid: string }) {
           <p role="alert">Não foi possível carregar os cadernos da sua conta.</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={() => void query.refetch()}>Tentar novamente</Button>
         </div> : <p role="status" className="status-panel">Carregando seus cadernos…</p>}
+      <Link to="/comunidade" className="web-only flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-5 hover:border-ring">
+        <span className="study-section-title">Explorar na Comunidade</span>
+        <span className="inline-flex items-center gap-2 text-sm text-primary-text">Ver materiais compartilhados <ArrowUpRight aria-hidden="true" /></span>
+      </Link>
       {creating && <NotebookDialog userId={uid} mode="create" onClose={() => setCreating(false)} />}
     </div>
   );
@@ -76,7 +80,7 @@ function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSum
         <Link to="/caderno/$id" params={{ id: notebook.id }} state={{ fromNotebookGallery: true }}
           className={cn(notebookGalleryCardClass, "group flex h-full min-w-0 flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:active:translate-y-px")}>
           <SavedNotebookCover userId={uid} id={notebook.id} revision={notebook.coverRevision}
-            isDefault={notebook.isDefault} variant="gallery" />
+            isDefault={notebook.isDefault} title={notebook.name} variant="gallery" />
           <div className="flex flex-1 flex-col gap-2.5 p-3 sm:p-4">
             <h2 className={notebookGalleryTitleClass}>{notebook.name}</h2>
             <div className="mt-auto flex items-end justify-between gap-1.5">

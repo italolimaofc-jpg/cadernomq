@@ -343,7 +343,7 @@ function Painel() {
               </p>
             </div>
             {priv.bankStatus === "ready" ? (
-              <PainelHome questions={priv.questions} attempts={priv.attempts} owner={uid} />
+              <PainelHome questions={priv.questions} attempts={priv.attempts} {...(uid ? { owner: uid } : {})} />
             ) : (
               <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
             )}

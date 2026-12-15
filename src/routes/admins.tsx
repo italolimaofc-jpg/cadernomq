@@ -35,7 +35,7 @@ function Admins() {
   return (
     <div className="space-y-6">
       <h1 className="page-title">Administradores</h1>
-      <form className="paper-card flex flex-wrap gap-2 p-4" onSubmit={async (e) => {
+      <form data-study-form="" className="paper-card flex flex-wrap gap-2 p-4" onSubmit={async (e) => {
         e.preventDefault(); setBusy(true);
         try { await add({ data: { email } }); toast.success("Administrador adicionado"); setEmail(""); await load(); }
         catch (err) { toast.error(err instanceof Error ? err.message : "Erro"); }
