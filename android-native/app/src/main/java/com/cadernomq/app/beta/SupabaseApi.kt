@@ -44,7 +44,7 @@ internal data class NotebookCatalog(
     val coverRevisions: Map<String, String>,
 )
 
-internal class SupabaseHttpError(val status: Int) : Exception("Supabase HTTP $status")
+internal class SupabaseHttpError(val status: Int, val code: String?) : Exception("Supabase HTTP $status")
 
 private const val questionFields = "id,area,subject,statement,options,answer,explanation,banca,ano,tags"
 private const val deckFields = "id,name,description,area,subject"
@@ -53,6 +53,7 @@ private const val cardFields = "id,deck_id,front,back,image,image_side,image_ann
 internal class SupabaseApi(
     private val origin: String = BuildConfig.SUPABASE_URL,
     private val publicKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+    private val emailLinkOrigins: Set<String> = setOf(origin, BuildConfig.SUPABASE_CANONICAL_URL),
 ) {
     suspend fun signIn(email: String, password: String): SupabaseSession =
         token("password", buildJsonObject { put("email", email); put("password", password) })
@@ -63,6 +64,52 @@ internal class SupabaseApi(
             put("id_token", proof.idToken)
             put("nonce", proof.rawNonce)
         })
+
+    suspend fun signUp(email: String, password: String) {
+        val response = request("/auth/v1/signup", body = buildJsonObject {
+            put("email", email)
+            put("password", password)
+        }) as? JsonObject
+        if (!response?.text("access_token").isNullOrBlank()) {
+            val session = betaJson.decodeFromString<SupabaseSession>(response.toString())
+            readOptional { logout(session) }
+        }
+    }
+
+    suspend fun resendConfirmation(email: String) {
+        request("/auth/v1/resend", body = buildJsonObject {
+            put("email", email)
+            put("type", "signup")
+        })
+    }
+
+    suspend fun requestPasswordRecovery(email: String) {
+        request("/auth/v1/recover", body = buildJsonObject { put("email", email) })
+    }
+
+    suspend fun verifyEmail(email: String, value: String, kind: EmailProofKind): SupabaseSession {
+        val proof = parseEmailProof(value, kind, emailLinkOrigins)
+        val result = request("/auth/v1/verify", body = buildJsonObject {
+            put("type", kind.wire)
+            when (proof) {
+                is EmailProof.Code -> {
+                    put("email", email)
+                    put("token", proof.value)
+                }
+                is EmailProof.Link -> put("token_hash", proof.hash)
+            }
+        })
+        val session = betaJson.decodeFromString<SupabaseSession>(result.toString())
+        if (!session.user.email.equals(email, ignoreCase = true)) {
+            readOptional { logout(session) }
+            throw EmailProofException("Use um código ou link enviado para este e-mail.")
+        }
+        return session
+    }
+
+    suspend fun updatePassword(recovery: SupabaseSession, password: String) {
+        request("/auth/v1/user", recovery, buildJsonObject { put("password", password) }, method = "PUT")
+    }
 
     suspend fun refresh(session: SupabaseSession): SupabaseSession =
         token("refresh_token", buildJsonObject { put("refresh_token", session.refresh) })
@@ -191,24 +238,34 @@ internal class SupabaseApi(
         }
     }
 
-    private suspend fun request(path: String, session: SupabaseSession? = null, body: JsonObject? = null): JsonElement =
+    private suspend fun request(
+        path: String, session: SupabaseSession? = null, body: JsonObject? = null,
+        method: String = if (body == null) "GET" else "POST",
+    ): JsonElement =
         withContext(Dispatchers.IO) {
             val connection = URL(origin + path).openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
+                connection.requestMethod = method
                 connection.connectTimeout = 6000
                 connection.readTimeout = 12000
                 connection.setRequestProperty("apikey", publicKey)
                 connection.setRequestProperty("Accept", "application/json")
                 session?.let { connection.setRequestProperty("Authorization", "Bearer ${it.access}") }
                 if (body != null) {
-                    connection.requestMethod = "POST"
                     connection.doOutput = true
                     connection.setRequestProperty("Content-Type", "application/json")
                     connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(body.toString()) }
                 }
                 val status = connection.responseCode
-                if (status !in 200..299) throw SupabaseHttpError(status)
+                if (status !in 200..299) {
+                    val code = runCatching {
+                        connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                            (betaJson.parseToJsonElement(reader.readText()) as? JsonObject)?.text("error_code")
+                        }
+                    }.getOrNull()
+                    throw SupabaseHttpError(status, code)
+                }
                 val result = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 betaJson.parseToJsonElement(result.ifBlank { "null" })
             } finally {

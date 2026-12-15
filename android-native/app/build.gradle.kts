@@ -16,11 +16,15 @@ val websiteEnv = providers.fileContents(layout.projectDirectory.file("../../.env
     }.toMap()
 val supabaseUrl = websiteEnv.getValue("VITE_SUPABASE_URL").trimEnd('/')
 val supabaseKey = websiteEnv.getValue("VITE_SUPABASE_PUBLISHABLE_KEY")
+val supabaseProjectId = websiteEnv.getValue("VITE_SUPABASE_PROJECT_ID")
+val cadernoApplicationId = providers.gradleProperty("cadernoApplicationId").orElse("com.cadernomq.app.beta").get()
 val googleWebClientId = providers.gradleProperty("cadernoGoogleWebClientId")
     .orElse(providers.environmentVariable("CADERNO_GOOGLE_WEB_CLIENT_ID"))
     .orElse("").get().trim()
 require(supabaseUrl.matches(Regex("https://[a-zA-Z0-9.-]+")))
 require(supabaseKey.matches(Regex("sb_publishable_[a-zA-Z0-9_-]+")))
+require(supabaseProjectId.matches(Regex("[a-z0-9]{20}")))
+require(cadernoApplicationId in setOf("com.cadernomq.app.beta", "com.cadernomq.app"))
 require(googleWebClientId.isEmpty() || googleWebClientId.matches(Regex("[0-9]+-[a-zA-Z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
     "Informe o OAuth Client ID Web em cadernoGoogleWebClientId."
 }
@@ -30,13 +34,14 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.cadernomq.app.beta"
+        applicationId = cadernoApplicationId
         minSdk = 23
         targetSdk = 36
         versionCode = 8
         versionName = "0.8.0"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
+        buildConfigField("String", "SUPABASE_CANONICAL_URL", "\"https://$supabaseProjectId.supabase.co\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 

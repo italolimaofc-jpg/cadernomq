@@ -1,6 +1,7 @@
 package com.cadernomq.app.beta
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,13 +39,21 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun SignIn(activity: Activity, backend: SupabaseStore, online: Boolean) {
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val screen = backend.emailScreen
+    var email by rememberSaveable(screen, backend.authEmail) { mutableStateOf(backend.authEmail) }
+    var password by remember(screen) { mutableStateOf("") }
+    var confirmation by remember(screen) { mutableStateOf("") }
+    var proof by remember(screen, backend.authEmail) { mutableStateOf("") }
     var googleInProgress by remember { mutableStateOf(false) }
     var googleError by remember { mutableStateOf<String?>(null) }
     val signInScope = rememberCoroutineScope()
     val googleConfigured = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotEmpty()
     val busy = googleInProgress || backend.signingIn
+    val canSubmit = online && !busy
+    val addressEntered = email.isNotBlank()
+    val newPasswordOk = password.length >= 6 && password == confirmation
+
+    BackHandler(enabled = screen != EmailScreen.SignIn) { backend.showEmailScreen(EmailScreen.SignIn, email) }
 
     Box(Modifier.fillMaxSize().systemBarsPadding()) {
         ScreenFrame("") {
@@ -51,52 +61,131 @@ internal fun SignIn(activity: Activity, backend: SupabaseStore, online: Boolean)
                 contentAlignment = Alignment.CenterStart) {
                 Title("Entre no\nCaderno", 39)
             }
-            Text("Use a mesma conta do site.", color = Muted)
-            OutlinedButton(
-                onClick = {
-                    if (googleInProgress || backend.signingIn) return@OutlinedButton
-                    backend.clearSignInError()
-                    googleError = null
-                    googleInProgress = true
-                    signInScope.launch {
-                        try {
-                            val proof = requestGoogleIdProof(activity, BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                            backend.signInWithGoogle(proof)
-                        } catch (_: GetCredentialCancellationException) {
-                            // Dismissing the account picker leaves the sign-in screen available.
-                        } catch (_: NoCredentialException) {
-                            googleError = "Adicione ao aparelho a mesma conta Google que você usa no site."
-                        } catch (failure: Exception) {
-                            if (failure is CancellationException) throw failure
-                            googleError = "Não foi possível entrar com Google. Tente novamente ou use e-mail e senha."
-                        } finally {
-                            googleInProgress = false
+            if (screen == EmailScreen.SignIn) {
+                Text("Use a mesma conta do site.", color = Muted)
+                OutlinedButton(
+                    onClick = {
+                        if (googleInProgress || backend.signingIn) return@OutlinedButton
+                        backend.clearSignInError()
+                        googleError = null
+                        googleInProgress = true
+                        signInScope.launch {
+                            try {
+                                val proof = requestGoogleIdProof(activity, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                backend.signInWithGoogle(proof)
+                            } catch (_: GetCredentialCancellationException) {
+                                // Dismissing the account picker leaves the sign-in screen available.
+                            } catch (_: NoCredentialException) {
+                                googleError = "Adicione ao aparelho a mesma conta Google que você usa no site."
+                            } catch (failure: Exception) {
+                                if (failure is CancellationException) throw failure
+                                googleError = "Não foi possível entrar com Google. Tente novamente ou use e-mail e senha."
+                            } finally {
+                                googleInProgress = false
+                            }
                         }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                enabled = online && googleConfigured && !busy,
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F)),
-            ) {
-                Image(painterResource(R.drawable.google_sign_in_mark), contentDescription = null, Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("Entrar com Google")
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = online && googleConfigured && !busy,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F)),
+                ) {
+                    Image(painterResource(R.drawable.google_sign_in_mark), contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Entrar com Google")
+                }
+                if (!googleConfigured) Text("O login com Google aguarda configuração neste APK.", color = Muted)
+                googleError?.let { Text(it, color = Accent) }
             }
-            if (!googleConfigured) Text("O login com Google aguarda configuração neste APK.", color = Muted)
-            googleError?.let { Text(it, color = Accent) }
-            OutlinedTextField(email, { email = it }, label = { Text("E-mail") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), enabled = !busy,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-            OutlinedTextField(password, { password = it }, label = { Text("Senha") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), enabled = !busy,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                visualTransformation = PasswordVisualTransformation())
-            if (!online) Text("Conecte-se para entrar.", color = Muted)
+
+            backend.authNotice?.let { Text(it, color = Muted) }
+            if (!online) Text("Conecte-se para continuar.", color = Muted)
             backend.signInError?.let { Text(it, color = Accent) }
-            PrimaryAction(if (backend.signingIn) "Entrando…" else "Entrar com e-mail", {
-                googleError = null
-                backend.signIn(email, password)
-            }, enabled = online && !busy && email.isNotBlank() && password.isNotBlank())
+
+            if (screen in setOf(EmailScreen.SignIn, EmailScreen.Create, EmailScreen.Confirm, EmailScreen.Recover)) {
+                OutlinedTextField(email, { email = it }, label = { Text("E-mail") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), enabled = !busy,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            }
+            if (screen in setOf(EmailScreen.SignIn, EmailScreen.Create, EmailScreen.ResetPassword)) {
+                PasswordField(password, { password = it }, if (screen == EmailScreen.ResetPassword) "Nova senha" else "Senha",
+                    enabled = !busy)
+            }
+            if (screen == EmailScreen.Create || screen == EmailScreen.ResetPassword) {
+                PasswordField(confirmation, { confirmation = it }, "Repita a senha", enabled = !busy)
+                if (confirmation.isNotEmpty() && password != confirmation) {
+                    Text("As senhas precisam coincidir.", color = Accent)
+                }
+            }
+            if (screen == EmailScreen.Confirm || screen == EmailScreen.VerifyRecovery) {
+                if (screen == EmailScreen.VerifyRecovery) Text(backend.authEmail, color = Muted)
+                Text("Digite o código recebido ou cole o link original do e-mail sem abri-lo.", color = Muted)
+                PasswordField(proof, { proof = it }, "Código ou link do e-mail", enabled = !busy,
+                    keyboardType = KeyboardType.Text)
+            }
+
+            when (screen) {
+                EmailScreen.SignIn -> {
+                    PrimaryAction("Entrar com e-mail", {
+                        googleError = null
+                        backend.signIn(email, password)
+                    }, enabled = canSubmit && addressEntered && password.isNotBlank())
+                    TextButton(onClick = { backend.showEmailScreen(EmailScreen.Create, email) }, enabled = !busy) {
+                        Text("Criar conta")
+                    }
+                    TextButton(onClick = { backend.showEmailScreen(EmailScreen.Recover, email) }, enabled = !busy) {
+                        Text("Esqueci a senha")
+                    }
+                    TextButton(onClick = { backend.showEmailScreen(EmailScreen.Confirm, email) }, enabled = !busy) {
+                        Text("Confirmar e-mail")
+                    }
+                }
+                EmailScreen.Create -> PrimaryAction("Criar conta", {
+                    backend.createAccount(email, password)
+                }, enabled = canSubmit && addressEntered && newPasswordOk)
+                EmailScreen.Confirm -> {
+                    PrimaryAction("Confirmar e entrar", {
+                        backend.confirmEmail(email, proof)
+                    }, enabled = canSubmit && addressEntered && proof.isNotBlank())
+                    TextButton(onClick = { backend.resendConfirmation(email) }, enabled = canSubmit && addressEntered) {
+                        Text("Reenviar confirmação")
+                    }
+                    TextButton(onClick = { backend.showEmailScreen(EmailScreen.SignIn, email) }, enabled = !busy) {
+                        Text("Já confirmei no navegador")
+                    }
+                }
+                EmailScreen.Recover ->
+                    PrimaryAction("Enviar e-mail de recuperação", { backend.sendRecovery(email) },
+                        enabled = canSubmit && addressEntered)
+                EmailScreen.VerifyRecovery -> {
+                    PrimaryAction("Validar recuperação", { backend.verifyRecovery(proof) },
+                        enabled = canSubmit && proof.isNotBlank())
+                    TextButton(onClick = { backend.sendRecovery(backend.authEmail) }, enabled = canSubmit) {
+                        Text("Reenviar e-mail de recuperação")
+                    }
+                    TextButton(onClick = { backend.showEmailScreen(EmailScreen.Recover) }, enabled = !busy) {
+                        Text("Usar outro e-mail")
+                    }
+                }
+                EmailScreen.ResetPassword -> PrimaryAction("Salvar nova senha", { backend.resetPassword(password) },
+                    enabled = canSubmit && newPasswordOk)
+            }
+            if (backend.signingIn || googleInProgress) Text("Aguarde…", color = Muted)
+            if (screen != EmailScreen.SignIn && screen != EmailScreen.Confirm) {
+                TextButton(onClick = { backend.showEmailScreen(EmailScreen.SignIn, email) }, enabled = !busy) {
+                    Text("Voltar para entrar")
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun PasswordField(
+    value: String, onValueChange: (String) -> Unit, label: String, enabled: Boolean,
+    keyboardType: KeyboardType = KeyboardType.Password,
+) {
+    OutlinedTextField(value, onValueChange, label = { Text(label) }, singleLine = true,
+        modifier = Modifier.fillMaxWidth(), enabled = enabled,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, autoCorrectEnabled = false),
+        visualTransformation = PasswordVisualTransformation())
 }

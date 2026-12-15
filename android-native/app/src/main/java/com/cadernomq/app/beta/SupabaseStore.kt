@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+private const val confirmationNotice = "Se houver uma confirmação pendente, você receberá um e-mail do Caderno."
+
 internal class RemoteContent<T> {
     var value by mutableStateOf<T?>(null)
     var loading by mutableStateOf(false)
@@ -24,15 +26,40 @@ internal class RemoteContent<T> {
     }
 }
 
-internal class SupabaseStore(private val context: Context, private val api: SupabaseApi = SupabaseApi()) {
-    private val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+internal enum class EmailScreen { SignIn, Create, Confirm, Recover, VerifyRecovery, ResetPassword }
+
+internal class SupabaseStore(
+    private val api: SupabaseApi,
+    initialSession: SupabaseSession?,
+    private val saveSession: (SupabaseSession?) -> Unit,
+    private val clearGoogle: suspend () -> Unit,
+    private val scope: CoroutineScope,
+) {
+    constructor(context: Context) : this(
+        api = SupabaseApi(),
+        initialSession = kotlin.runCatching {
+            context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE).getString("session", null)
+                ?.let { betaJson.decodeFromString<SupabaseSession>(it) }
+        }.getOrNull(),
+        saveSession = { session ->
+            context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE).edit()
+                .putString("session", session?.let { betaJson.encodeToString(it) }).apply()
+        },
+        clearGoogle = { clearGoogleCredentialState(context) },
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    )
+
     private val tokenLock = Mutex()
     private var revision = 0
+    private var recoverySession: SupabaseSession? = null
 
-    var session by mutableStateOf(runCatching {
-        prefs.getString("session", null)?.let { betaJson.decodeFromString<SupabaseSession>(it) }
-    }.getOrNull())
+    var session by mutableStateOf(initialSession)
+        private set
+    var emailScreen by mutableStateOf(EmailScreen.SignIn)
+        private set
+    var authEmail by mutableStateOf("")
+        private set
+    var authNotice by mutableStateOf<String?>(null)
         private set
     var signingIn by mutableStateOf(false)
         private set
@@ -48,26 +75,98 @@ internal class SupabaseStore(private val context: Context, private val api: Supa
     val flashcards = RemoteContent<FlashcardCatalogData>()
 
     fun signIn(email: String, password: String) =
-        authenticate("Confira seu e-mail, senha e confirmação da conta.") { api.signIn(email.trim(), password) }
-
-    fun signInWithGoogle(proof: GoogleIdProof) =
-        authenticate("O Supabase recusou a entrada com Google. Use a conta do site ou entre com e-mail e senha.") {
-            api.signInWithGoogle(proof)
+        authenticate("Confira seu e-mail e sua senha.") {
+            val signedIn = api.signIn(email.trim(), password)
+            moveTo(EmailScreen.SignIn)
+            replaceSession(signedIn)
         }
 
-    private fun authenticate(rejected: String, request: suspend () -> SupabaseSession) {
+    fun signInWithGoogle(proof: GoogleIdProof) =
+        authenticate("O Supabase recusou a entrada com Google. Confira a conta ou entre com e-mail e senha.") {
+            val signedIn = api.signInWithGoogle(proof)
+            moveTo(EmailScreen.SignIn)
+            replaceSession(signedIn)
+        }
+
+    fun createAccount(email: String, password: String) =
+        authenticate("Não foi possível iniciar o cadastro. Confira o e-mail e os requisitos da senha.") {
+            val address = email.trim()
+            api.signUp(address, password)
+            moveTo(EmailScreen.Confirm, address, confirmationNotice)
+        }
+
+    fun resendConfirmation(email: String) =
+        authenticate("Não foi possível reenviar a confirmação. Confira o endereço informado.") {
+            val address = email.trim()
+            api.resendConfirmation(address)
+            moveTo(EmailScreen.Confirm, address, confirmationNotice)
+        }
+
+    fun confirmEmail(email: String, value: String) =
+        authenticate("A confirmação expirou ou é inválida. Solicite um novo e-mail.") {
+            val verified = api.verifyEmail(email.trim(), value, EmailProofKind.Confirmation)
+            moveTo(EmailScreen.SignIn)
+            replaceSession(verified)
+        }
+
+    fun sendRecovery(email: String) =
+        authenticate("Não foi possível solicitar a recuperação. Confira o endereço informado.") {
+            val address = email.trim()
+            api.requestPasswordRecovery(address)
+            moveTo(EmailScreen.VerifyRecovery, address,
+                "Se o endereço estiver cadastrado, você receberá as instruções de recuperação.")
+        }
+
+    fun verifyRecovery(value: String) =
+        authenticate("A recuperação expirou ou é inválida. Solicite um novo e-mail.") {
+            recoverySession = api.verifyEmail(authEmail, value, EmailProofKind.Recovery)
+            moveTo(EmailScreen.ResetPassword, authEmail)
+        }
+
+    fun resetPassword(password: String) =
+        authenticate("Não foi possível salvar a senha. Confira os requisitos ou solicite uma nova recuperação.") {
+            val recovery = recoverySession ?: throw EmailProofException("Solicite um novo e-mail de recuperação.")
+            api.updatePassword(recovery, password)
+            moveTo(EmailScreen.SignIn, authEmail, "Senha atualizada. Entre com a nova senha.")
+        }
+
+    fun showEmailScreen(screen: EmailScreen, email: String = authEmail) {
+        if (signingIn || session != null || screen == EmailScreen.ResetPassword) return
+        moveTo(screen, email.trim())
+    }
+
+    private fun moveTo(screen: EmailScreen, email: String = "", notice: String? = null) {
+        if (screen != EmailScreen.ResetPassword) {
+            recoverySession?.let { recovery -> scope.launch { readOptional { api.logout(recovery) } } }
+            recoverySession = null
+        }
+        emailScreen = screen
+        authEmail = email
+        authNotice = notice
+        clearSignInError()
+    }
+
+    private fun authenticate(rejected: String, request: suspend () -> Unit) {
         if (signingIn || session != null) return
         signingIn = true
-        signInError = null
+        clearSignInError()
         scope.launch {
             try {
-                replaceSession(request())
+                request()
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                signInError = when ((failure as? SupabaseHttpError)?.status ?: 0) {
-                    in 400..403 -> rejected
-                    429 -> "Muitas tentativas. Aguarde um pouco e tente novamente."
-                    else -> "Não foi possível entrar. Verifique a conexão e tente novamente."
+                val error = failure as? SupabaseHttpError
+                if (emailScreen == EmailScreen.ResetPassword && error?.status == 401) {
+                    moveTo(EmailScreen.Recover, authEmail)
+                    signInError = "A recuperação expirou. Solicite um novo e-mail."
+                } else signInError = when {
+                    failure is EmailProofException -> failure.message
+                    error?.code == "email_not_confirmed" -> "Confirme seu e-mail antes de entrar."
+                    error?.code == "weak_password" -> "A senha não atende aos requisitos do Caderno."
+                    error?.code == "same_password" -> "Escolha uma senha diferente da atual."
+                    error?.status == 429 -> "Muitas tentativas. Aguarde um pouco e tente novamente."
+                    error != null && error.status in 400..499 -> rejected
+                    else -> "Não foi possível concluir. Verifique a conexão e tente novamente."
                 }
             } finally {
                 signingIn = false
@@ -82,8 +181,9 @@ internal class SupabaseStore(private val context: Context, private val api: Supa
     fun signOut() {
         val current = session ?: return
         replaceSession(null)
+        moveTo(EmailScreen.SignIn)
         scope.launch { readOptional { api.logout(current) } }
-        scope.launch { readOptional { clearGoogleCredentialState(context) } }
+        scope.launch { readOptional { clearGoogle() } }
     }
 
     fun loadQuestions() = load(questions, "Não foi possível carregar as questões.", api::readQuestions)
@@ -178,10 +278,6 @@ internal class SupabaseStore(private val context: Context, private val api: Supa
         downloadError = null
         saveSession(value)
         session = value
-    }
-
-    private fun saveSession(value: SupabaseSession?) {
-        prefs.edit().putString("session", value?.let { betaJson.encodeToString(it) }).apply()
     }
 }
 
