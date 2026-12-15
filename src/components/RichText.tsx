@@ -48,7 +48,7 @@ export function TextWithTables({ text, hl, field, associationColumns = false }: 
       {splitTables(text).map((part, index) =>
         part.table ? (
           <div key={index} className="not-italic">
-            <RichMessage text={part.text} />
+            <RichMessage text={part.text} highlight={{ field: `${field}${index}-table`, marks: hl }} />
           </div>
         ) : (
           <Marked key={index} text={part.text.replace(/^\n+|\n+$/g, "")} hl={hl} field={`${field}${index}`} />

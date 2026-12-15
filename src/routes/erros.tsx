@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { ChevronDown, Settings2 } from "lucide-react";
 import { QuestionCard } from "@/components/QuestionCard";
+import { usePublicHighlights } from "@/lib/public-highlights";
 import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { useReviewClock } from "@/lib/dashboard-today";
 
@@ -62,6 +63,7 @@ function ErrosRoute() {
 
 export function Erros({ search = {} }: { search?: ReviewSearch }) {
   const priv = useStore();
+  const publicHighlights = usePublicHighlights(priv.session?.user.id);
 
   const [bank, setBank] = useState<"privado" | "publico">(search.bank ?? "privado");
   const [readyOnly, setReadyOnly] = useState(!!search.ready);
@@ -359,14 +361,14 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
                         index={(bank === "publico" ? page * PAGE_SIZE : 0) + i + 1}
                         notebookAction={<SaveQuestionToNotebook bank={bank === "publico" ? "public" : "private"} questionId={q.id} />}
                         onAnswer={(l, ms, resp) => answer(q, l, ms, resp)}
+                        highlights={(bank === "privado" ? highlights : publicHighlights.highlights)[q.id] ?? []}
+                        onHighlights={(list) => (bank === "privado" ? setHighlights : publicHighlights.setHighlights)(q.id, list)}
                         {...(bank === "privado"
                           ? {
                               note: notes[q.id],
                               onNote: (t: string) => setNote(q.id, t),
                               tags: tags[q.id] ?? [],
                               onTags: (t: string[]) => setTags(q.id, t),
-                              highlights: highlights[q.id] ?? [],
-                              onHighlights: (h: string[]) => setHighlights(q.id, h),
                             }
                           : {})}
                       />

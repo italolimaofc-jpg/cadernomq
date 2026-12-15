@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { questionCountLabel, useNotebookActions, useNotebookDetail, type NotebookDetail, type NotebookQuestionRef } from "@/lib/notebooks";
 import { usePublicBank } from "@/lib/public-bank";
 import { fetchPrivateQuestionPage, useSession, useStore } from "@/lib/store";
+import { usePublicHighlights } from "@/lib/public-highlights";
 
 export const Route = createFileRoute("/caderno_/$id")({
   head: () => ({ meta: [{ title: "Caderno" }] }),
@@ -122,6 +123,7 @@ function NotebookMixedEntries({ ids, ...props }: EntriesProps & { ids: string[] 
 
 function NotebookQuestions({ uid, refs, page, remove, publicBank }: EntriesProps & { publicBank?: ReturnType<typeof usePublicBank> }) {
   const privateBank = useStore(false);
+  const publicHighlights = usePublicHighlights(uid);
   const privateQuestions = useMemo(() => new Map(privateBank.questions.map(question => [question.id, question])), [privateBank.questions]);
   const uncachedPrivateIds = refs.filter(ref => ref.bank === "private" && !privateQuestions.has(ref.questionId))
     .map(ref => ref.questionId);
@@ -152,6 +154,11 @@ function NotebookQuestions({ uid, refs, page, remove, publicBank }: EntriesProps
           q={question}
           index={page * PAGE_SIZE + index + 1}
           attempt={attempt}
+          highlights={isPublic ? publicHighlights.highlights[ref.questionId] ?? []
+            : privateBank.highlights[ref.questionId] ?? pagePrivate?.highlights ?? []}
+          onHighlights={(list) => isPublic
+            ? publicHighlights.setHighlights(ref.questionId, list)
+            : privateBank.setHighlights(ref.questionId, list)}
           notebookAction={<><span className="self-center text-xs text-muted-foreground">{bankName}</span>{action}</>}
           onAnswer={(selected, ms, response) => {
             if (isPublic) {

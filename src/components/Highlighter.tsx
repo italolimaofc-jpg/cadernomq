@@ -1,128 +1,185 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Highlighter as HlIcon, X } from "lucide-react";
+import { useRef, type ReactNode } from "react";
+import { Trash2 } from "lucide-react";
+import {
+  editQuestionHighlights,
+  questionMarksFor,
+  type HighlightField,
+  type QuestionSpan,
+} from "@/lib/question-highlight-ranges";
+import { intersects, textOffset, type HighlightColor } from "@/lib/text-highlights";
+import { HighlightToolbar, useHighlightSelection } from "./HighlightToolbar";
 
-/** Highlights are stored as "field:start:end" (field = "s" for statement or the option letter). Legacy entries are plain text. */
-type Span = { start: number; end: number; key: string };
-const parse = (h: string) => { const m = /^([^:]+):(\d+):(\d+)$/.exec(h); return m ? { field: m[1]!, start: +m[2]!, end: +m[3]! } : null; };
-
-function spansFor(text: string, field: string, hl: string[], sourceOffset: number | undefined): Span[] {
-  const out: Span[] = [];
-  for (const h of hl) {
-    const p = parse(h);
-    if (p) {
-      if (p.field !== field) continue;
-      if (sourceOffset === undefined) {
-        if (p.end <= text.length && p.start < p.end) out.push({ start: p.start, end: p.end, key: h });
-      } else {
-        const start = Math.max(0, p.start - sourceOffset);
-        const end = Math.min(text.length, p.end - sourceOffset);
-        if (start < end) out.push({ start, end, key: h });
-      }
-    }
-    else if (h) { const i = text.indexOf(h); if (i >= 0) out.push({ start: i, end: i + h.length, key: h }); }
-  }
-  out.sort((a, b) => a.start - b.start);
-  const merged: Span[] = [];
-  for (const s of out) { const last = merged[merged.length - 1]; if (last && s.start < last.end) continue; merged.push(s); }
-  return merged;
-}
-
-/** Renders text with only the exact saved ranges marked. */
-export function Marked({ text, hl, field, sourceOffset }: { text: string; hl: string[]; field: string; sourceOffset?: number }) {
-  const spans = spansFor(text, field, hl, sourceOffset);
+export function Marked({
+  text,
+  hl,
+  field,
+  sourceOffset,
+}: {
+  text: string;
+  hl: string[];
+  field: string;
+  sourceOffset?: number;
+}) {
+  const marks = questionMarksFor(
+    hl,
+    { text, field, offset: sourceOffset ?? 0 },
+    sourceOffset !== undefined,
+  );
   const parts: ReactNode[] = [];
-  let pos = 0;
-  spans.forEach((s, i) => {
-    if (s.start > pos) parts.push(text.slice(pos, s.start));
-    parts.push(<mark key={i} data-hl={s.key} className="hl-mark">{text.slice(s.start, s.end)}</mark>);
-    pos = s.end;
-  });
-  parts.push(text.slice(pos));
-  return <span data-hl-field={field} data-hl-offset={sourceOffset}>{parts}</span>;
+  let position = 0;
+  for (const mark of marks) {
+    if (mark.start > position) parts.push(text.slice(position, mark.start));
+    parts.push(
+      <mark key={mark.start} className="hl-mark" data-color={mark.color}>
+        {text.slice(mark.start, mark.end)}
+      </mark>,
+    );
+    position = mark.end;
+  }
+  parts.push(text.slice(position));
+  return (
+    <span data-hl-field={field} data-hl-offset={sourceOffset}>
+      {parts}
+    </span>
+  );
 }
 
-/** Character offset of (node, offset) inside container. */
-function offsetIn(container: Node, node: Node, offset: number) {
-  const r = document.createRange();
-  r.selectNodeContents(container);
-  r.setEnd(node, offset);
-  return r.toString().length;
+function readField(node: HTMLElement): HighlightField {
+  return {
+    field: node.dataset["hlField"]!,
+    text: node.textContent ?? "",
+    offset: Number(node.dataset["hlOffset"] ?? 0),
+  };
 }
 
-type Menu = { x: number; y: number; key: string; remove: boolean };
-
-/** Shows a floating "Destacar" / "Remover destaque" menu for text selected inside children. */
-export function HighlightZone({ hl, onChange, children }: { hl: string[]; onChange: (h: string[]) => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<Menu | null>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".hl-menu")) setMenu(null); };
-    const t = setTimeout(() => { document.addEventListener("mousedown", close); document.addEventListener("touchstart", close); }, 0);
-    return () => { clearTimeout(t); document.removeEventListener("mousedown", close); document.removeEventListener("touchstart", close); };
-  }, [menu]);
-
-  // Touch: selection handles change the selection without touchend, so watch selectionchange too.
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const onSel = () => {
-      if (!window.matchMedia?.("(pointer: coarse)").matches) return;
-      clearTimeout(t);
-      t = setTimeout(() => {
-        const sel = window.getSelection();
-        if (sel && sel.toString().trim().length >= 2 && ref.current?.contains(sel.anchorNode)) check(null);
-      }, 350);
-    };
-    document.addEventListener("selectionchange", onSel);
-    return () => { clearTimeout(t); document.removeEventListener("selectionchange", onSel); };
-  });
-
-  const onUp = (e: React.MouseEvent | React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    setTimeout(() => check(target), 10);
-  };
-  const check = (target: HTMLElement | null) => {
-    const sel = window.getSelection();
-    if (sel && sel.rangeCount && sel.toString().trim().length >= 2 && ref.current?.contains(sel.anchorNode)) {
-      const range = sel.getRangeAt(0);
-      const el = (n: Node) => (n.nodeType === 1 ? (n as Element) : n.parentElement);
-      const fs = el(range.startContainer)?.closest("[data-hl-field]");
-      const fe = el(range.endContainer)?.closest("[data-hl-field]");
-      if (fs && fs === fe) {
-        const base = Number(fs.getAttribute("data-hl-offset") ?? 0);
-        const start = base + offsetIn(fs, range.startContainer, range.startOffset);
-        const end = base + offsetIn(fs, range.endContainer, range.endOffset);
-        if (end > start) {
-          const r = range.getBoundingClientRect();
-          return setMenu({ x: r.left + r.width / 2, y: r.top, key: `${fs.getAttribute("data-hl-field")}:${start}:${end}`, remove: false });
-        }
-      }
+function readSelection(root: HTMLElement, range: Range): QuestionSpan[] | null {
+  const parts: QuestionSpan[] = [];
+  for (const node of root.querySelectorAll<HTMLElement>("[data-hl-field]")) {
+    if (!range.intersectsNode(node)) continue;
+    const { field, text, offset } = readField(node);
+    const start = node.contains(range.startContainer)
+      ? textOffset(node, range.startContainer, range.startOffset)
+      : 0;
+    const end = node.contains(range.endContainer)
+      ? textOffset(node, range.endContainer, range.endOffset)
+      : text.length;
+    if (start < end && text.slice(start, end).trim()) {
+      parts.push({ field, start: offset + start, end: offset + end });
     }
-    const mark = target?.closest?.("mark[data-hl]");
-    if (mark) {
-      const r = mark.getBoundingClientRect();
-      setMenu({ x: r.left + r.width / 2, y: r.top, key: mark.getAttribute("data-hl")!, remove: true });
-    }
-  };
+  }
+  return parts.length ? parts : null;
+}
 
-  const apply = () => {
-    if (!menu) return;
-    onChange(menu.remove ? hl.filter((h) => h !== menu.key) : [...hl, menu.key]);
-    window.getSelection()?.removeAllRanges();
-    setMenu(null);
-  };
+export function HighlightZone({
+  hl,
+  onChange,
+  children,
+}: {
+  hl: string[];
+  onChange: ((h: string[]) => void) | undefined;
+  children: ReactNode;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const pointerStart = useRef<{ x: number; y: number; time: number; text: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  const { active, toolbar, dismiss } = useHighlightSelection(root, readSelection, !!onChange);
+
+  function apply(color?: HighlightColor) {
+    if (!active || !root.current || !onChange) return;
+    const fields = Array.from(
+      root.current.querySelectorAll<HTMLElement>("[data-hl-field]"),
+      readField,
+    );
+    dismiss();
+    onChange(editQuestionHighlights(hl, fields, active.value, color));
+  }
+
+  function clear() {
+    dismiss();
+    onChange?.([]);
+  }
+
+  const canErase =
+    !!active &&
+    !!root.current &&
+    Array.from(root.current.querySelectorAll<HTMLElement>("[data-hl-field]")).some((node) => {
+      const field = readField(node);
+      const selections = active.value.filter((span) => span.field === field.field);
+      if (!selections.length) return false;
+      return questionMarksFor(hl, field, node.hasAttribute("data-hl-offset")).some((mark) =>
+        selections.some((span) =>
+          intersects(span, { start: field.offset + mark.start, end: field.offset + mark.end }),
+        ),
+      );
+    });
 
   return (
-    <div ref={ref} onMouseUp={onUp} onTouchEnd={onUp}>
+    <div
+      ref={root}
+      className="question-highlight-zone"
+      onPointerDownCapture={(event) => {
+        if (toolbar.current?.contains(event.target as Node)) return;
+        suppressClick.current = false;
+        pointerStart.current = {
+          x: event.clientX,
+          y: event.clientY,
+          time: event.timeStamp,
+          text: event.target instanceof Element && !!event.target.closest("[data-hl-field]"),
+        };
+      }}
+      onPointerUpCapture={(event) => {
+        if (toolbar.current?.contains(event.target as Node)) return;
+        const start = pointerStart.current;
+        pointerStart.current = null;
+        suppressClick.current ||=
+          hasSelection() ||
+          (!!start &&
+            (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6 ||
+              (start.text &&
+                event.pointerType !== "mouse" &&
+                event.timeStamp - start.time >= 450)));
+      }}
+      onContextMenuCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest("[data-hl-field]"))
+          suppressClick.current = true;
+      }}
+      onClickCapture={(event) => {
+        if (
+          event.detail > 0 &&
+          suppressClick.current &&
+          !toolbar.current?.contains(event.target as Node)
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      onKeyDownCapture={(event) => {
+        if (event.key === "Escape" && active) {
+          event.stopPropagation();
+          dismiss();
+        }
+      }}
+    >
       {children}
-      {menu && (
-        <button className="hl-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.preventDefault()} onTouchStart={(e) => e.stopPropagation()} onClick={apply}>
-          {menu.remove ? <><X className="h-3.5 w-3.5" /> Remover destaque</> : <><HlIcon className="h-3.5 w-3.5" /> Destacar</>}
+      {active && (
+        <HighlightToolbar
+          toolbar={toolbar}
+          placement={active.placement}
+          label="Grifos da questão"
+          canErase={canErase}
+          canClear={hl.length > 0}
+          onApply={apply}
+          onErase={() => apply()}
+          onClear={clear}
+        />
+      )}
+      {!active && onChange && hl.length > 0 && (
+        <button type="button" className="highlight-clear mt-2" onClick={clear}>
+          <Trash2 size={14} aria-hidden="true" /> Limpar todos os grifos
         </button>
       )}
     </div>
   );
 }
 
-/** True when the user just dragged to select text (so a click shouldn't count as an answer). */
-export const hasSelection = () => (window.getSelection()?.toString().trim().length ?? 0) > 0;
+export const hasSelection = () => !!window.getSelection()?.toString().trim();

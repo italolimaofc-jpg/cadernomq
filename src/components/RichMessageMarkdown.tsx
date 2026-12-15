@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { Children, cloneElement, createContext, isValidElement, memo, useContext, useEffect, useState, type ReactNode } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import { Marked } from "./Highlighter";
+import type { TableHighlight } from "./RichMessage";
 
 const schema = {
   ...defaultSchema,
@@ -38,33 +40,60 @@ function fixWikiImages(text: string) {
     `![${alt}](wiki:${encodeURIComponent(term.trim())})`);
 }
 
-export default function RichMessageMarkdown({ text }: { text: string }) {
+function markCellText(children: ReactNode, field: string, marks: string[]): ReactNode {
+  return Children.map(children, (child, index) => {
+    const id = `${field}-${index}`;
+    if (typeof child === "string") return <Marked text={child} hl={marks} field={id} />;
+    if (isValidElement<{ children?: ReactNode }>(child) && child.props.children) {
+      return cloneElement(child, {}, markCellText(child.props.children, id, marks));
+    }
+    return child;
+  });
+}
+
+const HighlightContext = createContext<TableHighlight | undefined>(undefined);
+
+function CellContents({ offset, children }: { offset: number | undefined; children: ReactNode }) {
+  const highlight = useContext(HighlightContext);
+  return highlight && offset !== undefined
+    ? markCellText(children, `${highlight.field}-${offset}`, highlight.marks)
+    : children;
+}
+
+const components: Components = {
+  th: ({ node, children, ...props }) => <th {...props}>
+    <CellContents offset={node?.position?.start.offset}>{children}</CellContents>
+  </th>,
+  td: ({ node, children, ...props }) => <td {...props}>
+    <CellContents offset={node?.position?.start.offset}>{children}</CellContents>
+  </td>,
+  table: ({ children }) => (
+    <div className="max-w-full overflow-x-auto" role="region" aria-label="Tabela" tabIndex={0}>
+      <table>{children}</table>
+    </div>
+  ),
+  a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+  img: ({ src, alt }) => {
+    const s = String(src ?? "");
+    if (s.startsWith("wiki:")) return <WikiImage term={decodeURIComponent(s.slice(5))} alt={alt ?? ""} />;
+    if (!/^https:\/\//.test(s)) return null;
+    return <img src={s} alt={alt ?? ""} loading="lazy" className="max-h-72 rounded border border-border" />;
+  },
+};
+
+const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="rich-md">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw, [rehypeSanitize, schema] as const]}
         urlTransform={(u) => u}
-        components={{
-          table: ({ children }) => (
-            <div
-              className="max-w-full overflow-x-auto"
-              role="region"
-              aria-label="Tabela"
-              tabIndex={0}
-            >
-              <table>{children}</table>
-            </div>
-          ),
-          a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
-          img: ({ src, alt }) => {
-            const s = String(src ?? "");
-            if (s.startsWith("wiki:")) return <WikiImage term={decodeURIComponent(s.slice(5))} alt={alt ?? ""} />;
-            if (!/^https:\/\//.test(s)) return null;
-            return <img src={s} alt={alt ?? ""} loading="lazy" className="max-h-72 rounded border border-border" />;
-          },
-        }}
+        components={components}
       >{fixWikiImages(text)}</ReactMarkdown>
     </div>
   );
+});
+
+export default function RichMessageMarkdown({ text, highlight }: { text: string; highlight?: TableHighlight }) {
+  return <HighlightContext.Provider value={highlight}><Markdown text={text} /></HighlightContext.Provider>;
 }

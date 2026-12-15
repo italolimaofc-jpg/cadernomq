@@ -192,41 +192,7 @@
   }
 }
 
-/* Reader-only marks use the same translucent fill and colored edge as question highlights. */
 ::highlight(summary-session-yellow) { background-color: var(--hl-yellow-fill); text-decoration: underline 2px var(--hl-yellow-edge); }
-::highlight(summary-session-green) { background-color: oklch(0.86 0.15 149 / 0.28); text-decoration: underline 2px oklch(0.79 0.17 149 / 0.7); }
-::highlight(summary-session-pink) { background-color: oklch(0.86 0.14 352 / 0.28); text-decoration: underline 2px oklch(0.79 0.16 352 / 0.7); }
-::highlight(summary-session-blue) { background-color: oklch(0.86 0.13 245 / 0.28); text-decoration: underline 2px oklch(0.79 0.15 245 / 0.7); }
-.summary-session-swatch[data-color="yellow"] { background-color: #fde68a; }
-.summary-session-swatch[data-color="green"] { background-color: #bbf7d0; }
-.summary-session-swatch[data-color="pink"] { background-color: #fbcfe8; }
-.summary-session-swatch[data-color="blue"] { background-color: #bfdbfe; }
-
-.hl-menu.summary-highlight-menu { z-index: 60; max-inline-size: calc(100vw - 16px); padding: 3px 8px; gap: 3px; }
-.hl-menu.summary-highlight-menu[data-below="true"] { transform: translate(-50%, 6px); }
-.summary-highlight-action {
-  display: inline-grid;
-  flex: none;
-  inline-size: 32px;
-  min-block-size: 32px;
-  place-items: center;
-}
-.summary-highlight-clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding-inline: 0.5rem;
-  min-block-size: 32px;
-  border-radius: 6px;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-}
-.summary-highlight-clear:hover, .summary-highlight-clear:focus-visible {
-  color: var(--popover-foreground);
-  background: var(--muted);
-}
-@media (pointer: coarse) {
-  .hl-menu.summary-highlight-menu[data-below="true"] { transform: translate(-50%, 14px); }
-  .summary-highlight-action { inline-size: 40px; min-block-size: 44px; }
-  .summary-highlight-clear { min-block-size: 44px; }
-}
+::highlight(summary-session-green) { background-color: var(--hl-green-fill); text-decoration: underline 2px var(--hl-green-edge); }
+::highlight(summary-session-pink) { background-color: var(--hl-pink-fill); text-decoration: underline 2px var(--hl-pink-edge); }
+::highlight(summary-session-blue) { background-color: var(--hl-blue-fill); text-decoration: underline 2px var(--hl-blue-edge); }

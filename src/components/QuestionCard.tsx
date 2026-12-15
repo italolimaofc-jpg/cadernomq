@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, type Question, type Result } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, Eraser, Layers, MessageSquareText, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, Layers, MessageSquareText, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 import { TextWithTables } from "./RichText";
 import { QuestionCommentContent } from "./QuestionCommentContent";
@@ -121,20 +121,9 @@ export function QuestionCard({
   const withExplanation = (render: (text: string | null) => ReactNode, onCancel?: () => void) => explanationSource
     ? <QuestionExplanation id={q.id} source={explanationSource} {...(onCancel && { onCancel })}>{render}</QuestionExplanation>
     : render(q.explanation);
-  const headerActions = ((hl.length > 0 && onHighlights) || onEdit || notebookAction) && (
+  const headerActions = (onEdit || notebookAction) && (
     <div className={cn("ml-auto flex", studyLayout && "shrink-0 self-start")}>
       {notebookAction}
-      {hl.length > 0 && onHighlights && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Limpar marcações"
-          title="Limpar marcações"
-          onClick={() => onHighlights([])}
-        >
-          <Eraser />
-        </Button>
-      )}
       {onEdit && (
         <Button
           variant="ghost"
@@ -202,7 +191,7 @@ export function QuestionCard({
         {publicMetadata && <div className="mt-2">{publicMetadata}</div>}
       </header>
       )}
-      <HighlightZone hl={hl} onChange={(h) => onHighlights?.(h)}>
+      <HighlightZone key={q.id} hl={hl} onChange={onHighlights}>
         <div className={cn("reading whitespace-pre-line", studyLayout && "question-study-statement")}>
           <TextWithTables text={q.statement} hl={hl} field="s" associationColumns />
         </div>
@@ -212,13 +201,23 @@ export function QuestionCard({
         {q.options.map((o) => {
           const right = isCorrect(q, o.letter);
           const picked = selected === o.letter;
+          const choose = () => {
+            if (!done && !hasSelection()) submit(o.letter);
+          };
           return (
             <li key={o.letter}>
-              <button
-                disabled={done}
-                onClick={() => {
-                  if (hasSelection()) return;
-                  submit(o.letter);
+              <div
+                role="button"
+                aria-disabled={done}
+                tabIndex={done ? -1 : 0}
+                onClick={choose}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  if (event.key === "Enter" && !event.repeat) choose();
+                }}
+                onKeyUp={(event) => {
+                  if (event.key === " ") choose();
                 }}
                 className={cn(
                   "option",
@@ -232,7 +231,7 @@ export function QuestionCard({
                       <Marked text={o.text} hl={hl} field={o.letter} />
                     </span>
                     {done && (right || picked) && <AnswerIcon correct={right} />}
-              </button>
+              </div>
             </li>
           );
         })}

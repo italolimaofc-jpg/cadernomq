@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { parsePublicSearch } from "@/lib/public-query";
 import { SimuladoCards } from "@/components/SimuladoCards";
 import { QuestionCard } from "@/components/QuestionCard";
+import { usePublicHighlights } from "@/lib/public-highlights";
 import { FacetPicker } from "@/components/FacetPicker";
 import { PublicTagPicker } from "@/components/PublicTagPicker";
 import { PUBLIC_TAGS_UNAVAILABLE } from "@/lib/public-tags";
@@ -45,6 +46,7 @@ function Simulado() {
 function SimuladoAccount({ owner }: { owner: string }) {
   const priv = useStore();
   const pub = usePublicBank({}, false);
+  const publicHighlights = usePublicHighlights(owner);
   const [busy, setBusy] = useState(false);
   const [unanswered, setUnanswered] = useState(false);
   const { tags } = Route.useSearch();
@@ -188,6 +190,8 @@ function SimuladoAccount({ owner }: { owner: string }) {
             <div key={q.id}>
               <QuestionCard key={attempts[q.id] ? "respondida" : "pendente"} q={q} index={i + 1} attempt={attempts[q.id]}
                 notebookAction={<SaveQuestionToNotebook bank={draft.source === "publico" ? "public" : "private"} questionId={q.id} />}
+                highlights={(draft.source === "publico" ? publicHighlights.highlights : priv.highlights)[q.id] ?? []}
+                onHighlights={(list) => (draft.source === "publico" ? publicHighlights.setHighlights : priv.setHighlights)(q.id, list)}
                 onAnswer={(selected, ms, response) => {
                   const previous = current.current;
                   if (!previous || previous.id !== draft.id || previous.attempts[q.id]) return;

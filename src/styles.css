@@ -176,10 +176,10 @@
   .reading { min-width: 0; overflow-wrap: anywhere; font-size: 1.0625rem; line-height: 1.65; }
   :where(html.native-app) .tag { display: inline-flex; min-width: 0; max-width: 100%; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); padding: .2rem .55rem; font-size: .75rem; line-height: 1.35; overflow-wrap: anywhere; }
   :where(html.native-app) .option { display: flex; width: 100%; min-width: 0; gap: .625rem; align-items: flex-start; text-align: left; padding: .625rem .75rem; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card); line-height: 1.55; transition: border-color .15s, background .15s; }
-  :where(html.native-app) button.option:not(:disabled):hover { border-color: var(--ring); background: var(--muted); }
+  :where(html.native-app) :is(button, [role="button"]).option:not(:disabled, [aria-disabled="true"]):hover { border-color: var(--ring); background: var(--muted); }
   :where(html:not(.native-app)) .tag { display: inline-flex; min-width: 0; max-width: 100%; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); padding: .2rem .65rem; font-size: .75rem; line-height: 1.35; overflow-wrap: anywhere; }
   :where(html:not(.native-app)) .option { display: flex; width: 100%; min-width: 0; gap: .75rem; align-items: flex-start; text-align: left; padding: .75rem .875rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in oklab, var(--background) 45%, var(--card)); line-height: 1.55; transition: border-color .15s, background-color .15s; }
-  :where(html:not(.native-app)) button.option:not(:disabled):hover { border-color: color-mix(in oklab, var(--primary-text) 55%, var(--border)); background: color-mix(in oklab, var(--brand-wine) 35%, var(--card)); }
+  :where(html:not(.native-app)) :is(button, [role="button"]).option:not(:disabled, [aria-disabled="true"]):hover { border-color: color-mix(in oklab, var(--primary-text) 55%, var(--border)); background: color-mix(in oklab, var(--brand-wine) 35%, var(--card)); }
   .option:disabled, .option[aria-disabled="true"] { border-color: var(--border); }
   :where(html.native-app) .option-letter { display: grid; flex: 0 0 auto; min-width: 1.65rem; min-height: 1.65rem; place-items: center; border: 1px solid currentColor; border-radius: var(--radius-sm); font-family: var(--font-display); font-size: .875rem; font-weight: 600; color: var(--muted-foreground); }
   :where(html:not(.native-app)) .option-letter { display: grid; flex: 0 0 auto; min-width: 1.75rem; min-height: 1.75rem; place-items: center; border: 1px solid color-mix(in oklab, currentColor 50%, var(--border)); border-radius: 999px; font-family: var(--font-sans); font-size: .8125rem; font-weight: 600; color: var(--muted-foreground); }
@@ -276,24 +276,65 @@
   .public-question .question-header .tag + .tag::before { content: "·"; margin-inline-end: .45rem; }
   :where(html.native-app) .public-question .reading { font-size: clamp(1.0625rem, 1rem + .35vw, 1.25rem); line-height: 1.6; }
   :where(html.native-app) .public-question .option { background: var(--background); }
-  :where(html.native-app) .public-question .option:not(:disabled, .option-right, .option-wrong):hover { background: var(--muted); }
+  :where(html.native-app) .public-question .option:not(:disabled, [aria-disabled="true"], .option-right, .option-wrong):hover { background: var(--muted); }
   :where(html.native-app) .public-question .option.option-right { background: var(--success-soft); }
   :where(html.native-app) .public-question .option.option-wrong { background: var(--destructive-soft); }
   :where(html:not(.native-app)) .public-question .reading { font-size: clamp(1.03125rem, 1rem + .25vw, 1.15rem); line-height: 1.65; }
   :where(html:not(.native-app)) .public-question .option { background: transparent; border-color: transparent; border-bottom-color: var(--border); border-radius: var(--radius-md); padding-inline: .5rem; }
-  :where(html:not(.native-app)) .public-question .option:not(:disabled, .option-right, .option-wrong):hover { background: color-mix(in oklab, var(--brand-wine) 35%, var(--card)); border-color: transparent; border-bottom-color: color-mix(in oklab, var(--primary-text) 35%, var(--border)); }
+  :where(html:not(.native-app)) .public-question .option:not(:disabled, [aria-disabled="true"], .option-right, .option-wrong):hover { background: color-mix(in oklab, var(--brand-wine) 35%, var(--card)); border-color: transparent; border-bottom-color: color-mix(in oklab, var(--primary-text) 35%, var(--border)); }
   :where(html:not(.native-app)) .public-question .option.option-right { background: var(--success-soft); border-color: var(--success); }
   :where(html:not(.native-app)) .public-question .option.option-wrong { background: var(--destructive-soft); border-color: var(--destructive); }
 }
 
-:root { --hl-yellow-fill: oklch(0.9 0.12 95 / 0.28); --hl-yellow-edge: oklch(0.9 0.14 95 / 0.6); }
-.hl-mark { background: var(--hl-yellow-fill); box-shadow: inset 0 -2px 0 var(--hl-yellow-edge); color: inherit; border-radius: 2px; padding: 0 1px; cursor: pointer; }
-.hl-menu { position: fixed; z-index: 50; transform: translate(-50%, calc(-100% - 6px)); display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 0.8rem; border-radius: 6px; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); box-shadow: 0 4px 14px oklch(0 0 0 / 0.4); }
-@media (pointer: coarse) { .hl-menu { padding: 10px 16px; font-size: 0.95rem; border-radius: 999px; transform: translate(-50%, calc(-100% - 14px)); } .hl-mark { padding: 1px 2px; } }
+:root {
+  --hl-yellow-fill: oklch(0.9 0.12 95 / 0.28);
+  --hl-yellow-edge: oklch(0.9 0.14 95 / 0.6);
+  --hl-green-fill: oklch(0.86 0.15 149 / 0.28);
+  --hl-green-edge: oklch(0.79 0.17 149 / 0.7);
+  --hl-pink-fill: oklch(0.86 0.14 352 / 0.28);
+  --hl-pink-edge: oklch(0.79 0.16 352 / 0.7);
+  --hl-blue-fill: oklch(0.86 0.13 245 / 0.28);
+  --hl-blue-edge: oklch(0.79 0.15 245 / 0.7);
+}
+.question-highlight-zone [data-hl-field] { user-select: text; -webkit-user-select: text; }
+.hl-mark { background: var(--hl-fill); box-shadow: inset 0 -2px 0 var(--hl-edge); color: inherit; border-radius: 2px; }
+.hl-mark[data-color="yellow"] { --hl-fill: var(--hl-yellow-fill); --hl-edge: var(--hl-yellow-edge); }
+.highlight-swatch[data-color="yellow"] { background-color: #fde68a; }
+.hl-mark[data-color="green"] { --hl-fill: var(--hl-green-fill); --hl-edge: var(--hl-green-edge); }
+.highlight-swatch[data-color="green"] { background-color: #bbf7d0; }
+.hl-mark[data-color="pink"] { --hl-fill: var(--hl-pink-fill); --hl-edge: var(--hl-pink-edge); }
+.highlight-swatch[data-color="pink"] { background-color: #fbcfe8; }
+.hl-mark[data-color="blue"] { --hl-fill: var(--hl-blue-fill); --hl-edge: var(--hl-blue-edge); }
+.highlight-swatch[data-color="blue"] { background-color: #bfdbfe; }
+.hl-menu { position: fixed; z-index: 60; transform: translate(-50%, calc(-100% - 6px)); display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; font-size: 0.8rem; border-radius: 6px; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); box-shadow: 0 4px 14px oklch(0 0 0 / 0.4); }
+.hl-menu[data-below="true"] { transform: translate(-50%, 6px); }
+.highlight-action { display: inline-grid; flex: 0 1 32px; min-inline-size: 0; inline-size: 32px; min-block-size: 32px; place-items: center; }
+.highlight-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.5rem;
+  min-block-size: 32px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.highlight-clear:hover, .highlight-clear:focus-visible {
+  color: var(--popover-foreground);
+  background: var(--muted);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .hl-menu { font-size: 0.95rem; border-radius: 999px; transform: translate(-50%, calc(-100% - 14px)); }
+  .hl-menu[data-below="true"] { transform: translate(-50%, 14px); }
+  .highlight-action { flex-basis: 40px; inline-size: 40px; min-block-size: 44px; }
+  .highlight-clear { min-block-size: 44px; }
+}
 .diff-facil { color: var(--success); }
 .diff-media { color: var(--warning); }
 .diff-dificil { color: var(--destructive); }
 .option .select-text { user-select: text; }
+.option[role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
+.option-letter { user-select: none; }
 
 .native-app .app-container {
   padding-inline: max(1rem, env(safe-area-inset-left, 0px)) max(1rem, env(safe-area-inset-right, 0px));

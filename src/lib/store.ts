@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { NewQuestion as ExtractedQuestion } from "./extract.functions";
 import { readOfflineFlashcardOwner, setOfflineFlashcardOwner } from "./flashcards-offline";
 import { resolveImage } from "./images";
+import { enqueuePrivateHighlights, flushPrivateHighlights, pendingPrivateHighlights } from "./private-highlight-queue";
 import { getReviewCfg, nextStreak } from "./review";
 
 import type { QuestionImagePresentation } from "./question-image-presentation";
@@ -71,12 +72,13 @@ function mapPrivateQuestion(r: Row): Question {
 export async function fetchPrivateQuestionPage(userId: string, ids: string[], signal: AbortSignal) {
   if (!ids.length) return [];
   const { data, error } = await supabase.from("questions")
-    .select("id,source,area,subject,statement,options,answer,explanation,images,difficulty,banca,ano,attempt")
+    .select("id,source,area,subject,statement,options,answer,explanation,images,difficulty,banca,ano,attempt,highlights")
     .eq("user_id", userId).in("id", ids).abortSignal(signal);
   if (error) throw error;
   return (data ?? []).map(row => ({
     question: mapPrivateQuestion(row as Row),
     attempt: row.attempt ? row.attempt as unknown as Attempt : undefined,
+    highlights: row.highlights ?? [],
   }));
 }
 
@@ -103,7 +105,8 @@ export async function retryPrivateBank() {
       if (r.note) notes[r.id] = r.note;
       if (r.tags?.length) tags[r.id] = r.tags;
     }
-    set({ bankStatus: "ready", questions, attempts, notes, tags, highlights });
+    // A notebook can save a grifo before Meu Banco finishes loading.
+    set({ bankStatus: "ready", questions, attempts, notes, tags, highlights: { ...highlights, ...state.highlights } });
   } catch {
     if (!request.signal.aborted) set({ bankStatus: "error" });
   } finally {
@@ -131,7 +134,8 @@ function start() {
     if (changed) {
       pendingBank?.abort();
       pendingBank = undefined;
-      state = initialBank;
+      state = session ? { ...initialBank, highlights: pendingPrivateHighlights(session.user.id) } : initialBank;
+      if (session) void Promise.resolve().then(syncPrivateHighlights);
     }
     publish();
   });
@@ -141,8 +145,23 @@ function start() {
     document.addEventListener("visibilitychange", keep);
     window.addEventListener("focus", keep);
     window.addEventListener("online", keep);
+    window.addEventListener("focus", syncPrivateHighlights);
+    window.addEventListener("online", syncPrivateHighlights);
     setInterval(keep, 50 * 60_000);
   }
+}
+
+function syncPrivateHighlights() {
+  const userId = auth.session?.user.id;
+  if (!userId) return;
+  const version = auth.accountVersion;
+  return flushPrivateHighlights(userId, () => auth.accountVersion === version, async (id, list) => {
+    const { error } = await supabase.from("questions").update({ highlights: list })
+      .eq("id", id).eq("user_id", userId);
+    if (error) throw error;
+  }).finally(() => {
+    if (auth.session?.user.id === userId && auth.accountVersion !== version) void syncPrivateHighlights();
+  });
 }
 
 async function patch(id: string, values: Record<string, unknown>) {
@@ -322,9 +341,12 @@ export function useStore(loadBank = true) {
     void patch(id, { tags: list });
   }, []);
   const setHighlights = useCallback((id: string, list: string[]) => {
+    const userId = auth.session?.user.id;
+    if (!userId || auth.accountVersion !== accountVersion) return;
+    enqueuePrivateHighlights(userId, id, list);
     set({ highlights: { ...state.highlights, [id]: list } });
-    void patch(id, { highlights: list });
-  }, []);
+    void syncPrivateHighlights();
+  }, [accountVersion]);
   /** Edit fields of several questions at once. */
   const updateQuestions = useCallback(async (ids: string[], values: Partial<Omit<Question, "id">>) => {
     if (auth.accountVersion !== accountVersion) throw new Error("A conta mudou durante a edição.");

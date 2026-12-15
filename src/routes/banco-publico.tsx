@@ -15,6 +15,7 @@ import { findPublicImportMatches, replacePublicImported } from "@/lib/public-dup
 import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
 import { QuestionCard, QuestionExplanation } from "@/components/QuestionCard";
+import { usePublicHighlights } from "@/lib/public-highlights";
 import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { NotebookBatchDialog } from "@/components/NotebookBatchDialog";
 import { publicNotebookFilters } from "@/lib/notebook-batch";
@@ -57,20 +58,12 @@ const STATUS = ["Todas", "Não respondidas", "Respondidas", "Acertadas", "Errada
 
 type FacetField = "area" | "subject" | "banca" | "tipo" | "ano";
 
-const HL_KEY = "public-highlights";
-function usePublicHighlights() {
-  const [hls, setHls] = useState<Record<string, string[]>>({});
-  useEffect(() => { try { setHls(JSON.parse(localStorage.getItem(HL_KEY) || "{}")); } catch { /* ignore */ } }, []);
-  const saveHl = (id: string, h: string[]) => setHls((p) => { const n = { ...p, [id]: h }; if (!h.length) delete n[id]; localStorage.setItem(HL_KEY, JSON.stringify(n)); return n; });
-  return { hls, saveHl };
-}
-
 function BancoPublico() {
-  const { hls, saveHl } = usePublicHighlights();
   const sp = Route.useSearch();
   const navigate = Route.useNavigate();
   const bank = usePublicBank(sp, true, undefined, true);
   const userId = useSession().session?.user.id;
+  const { highlights, setHighlights, hasLegacy, importLegacy } = usePublicHighlights(userId, true);
   const { questions, attempts, isAdmin } = bank;
   const { area, subject, banca, tipo, ano, tags, status, sort, page, q } = sp;
   const update = (patch: Partial<typeof sp>) => {
@@ -346,6 +339,12 @@ function BancoPublico() {
         </dl>
       </header>
 
+      {hasLegacy && (
+        <div className="status-panel flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm">Há grifos antigos sem conta associada neste dispositivo.</p>
+          <Button type="button" variant="outline" onClick={importLegacy}>Recuperar grifos na minha conta</Button>
+        </div>
+      )}
       {(isAdmin || done > 0) && <details open={isNativeShell || undefined} className="bank-tools">
         <summary className="web-only quiet-action">
           <SlidersHorizontal aria-hidden="true" className="size-4" />
@@ -779,8 +778,8 @@ function BancoPublico() {
               return next;
             })}
             onAnswer={(selected, ms, response) => void bank.answer(q, selected, response, ms)}
-            highlights={hls[q.id] ?? []}
-            onHighlights={(h) => saveHl(q.id, h)}
+            highlights={highlights[q.id] ?? []}
+            {...(userId && { onHighlights: (h: string[]) => setHighlights(q.id, h) })}
             notebookAction={<SaveQuestionToNotebook bank="public" questionId={q.id} />}
             reportable
             layout="study"

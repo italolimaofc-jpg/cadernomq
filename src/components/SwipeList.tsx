@@ -188,7 +188,7 @@ export function SwipeList({
     const start = edgeTouch.current;
     edgeTouch.current = null;
     const touch = event.changedTouches[0];
-    if (!start || !touch || !atEnd) return;
+    if (!start || !touch || !atEnd || window.getSelection()?.toString().trim()) return;
     const distance = start.x - touch.clientX;
     if (distance > 48 && distance > 1.5 * Math.abs(touch.clientY - start.y)) go(1);
   };
