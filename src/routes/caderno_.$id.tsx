@@ -37,7 +37,7 @@ function AccountNotebook({ uid, id }: { uid: string; id: string }) {
   }
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-4xl space-y-5">
+    <div className="mx-auto w-full min-w-0 max-w-[58rem] space-y-5">
       <Button variant="ghost" className="min-h-11" asChild>
         <Link to="/caderno" onClick={event => {
           if (!fromGallery || !router.history.canGoBack() || event.defaultPrevented ||
