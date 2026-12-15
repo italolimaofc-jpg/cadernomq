@@ -23,7 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 
 @Composable
-internal fun TestSignIn(backend: TestBankStore, online: Boolean) {
+internal fun SignIn(backend: SupabaseStore, online: Boolean) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -32,18 +32,17 @@ internal fun TestSignIn(backend: TestBankStore, online: Boolean) {
                 contentAlignment = Alignment.CenterStart) {
                 Title("Entre no\nCaderno", 39)
             }
-            Caption("HOMOLOGAÇÃO LOCAL")
-            Text("Use uma conta de teste do Caderno.", color = Muted)
+            Text("Use o e-mail e a senha da sua conta no Caderno.", color = Muted)
             OutlinedTextField(email, { email = it }, label = { Text("E-mail") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
             OutlinedTextField(password, { password = it }, label = { Text("Senha") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = PasswordVisualTransformation())
             if (!online) Text("Conecte-se para entrar.", color = Muted)
-            backend.error?.let { Text(it, color = Accent) }
-            PrimaryAction(if (backend.loading) "Entrando…" else "Entrar", {
+            backend.signInError?.let { Text(it, color = Accent) }
+            PrimaryAction(if (backend.signingIn) "Entrando…" else "Entrar", {
                 backend.signIn(email, password)
-            }, enabled = online && !backend.loading && email.isNotBlank() && password.isNotBlank())
+            }, enabled = online && !backend.signingIn && email.isNotBlank() && password.isNotBlank())
         }
     }
 }

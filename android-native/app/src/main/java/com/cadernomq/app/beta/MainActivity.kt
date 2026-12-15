@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -37,10 +39,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 class BetaApplication : Application() {
     internal val store by lazy { BetaStore(this) }
-    internal val backend by lazy { TestBankStore(this) }
+    internal val backend by lazy { SupabaseStore(this) }
 }
 
 class MainActivity : ComponentActivity() {
@@ -55,12 +58,12 @@ class MainActivity : ComponentActivity() {
             StudyTheme {
                 val online = onlineConnection()
                 val session = app.backend.session
-                if (session == null) TestSignIn(app.backend, online)
+                if (session == null) SignIn(app.backend, online)
                 else key(session.user.id) {
-                    val scope = "test/${session.user.id}"
+                    val scope = "supabase/${session.user.id}"
                     LaunchedEffect(scope) { app.store.switchAccount(scope) }
                     if (app.store.data.accountId == scope) StudyApp(app.store, app.backend, session, online)
-                    else ScreenFrame("Caderno") { androidx.compose.material3.Text("Abrindo conta de teste…") }
+                    else ScreenFrame("Caderno") { Text("Abrindo sua conta…") }
                 }
             }
         }
@@ -116,17 +119,16 @@ internal fun ConnectivityManager.isValidated(): Boolean =
 internal fun newId(): String = UUID.randomUUID().toString()
 
 @Composable
-private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSession, online: Boolean) {
+private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: SupabaseSession, online: Boolean) {
     val workspace = store.data
-    val remote = backend.data
-    val catalog = remote?.questions.orEmpty()
-    val attempts = remote?.attempts.orEmpty()
-    val state = workspace.account.copy(attempts = attempts)
-    val decks = remember(remote?.decks, state.importedDecks, state.addedCards) {
-        (remote?.decks.orEmpty() + state.importedDecks).map { deck ->
-            state.addedCards[deck.id]?.let { deck.copy(cards = deck.cards + it) } ?: deck
-        }
-    }
+    val questionData = backend.questions.value
+    val flashcardData = backend.flashcards.value
+    val notebookData = backend.notebooks.value
+    val catalog = questionData?.questions.orEmpty()
+    val attempts = questionData?.attempts.orEmpty()
+    val notebooks = notebookData?.notebooks.orEmpty()
+    val state = workspace.account.copy(attempts = attempts, notebooks = notebooks)
+    val decks = flashcardData?.decks.orEmpty()
     val reading = state.importedSummaries
     var path by rememberSaveable { mutableStateOf(betaJson.encodeToString(listOf(Destination(Page.Dashboard)))) }
     val screenStates = rememberSaveableStateHolder()
@@ -166,47 +168,38 @@ private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSess
         store.account { account ->
             val saved = account.runs[run.id]
             val use = if (fresh || saved == null || saved.expired(System.currentTimeMillis())) {
-                run.copy(work = run.questions.mapNotNull { id ->
-                    attempts[id]?.lastOrNull()?.id?.let { id to QuestionWork(redo = true, redoFrom = it) }
-                }.toMap())
+                account.copy(attempts = attempts).openBankRun(run, run.questions.first(), catalog).runs[run.id] ?: run
             } else saved
             account.copy(runs = account.runs + (use.id to use), last = destination)
         }
         navigate(destination)
     }
 
-    fun submit(run: QuestionRun, question: DemoQuestion, grade: Int?) {
-        if (!online) return
-        val work = run.work[question.id] ?: QuestionWork()
-        backend.submit(question, work, grade, state.gap) {
-            val saved = backend.data?.attempts?.get(question.id)?.lastOrNull()
-            store.account {
-                val latest = it.runs[run.id] ?: run
-                val nextWork = latest.work + (question.id to work.copy(
-                    choice = saved?.choice ?: work.choice, submitted = saved?.id, redo = false, redoFrom = null,
-                ))
-                it.copy(runs = it.runs + (run.id to latest.copy(work = nextWork)))
-            }
-        }
-    }
-
-    fun synchronizeReviews() {
-        if (!online) return
-        backend.syncReviews(state.pending) { ids ->
-            store.account {
-                val completed = it.pending.filter { event -> event.id in ids }
-                it.copy(pending = it.pending.filterNot { event -> event.id in ids },
-                    receipts = it.receipts + completed.associateBy(ReviewEvent::id))
-            }
-        }
+    fun reloadDashboard() {
+        if (store.loadFailed) store.reload()
+        backend.loadQuestions()
+        backend.loadFlashcards()
+        backend.loadNotebooks()
     }
 
     LaunchedEffect(online, current.page) {
-        if (online && current.page in setOf(Page.Dashboard, Page.Questions, Page.Flashcards, Page.Errors)) backend.refresh()
-    }
-
-    LaunchedEffect(online, state.pending) {
-        if (online && state.pending.isNotEmpty()) synchronizeReviews()
+        if (!online) return@LaunchedEffect
+        when (current.page) {
+            Page.Dashboard -> reloadDashboard()
+            Page.Questions, Page.Errors, Page.Exams -> backend.loadQuestions()
+            Page.Flashcards, Page.DueReview -> backend.loadFlashcards()
+            Page.Notebooks -> backend.loadNotebooks()
+            Page.Solve -> if (questionData == null) backend.loadQuestions()
+            Page.Notebook -> {
+                if (notebookData == null) backend.loadNotebooks()
+                if (questionData == null) backend.loadQuestions()
+            }
+            Page.Area -> {
+                if (questionData == null) backend.loadQuestions()
+                if (flashcardData == null) backend.loadFlashcards()
+            }
+            else -> Unit
+        }
     }
 
     val top = mainTabs.any { it.page == current.page }
@@ -231,11 +224,11 @@ private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSess
                     OfflinePage(page, if (top) null else ::back) {
                         navigate(Destination(Page.Flashcards))
                     }
-                } else if (remote == null && current.page in setOf(Page.Dashboard, Page.Questions, Page.Errors)) {
-                    ScreenFrame(current.page.title, if (top) null else ::back) {
-                        androidx.compose.material3.Text(backend.error ?: "Carregando dados da conta…", color = Muted)
-                        if (!backend.loading) PrimaryAction("Tentar novamente", backend::refresh)
-                    }
+                } else if (questionData == null &&
+                    current.page in setOf(Page.Questions, Page.Solve, Page.Errors, Page.Exams, Page.Notebook)
+                ) {
+                    ContentStatus(current.page.title, if (top) null else ::back, backend.questions.error,
+                        "Carregando questões…", backend::loadQuestions)
                 } else when (current.page) {
                     Page.Dashboard -> Dashboard(state, decks, ::navigate,
                         onTask = { id -> store.account {
@@ -243,50 +236,65 @@ private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSess
                         } },
                         onPlan = { edit -> store.account { it.copy(plan = edit(it.plan)) } },
                         loadFailed = store.loadFailed,
-                        onReload = backend::refresh, catalog = catalog, remoteDue = remote?.due.orEmpty(),
-                        connected = true, syncError = backend.error,
+                        onReload = ::reloadDashboard, catalog = catalog, remoteDue = flashcardData?.due.orEmpty(),
+                        connected = true, syncError = backend.questions.error ?: backend.flashcards.error ?: backend.notebooks.error,
                     )
-                    Page.Explore -> TestExplore(session.user.email, online, ::navigate, backend::signOut)
-                    Page.Flashcards -> FlashcardCatalog(
-                        decks, state, online, store.downloading, backend.error ?: store.error,
-                        onOpen = { navigate(Destination(Page.Review, it.id)) },
-                        onDownload = store::download,
-                        onSync = ::synchronizeReviews, connected = true,
-                        onDue = { navigate(Destination(Page.DueReview)) }, dueCount = remote?.due?.size ?: 0,
-                    )
+                    Page.Explore -> AccountExplore(session.user.email, online, ::navigate, backend::signOut)
+                    Page.Flashcards -> {
+                        if (online && flashcardData == null) {
+                            ContentStatus("Flashcards", null, backend.flashcards.error, "Carregando baralhos…", backend::loadFlashcards)
+                        } else FlashcardCatalog(
+                            decks, state, online, store.downloading || backend.downloading,
+                            backend.flashcards.error ?: backend.downloadError ?: store.error,
+                            onOpen = { navigate(Destination(Page.Review, it.id)) },
+                            onDownload = { backend.downloadDeck(it.id, store::download) },
+                            onRefresh = backend::loadFlashcards,
+                            onDue = { navigate(Destination(Page.DueReview)) }, dueCount = flashcardData?.due?.size ?: 0,
+                        )
+                    }
                     Page.Review -> {
-                        val deck = if (online) decks.firstOrNull { it.id == current.id }
-                        else state.downloaded[current.id]
-                        if (deck == null) {
+                        val offlineDeck = state.downloaded[current.id]
+                        val localDeck = state.importedDecks.firstOrNull { it.id == current.id }
+                        if (!online && offlineDeck == null) {
                             OfflinePage(Page.Review, ::back) { navigate(Destination(Page.Flashcards)) }
                         } else {
-                            ReviewScreen(
-                                deck, state, ::back, store.error,
-                                onRate = { id, rating ->
-                                    if (online || deck.id in state.downloaded) store.account {
-                                        it.grade(deck.id, id, newId(), rating, System.currentTimeMillis())
-                                    }
-                                },
-                                onImage = { index -> store.account {
-                                    it.copy(diagramsAt = it.diagramsAt + (deck.id to index))
-                                } },
-                                onRestart = { store.account {
-                                    it.copy(
-                                        study = it.study.copy(ratings = it.study.ratings - deck.itemIds.toSet()),
-                                        diagramsAt = it.diagramsAt - deck.id,
-                                    )
-                                } },
-                            )
+                            val cached = if (online) localDeck else offlineDeck
+                            DeckContent(backend, current.id.takeIf { online && cached == null }, cached, ::back) { deck ->
+                                ReviewScreen(
+                                    deck, state, ::back, store.error,
+                                    onRate = { id, rating -> store.account { it.rateLocally(deck.id, id, rating) } },
+                                    onImage = { index -> store.account {
+                                        it.copy(diagramsAt = it.diagramsAt + (deck.id to index))
+                                    } },
+                                    onRestart = { store.account {
+                                        it.copy(
+                                            study = it.study.copy(ratings = it.study.ratings - deck.itemIds.toSet()),
+                                            diagramsAt = it.diagramsAt - deck.id,
+                                        )
+                                    } },
+                                )
+                            }
                         }
                     }
-                    Page.DueReview -> DueReview(decks, state, ::back, store.error, remote?.due.orEmpty()) { deck, card, rating ->
-                        store.account {
-                            if (it.pending.any { event -> event.cardId == card }) it
-                            else it.copy(study = it.study.copy(ratings = it.study.ratings - card))
-                                .grade(deck, card, newId(), rating, System.currentTimeMillis())
+                    Page.DueReview -> {
+                        if (flashcardData == null) {
+                            ContentStatus("Flashcards vencidos", ::back, backend.flashcards.error,
+                                "Carregando baralhos…", backend::loadFlashcards)
+                        } else {
+                            var reviewed by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+                            val due = flashcardData.due - reviewed.toSet()
+                            val nextDeck = decks.firstOrNull { it.id in due.values }
+                            if (nextDeck == null) {
+                                ScreenFrame("Flashcards vencidos", ::back) { Text("Nenhum cartão para revisar agora.", color = Muted) }
+                            } else DeckContent(backend, nextDeck.id, null, ::back) { deck ->
+                                DueReview(listOf(deck), state, ::back, store.error, due) { deckId, cardId, rating ->
+                                    reviewed = ArrayList(reviewed + cardId)
+                                    store.account { it.rateLocally(deckId, cardId, rating) }
+                                }
+                            }
                         }
                     }
-                    Page.Questions -> BankScreen(state, backend.error ?: store.error, { bank -> store.account { it.copy(bank = bank) } },
+                    Page.Questions -> BankScreen(state, backend.questions.error ?: store.error, { bank -> store.account { it.copy(bank = bank) } },
                         onFilters = { bank, filters -> store.account {
                             val run = it.copy(attempts = attempts).inlineBankRun(bank, filters, reset = true, catalog = catalog)
                             it.copy(bankOptions = it.bankOptions + (bank to filters), runs = it.runs + (run.id to run))
@@ -297,32 +305,24 @@ private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSess
                                 .inlineBankRun(bank, it.bankOptions[bank] ?: BankFilters.initial(bank), catalog = catalog)
                             it.copy(runs = it.runs + (run.id to edit(latest)), last = Destination(Page.Questions, bank.name))
                         } },
-                        onSubmit = ::submit,
-                        onSave = { notebook, ids -> store.account {
-                            it.copy(notebooks = it.notebooks.map { book -> if (book.id == notebook) book.add(ids) else book })
-                        } },
-                        catalog = catalog, onRefresh = backend::refresh,
-                        pendingAnswers = backend.pendingAnswers.keys, sending = backend.sending,
+                        loadImages = backend::readQuestionImages, catalog = catalog, onRefresh = backend::loadQuestions,
                     )
                     Page.Solve -> {
-                        val run = state.runs[current.id]
-                        if (run == null) PendingPage("Abrindo questões", store.error, ::back)
-                        else QuestionScreen(run, state, ::back, backend.error ?: store.error,
-                            onChange = { edit -> store.account { account ->
-                                val old = account.runs[run.id] ?: return@account account
-                                account.copy(runs = account.runs + (run.id to edit(old)))
-                            } },
-                            onSubmit = { question, grade -> submit(run, question, grade) },
-                            onSave = { notebook, ids -> store.account {
-                                it.copy(notebooks = it.notebooks.map { book ->
-                                    if (book.id == notebook) book.add(ids) else book
-                                })
-                            } },
-                            onGenerate = backend::createErrorCard,
-                            cardDecks = decks.filter { it.diagrams.isEmpty() },
-                            catalog = catalog, connected = true, pendingAnswers = backend.pendingAnswers.keys,
-                            sending = backend.sending,
-                        )
+                        val saved = state.runs[current.id]
+                        if (saved == null) PendingPage("Abrindo questões", store.error, ::back)
+                        else {
+                            val work = saved.questions.mapNotNull { id ->
+                                attempts[id]?.lastOrNull()?.let { id to QuestionWork(it.choice, it.id, it.response.orEmpty()) }
+                            }.toMap()
+                            val run = saved.copy(work = work)
+                            QuestionScreen(run, state, ::back, backend.questions.error ?: store.error,
+                                onChange = { edit -> store.account { account ->
+                                    val old = account.runs[run.id] ?: return@account account
+                                    account.copy(runs = account.runs + (run.id to edit(old)))
+                                } },
+                                loadImages = backend::readQuestionImages, catalog = catalog,
+                            )
+                        }
                     }
                     Page.Area -> StudyArea(
                         state, decks, reading, ::back, ::navigate,
@@ -337,28 +337,25 @@ private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSess
                         if (summary != null) SummaryRead(summary, ::back)
                         else PendingPage("Resumo indisponível", null, ::back)
                     }
-                    Page.Notebooks -> Notebooks(state,
-                        onOpen = { navigate(Destination(Page.Notebook, it.id)) },
-                        onCreate = { title -> store.account {
-                            if (it.notebooks.any { book -> normalized(book.title) == normalized(title) }) it
-                            else it.copy(notebooks = it.notebooks + QuestionNotebook(newId(), title))
-                        } },
-                    )
-                    Page.Notebook -> {
-                        val notebook = state.notebooks.firstOrNull { it.id == current.id }
-                        if (notebook == null) PendingPage("Caderno indisponível", null, ::back)
-                        else NotebookScreen(notebook, ::back,
-                            onSave = { ids -> store.account {
-                                it.copy(notebooks = it.notebooks.map { book ->
-                                    if (book.id == notebook.id) book.add(ids) else book
-                                })
-                            } },
-                            onOpen = { ids ->
-                                // The session key changes if its collection gains new questions.
-                                val key = "notebook/${notebook.id}/${ids.joinToString(",")}"
-                                startRun(QuestionRun(key, notebook.title, ids))
-                            }, catalog = catalog,
+                    Page.Notebooks -> {
+                        if (notebookData == null) {
+                            ContentStatus("Cadernos", null, backend.notebooks.error, "Carregando cadernos…", backend::loadNotebooks)
+                        } else Notebooks(notebookData,
+                            onOpen = { navigate(Destination(Page.Notebook, it.id)) },
+                            onRefresh = backend::loadNotebooks, error = backend.notebooks.error,
+                            loadCover = backend::readNotebookCover,
                         )
+                    }
+                    Page.Notebook -> {
+                        val notebook = notebooks.firstOrNull { it.id == current.id }
+                        if (notebookData == null) {
+                            ContentStatus("Caderno", ::back, backend.notebooks.error, "Carregando caderno…", backend::loadNotebooks)
+                        } else if (notebook == null) PendingPage("Caderno indisponível", null, ::back)
+                        else NotebookScreen(notebook, ::back, onOpen = { ids ->
+                            val selection = UUID.nameUUIDFromBytes(ids.joinToString(",").encodeToByteArray())
+                            val key = "notebook/${notebook.id}/$selection"
+                            startRun(QuestionRun(key, notebook.title, ids))
+                        }, catalog = catalog)
                     }
                     Page.Errors -> Errors(state, ::back,
                         initial = if (current.id.isBlank()) ErrorContext()
@@ -402,6 +399,42 @@ private fun StudyApp(store: BetaStore, backend: TestBankStore, session: TestSess
         }
     }
 }
+
+@Composable
+private fun ContentStatus(title: String, onBack: (() -> Unit)?, error: String?, loading: String, retry: () -> Unit) {
+    ScreenFrame(title, onBack) {
+        Text(error ?: loading, color = Muted)
+        if (error != null) PrimaryAction("Tentar novamente", retry)
+    }
+}
+
+private data class OpenDeck(val id: String?, val deck: Deck? = null, val error: String? = null)
+
+@Composable
+private fun DeckContent(
+    backend: SupabaseStore, id: String?, cached: Deck?, onBack: () -> Unit, content: @Composable (Deck) -> Unit,
+) {
+    var retry by remember(id) { mutableStateOf(0) }
+    val result by produceState(OpenDeck(id), id, retry) {
+        value = OpenDeck(id)
+        if (id != null) {
+            value = try {
+                val deck = backend.readDeck(id)
+                OpenDeck(id, deck, "Baralho indisponível.".takeIf { deck == null })
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                OpenDeck(id, error = "Não foi possível carregar o baralho.")
+            }
+        }
+    }
+    val current = result.takeIf { it.id == id }
+    val deck = cached ?: current?.deck
+    if (deck != null) content(deck)
+    else ContentStatus("Flashcards", onBack, current?.error, "Carregando baralho…") { retry++ }
+}
+
+private fun AccountProgress.rateLocally(deckId: String, cardId: String, rating: Rating): AccountProgress =
+    copy(study = study.copy(lastDeckId = deckId, ratings = study.ratings + (cardId to rating)))
 
 internal fun DemoWorkspace.import(item: Publication): DemoWorkspace {
     if (item.owner == accountId || item.id in account.imports || publications.none { it.id == item.id }) return this

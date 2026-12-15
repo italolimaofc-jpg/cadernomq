@@ -1,10 +1,8 @@
 package com.cadernomq.app.beta
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.graphics.Color
 
 import androidx.compose.foundation.layout.height
@@ -32,10 +30,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -102,102 +104,56 @@ internal fun SummaryRead(summary: StudySummary, onBack: () -> Unit) {
 
 @Composable
 internal fun Notebooks(
-    state: AccountProgress, onOpen: (QuestionNotebook) -> Unit, onCreate: (String) -> Unit,
+    data: NotebookCatalog, onOpen: (QuestionNotebook) -> Unit, onRefresh: () -> Unit,
+    error: String?, loadCover: suspend (String, String) -> CardImage?,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
-    var opening by rememberSaveable { mutableStateOf(false) }
-    var name by rememberSaveable { mutableStateOf("") }
-    val alreadyUsed = state.notebooks.any { normalized(it.title) == normalized(name) }
     ScreenFrame("Cadernos") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(search, { search = it }, label = { Text("Buscar por título") },
                 modifier = Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(24.dp))
-            Button(onClick = { opening = true }, shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color.White),
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp)) {
-                Text("Novo caderno")
-            }
+            TextButton(onClick = onRefresh) { Text("Atualizar") }
         }
-        val shown = state.notebooks.filter { normalized(search) in normalized(it.title) }
+        error?.let { Text(it, color = Accent) }
+        val shown = data.notebooks.filter { normalized(search) in normalized(it.title) }
         if (shown.isEmpty()) Text("Nenhum caderno encontrado.", color = Muted)
         shown.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 pair.forEach { notebook ->
-                    GalleryTile(
-                        title = notebook.title, detail = "${notebook.ids.size} questões",
-                        cover = Cover.entries[Math.floorMod(notebook.id.hashCode(), Cover.entries.size)],
-                        modifier = Modifier.weight(1f), saved = notebook.id == SAVED_NOTEBOOK,
-                    ) { onOpen(notebook) }
+                    val revision = data.coverRevisions[notebook.id]
+                    key(notebook.id, revision) {
+                        val image by produceState<CardImage?>(null) {
+                            value = revision?.let { readOptional { loadCover(notebook.id, it) } }
+                        }
+                        GalleryTile(
+                            title = notebook.title,
+                            detail = if (notebook.ids.size == 1) "1 questão" else "${notebook.ids.size} questões",
+                            cover = Cover.entries[Math.floorMod(notebook.id.hashCode(), Cover.entries.size)],
+                            modifier = Modifier.weight(1f), saved = notebook.isDefault, image = image,
+                        ) { onOpen(notebook) }
+                    }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
-    if (opening) AlertDialog(onDismissRequest = { opening = false },
-        title = { Title("Novo caderno", 23) },
-        text = {
-            OutlinedTextField(name, { name = it.take(80) }, label = { Text("Nome do caderno") },
-                isError = alreadyUsed, supportingText = {
-                    if (alreadyUsed) Text("Já existe um caderno com esse nome.")
-                }, singleLine = true)
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onCreate(name.trim())
-                search = ""
-                name = ""
-                opening = false
-            }, enabled = name.isNotBlank() && !alreadyUsed) { Text("Criar") }
-        },
-        dismissButton = { TextButton({ opening = false }) { Text("Cancelar") } },
-    )
 }
 
 @Composable
 internal fun NotebookScreen(
-    notebook: QuestionNotebook, onBack: () -> Unit, onSave: (List<String>) -> Unit, onOpen: (List<String>) -> Unit,
-    catalog: List<DemoQuestion> = questions,
+    notebook: QuestionNotebook, onBack: () -> Unit, onOpen: (List<String>) -> Unit,
+    catalog: List<DemoQuestion>,
 ) {
-    var picking by rememberSaveable { mutableStateOf(false) }
-    var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var search by rememberSaveable { mutableStateOf("") }
-    val saved = notebook.ids.mapNotNull { id -> catalog.firstOrNull { it.id == id } }
+    val questionsById = remember(catalog) { catalog.associateBy(DemoQuestion::id) }
+    val saved = notebook.ids.mapNotNull(questionsById::get)
     ScreenFrame(notebook.title, onBack) {
-        Text("${saved.size} questões no caderno", color = Muted)
-        PrimaryAction("Resolver caderno", { onOpen(saved.map(DemoQuestion::id)) }, enabled = saved.isNotEmpty())
-        TextButton(onClick = { picking = true }) { Text("Adicionar do Banco de questões") }
+        Text(if (saved.size == 1) "1 questão no caderno" else "${saved.size} questões no caderno", color = Muted)
+        PrimaryAction("Ler caderno", { onOpen(saved.map(DemoQuestion::id)) }, enabled = saved.isNotEmpty())
         saved.forEach { question ->
             LinkCard(question.subject, question.prompt.take(120)) { onOpen(listOf(question.id)) }
         }
     }
-    if (picking) AlertDialog(
-        onDismissRequest = { picking = false },
-        title = { Title("Adicionar questões", 23) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(search, { search = it }, label = { Text("Buscar no Banco") }, singleLine = true)
-                val matches = catalog.filter {
-                    it.id !in notebook.ids && normalized(search) in normalized(it.subject + " " + it.prompt)
-                }
-                if (matches.isEmpty()) Text("Nenhuma questão disponível neste recorte.", color = Muted)
-                matches.forEach { item ->
-                    CheckLine("${item.subject} · ${item.prompt.take(92)}", item.id in selected) {
-                        selected = ArrayList(if (item.id in selected) selected - item.id else selected + item.id)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onSave(selected)
-                selected = arrayListOf()
-                search = ""
-                picking = false
-            }, enabled = selected.isNotEmpty()) { Text("Salvar (${selected.size})") }
-        },
-        dismissButton = { TextButton({ picking = false }) { Text("Cancelar") } },
-    )
 }
 
 @Composable
@@ -322,11 +278,14 @@ private fun ReadOnlyPhoto(image: CardImage) {
 
 @Composable
 private fun GalleryTile(
-    title: String, detail: String, cover: Cover, modifier: Modifier, saved: Boolean, onClick: () -> Unit,
+    title: String, detail: String, cover: Cover, modifier: Modifier, saved: Boolean,
+    image: CardImage? = null, onClick: () -> Unit,
 ) {
     Surface(onClick = onClick, modifier = modifier, color = Wine, shape = RoundedCornerShape(13.dp)) {
         Column {
-            CoverArt(cover, Modifier.fillMaxWidth().aspectRatio(1.24f), saved = saved)
+            val coverSize = Modifier.fillMaxWidth().aspectRatio(1.24f)
+            if (image == null) CoverArt(cover, coverSize, saved = saved)
+            else Image(image.painter(), null, coverSize, contentScale = ContentScale.Crop)
             Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
                 Title(title, 21)
                 Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically,

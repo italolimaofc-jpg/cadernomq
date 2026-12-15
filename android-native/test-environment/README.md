@@ -1,6 +1,8 @@
 # Homologação local do Caderno Beta
 
-O APK debug usa `127.0.0.1:4382`. O adaptador de homologação executa as migrações do Caderno em PGlite, usa as duas contas da validação de flashcards e recebe as mesmas operações de e-mail e senha e de dados usadas pelo site. A sessão e as regras de acesso do adaptador são locais. O processo começa com questões sintéticas e histórico vazio.
+O módulo Android usa o Supabase do site e faz apenas leituras na API de dados. Para gerar um APK de teste, execute `./gradlew :app:assembleDebug` no diretório `android-native` com JDK 17 ou superior e Android SDK 36. O APK fica em `app/build/outputs/apk/debug/`. Entre com o e-mail e a senha da sua conta do Caderno.
+
+O roteiro abaixo descreve a versão de homologação no commit `2ccf1cd`. Naquela versão, o APK debug usa `127.0.0.1:4382`. O adaptador de homologação executa as migrações do Caderno em PGlite, usa as duas contas da validação de flashcards e recebe as mesmas operações de e-mail e senha e de dados usadas pelo site. A sessão e as regras de acesso do adaptador são locais. O processo começa com questões sintéticas e histórico vazio.
 
 ## Iniciar
 

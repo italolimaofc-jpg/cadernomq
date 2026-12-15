@@ -128,7 +128,9 @@ internal data class QuestionRun(
 }
 
 @Serializable
-internal data class QuestionNotebook(val id: String, val title: String, val ids: List<String> = emptyList()) {
+internal data class QuestionNotebook(
+    val id: String, val title: String, val ids: List<String> = emptyList(), val isDefault: Boolean = id == SAVED_NOTEBOOK,
+) {
     fun add(questions: List<String>): QuestionNotebook = copy(ids = (ids + questions).distinct())
 }
 

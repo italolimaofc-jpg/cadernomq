@@ -87,31 +87,26 @@ import kotlin.math.sin
 @Composable
 internal fun FlashcardCatalog(
     decks: List<Deck>, state: AccountProgress, online: Boolean, downloading: Boolean, error: String?,
-    onOpen: (Deck) -> Unit, onDownload: (Deck) -> Unit, onSync: () -> Unit,
-    connected: Boolean = false, onDue: (() -> Unit)? = null, dueCount: Int = 0,
+    onOpen: (Deck) -> Unit, onDownload: (Deck) -> Unit, onRefresh: () -> Unit,
+    onDue: (() -> Unit)? = null, dueCount: Int = 0,
 ) {
     val shown = if (online) decks else state.downloaded.values.toList()
     ScreenFrame("Flashcards") {
-        if (!connected) Caption("DADOS DE DEMONSTRAÇÃO")
         if (!online) Text("Sem internet · apenas baralhos baixados", color = Accent)
-        if (state.pending.isNotEmpty()) {
-            PanelCard {
-                Text("${state.pending.size} avaliações pendentes", color = Accent)
-                if (online) TextButton(onClick = onSync) { Text("Sincronizar agora") }
-                else Text("A fila será sincronizada ao reconectar.", color = Muted)
-            }
-        } else if (online && state.receipts.isNotEmpty()) {
-            Text(if (connected) "Avaliações confirmadas pela homologação."
-                else "Fila de demonstração sincronizada neste aparelho.", color = Muted)
-        }
+        if (online) TextButton(onClick = onRefresh) { Text("Atualizar") }
         error?.let { Text(it, color = Accent) }
-        if (shown.isEmpty()) PanelCard { Text("Você ainda não baixou um baralho. Conecte-se para baixar.", color = Muted) }
+        if (shown.isEmpty()) PanelCard {
+            Text(if (online) "Nenhum baralho na sua conta." else "Você ainda não baixou um baralho.", color = Muted)
+        }
         if (online && onDue != null) {
             StudyHighlight("Revisar vencidos", R.drawable.study_cards, feature = true,
                 detail = if (dueCount > 0) "${dueCount} para revisar" else "Nenhum cartão vencido",
                 action = "Revisar".takeIf { dueCount > 0 }, onAction = onDue)
         }
-        if (shown.isNotEmpty()) Title(if (online) "Meus baralhos" else "Baixados", 23)
+        if (shown.isNotEmpty()) {
+            Title(if (online) "Meus baralhos" else "Baixados", 23)
+            Text("As avaliações ficam neste aparelho.", color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
         shown.forEach { deck ->
             PanelActionRow("Estudar ${deck.title}", "${state.study.remaining(deck)} a revisar", Glyph.Stack) { onOpen(deck) }
             if (deck.id in state.downloaded) {
@@ -130,11 +125,11 @@ internal fun ReviewScreen(
     deck: Deck, state: AccountProgress, onBack: () -> Unit, error: String?,
     onRate: (String, Rating) -> Unit, onImage: (Int) -> Unit, onRestart: () -> Unit,
 ) {
-    if (deck.diagrams.isNotEmpty()) {
+    val card = state.study.currentCard(deck)
+    if (card == null && deck.diagrams.isNotEmpty()) {
         DiagramReview(deck, state, onBack, error, onRate, onImage, onRestart)
         return
     }
-    val card = state.study.currentCard(deck)
     Column(Modifier.fillMaxSize()) {
         BrandBar()
         if (card == null) {
@@ -148,7 +143,7 @@ internal fun ReviewScreen(
                 }
             }
         } else key(card.id) {
-            TextReview(deck.title, card, deck.cards.size - state.study.remaining(deck) + 1, deck.cards.size, error, onBack) {
+            TextReview(deck.title, card, deck.cards.indexOf(card) + 1, deck.cards.size, error, onBack) {
                 onRate(card.id, it)
             }
         }

@@ -7,6 +7,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.2.21"
 }
 
+// Use the same public configuration that Vite reads for the website.
+val websiteEnv = providers.fileContents(layout.projectDirectory.file("../../.env")).asText.get()
+    .lineSequence()
+    .mapNotNull { line ->
+        val (name, value) = line.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+        name.trim() to value.trim().removeSurrounding("\"")
+    }.toMap()
+val supabaseUrl = websiteEnv.getValue("VITE_SUPABASE_URL").trimEnd('/')
+val supabaseKey = websiteEnv.getValue("VITE_SUPABASE_PUBLISHABLE_KEY")
+require(supabaseUrl.matches(Regex("https://[a-zA-Z0-9.-]+")))
+require(supabaseKey.matches(Regex("sb_publishable_[a-zA-Z0-9_-]+")))
+
 android {
     namespace = "com.cadernomq.app.beta"
     compileSdk = 36
@@ -17,9 +29,14 @@ android {
         targetSdk = 36
         versionCode = 8
         versionName = "0.8.0"
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -39,4 +56,5 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

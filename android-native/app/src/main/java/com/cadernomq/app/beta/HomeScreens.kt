@@ -192,7 +192,7 @@ internal fun Explore(accountId: String, online: Boolean, go: (Destination) -> Un
 }
 
 @Composable
-internal fun TestExplore(email: String, online: Boolean, go: (Destination) -> Unit, onSignOut: () -> Unit) {
+internal fun AccountExplore(email: String, online: Boolean, go: (Destination) -> Unit, onSignOut: () -> Unit) {
     ScreenFrame("Mais", titleBackground = true) {
         if (!online) Text("Sem internet. A revisão está disponível para flashcards baixados.", color = Accent)
         moreLinks.forEach { (page, _) ->
@@ -206,7 +206,6 @@ internal fun TestExplore(email: String, online: Boolean, go: (Destination) -> Un
         }
         PanelDivider()
         Title("Minha conta", 22)
-        Caption("HOMOLOGAÇÃO", Muted)
         Text(email, color = Muted)
         TextButton(onClick = onSignOut) { Text("Sair da conta", color = Accent) }
     }
@@ -216,8 +215,8 @@ internal fun TestExplore(email: String, online: Boolean, go: (Destination) -> Un
 internal fun OfflinePage(page: Page, onBack: (() -> Unit)?, onDecks: () -> Unit) {
     val message = when (page) {
         Page.Dashboard -> "Conecte-se para consultar o progresso, a última atividade e o checklist."
-        Page.Questions, Page.Solve -> "Conecte-se para abrir o banco e enviar respostas."
-        Page.Notebooks, Page.Notebook -> "Conecte-se para abrir seus cadernos ou salvar questões."
+        Page.Questions, Page.Solve -> "Conecte-se para consultar o banco de questões."
+        Page.Notebooks, Page.Notebook -> "Conecte-se para consultar seus cadernos."
         Page.Area -> "Conecte-se para consultar os materiais por assunto."
         Page.Summary -> "Conecte-se para ler este resumo."
         Page.Errors -> "Conecte-se para consultar seus erros e refazer questões."

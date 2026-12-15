@@ -145,11 +145,19 @@ internal fun Modifier.reviewDrag(
 internal fun CardImage.painter(): Painter {
     val context = LocalContext.current
     val packed = png
-    return if (packed == null) painterResource(resource(context))
-    else remember(packed) {
-        val bytes = Base64.decode(packed, Base64.DEFAULT)
-        BitmapPainter(checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)).asImageBitmap())
+    if (packed == null) return painterResource(resource(context))
+    val bitmap = remember(packed) {
+        runCatching {
+            val bytes = Base64.decode(packed, Base64.DEFAULT)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 3072) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+        }.getOrNull()
     }
+    return if (bitmap == null) painterResource(R.drawable.study_book) else remember(bitmap) { BitmapPainter(bitmap) }
 }
 
 internal fun Painter.aspect(): Float = intrinsicSize.width / intrinsicSize.height

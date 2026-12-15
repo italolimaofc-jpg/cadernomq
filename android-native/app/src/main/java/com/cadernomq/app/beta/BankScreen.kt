@@ -50,12 +50,9 @@ internal fun BankScreen(
     onBank: (QuestionBank) -> Unit,
     onFilters: (QuestionBank, BankFilters) -> Unit,
     onChange: (QuestionRun, (QuestionRun) -> QuestionRun) -> Unit,
-    onSubmit: (QuestionRun, DemoQuestion, Int?) -> Unit,
-    onSave: (String, List<String>) -> Unit,
+    loadImages: suspend (DemoQuestion) -> List<CardImage>,
     catalog: List<DemoQuestion> = questions,
     onRefresh: (() -> Unit)? = null,
-    pendingAnswers: Set<String> = emptySet(),
-    sending: String? = null,
 ) {
     val bank = state.bank
     val filters = state.bankOptions[bank] ?: BankFilters.initial(bank)
@@ -89,6 +86,7 @@ internal fun BankScreen(
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     header()
+                    error?.let { Text(it, color = Accent) }
                     Text("Nenhuma questão encontrada com estes filtros.", color = Muted)
                     TextButton(onClick = { edit(defaults) }) { Text("Limpar filtros", color = Accent) }
                 }
@@ -98,9 +96,8 @@ internal fun BankScreen(
                     groupBank(bankRows.filter { it.id == current }, filters.group).joinToString(" · ") { it.label }
                 }
                 QuestionScreen(run, state, null, error,
-                    onChange = { onChange(run, it) }, onSubmit = { question, grade -> onSubmit(run, question, grade) }, onSave = onSave,
-                    leading = header, group = group, catalog = catalog, connected = onRefresh != null,
-                    pendingAnswers = pendingAnswers, sending = sending,
+                    onChange = { onChange(run, it) }, loadImages = loadImages,
+                    leading = header, group = group, catalog = catalog,
                 )
             }
         }
