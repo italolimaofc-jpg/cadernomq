@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ZIP parsing uses binary buffers. jsdom lacks the browser Image.decode API.
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { splitFlashcardBack } from "../lib/flashcard-back";
@@ -6,7 +8,7 @@ import { parseDeckJson } from "../lib/flashcard-json";
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jhXcAAAAASUVORK5CYII=";
 const data = "data:image/png;base64," + png;
-async function mockZip(manifest: unknown, files = { "imagens/card.png": png }, folder = "") {
+async function mockZip(manifest: unknown, files: Record<string, string> = { "imagens/card.png": png }, folder = "") {
   const zip = new JSZip();
   zip.file(folder + "flashcards.json", JSON.stringify(manifest));
   for (const [path, bytes] of Object.entries(files)) zip.file(folder + path, bytes, { base64: true });

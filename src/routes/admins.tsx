@@ -33,21 +33,21 @@ function Admins() {
   if (!isOwner) return <p className="py-16 text-center text-muted-foreground">Página não encontrada.</p>;
 
   return (
-    <div className="space-y-6">
+    <div className="admin-catalog space-y-6">
       <h1 className="page-title">Administradores</h1>
-      <form className="paper-card flex flex-wrap gap-2 p-4" onSubmit={async (e) => {
+      <form data-study-form="" className="paper-card flex flex-wrap gap-2 p-4" onSubmit={async (e) => {
         e.preventDefault(); setBusy(true);
         try { await add({ data: { email } }); toast.success("Administrador adicionado"); setEmail(""); await load(); }
         catch (err) { toast.error(err instanceof Error ? err.message : "Erro"); }
         setBusy(false);
       }}>
-        <input type="email" required className="tag-input flex-1" placeholder="E-mail da conta" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input type="email" required className="tag-input flex-1" aria-label="E-mail da conta" placeholder="E-mail da conta" value={email} onChange={(e) => setEmail(e.target.value)} />
         <button className="btn-primary" disabled={busy}>Tornar administrador</button>
       </form>
       <ul className="paper-card divide-y divide-border">
         {admins.map((a) => (
           <li key={a.id} className="flex items-center justify-between p-3 text-sm">
-            <span>{a.email}</span>
+            <span className="admin-email">{a.email}</span>
             {a.email.toLowerCase() !== OWNER_EMAIL && (
               <button
                 className="text-primary-text underline"

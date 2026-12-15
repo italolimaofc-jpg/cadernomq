@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
@@ -160,14 +161,14 @@ export function DashboardPerformanceView({ stats, tagRows }: { stats: DashboardP
       ))}
     </dl>
 
-    <article className="min-w-0 space-y-2 py-3">
-      <h3 className="font-semibold">Volume e aproveitamento</h3>
-      <p className="text-sm text-muted-foreground">Barras: respostas. Linha: percentual de acertos. Só aparecem datas com atividade.</p>
-      <div className="h-56 min-w-0 sm:h-64" aria-hidden="true">
-        <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando gráfico…</p>}>
-          <DashboardPerformanceChart chart={chart} formatDate={shortDate} />
-        </Suspense>
-      </div>
+      <article className="min-w-0 space-y-2 py-3">
+        <h3 className="font-semibold">Volume e aproveitamento</h3>
+        <p className="text-sm text-muted-foreground">Barras: respostas. Linha: percentual de acertos. Só aparecem datas com atividade.</p>
+        <div className={isNativeShell ? "h-56 min-w-0 sm:h-64" : "min-w-0"} aria-hidden="true">
+          <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando gráfico…</p>}>
+            <DashboardPerformanceChart chart={chart} formatDate={shortDate} />
+          </Suspense>
+        </div>
       <details className="text-sm text-muted-foreground">
         <summary className="min-h-10 cursor-pointer py-2">Ver dados do gráfico</summary>
         <ul className="space-y-1">

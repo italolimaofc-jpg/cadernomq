@@ -1,3 +1,6 @@
+import { isNativeShell } from "@/lib/platform";
+import { NotebookCoverPicker } from "@/components/NotebookCoverPicker";
+import { notebookCoverColors, notebookCoverThemes, notebookPresetUrl, readNotebookPreset, type CoverColor, type CoverPreset } from "@/lib/notebook-cover-presets";
 import { useEffect, useRef, useState } from "react";
 import { NotebookCover, NOTEBOOK_COVER_MAX_BYTES, NOTEBOOK_COVER_TYPES } from "@/components/NotebookCover";
 import { Button } from "@/components/ui/button";
@@ -25,10 +28,23 @@ function readCover(file: File): Promise<NotebookCoverChange> {
   });
 }
 
+async function loadPresetImage(preset: CoverPreset) {
+  const response = await fetch(notebookPresetUrl(preset));
+  if (!response.ok) throw new Error("Não foi possível carregar a capa. Tente novamente.");
+  const image = await response.blob();
+  const file = new File([image], "capa.webp", { type: "image/webp" });
+  const change = await readCover(file);
+  const received = change && readNotebookPreset(`data:${change.mime};base64,${change.base64}`);
+  if (!change || !received || received.theme !== preset.theme || received.color !== preset.color) {
+    throw new Error("Não foi possível carregar a capa. Tente novamente.");
+  }
+  return change;
+}
+
 export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Props) {
   const actions = useNotebookActions(userId);
   const [name, setName] = useState(notebook?.name ?? "");
-  const [cover, setCover] = useState<File | null>();
+  const [cover, setCover] = useState<File | CoverPreset | null>();
   const [preview, setPreview] = useState<string>();
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
@@ -37,6 +53,11 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
   const deleting = mode === "delete";
   const revision = deleting ? null : notebook?.coverRevision ?? null;
   const existingCover = useNotebookCover(userId, notebook?.id ?? "", revision);
+  const showLibrary = !isNativeShell && !notebook?.isDefault;
+  const [browsingColor, setBrowsingColor] = useState<CoverColor>();
+  const storedPreset = showLibrary && cover === undefined ? readNotebookPreset(existingCover.data) : null;
+  const selectedPreset = cover && !(cover instanceof File) ? cover : storedPreset;
+  const color = browsingColor ?? selectedPreset?.color ?? "vinho";
   const hasCover = cover === undefined ? !!revision : !!cover;
   const chooseCover = (file: File) => {
     if (!NOTEBOOK_COVER_TYPES.includes(file.type) || file.size === 0 || file.size > NOTEBOOK_COVER_MAX_BYTES) {
@@ -44,11 +65,12 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
       return;
     }
     setError("");
+    setPreview(undefined);
     setCover(file);
   };
 
   useEffect(() => {
-    if (!cover) return;
+    if (!(cover instanceof File)) return;
     const url = URL.createObjectURL(cover);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
@@ -56,7 +78,7 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !pending.current) onClose(); }}>
-      <DialogContent className="max-w-[min(28rem,calc(100%-2rem))]" onPaste={event => {
+      <DialogContent className={showLibrary && !deleting ? "max-w-[min(36rem,calc(100%-2rem))]" : "max-w-[min(28rem,calc(100%-2rem))]"} onPaste={event => {
         if (deleting || pending.current) return;
         const files = Array.from(event.clipboardData.files ?? []);
         const imageItems = Array.from(event.clipboardData.items ?? [])
@@ -93,7 +115,8 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
               onDelete?.();
             } else {
               await actions.saveCard(notebook?.id ?? null, notebook?.isDefault ? null : name,
-                cover ? await readCover(cover) : cover);
+                cover instanceof File ? await readCover(cover) :
+                  cover ? await loadPresetImage(cover) : cover);
             }
             onClose();
           } catch (err) {
@@ -109,12 +132,25 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
               <input className="field w-full" value={name} readOnly={notebook?.isDefault}
                 onChange={event => { setName(event.target.value); setError(""); }} maxLength={60} required />
             </label>
-            <div className="overflow-hidden rounded-lg border border-border">
+            {showLibrary && <NotebookCoverPicker selected={selectedPreset} color={color}
+              onChange={choice => { setCover(choice); setError(""); }}
+              onColorChange={next => {
+                setBrowsingColor(next);
+                if (selectedPreset) setCover({ theme: selectedPreset.theme, color: next });
+              }} />}
+            {selectedPreset ? (
+              <figure className="grid justify-items-center gap-2 rounded-lg border border-border p-2">
+                <div className="w-28">
+                  <NotebookCover src={null} variant="gallery" choice={selectedPreset} compact />
+                </div>
+                <figcaption className="text-sm">Prévia: {notebookCoverThemes[selectedPreset.theme]} · {notebookCoverColors[selectedPreset.color]}</figcaption>
+              </figure>
+            ) : <div className="overflow-hidden rounded-lg border border-border">
               <NotebookCover src={cover === undefined ? existingCover.data : cover ? preview : null}
                 isDefault={notebook?.isDefault ?? false} />
-            </div>
+            </div>}
             <label className="grid min-w-0 gap-1 text-sm">
-              {hasCover ? "Trocar capa" : "Adicionar capa"}
+              {showLibrary ? "Enviar imagem personalizada" : hasCover ? "Trocar capa" : "Adicionar capa"}
               <input type="file" accept={NOTEBOOK_COVER_TYPES.join(",")} aria-describedby="notebook-cover-help"
                 className="field w-full min-w-0"
                 onChange={event => {
@@ -132,7 +168,7 @@ export function NotebookDialog({ userId, mode, notebook, onClose, onDelete }: Pr
             <p id="notebook-cover-help" className="text-xs text-muted-foreground">
               Você também pode colar a imagem em qualquer lugar desta janela. PNG, JPEG ou WebP de até 2 MB.
             </p>
-            {cover && <p role="status" className="text-xs text-muted-foreground">Imagem pronta para salvar.</p>}
+            {cover instanceof File && <p role="status" className="text-xs text-muted-foreground">Imagem pronta para salvar.</p>}
             {hasCover && <Button type="button" variant="outline" className="min-h-11"
               onClick={() => { setCover(null); setError(""); }}>Remover capa</Button>}
           </fieldset>}

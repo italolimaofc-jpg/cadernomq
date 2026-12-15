@@ -77,14 +77,14 @@ function NovoBaralho() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="deck-creation mx-auto max-w-2xl space-y-6">
       <h1 className="study-title">Criar flashcards</h1>
       {!deckId && <button type="button" className="chip min-h-11" aria-expanded={imagePreview} disabled={saving}
         onClick={() => setImagePreview(value => !value)}>
         {imagePreview ? "Voltar ao flashcard de texto" : "Criar flashcard por imagem"}
       </button>}
       <div className="space-y-6">
-        <div className="space-y-4 border-t border-border pt-4">
+        <div className="study-form space-y-4 border-t border-border pt-4">
           <h2 className="study-section-title">Baralho</h2>
           <label className="block">
             <span className="mb-1 block text-sm text-muted-foreground">Nome</span>
@@ -110,7 +110,7 @@ function NovoBaralho() {
         {imagePreview && <Suspense fallback={<p role="status">Carregando…</p>}>
           <ImageFlashcardPreview onSave={saveImage} saving={saving} />
         </Suspense>}
-        <div hidden={imagePreview} className="space-y-4 border-t border-border pt-4">
+        <div hidden={imagePreview} className="study-form space-y-4 border-t border-border pt-4">
           <h2 className="study-section-title">Novo cartão</h2>
           <FlashcardEditor
             key={key}

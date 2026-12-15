@@ -90,12 +90,12 @@ function GerarIA() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="deck-creation mx-auto max-w-2xl space-y-6">
       <h1 className="study-title">Gerar com IA</h1>
       <p className="text-muted-foreground">Envie um PDF, DOCX ou TXT e transforme o conteúdo em flashcards.</p>
 
       <AiSettings settings={ai} />
-      <div className="space-y-4 border-t border-border pt-4">
+      <div className="study-form space-y-4 border-t border-border pt-4">
         <input ref={input} type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
         <button type="button" className="btn-primary" onClick={() => input.current?.click()}>Selecionar documento</button>
         {progress !== null && (

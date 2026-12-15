@@ -127,7 +127,7 @@ function FlashcardsHome() {
 
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 sm:space-y-8">
+    <div className="mx-auto flashcards-catalog max-w-6xl space-y-6 sm:space-y-8">
       <header className="border-b border-border pb-4">
         <h1 className="study-title">Flashcards</h1>
       </header>
@@ -148,7 +148,7 @@ function FlashcardsHome() {
         </section>
       )}
 
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-3 border-y border-border py-3 tabular-nums md:grid-cols-5">
+      <dl className="review-metrics grid grid-cols-3 gap-x-3 gap-y-3 border-y border-border py-3 tabular-nums md:grid-cols-5">
         {[
           { n: cards.length, l: "Cartões" },
           { n: decks.length, l: "Baralhos" },

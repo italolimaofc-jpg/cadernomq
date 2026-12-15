@@ -1,3 +1,5 @@
+import { isNativeShell } from "@/lib/platform";
+import { BankFilters } from "@/components/BankFilters";
 import { QTYPES, TIPO_DB, questionType, useSession } from "@/lib/store";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { SwipeList } from "@/components/SwipeList";
@@ -335,7 +337,7 @@ function BancoPublico() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5 pb-4 sm:space-y-7">
+    <div className="mx-auto w-full bank-page max-w-4xl space-y-5 pb-4 sm:space-y-7">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <h1 className="study-title">Banco Público</h1>
         <dl className="flex gap-5 text-sm tabular-nums sm:gap-6">
@@ -352,7 +354,12 @@ function BancoPublico() {
         </dl>
       </header>
 
-      {(isAdmin || done > 0) && (
+      {(isAdmin || done > 0) && <details open={isNativeShell || undefined} className="bank-tools">
+        <summary className="web-only quiet-action">
+          <SlidersHorizontal aria-hidden="true" className="size-4" />
+          {isAdmin ? "Gerenciar banco" : "Gerenciar progresso"}
+          <ChevronDown aria-hidden="true" className="size-4" />
+        </summary>
         <div className="flex flex-wrap gap-2">
           {isAdmin && (
             <Button variant="outline" onClick={() => setEditing("new")}>
@@ -375,7 +382,6 @@ function BancoPublico() {
             </button>
           )}
         </div>
-      )}
       {isAdmin && (
         <details className="border-b border-border pb-2">
           <summary className="min-h-11 cursor-pointer rounded-sm py-2 text-sm font-medium">
@@ -392,14 +398,17 @@ function BancoPublico() {
           />
         </details>
       )}
+      </details>}
       {isAdmin && editing === "new" && (
         <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />
       )}
 
+      <div className={isNativeShell ? "contents" : "bank-layout"}>
       <section
         className="public-filters grid gap-3 border-b border-border pb-3"
         aria-label="Busca e filtros"
       >
+        <h2 className="web-only study-section-title">Filtros</h2>
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,auto)] sm:items-end">
           <div className="min-w-0">
             <label htmlFor="public-search" className="sr-only">
@@ -485,12 +494,11 @@ function BancoPublico() {
             </button>
           </div>
         )}
-        <details className="group min-w-0">
-          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
+        <BankFilters trigger={<>
             <SlidersHorizontal className="size-4" aria-hidden="true" /> Mais filtros
             {moreFilters > 0 && ` (${moreFilters})`}
             <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
-          </summary>
+          </>}>
           <div className="grid min-w-0 gap-4 border-t border-border pt-3">
             <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
               <FacetPicker
@@ -539,7 +547,7 @@ function BancoPublico() {
               </select>
             </label>
           </div>
-        </details>
+        </BankFilters>
       </section>
 
       <section className="min-w-0 space-y-4" aria-labelledby="public-results">
@@ -701,6 +709,7 @@ function BancoPublico() {
             );
           })()}
       </section>
+      </div>
     </div>
   );
 

@@ -97,7 +97,7 @@ function Adicionar() {
   }
 
   return (
-    <div className="mx-auto min-w-0 max-w-2xl space-y-4">
+    <div className="question-creation mx-auto min-w-0 max-w-2xl space-y-4">
       <header className="border-b border-border pb-4">
         <Link to="/" className="study-back-link mb-2">
           <ArrowLeft aria-hidden="true" /> Meu Banco
@@ -117,7 +117,7 @@ function Adicionar() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="manual" className="min-w-0">
-          <form onSubmit={save} className="space-y-4">
+          <form onSubmit={save} className="study-form space-y-4">
             <div className="grid min-w-0 grid-cols-2 gap-2">
               <label className="block">
                 <span className="mb-1 block text-sm text-muted-foreground">Área</span>

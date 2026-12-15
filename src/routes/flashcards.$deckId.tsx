@@ -169,7 +169,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
   }
 
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="deck-detail min-w-0 space-y-5">
       <header className="space-y-3 border-b border-border pb-4">
         <div>
           <Link to="/flashcards" className="study-back-link mb-2">

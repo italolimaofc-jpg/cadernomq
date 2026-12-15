@@ -28,20 +28,20 @@ function splitSections(text: string): Section[] | null {
     const labeled = /^(?:\*\*([^*]+?):\*\*|\*\*([^*]+?)\*\*\s*:|([^:*]+?)\s*:)\s*(\S.*)$/u.exec(cleaned);
     const title = findTitle(standalone) ?? (labeled ? findTitle(labeled[1] ?? labeled[2] ?? labeled[3] ?? "") : undefined);
     if (title && !sections.some((section) => section.title === title)) {
-      sections.push({ title, lines: labeled ? [labeled[4]] : [] });
+      sections.push({ title, lines: labeled ? [labeled[4]!] : [] });
     } else {
       if (!sections.length) return null;
-      sections[sections.length - 1].lines.push(line);
+      sections[sections.length - 1]!.lines.push(line);
     }
   }
-  return sections.length >= 2 && sections[0].title === "Resumo do conteúdo" ? sections : null;
+  return sections.length >= 2 && sections[0]!.title === "Resumo do conteúdo" ? sections : null;
 }
 
 function splitOptionParagraph(line: string): string[] {
   // Legacy comments can put every alternative on one line, often with the correct one first.
   // Require a label at the start and distinct labels at sentence boundaries.
   const markers = [...line.matchAll(/(^\s*|[.!?;]\s+)(?=(?:\*\*)?([A-Z])\)(?:\*\*)?\s+)/gu)];
-  if (markers.length < 2 || markers[0].index !== 0 || markers[0][0].trim() ||
+  if (markers.length < 2 || markers[0]!.index !== 0 || markers[0]![0].trim() ||
       new Set(markers.map((marker) => marker[2])).size !== markers.length) return [line];
   const starts = markers.map((marker) => marker.index + marker[0].length);
   const parts = starts.map((offset, index) => line.slice(offset, starts[index + 1]).trim());
@@ -66,7 +66,7 @@ function inline(text: string, depth = 0): ReactNode {
     if (bold) out.push(<strong key={index} className="font-semibold text-foreground">{inline(bold, depth + 1)}</strong>);
     if (underline) out.push(<u key={index} className="underline-offset-4">{inline(underline, depth + 1)}</u>);
     if (markdownUrl || bareUrl) {
-      const raw = markdownUrl ?? bareUrl;
+      const raw = markdownUrl ?? bareUrl ?? "";
       let href = bareUrl ? raw.replace(/[.,;:!?]+$/, "") : raw;
       while (bareUrl && href.endsWith(")") && href.split(")").length > href.split("(").length) href = href.slice(0, -1);
       try {
@@ -96,8 +96,8 @@ function CommentBody({ text, structured = false, separateOptions = false }: {
     const bullet = /^\s*[•*-]\s+(.+)$/.exec(line);
     if (bullet) {
       const last = groups[groups.length - 1];
-      if (last?.list) last.lines.push(bullet[1]);
-      else groups.push({ list: true, lines: [bullet[1]] });
+      if (last?.list) last.lines.push(bullet[1]!);
+      else groups.push({ list: true, lines: [bullet[1]!] });
     } else {
       groups.push({ list: false, lines: [line] });
     }
@@ -108,12 +108,12 @@ function CommentBody({ text, structured = false, separateOptions = false }: {
       if (group.list) return <ul key={index} className="list-disc space-y-1.5 pl-5">
         {group.lines.map((line, i) => <li key={i}>{inline(line)}</li>)}
       </ul>;
-      const line = group.lines[0];
+      const line = group.lines[0] ?? "";
       if (!line.trim()) return null;
       // Only split a plain label or a complete Markdown token around that label.
       // A bold phrase such as **A) Correta.** must reach inline() intact.
       const option = /^\s*(?:\*\*([A-Z]\)|[IVX]+[.)])\*\*|([A-Z]\)|[IVX]+[.)]))\s+(.+)$/u.exec(line);
-      if (option) return <p key={index}><strong className="mr-1 font-semibold text-foreground">{option[1] ?? option[2]}</strong> {inline(option[3])}</p>;
+      if (option) return <p key={index}><strong className="mr-1 font-semibold text-foreground">{option[1] ?? option[2]}</strong> {inline(option[3]!)}</p>;
       const answer = /^(Resposta (?:mais defensável|correta)|Gabarito)\s*:\s*(.+)$/iu.exec(line);
       if (answer) return <p key={index} className="border-l-2 border-primary pl-3 font-semibold text-foreground">{inline(line)}</p>;
       return <p key={index}>{inline(line)}</p>;

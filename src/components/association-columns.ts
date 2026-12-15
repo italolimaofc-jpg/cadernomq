@@ -1,5 +1,5 @@
 type Slice = { text: string; offset: number };
-type Column = { title: Slice; subtitle?: Slice; items: Slice[] };
+type Column = { title: Slice; subtitle?: Slice | undefined; items: Slice[] };
 
 function slice(text: string, offset: number, end: number): Slice {
   const raw = text.slice(offset, end);
@@ -16,6 +16,7 @@ export function parseAssociationColumns(text: string): { before: Slice; columns:
     });
   if (headings.length !== 2) return null;
   const [first, second] = headings;
+  if (!first?.[1] || !second?.[1]) return null;
   if (!["I:II", "1:2", "A:B"].includes(first[1].toUpperCase() + ":" + second[1].toUpperCase())) return null;
 
   const secondEnd = second.index + second[0].length;
@@ -28,7 +29,7 @@ export function parseAssociationColumns(text: string): { before: Slice; columns:
     const labels = [...value.text.matchAll(/(?:^|[\r\n;.]|[ \t](?=\([ \t]*\)))[ \t]*(?=(?:\d{1,2}[ \t]*[.)\-–—]|[A-Z][ \t]*[.)\-–—])[ \t]+|\([ \t]*\)[ \t]*)/gmu)]
       .map((m) => m.index + m[0].length);
     const labelled = labels.length >= 2;
-    const subtitle = labelled && labels[0] > 0 ? slice(text, value.offset, value.offset + labels[0]) : undefined;
+    const subtitle = labelled && labels[0]! > 0 ? slice(text, value.offset, value.offset + labels[0]!) : undefined;
     const starts = labelled
       ? [...new Set(labels)]
       : [0, ...[...value.text.matchAll(/(?:\r?\n|;)(?=\s*\S)/gu)].map((m) => m.index + m[0].length)];

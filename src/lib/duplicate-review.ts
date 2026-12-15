@@ -2,15 +2,15 @@ import { fingerprint } from "./duplicates";
 
 export type Version = { statement: string; options?: unknown; answer?: string | null; area?: string;
   subject?: string; banca?: string | null; instituicao?: string | null; ano?: number | null;
-  explanation?: string | null; images?: string[]; tags?: string[]; source?: string; history?: boolean };
+  explanation?: string | null; images?: string[]; tags?: string[] | undefined; source?: string; history?: boolean };
 export type StoredVersion = Version & { id: string };
 export function reviewGroups<T extends Version>(incoming: T[], saved: StoredVersion[]) {
   const byKey = new Map<string, StoredVersion>();
   for (const item of saved) if (!byKey.has(fingerprint(item))) byKey.set(fingerprint(item), item);
-  const groups = new Map<string, { saved?: StoredVersion; incoming: T[] }>();
+  const groups = new Map<string, { saved?: StoredVersion | undefined; incoming: T[] }>();
   for (const item of incoming) {
     const key = fingerprint(item);
-    const group = groups.get(key) ?? { saved: byKey.get(key), incoming: [] };
+    const group = groups.get(key) ?? { saved: byKey.get(key), incoming: [] as T[] };
     group.incoming.push(item);
     groups.set(key, group);
   }

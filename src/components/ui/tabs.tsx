@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 
@@ -12,7 +13,7 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex max-w-full items-stretch overflow-x-auto border-b border-border text-muted-foreground",
+      isNativeShell ? "inline-flex max-w-full items-stretch overflow-x-auto border-b border-border text-muted-foreground" : "inline-flex max-w-full items-center gap-1.5 overflow-x-auto text-muted-foreground",
       className,
     )}
     {...props}
@@ -27,7 +28,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap min-h-11 shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium ring-offset-background cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed data-[state=active]:border-ring data-[state=active]:text-foreground",
+      isNativeShell ? "inline-flex items-center justify-center whitespace-nowrap min-h-11 shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium ring-offset-background cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed data-[state=active]:border-ring data-[state=active]:text-foreground" : "inline-flex items-center justify-center gap-2 whitespace-nowrap min-h-10 shrink-0 rounded-full border border-transparent px-4 py-1.5 text-sm font-medium ring-offset-background cursor-pointer transition-colors hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed data-[state=active]:border-primary-text/30 data-[state=active]:bg-brand-wine data-[state=active]:text-foreground",
       className,
     )}
     {...props}

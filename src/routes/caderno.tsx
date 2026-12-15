@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { createFileRoute, Link, useElementScrollRestoration } from "@tanstack/react-router";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -35,7 +36,7 @@ function NotebookGallery({ uid }: { uid: string }) {
   const notebooks = query.data?.filter(notebook => notebookSearch(notebook.name).includes(term));
 
   return (
-    <div className="mx-auto min-w-0 max-w-6xl space-y-5">
+    <div className="mx-auto min-w-0 max-w-6xl space-y-5 notebook-shelf">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <h1 className="study-title">Caderno</h1>
         <Button type="button" className="min-h-11" onClick={() => setCreating(true)}>
@@ -50,11 +51,22 @@ function NotebookGallery({ uid }: { uid: string }) {
             void navigate({ search: value ? { busca: value } : {}, replace: true, resetScroll: false });
           }} />
       </label>
-      {notebooks ? <NotebookCards uid={uid} notebooks={notebooks} /> :
+      {notebooks ? (
+        notebooks.length || isNativeShell ? <NotebookCards uid={uid} notebooks={notebooks} /> :
+        <div className="status-panel space-y-2">
+          <p role="status">{term ? "Nenhum caderno corresponde à busca." : "Você ainda não tem cadernos."}</p>
+          {term ? <Button type="button" variant="outline" onClick={() => void navigate({ search: {}, replace: true, resetScroll: false })}>Limpar busca</Button> :
+            <Button type="button" onClick={() => setCreating(true)}>Novo caderno</Button>}
+        </div>
+      ) :
         query.isError ? <div className="status-panel space-y-2">
           <p role="alert">Não foi possível carregar os cadernos da sua conta.</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={() => void query.refetch()}>Tentar novamente</Button>
         </div> : <p role="status" className="status-panel">Carregando seus cadernos…</p>}
+      <Link to="/comunidade" className="web-only flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-5 hover:border-ring">
+        <span className="study-section-title">Explorar na Comunidade</span>
+        <span className="inline-flex items-center gap-2 text-sm text-primary-text">Ver materiais compartilhados <ArrowUpRight aria-hidden="true" /></span>
+      </Link>
       {creating && <NotebookDialog userId={uid} mode="create" onClose={() => setCreating(false)} />}
     </div>
   );
@@ -71,7 +83,7 @@ function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSum
 
   if (!notebooks.length) return <p role="status" className="status-panel">Nenhum caderno encontrado.</p>;
   return (
-    <ul className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+    <ul className="notebook-grid grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
       {notebooks.map(notebook => <li key={notebook.id} className="min-w-0">
         <Link to="/caderno/$id" params={{ id: notebook.id }} state={{ fromNotebookGallery: true }}
           className={cn(notebookGalleryCardClass, "group flex h-full min-w-0 flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:active:translate-y-px")}>

@@ -1,5 +1,6 @@
+import { isNativeShell } from "@/lib/platform";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, Layers3, RotateCcw } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, ChevronRight, FileText, Layers3, RotateCcw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   isScheduledCardDue,
@@ -12,6 +13,7 @@ import { FlashcardLoadStatus } from "./FlashcardLoadStatus";
 import { reviewTopicIsReady, usePublicReviewTopics } from "@/lib/public-review";
 import { DEFAULT_CFG, getReviewCfg, inReview, waitMs } from "@/lib/review";
 import { retryPrivateBank, useStore } from "@/lib/store";
+import { OpenBookHeroIllustration } from "./EditorialIllustrations";
 
 function StudyAction({
   title,
@@ -26,6 +28,7 @@ function StudyAction({
   primary?: boolean;
   children: ReactNode;
 }) {
+  if (isNativeShell) {
   if (primary) {
     return (
       <article className="flex min-w-0 flex-col items-start justify-center gap-4 rounded-xl border border-border bg-card p-5 sm:p-8">
@@ -50,13 +53,52 @@ function StudyAction({
       </div>
     </article>
   );
+  }
+  if (primary) {
+    return (
+      <article className="hero-wine-surface flex min-w-0 items-center justify-between gap-2 p-4 sm:gap-5 sm:p-7">
+        <div className="min-w-0 flex-1 space-y-3">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-primary-text uppercase">
+            <Icon className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+            Retome seu estudo
+          </p>
+          <div className="space-y-1">
+            <h3 className="font-display text-2xl leading-tight font-semibold text-foreground sm:text-3xl">
+              {title}
+            </h3>
+            <p className="max-w-prose text-sm text-muted-foreground sm:text-base">{description}</p>
+          </div>
+          <div className="pt-1">{children}</div>
+        </div>
+        <OpenBookHeroIllustration className="w-1/3 shrink-0 sm:w-44 md:w-48" />
+      </article>
+    );
+  }
+  return (
+    <article className="flex min-w-0 items-center gap-3.5 py-3">
+      <div className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-card text-muted-foreground">
+        <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        <p className="break-words text-xs text-muted-foreground">{description}</p>
+      </div>
+      <div className="shrink-0">{children}</div>
+    </article>
+  );
 }
 
-const actionClass =
-  "inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary-text underline underline-offset-4";
-const primaryActionClass = "btn-primary min-h-11 gap-2 text-sm";
+const actionClass = isNativeShell ? "inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary-text underline underline-offset-4" :
+  "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-primary-text transition-colors hover:bg-brand-wine/60 hover:text-foreground";
+const primaryActionClass = isNativeShell ? "btn-primary min-h-11 gap-2 text-sm" : "btn-primary min-h-11 px-5 text-sm shadow-sm";
 
-export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
+export function DashboardToday({
+  bank,
+  onOpenChecklist,
+}: {
+  bank: "privado" | "publico";
+  onOpenChecklist?: () => void;
+}) {
   const { questions, attempts, session, bankStatus } = useStore();
   const userId = session?.user.id;
   const { overview: cards, ready: cardsReady, loadError } = useFlashcards("overview");
@@ -84,10 +126,11 @@ export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
   const reviewError = bank === "publico" ? pub.isError : bankStatus === "error";
   const hasReady = !!ready && !reviewError;
 
-  const arrow = <ArrowRight className="size-4 shrink-0" aria-hidden="true" />;
+  const arrow = <ArrowRight className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />;
+  const chevron = <ChevronRight className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />;
   const review = (
     <StudyAction
-      icon={RotateCcw}
+      icon={hasReady ? RotateCcw : FileText}
       primary={hasReady}
       title={
         ready === undefined
@@ -114,7 +157,7 @@ export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
           search={{ bank, ready: hasReady }}
           className={hasReady ? primaryActionClass : actionClass}
         >
-          {hasReady ? "Refazer agora" : "Ver revisão"} {arrow}
+          {hasReady ? "Refazer agora" : "Ver revisão"} {hasReady || isNativeShell ? arrow : chevron}
         </Link>
       )}
     </StudyAction>
@@ -131,11 +174,12 @@ export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
         search={topic ?? {}}
         className={hasReady ? actionClass : primaryActionClass}
       >
-        {topic ? "Retomar assunto" : "Escolher assunto"} {arrow}
+        {topic ? "Retomar assunto" : "Escolher assunto"} {hasReady && !isNativeShell ? chevron : arrow}
       </Link>
     </StudyAction>
   );
 
+  if (isNativeShell) {
   return (
     <section aria-labelledby="dashboard-today-title" className="space-y-3">
       <h2 id="dashboard-today-title" className="study-section-title">
@@ -175,6 +219,67 @@ export function DashboardToday({ bank }: { bank: "privado" | "publico" }) {
               </Link>
             )}
           </StudyAction>
+        </div>
+      </div>
+    </section>
+  );
+  }
+  return (
+    <section aria-labelledby="dashboard-today-title" className="space-y-4">
+      <h2 id="dashboard-today-title" className="sr-only">
+        Estudar hoje
+      </h2>
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-8">
+        {hasReady ? review : study}
+        <div className="min-w-0 space-y-2">
+          <h3 className="study-section-title">Para revisar</h3>
+          <div className="divide-y divide-border border-y border-border">
+            {hasReady ? study : review}
+            <StudyAction
+              icon={Layers3}
+              title={
+                !cardsReady || loadError
+                  ? "Flashcards"
+                  : `${due} ${due === 1 ? "flashcard vencido" : "flashcards vencidos"}`
+              }
+              description={
+                loadError ? "Não foi possível confirmar os vencimentos."
+                  : !cardsReady
+                  ? "Carregando cartões…"
+                  : due
+                    ? "Cartões agendados para revisão."
+                    : "Nenhum cartão agendado para agora."
+              }
+            >
+              {loadError ? <FlashcardLoadStatus scope={loadError} /> : cardsReady && due > 0 ? (
+                <Link
+                  to="/flashcards/estudar/$deckId"
+                  params={{ deckId: "vencidos" }}
+                  className={actionClass}
+                >
+                  Revisar vencidos {chevron}
+                </Link>
+              ) : (
+                <Link to="/flashcards" className={actionClass}>
+                  Abrir flashcards {chevron}
+                </Link>
+              )}
+            </StudyAction>
+            {onOpenChecklist && (
+              <article className="flex min-w-0 items-center gap-3.5 py-3">
+                <div className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-card text-muted-foreground">
+                  <CalendarDays className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold text-foreground">Checklist de provas</h3>
+                  <p className="truncate text-xs text-muted-foreground">Metas diárias, datas e assuntos por prova</p>
+                </div>
+                <button type="button" onClick={onOpenChecklist} className={actionClass}>
+                  Abrir {chevron}
+                </button>
+              </article>
+            )}
+          </div>
         </div>
       </div>
     </section>

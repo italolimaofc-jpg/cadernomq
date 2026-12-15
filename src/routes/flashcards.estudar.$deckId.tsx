@@ -256,7 +256,7 @@ function StudySession({ deckId }: { deckId: string }) {
     setImageRequest({ images: [{ src: visibleImage, alt: flipped ? "Imagem do verso do flashcard" : "Imagem da frente do flashcard" }], index: 0, opener: zoomButton.current });
   }
   return (
-    <div className="mx-auto min-w-0 max-w-2xl space-y-4">
+    <div className="flashcard-review mx-auto min-w-0 max-w-2xl space-y-4">
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
         <div className="min-w-0">
           <Link to="/flashcards" className="study-back-link mb-2">
