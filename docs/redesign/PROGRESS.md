@@ -70,3 +70,11 @@ A entrada é a aplicação local. A captura de paginação é uma montagem em na
 - As 17 rotas protegidas verificadas no site local exibiram a tela de entrada sem sessão. Não há validação visual autenticada nova. As capturas fornecidas pelo usuário permitiram comparação das telas principais antes do refinamento.
 - ESLint comparado na main da6fce0 e no redesign com configuração e dependências iguais. A main tem 6.545 erros, dos quais 6.533 são do Prettier. O redesign tem 7.746, dos quais 7.736 são do Prettier. A diferença líquida de formatação é de 1.203, concentrada em __root, banco-publico, index, painel e DashboardToday. Os dez erros fora do Prettier já existem na main. São seis ocorrências de no-explicit-any, duas de no-control-regex, uma de no-unused-expressions e uma de rules-of-hooks. O lint global continua reprovado.
 - Pendente em ambiente autenticado autorizado: capturas finais por rota e perfil, validação visual de coleção com vários cadernos e capas próprias, verificação dos fluxos que persistem registros, OAuth e leitor de tela. Sem teste do APK ou de offline em dispositivo.
+
+## Biblioteca de capas
+
+O diálogo web de criação e edição oferece 17 temas em quatro cores. As 68 imagens WebP de 360 × 384 px têm fundo transparente e pesam cerca de 19–23 KB por variação. A arte usa a mesma perspectiva, textura, iluminação, páginas creme e marcador vermelho. O roteiro de geração fica em `scripts/render-notebook-covers.py`.
+
+A escolha salva a imagem pelo mesmo fluxo de upload. O identificador de tema e cor segue nos metadados do WebP, o que permite restaurar a seleção durante a edição e exibir a capa inteira na galeria. Capas personalizadas, cadernos anteriores e a capa de Questões salvas conservam seus fluxos. A biblioteca é exclusiva do site. O Android continua usando seu renderizador de imagens existente. Nenhuma alteração de esquema ou migração foi necessária.
+
+Build e TypeScript passaram. A suíte sem banco passou com 351 testes. A rodada final direcionada passou com 80. O Chromium decodificou os 68 WebP e verificou a seleção, a prévia e o acesso ao botão de criar em 360, 390, 430, 768, 1024, 1440 e 1920 px, nos dois temas. O diálogo foi montado isoladamente e o salvamento foi verificado com armazenamento simulado.

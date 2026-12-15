@@ -1,3 +1,4 @@
+import { readNotebookPreset } from "@/lib/notebook-cover-presets";
 import { isNativeShell } from "@/lib/platform";
 import { BookOpen, Bookmark, HeartPulse, Microscope, Save, Stethoscope } from "lucide-react";
 import { useState } from "react";
@@ -59,6 +60,15 @@ export function NotebookCover({ src, isDefault = false, variant = "default", tit
             </div>
           </div>
         )}
+      </div>
+    );
+  }
+  if (!isNativeShell && variant === "gallery" && !isDefault && showImage && readNotebookPreset(src)) {
+    return (
+      <div className="relative grid aspect-[4/4.3] w-full place-items-center">
+        <img src={src} alt="" loading="lazy" width={360} height={384}
+          className="h-full w-full object-contain motion-safe:transition-transform motion-safe:group-hover:scale-[1.02]"
+          onError={() => setFailed(src)} />
       </div>
     );
   }
