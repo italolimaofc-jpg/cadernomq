@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
             StudyTheme {
                 val online = onlineConnection()
                 val session = app.backend.session
-                if (session == null) SignIn(app.backend, online)
+                if (session == null) SignIn(this@MainActivity, app.backend, online)
                 else key(session.user.id) {
                     val scope = "supabase/${session.user.id}"
                     LaunchedEffect(scope) { app.store.switchAccount(scope) }

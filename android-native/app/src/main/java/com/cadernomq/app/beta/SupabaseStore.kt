@@ -24,7 +24,7 @@ internal class RemoteContent<T> {
     }
 }
 
-internal class SupabaseStore(context: Context, private val api: SupabaseApi = SupabaseApi()) {
+internal class SupabaseStore(private val context: Context, private val api: SupabaseApi = SupabaseApi()) {
     private val prefs = context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tokenLock = Mutex()
@@ -47,28 +47,43 @@ internal class SupabaseStore(context: Context, private val api: SupabaseApi = Su
     val notebooks = RemoteContent<NotebookCatalog>()
     val flashcards = RemoteContent<FlashcardCatalogData>()
 
-    fun signIn(email: String, password: String) {
+    fun signIn(email: String, password: String) =
+        authenticate("Confira seu e-mail, senha e confirmação da conta.") { api.signIn(email.trim(), password) }
+
+    fun signInWithGoogle(proof: GoogleIdProof) =
+        authenticate("O Supabase recusou a entrada com Google. Use a conta do site ou entre com e-mail e senha.") {
+            api.signInWithGoogle(proof)
+        }
+
+    private fun authenticate(rejected: String, request: suspend () -> SupabaseSession) {
         if (signingIn || session != null) return
         signingIn = true
         signInError = null
         scope.launch {
             try {
-                replaceSession(api.signIn(email.trim(), password))
+                replaceSession(request())
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                signInError = if (failure is SupabaseHttpError && failure.status in 400..403)
-                    "Confira seu e-mail, senha e confirmação da conta."
-                else "Não foi possível entrar. Verifique a conexão e tente novamente."
+                signInError = when ((failure as? SupabaseHttpError)?.status ?: 0) {
+                    in 400..403 -> rejected
+                    429 -> "Muitas tentativas. Aguarde um pouco e tente novamente."
+                    else -> "Não foi possível entrar. Verifique a conexão e tente novamente."
+                }
             } finally {
                 signingIn = false
             }
         }
     }
 
+    fun clearSignInError() {
+        signInError = null
+    }
+
     fun signOut() {
         val current = session ?: return
         replaceSession(null)
-        scope.launch { runCatching { api.logout(current) } }
+        scope.launch { readOptional { api.logout(current) } }
+        scope.launch { readOptional { clearGoogleCredentialState(context) } }
     }
 
     fun loadQuestions() = load(questions, "Não foi possível carregar as questões.", api::readQuestions)

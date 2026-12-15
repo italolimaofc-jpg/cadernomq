@@ -57,6 +57,13 @@ internal class SupabaseApi(
     suspend fun signIn(email: String, password: String): SupabaseSession =
         token("password", buildJsonObject { put("email", email); put("password", password) })
 
+    suspend fun signInWithGoogle(proof: GoogleIdProof): SupabaseSession =
+        token("id_token", buildJsonObject {
+            put("provider", "google")
+            put("id_token", proof.idToken)
+            put("nonce", proof.rawNonce)
+        })
+
     suspend fun refresh(session: SupabaseSession): SupabaseSession =
         token("refresh_token", buildJsonObject { put("refresh_token", session.refresh) })
 

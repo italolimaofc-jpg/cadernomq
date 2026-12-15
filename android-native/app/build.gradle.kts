@@ -16,8 +16,14 @@ val websiteEnv = providers.fileContents(layout.projectDirectory.file("../../.env
     }.toMap()
 val supabaseUrl = websiteEnv.getValue("VITE_SUPABASE_URL").trimEnd('/')
 val supabaseKey = websiteEnv.getValue("VITE_SUPABASE_PUBLISHABLE_KEY")
+val googleWebClientId = providers.gradleProperty("cadernoGoogleWebClientId")
+    .orElse(providers.environmentVariable("CADERNO_GOOGLE_WEB_CLIENT_ID"))
+    .orElse("").get().trim()
 require(supabaseUrl.matches(Regex("https://[a-zA-Z0-9.-]+")))
 require(supabaseKey.matches(Regex("sb_publishable_[a-zA-Z0-9_-]+")))
+require(googleWebClientId.isEmpty() || googleWebClientId.matches(Regex("[0-9]+-[a-zA-Z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
+    "Informe o OAuth Client ID Web em cadernoGoogleWebClientId."
+}
 
 android {
     namespace = "com.cadernomq.app.beta"
@@ -31,6 +37,7 @@ android {
         versionName = "0.8.0"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     buildFeatures {
@@ -50,6 +57,9 @@ kotlin {
 
 dependencies {
     implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.0")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")

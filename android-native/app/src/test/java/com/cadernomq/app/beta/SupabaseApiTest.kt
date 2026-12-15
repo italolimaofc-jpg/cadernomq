@@ -20,19 +20,23 @@ class SupabaseApiTest {
         val calls = Collections.synchronizedList(mutableListOf<Request>())
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(recorded: RecordedRequest): MockResponse {
-                val request = recorded.read()
-                calls += request
-                val body = when (request.path) {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val received = request.read()
+                calls += received
+                val body = when (received.path) {
                     "/auth/v1/token" -> {
-                        val access = if (request.query["grant_type"] == "password") "first-token" else "renewed-token"
+                        val access = when (received.query["grant_type"]) {
+                            "password" -> "password-token"
+                            "id_token" -> "google-token"
+                            else -> "renewed-token"
+                        }
                         """{"access_token":"$access","refresh_token":"refresh-token","user":{"id":"owner","email":"user@example.test"}}"""
                     }
                     "/auth/v1/logout" -> "{}"
                     "/rest/v1/questions" -> """[{"id":"shared","statement":"Minha questão","source":"PDF"}]"""
                     "/rest/v1/public_questions" -> when {
-                        request.query["select"] == "images" -> """[{"images":["data:image/png;base64,AAAA"]}]"""
-                        request.query["offset"] == "0" -> (1..200).joinToString(",", "[", "]") { index ->
+                        received.query["select"] == "images" -> """[{"images":["data:image/png;base64,AAAA"]}]"""
+                        received.query["offset"] == "0" -> (1..200).joinToString(",", "[", "]") { index ->
                             val id = if (index == 1) "shared" else "question-$index"
                             """{"id":"$id","statement":"Questão $index","options":[{"letter":"A","text":"Uma"},{"letter":"B","text":"Duas"}],"answer":"B"}"""
                         }
@@ -60,8 +64,11 @@ class SupabaseApiTest {
         server.start()
         try {
             val api = SupabaseApi(server.url("/").toString().trimEnd('/'), "sb_publishable_fixture")
-            val initial = api.signIn("user@example.test", "fixture-password")
-            val session = api.refresh(initial)
+            val passwordSession = api.signIn("user@example.test", "fixture-password")
+            val googleSession = api.signInWithGoogle(GoogleIdProof("fixture-id-token", "fixture-raw-nonce"))
+            assertEquals(passwordSession.user.id, googleSession.user.id)
+            assertEquals("google-token", googleSession.access)
+            val session = api.refresh(googleSession)
             val bank = api.readQuestions(session)
             assertEquals(202, bank.questions.size)
             assertTrue(bank.attempts.getValue("public/shared").single().correct)
@@ -94,6 +101,12 @@ class SupabaseApiTest {
             assertTrue(tokenCalls.all { it.method == "POST" && it.bearer == null })
             val password = betaJson.parseToJsonElement(tokenCalls.first().body).jsonObject
             assertEquals("fixture-password", password.getValue("password").jsonPrimitive.content)
+            val googleRequest = tokenCalls.single { it.query["grant_type"] == "id_token" }
+            val google = betaJson.parseToJsonElement(googleRequest.body).jsonObject
+            assertEquals(setOf("provider", "id_token", "nonce"), google.keys)
+            assertEquals("google", google.getValue("provider").jsonPrimitive.content)
+            assertEquals("fixture-id-token", google.getValue("id_token").jsonPrimitive.content)
+            assertEquals("fixture-raw-nonce", google.getValue("nonce").jsonPrimitive.content)
             assertEquals("local", calls.last().query["scope"])
         } finally {
             server.shutdown()
