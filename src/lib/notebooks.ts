@@ -27,7 +27,7 @@ export function notebookName(value: string) {
   return value.trim().replace(/\s+/g, " ");
 }
 
-function validName(value: string) {
+export function validNotebookName(value: string) {
   const name = notebookName(value);
   if (!name || [...name].length > 60) throw new Error("Informe um nome de 1 a 60 caracteres.");
   if (name.toLocaleLowerCase("pt-BR") === "questões salvas") {
@@ -121,9 +121,10 @@ export async function notebookRpc(name: NotebookRpc, userId: string, args: Recor
   return data as unknown;
 }
 
-export function useNotebookGallery(userId: string) {
+export function useNotebookGallery(userId: string, enabled = true) {
   return useQuery({
     queryKey: [...notebookQueryKey(userId), "gallery"],
+    enabled,
     queryFn: async ({ signal }) => parseGallery(await notebookRpc("notebook_gallery", userId, {}, signal)),
     staleTime: 30_000,
     retry: false,
@@ -183,7 +184,7 @@ export function useNotebookActions(userId: string) {
   return {
     create: async (value: string, question?: NotebookQuestionRef) => {
       const id = await notebookRpc("notebook_create", userId, {
-        p_name: validName(value),
+        p_name: validNotebookName(value),
         ...(question ? { p_bank: question.bank, p_question_id: question.questionId } : {}),
       });
       if (typeof id !== "string" || !id) throw invalidPayload();
@@ -193,7 +194,7 @@ export function useNotebookActions(userId: string) {
     saveCard: async (id: string | null, name: string | null, cover: NotebookCoverChange) => {
       const savedId = await notebookRpc("notebook_save_card", userId, {
         p_notebook_id: id,
-        p_name: name === null ? null : validName(name),
+        p_name: name === null ? null : validNotebookName(name),
         p_change_cover: cover !== undefined,
         p_cover_mime: cover?.mime ?? null,
         p_cover_base64: cover?.base64 ?? null,

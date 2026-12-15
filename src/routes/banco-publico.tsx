@@ -16,6 +16,8 @@ import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
 import { QuestionCard, QuestionExplanation } from "@/components/QuestionCard";
 import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
+import { NotebookBatchDialog } from "@/components/NotebookBatchDialog";
+import { publicNotebookFilters } from "@/lib/notebook-batch";
 import { FacetPicker } from "@/components/FacetPicker";
 import { parseQuestionImagePresentation, type QuestionImagePresentation } from "@/lib/question-image-presentation";
 import { ImagePicker } from "@/components/ImagePicker";
@@ -72,7 +74,7 @@ function BancoPublico() {
   const { questions, attempts, isAdmin } = bank;
   const { area, subject, banca, tipo, ano, tags, status, sort, page, q } = sp;
   const update = (patch: Partial<typeof sp>) => {
-    if (!(Object.keys(patch).every(key => key === "page") && allPages.current)) clearSelection();
+    if (Object.keys(patch).some(key => key !== "page")) clearSelection();
     void navigate({ search: (prev) => ({ ...prev, ...patch, page: patch.page ?? 0 }) });
   };
   const setFacet = (field: FacetField, values: string[]) => {
@@ -110,46 +112,35 @@ function BancoPublico() {
   const [editing, setEditing] = useState<PublicQuestion | "new" | null>(null);
   const [round, setRound] = useState(0);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [lastingSelection, setLastingSelection] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
-  const allPages = useRef(false);
   const selectionRequest = useRef<AbortController | null>(null);
   const { page: _page, ...selectionFilters } = sp;
   const filtersKey = JSON.stringify([userId, selectionFilters]);
   const clearSelection = () => {
     selectionRequest.current?.abort();
     selectionRequest.current = null;
-    allPages.current = false;
     setSelectingAll(false);
-    setLastingSelection(false);
     setSel(new Set());
   };
   useEffect(() => {
     clearSelection();
     return () => { selectionRequest.current?.abort(); };
   }, [filtersKey]);
-  useEffect(() => {
-    if (!allPages.current) setSel(new Set());
-  }, [page]);
   const selectAllResults = async () => {
     if (selectionRequest.current || !userId) return;
     const request = new AbortController();
     selectionRequest.current = request;
-    allPages.current = true;
     setSelectingAll(true);
     try {
       const ids = await fetchAllPublicSelectionIds(sp, userId, request.signal);
       if (request.signal.aborted) return;
       if (!ids.length) {
-        allPages.current = lastingSelection;
         toast.info("Não há resultados para selecionar.");
         return;
       }
-      setLastingSelection(true);
       setSel(new Set(ids));
     } catch (error) {
       if (!request.signal.aborted) {
-        allPages.current = lastingSelection;
         toast.error(error instanceof Error ? error.message : "Não foi possível selecionar todos os resultados.");
       }
     } finally {
@@ -161,6 +152,7 @@ function BancoPublico() {
     }
   };
   const list = questions;
+  const selectedOnPage = list.filter(question => sel.has(question.id)).length;
   const pages = Math.max(1, Math.ceil(bank.total / PAGE_SIZE));
   const cur = Math.min(page, pages - 1);
   const paged = questions;
@@ -611,6 +603,12 @@ function BancoPublico() {
           </div>
         </div>
 
+        {userId && <NotebookBatchDialog
+          key={userId}
+          userId={userId}
+          bank="public"
+          initialFilters={publicNotebookFilters(sp)}
+        />}
         {list.length > 0 && !bank.isPlaceholderData && (
           <div className="flex flex-wrap gap-2">
             {!isAdmin && userId && (
@@ -623,11 +621,7 @@ function BancoPublico() {
             {(isAdmin || bank.total > PAGE_SIZE) && (
               <Button type="button" variant="outline" className="min-h-11"
                 disabled={selectingAll || search !== sp.search}
-                onClick={() => {
-                  allPages.current = false;
-                  setLastingSelection(false);
-                  setSel(new Set(list.map(question => question.id)));
-                }}>
+                onClick={() => setSel(previous => new Set([...previous, ...list.map(question => question.id)]))}>
                 Selecionar desta página ({list.length})
               </Button>
             )}
@@ -640,7 +634,8 @@ function BancoPublico() {
           <PublicBulkBar
             ids={[...sel]}
             onDone={clearSelection}
-            adminActions={isAdmin && !lastingSelection ? { update: bank.updateMany, remove: bank.removeMany } : undefined}
+            adminActions={isAdmin && !bank.isPlaceholderData && selectedOnPage === sel.size
+              ? { update: bank.updateMany, remove: bank.removeMany } : undefined}
           />
         )}
 

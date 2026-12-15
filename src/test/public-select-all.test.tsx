@@ -31,8 +31,13 @@ vi.mock("@/lib/public-bank", () => ({
   }),
 }));
 vi.mock("@/lib/notebooks", () => ({
-  useNotebooks: () => ({ data: [{ id: "my-notebook", name: "Questões salvas", isDefault: true }] }),
-  useNotebookActions: () => ({ saveQuestions: state.save }),
+  useNotebookGallery: () => ({ data: [{ id: "my-notebook", name: "Questões salvas", isDefault: true }] }),
+}));
+vi.mock("@/lib/notebook-batch", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/notebook-batch")>(),
+  useNotebookBatchFacets: () => ({}),
+  useNotebookBatchPreview: () => ({ data: { total: 26, selected: 3, existing: 0, rows: [], token: "snapshot" } }),
+  useApplyNotebookBatch: () => state.save,
 }));
 vi.mock("@/components/SwipeList", () => ({ SwipeList: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("@/components/QuestionCard", async importOriginal => ({
@@ -51,7 +56,7 @@ describe("Selecionar todos no Banco Público", () => {
     state.isAdmin = false;
     state.userId = "u1";
     state.fetch.mockReset().mockResolvedValue(["first", "middle", "last"]);
-    state.save.mockReset().mockResolvedValue(undefined);
+    state.save.mockReset().mockResolvedValue({ affected: 3 });
   });
   afterEach(cleanup);
 
@@ -69,9 +74,25 @@ describe("Selecionar todos no Banco Público", () => {
     expect(screen.queryByRole("textbox", { name: "Nova área" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Salvar em caderno" }));
     const dialog = screen.getByRole("dialog", { name: "Salvar em caderno" });
-    expect(dialog).toHaveTextContent("3 questões selecionadas");
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Salvar questões" })); });
-    expect(state.save).toHaveBeenCalledExactlyOnceWith("my-notebook", "public", ["first", "middle", "last"]);
+    expect(dialog).toHaveTextContent("Selecionadas 3");
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Adicionar 3 questões" })); });
+    expect(state.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      notebookId: "my-notebook",
+      selection: { mode: "manual", keys: ["public:first", "public:middle", "public:last"] },
+    }));
+  });
+
+  it("acumula a seleção manual das páginas visitadas", () => {
+    const { rerender } = render(<Page />);
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar desta página (1)" }));
+    state.search = { ...state.search, page: 1 };
+    rerender(<Page />);
+    expect(screen.getByText("1 questão selecionada")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar desta página (1)" }));
+    expect(screen.getByText("2 questões selecionadas")).toBeInTheDocument();
+    state.search = { ...state.search, page: 0 };
+    rerender(<Page />);
+    expect(screen.getByRole("checkbox", { name: "Questão" })).toBeChecked();
   });
 
   it("descarta uma resposta atrasada se os filtros mudarem", async () => {

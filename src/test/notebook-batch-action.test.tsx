@@ -1,47 +1,171 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+import { NotebookBatchDialog } from "@/components/NotebookBatchDialog";
+import { handleNativeBack } from "@/lib/native-back";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
 
-const { saveQuestions } = vi.hoisted(() => ({ saveQuestions: vi.fn() }));
-vi.mock("@/lib/store", () => ({ useSession: () => ({ session: { user: { id: "user" } } }) }));
-vi.mock("@/lib/notebooks", () => ({
-  useNotebooks: () => ({
-    data: [
-      { id: "default", name: "Questões salvas", isDefault: true },
-      { id: "review", name: "Pediatria", isDefault: false },
-    ],
-  }),
-  useNotebookActions: () => ({ saveQuestions }),
+const { rpc, platform } = vi.hoisted(() => ({ rpc: vi.fn(), platform: { native: false } }));
+vi.mock("@/lib/store", async importOriginal => ({
+  ...(await importOriginal<typeof import("@/lib/store")>()),
+  useSession: () => ({ session: { user: { id: "user" } } }),
+}));
+vi.mock("@/lib/platform", () => ({ get isNativeShell() { return platform.native; } }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { rpc: (name: string, args: object) => {
+    const result = Promise.resolve(rpc(name, args));
+    return Object.assign(result, { abortSignal: () => result });
+  } },
 }));
 
-describe("salvar seleção no caderno", () => {
-  beforeEach(() => { saveQuestions.mockReset(); });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+const notebooks = [
+  { id: "default", name: "Questões salvas", isDefault: true, coverRevision: null, questionCount: 1 },
+  { id: "review", name: "Pediatria", isDefault: false, coverRevision: null, questionCount: 0 },
+];
+const facets = {
+  areas: ["Clínica", "Pediatria"],
+  subjects: [{ area: "Clínica", subject: "Asma" }, { area: "Pediatria", subject: "Vacinação" }],
+  institutions: ["UFPE"], years: [2024, 2025], difficulties: ["Fácil"], tags: ["Respiração"], sources: ["Prova.pdf"],
+};
+type PreviewArgs = {
+  p_remove: boolean; p_page: number; p_notebook_id: string | null;
+  p_selection: { mode: string; keys: string[]; quantity?: number };
+  p_filters: { banks?: ("public" | "private")[] };
+};
+function fixturePreview(args: PreviewArgs) {
+  const total = args.p_remove ? 2 : 44;
+  const bank = args.p_filters.banks?.[0] ?? "public";
+  const start = args.p_page * 20;
+  const rows = Array.from({ length: Math.min(20, Math.max(0, total - start)) }, (_, offset) => {
+    const index = start + offset;
+    const id = index === 0 ? "a" : index === 1 ? "b" : String(index);
+    const listed = args.p_selection.keys.includes(bank + ":" + id);
+    return {
+      bank, id, area: "Clínica", subject: "Asma", institution: null, year: 2025, source: null,
+      progress: "unanswered", existing: args.p_remove || (args.p_notebook_id === "default" && id === "a"),
+      selected: args.p_selection.mode === "all" ? !listed : args.p_selection.mode === "manual" ? listed
+        : index < (args.p_selection.quantity ?? 0),
+      excerpt: "Questão " + (index + 1),
+    };
+  });
+  const selected = args.p_selection.mode === "all" ? total - args.p_selection.keys.length
+    : args.p_selection.mode === "manual" ? args.p_selection.keys.length : Math.min(total, args.p_selection.quantity ?? 0);
+  const existing = args.p_remove ? selected : Number(args.p_notebook_id === "default" && (
+    args.p_selection.mode === "all" ? !args.p_selection.keys.includes(bank + ":a") : args.p_selection.keys.includes(bank + ":a")
+  ));
+  return { rows, total, selected, existing, token: JSON.stringify([args.p_notebook_id, args.p_filters, args.p_selection]) };
+}
 
-  it("permite a conta comum salvar a seleção sem controles de administração", async () => {
-    saveQuestions.mockResolvedValue(undefined);
-    render(<PublicBulkBar ids={["a", "b"]} onDone={() => {}} adminActions={undefined} />);
-    expect(screen.queryByRole("button", { name: "Editar em lote" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Excluir do banco" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Nova área" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Salvar em caderno" }));
-    const dialog = screen.getByRole("dialog", { name: "Salvar em caderno" });
-    fireEvent.change(within(dialog).getByLabelText("Caderno de destino"), { target: { value: "review" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar questões" }));
-    expect(saveQuestions).toHaveBeenCalledExactlyOnceWith("review", "public", ["a", "b"]);
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+function show(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+describe("salvar seleção no caderno", () => {
+  const attempts: { name: string; args: Record<string, unknown> }[] = [];
+  let loseResponse = false;
+  let viewport = 1024;
+
+  beforeEach(() => {
+    viewport = window.innerWidth;
+    platform.native = false;
+    attempts.length = 0;
+    loseResponse = false;
+    rpc.mockImplementation((name: string, args: Record<string, unknown>) => {
+      attempts.push({ name, args });
+      if (name === "notebook_gallery") return { data: notebooks };
+      if (name === "notebook_batch_facets") return { data: facets };
+      if (name === "notebook_batch_preview") return { data: fixturePreview(args as PreviewArgs) };
+      if (name === "notebook_batch_apply" && loseResponse) {
+        loseResponse = false;
+        return { error: { code: "" } };
+      }
+      if (name === "notebook_batch_apply") return { data: { notebookId: "review", affected: 2 } };
+      throw new Error("RPC inesperado: " + name);
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    window.innerWidth = viewport;
+    vi.restoreAllMocks();
   });
 
-  it("preserva o destino e a seleção quando o banco retorna erro", async () => {
-    saveQuestions.mockImplementation(async () => { throw new Error("Falha temporária"); });
-    render(<PublicBulkBar ids={["a", "b", "a"]} onDone={() => {}} adminActions={undefined} />);
+  it("permite a conta comum salvar em um caderno existente com contagem de novas questões", async () => {
+    show(<PublicBulkBar ids={["a", "b"]} onDone={() => {}} adminActions={undefined} />);
+    expect(screen.queryByRole("button", { name: "Editar em lote" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Salvar em caderno" }));
-    const dialog = screen.getByRole("dialog", { name: "Salvar em caderno" });
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Salvar questões" })); });
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Falha temporária");
-    expect(saveQuestions).toHaveBeenCalledTimes(1);
-    expect(saveQuestions.mock.calls[0]).toEqual(["default", "public", ["a", "b"]]);
-    expect(within(dialog).getByRole("button", { name: "Salvar questões" })).toBeEnabled();
+    const dialog = within(await screen.findByRole("dialog", { name: "Salvar em caderno" }));
+    await dialog.findByRole("button", { name: "Adicionar 1 questão" });
+    fireEvent.change(dialog.getByLabelText("Caderno de destino"), { target: { value: "review" } });
+    fireEvent.click(await dialog.findByRole("button", { name: "Adicionar 2 questões" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(attempts.find(call => call.name === "notebook_batch_apply")?.args).toMatchObject({
+      p_notebook_id: "review", p_selection: { mode: "manual", keys: ["public:a", "public:b"] },
+    });
+  });
+
+  it("repete exatamente a operação quando a resposta se perde e cria um novo caderno no Meu Banco", async () => {
+    loseResponse = true;
+    show(<NotebookBatchDialog userId="user" bank="private" initialIds={["a", "b", "a"]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar em caderno" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("option", { name: "Criar novo caderno" });
+    fireEvent.change(dialog.getByLabelText("Caderno de destino"), { target: { value: "new" } });
+    fireEvent.change(dialog.getByLabelText("Nome do novo caderno"), { target: { value: "  Prova  final " } });
+    fireEvent.click(await dialog.findByRole("button", { name: "Adicionar 2 questões" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Verifique a conexão");
+    expect(dialog.getByLabelText("Nome do novo caderno")).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const [first, second] = attempts.filter(call => call.name === "notebook_batch_apply");
+    expect(first?.args).toMatchObject({
+      p_notebook_id: null, p_new_name: "Prova final", p_selection: { keys: ["private:a", "private:b"] },
+    });
+    expect(second?.args).toEqual(first?.args);
+  });
+
+  it("mantém marcações entre as páginas e exige confirmação para adicionar o banco inteiro", async () => {
+    show(<NotebookBatchDialog userId="user" notebook={{ id: "review", name: "Pediatria" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar questões" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.click(await dialog.findByRole("checkbox", { name: /Questão 1 Banco/ }));
+    await dialog.findByRole("button", { name: "Adicionar 1 questão" });
+    fireEvent.click(dialog.getByRole("button", { name: "Próxima" }));
+    fireEvent.click(await dialog.findByRole("checkbox", { name: /Questão 21 Banco/ }));
+    await dialog.findByRole("button", { name: "Adicionar 2 questões" });
+    fireEvent.click(dialog.getByRole("button", { name: "Anterior" }));
+    expect(await dialog.findByRole("checkbox", { name: /Questão 1 Banco/ })).toBeChecked();
+    fireEvent.click(dialog.getByRole("button", { name: "Selecionar todos os resultados" }));
+    const add = await dialog.findByRole("button", { name: "Adicionar 44 questões" });
+    expect(add).toBeDisabled();
+    fireEvent.click(dialog.getByRole("checkbox", { name: /todo o banco/ }));
+    fireEvent.click(add);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(attempts.find(call => call.name === "notebook_batch_apply")?.args).toMatchObject({
+      p_confirmed: true, p_selection: { mode: "all", keys: [] },
+    });
+  });
+
+  it("confirma a remoção na interface mobile e registra o botão Voltar no Android", async () => {
+    platform.native = true;
+    window.innerWidth = 390;
+    show(<NotebookBatchDialog userId="user" notebook={{ id: "review", name: "Pediatria" }} remove />);
+    fireEvent.click(screen.getByRole("button", { name: "Remover questões" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    act(() => { expect(handleNativeBack()).toBe(true); });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remover questões" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.click(dialog.getByRole("radio", { name: "Remover em massa" }));
+    const remove = await dialog.findByRole("button", { name: "Remover 2 questões" });
+    expect(remove).toBeDisabled();
+    fireEvent.click(dialog.getByRole("checkbox", { name: /confirmo a remoção/i }));
+    fireEvent.click(remove);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(attempts.find(call => call.name === "notebook_batch_apply")?.args).toMatchObject({
+      p_remove: true, p_confirmed: true,
+    });
   });
 
   it("agrupa a edição atrás de um botão e atualiza só os campos preenchidos", async () => {

@@ -60,6 +60,26 @@ type Row = {
   difficulty: string | null; highlights: string[] | null; banca?: string | null; ano?: number | null;
 };
 
+function mapPrivateQuestion(r: Row): Question {
+  const { id, source, area, subject, statement, options, answer, explanation, images, difficulty, banca, ano } = r;
+  return {
+    id, source, area, subject, statement, options: options as Question["options"], answer, explanation,
+    images: images ?? [], difficulty, banca: banca ?? null, ano: ano ?? null,
+  };
+}
+
+export async function fetchPrivateQuestionPage(userId: string, ids: string[], signal: AbortSignal) {
+  if (!ids.length) return [];
+  const { data, error } = await supabase.from("questions")
+    .select("id,source,area,subject,statement,options,answer,explanation,images,difficulty,banca,ano,attempt")
+    .eq("user_id", userId).in("id", ids).abortSignal(signal);
+  if (error) throw error;
+  return (data ?? []).map(row => ({
+    question: mapPrivateQuestion(row as Row),
+    attempt: row.attempt ? row.attempt as unknown as Attempt : undefined,
+  }));
+}
+
 export async function retryPrivateBank() {
   const userId = auth.session?.user.id;
   if (!userId || pendingBank || state.bankStatus === "ready") return;
@@ -77,7 +97,7 @@ export async function retryPrivateBank() {
     const attempts: State["attempts"] = {}, notes: State["notes"] = {};
     const tags: State["tags"] = {}, highlights: State["highlights"] = {};
     for (const r of (data ?? []) as Row[]) {
-      questions.push({ id: r.id, source: r.source, area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question["options"], answer: r.answer, explanation: r.explanation, images: r.images ?? [], difficulty: r.difficulty, banca: r.banca ?? null, ano: r.ano ?? null });
+      questions.push(mapPrivateQuestion(r));
       if (r.highlights?.length) highlights[r.id] = r.highlights;
       if (r.attempt) attempts[r.id] = r.attempt as Attempt;
       if (r.note) notes[r.id] = r.note;
@@ -248,13 +268,14 @@ export function useStore(loadBank = true) {
     set({ questions: state.questions.map((q) => q.id === current.id ? { ...q, ...patch } : q),
       tags: { ...state.tags, [current.id]: patch.tags } });
   }, [accountVersion]);
-  const answer = useCallback((q: Question, selected: string, ms?: number, response?: string) => {
+  const answer = useCallback((q: Question, selected: string, ms?: number, response?: string, loadedAttempt?: Attempt) => {
     const userId = auth.session?.user.id;
     if (!userId) return;
     const g = grade(q, selected);
-    const prevMs = state.attempts[q.id]?.ms;
-    const st = nextStreak(state.attempts[q.id], g.correct, getReviewCfg().gapH);
-    const a: Attempt = { selected, correct: g.correct, result: g.result, at: Date.now(), ...st, ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}), hist: pushHist(state.attempts[q.id], { at: Date.now(), c: g.correct, s: selected, ...(ms ? { ms } : {}) }) };
+    const previous = state.attempts[q.id] ?? loadedAttempt;
+    const prevMs = previous?.ms;
+    const st = nextStreak(previous, g.correct, getReviewCfg().gapH);
+    const a: Attempt = { selected, correct: g.correct, result: g.result, at: Date.now(), ...st, ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}), hist: pushHist(previous, { at: Date.now(), c: g.correct, s: selected, ...(ms ? { ms } : {}) }) };
     set({ attempts: { ...state.attempts, [q.id]: a } });
     void writePrivateProgress(userId, async () => {
       const { data, error } = await supabase.from("questions")

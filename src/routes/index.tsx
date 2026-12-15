@@ -23,11 +23,13 @@ import {
 import { EditQuestionDialog } from "@/components/EditQuestionDialog";
 import { BulkBar } from "@/components/BulkBar";
 import type { Question } from "@/lib/store";
-import { QTYPES, useStore } from "@/lib/store";
+import { QTYPES, useSession, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { DuplicateCleaner } from "@/components/DuplicateCleaner";
 import { QuestionCard } from "@/components/QuestionCard";
 import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
+import { NotebookBatchDialog } from "@/components/NotebookBatchDialog";
+import { privateNotebookFilters } from "@/lib/notebook-batch";
 import { FacetPicker } from "@/components/FacetPicker";
 import { ArrowUpRight, ChevronDown, Plus, Shuffle, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -55,6 +57,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  const userId = useSession().session?.user.id;
   const { bankStatus, questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, deleteReviewedDuplicate, answer, clearAll } = useStore();
   const [withImages, setWithImages] = useState(true);
   const [editing, setEditing] = useState<Question | null>(null);
@@ -460,6 +463,12 @@ function Index() {
               <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
             </summary>
             <div className="flex min-w-0 flex-wrap gap-2 pt-2">
+              {userId && <NotebookBatchDialog
+                key={userId}
+                userId={userId}
+                bank="private"
+                initialFilters={privateNotebookFilters(area, picked, types, status)}
+              />}
               <Button
                 variant="outline"
                 type="button"
