@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { BankFilters } from "@/components/BankFilters";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -58,7 +59,7 @@ function Index() {
   const [withImages, setWithImages] = useState(true);
   const [editing, setEditing] = useState<Question | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const toggle = (id: string, v: boolean) => setSel((p) => { const n = new Set(p); v ? n.add(id) : n.delete(id); return n; });
+  const toggle = (id: string, v: boolean) => setSel((p) => { const n = new Set(p); if (v) n.add(id); else n.delete(id); return n; });
   const extract = useServerFn(extractQuestions);
   const ai = useAiSettings();
   const [picked, setPicked] = useState<string[]>([]);
@@ -196,7 +197,7 @@ function Index() {
             acertos
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className={isNativeShell ? "contents" : "flex flex-wrap gap-2"}>
         <button type="button" className="web-only btn-primary min-h-11" disabled={!!busy}
           onClick={() => {
             const tools = input.current?.closest("details");
@@ -305,7 +306,7 @@ function Index() {
 
       {questions.length > 0 ? (
         <>
-          <div className="bank-layout">
+          <div className={isNativeShell ? "contents" : "bank-layout"}>
           <section
             aria-label="Filtrar questões"
             className="grid min-w-0 gap-3 rounded-xl border border-border bg-card p-3 sm:p-4"
@@ -337,7 +338,7 @@ function Index() {
             </div>
             {activeFilters && (
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                {area !== "Todos" && <button className="web-only chip chip-active min-h-11" onClick={() => changeArea("Todos")}>Remover área {area} ×</button>}
+                {area !== "Todos" && <button className="web-only chip chip-active min-h-11" aria-label={`Remover área ${area}`} onClick={() => changeArea("Todos")}>{area} ×</button>}
                 {types.map(type => <button key={type} className="web-only chip chip-active min-h-11" aria-label={`Remover tipo ${type}`} onClick={() => setTypes(current => current.filter(t => t !== type))}>{type} ×</button>)}
                 {status !== "Todas" && <button className="web-only chip chip-active min-h-11" aria-label={`Remover situação ${status}`} onClick={() => setStatus("Todas")}>{status} ×</button>}
                 {picked.map((subject) => (
@@ -395,7 +396,7 @@ function Index() {
               </div>
             </BankFilters>
           </section>
-          <div className="min-w-0 space-y-5">
+          <div className={isNativeShell ? "contents" : "min-w-0 space-y-5"}>
           <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
               <h2 className="study-section-title">Questões</h2>

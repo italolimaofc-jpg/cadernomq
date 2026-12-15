@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { BankFilters } from "@/components/BankFilters";
 import { QTYPES, TIPO_DB, questionType, useSession } from "@/lib/store";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
@@ -397,7 +398,7 @@ function BancoPublico() {
         <PublicForm q={null} onClose={() => setEditing(null)} onSave={bank.save} />
       )}
 
-      <div className="bank-layout">
+      <div className={isNativeShell ? "contents" : "bank-layout"}>
       <section
         className="public-filters grid gap-3 border-b border-border pb-3"
         aria-label="Busca e filtros"

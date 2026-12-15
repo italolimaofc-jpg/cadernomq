@@ -52,8 +52,8 @@ function Relatos() {
   return (
     <div className="space-y-6">
       <h1 className="page-title">Erros reportados</h1>
-      <div className="flex gap-2">
-        {["pendente", "resolvido", "descartado"].map((s) => <button key={s} className={cn("chip capitalize", st === s && "chip-active")} onClick={() => setSt(s)}>{s}</button>)}
+      <div className="report-status flex gap-2" role="group" aria-label="Situação dos relatos">
+        {["pendente", "resolvido", "descartado"].map((s) => <button key={s} aria-pressed={st === s} className={cn("chip capitalize", st === s && "chip-active")} onClick={() => setSt(s)}>{s}</button>)}
       </div>
       {!list.length && <p className="text-muted-foreground">Nenhum relato {st}.</p>}
       {list.map((r) => {

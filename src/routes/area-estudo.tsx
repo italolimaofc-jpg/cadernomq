@@ -106,8 +106,12 @@ function AreaEstudo() {
 function StudyCatalog({ userId }: { userId: string | null }) {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const [lastTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
+  const [previousTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
   const tab: Tab = search.tab ?? "resumo";
+
+  const lastTopic = search.area && search.subject
+    ? { area: search.area, subject: search.subject, tab }
+    : !search.area && !search.subject ? previousTopic : null;
 
   const catalog = useSummaryCatalog(userId);
   const invalidateCatalog = useInvalidateSummaryCatalog(userId);

@@ -1,3 +1,5 @@
+// @vitest-environment node
+// ZIP parsing uses binary buffers. jsdom lacks the browser Image.decode API.
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { splitFlashcardBack } from "../lib/flashcard-back";

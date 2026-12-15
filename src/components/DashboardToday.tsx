@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, CalendarDays, ChevronRight, FileText, Layers3, RotateCcw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -27,10 +28,36 @@ function StudyAction({
   primary?: boolean;
   children: ReactNode;
 }) {
+  if (isNativeShell) {
   if (primary) {
     return (
-      <article className="hero-wine-surface flex min-w-0 flex-col-reverse items-center justify-between gap-5 p-5 sm:flex-row sm:p-7">
-        <div className="min-w-0 flex-1 space-y-3 text-center sm:text-left">
+      <article className="flex min-w-0 flex-col items-start justify-center gap-4 rounded-xl border border-border bg-card p-5 sm:p-8">
+        <div className="flex items-center gap-2 text-sm font-medium text-primary-text">
+          <Icon className="size-4" aria-hidden="true" /> Próxima ação
+        </div>
+        <div>
+          <h3 className="study-section-title">{title}</h3>
+          <p className="mt-2 max-w-prose text-muted-foreground">{description}</p>
+        </div>
+        {children}
+      </article>
+    );
+  }
+  return (
+    <article className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-3 py-3">
+      <Icon className="mt-1 size-[18px] text-muted-foreground" aria-hidden="true" />
+      <div>
+        <h3 className="font-semibold">{title}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        {children}
+      </div>
+    </article>
+  );
+  }
+  if (primary) {
+    return (
+      <article className="hero-wine-surface flex min-w-0 items-center justify-between gap-2 p-4 sm:gap-5 sm:p-7">
+        <div className="min-w-0 flex-1 space-y-3">
           <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-primary-text uppercase">
             <Icon className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
             Retome seu estudo
@@ -43,7 +70,7 @@ function StudyAction({
           </div>
           <div className="pt-1">{children}</div>
         </div>
-        <OpenBookHeroIllustration className="w-36 shrink-0 sm:w-44 md:w-48" />
+        <OpenBookHeroIllustration className="w-1/3 shrink-0 sm:w-44 md:w-48" />
       </article>
     );
   }
@@ -54,16 +81,16 @@ function StudyAction({
       </div>
       <div className="min-w-0 flex-1">
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="truncate text-xs text-muted-foreground">{description}</p>
+        <p className="break-words text-xs text-muted-foreground">{description}</p>
       </div>
       <div className="shrink-0">{children}</div>
     </article>
   );
 }
 
-const actionClass =
+const actionClass = isNativeShell ? "inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary-text underline underline-offset-4" :
   "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-primary-text transition-colors hover:bg-brand-wine/60 hover:text-foreground";
-const primaryActionClass = "btn-primary min-h-11 px-5 text-sm shadow-sm";
+const primaryActionClass = isNativeShell ? "btn-primary min-h-11 gap-2 text-sm" : "btn-primary min-h-11 px-5 text-sm shadow-sm";
 
 export function DashboardToday({
   bank,
@@ -130,7 +157,7 @@ export function DashboardToday({
           search={{ bank, ready: hasReady }}
           className={hasReady ? primaryActionClass : actionClass}
         >
-          {hasReady ? "Refazer agora" : "Ver revisão"} {hasReady ? arrow : chevron}
+          {hasReady ? "Refazer agora" : "Ver revisão"} {hasReady || isNativeShell ? arrow : chevron}
         </Link>
       )}
     </StudyAction>
@@ -147,11 +174,56 @@ export function DashboardToday({
         search={topic ?? {}}
         className={hasReady ? actionClass : primaryActionClass}
       >
-        {topic ? "Retomar assunto" : "Escolher assunto"} {hasReady ? chevron : arrow}
+        {topic ? "Retomar assunto" : "Escolher assunto"} {hasReady && !isNativeShell ? chevron : arrow}
       </Link>
     </StudyAction>
   );
 
+  if (isNativeShell) {
+  return (
+    <section aria-labelledby="dashboard-today-title" className="space-y-3">
+      <h2 id="dashboard-today-title" className="study-section-title">
+        Estudar hoje
+      </h2>
+      <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] md:gap-8">
+        {hasReady ? review : study}
+        <div className="divide-y divide-border border-b border-border">
+          {hasReady ? study : review}
+          <StudyAction
+            icon={Layers3}
+            title={
+              !cardsReady || loadError
+                ? "Flashcards"
+                : `${due} ${due === 1 ? "flashcard vencido" : "flashcards vencidos"}`
+            }
+            description={
+              loadError ? "Não foi possível confirmar os vencimentos."
+                : !cardsReady
+                ? "Carregando cartões…"
+                : due
+                  ? "Cartões agendados para revisão."
+                  : "Nenhum cartão agendado para agora."
+            }
+          >
+            {loadError ? <FlashcardLoadStatus scope={loadError} /> : cardsReady && due > 0 ? (
+              <Link
+                to="/flashcards/estudar/$deckId"
+                params={{ deckId: "vencidos" }}
+                className={actionClass}
+              >
+                Revisar vencidos {arrow}
+              </Link>
+            ) : (
+              <Link to="/flashcards" className={actionClass}>
+                Abrir flashcards {arrow}
+              </Link>
+            )}
+          </StudyAction>
+        </div>
+      </div>
+    </section>
+  );
+  }
   return (
     <section aria-labelledby="dashboard-today-title" className="space-y-4">
       <h2 id="dashboard-today-title" className="sr-only">

@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { useEffect, useMemo, useState } from "react";
 import { Settings2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -68,7 +69,7 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
   const togglePlan = (k: string) => save((current) => ({ planned: current.planned.includes(k) ? current.planned.filter((x) => x !== k) : [...current.planned, k] }));
   const name = displayName || "Estudante";
 
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(!isNativeShell);
   const [mo, setMo] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const first = (mo.getDay() + 6) % 7, dim = new Date(mo.getFullYear(), mo.getMonth() + 1, 0).getDate();
   const cells: (Date | null)[] = [...Array(first).fill(null), ...Array.from({ length: dim }, (_, i) => new Date(mo.getFullYear(), mo.getMonth(), i + 1))];
@@ -136,13 +137,13 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
         )}
       </div>
 
-      <div className="border-t border-border pt-4">
-        <button type="button" onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left">
-          <span className="font-display text-lg font-semibold">Rumo à prova</span>
+      <div className={isNativeShell ? "paper-card" : "border-t border-border pt-4"}>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={isNativeShell ? "flex w-full items-center justify-between gap-2 p-4 text-left" : "flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left"}>
+          {isNativeShell ? <span className="font-medium">📅 Rumo à prova</span> : <span className="font-display text-lg font-semibold">Rumo à prova</span>}
           <span className="truncate text-xs text-muted-foreground">{nextEx ? `${nextEx.name}: ${left === 0 ? "hoje" : `faltam ${left} dias`}${exams.length > 1 ? ` · ${exams.length} provas` : ""}` : "Calendário e planejamento"} {open ? "▲" : "▼"}</span>
         </button>
         {open && (
-          <div className="pt-2">
+          <div className={isNativeShell ? "px-4 pb-4" : "pt-2"}>
             <div className="mb-2 flex items-center justify-between">
               <button className="chip" aria-label="Mês anterior" onClick={() => setMo(new Date(mo.getFullYear(), mo.getMonth() - 1, 1))}>‹</button>
               <span className="text-sm font-medium capitalize">{mo.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</span>
