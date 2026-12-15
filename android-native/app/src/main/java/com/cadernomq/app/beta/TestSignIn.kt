@@ -30,7 +30,7 @@ internal fun TestSignIn(backend: TestBankStore, online: Boolean) {
         ScreenFrame("") {
             Box(Modifier.fillMaxWidth().heightIn(min = 148.dp).editorialSurface().padding(14.dp),
                 contentAlignment = Alignment.CenterStart) {
-                Title("Entre no Caderno", 39)
+                Title("Entre no\nCaderno", 39)
             }
             Caption("HOMOLOGAÇÃO LOCAL")
             Text("Use uma conta de teste do Caderno.", color = Muted)

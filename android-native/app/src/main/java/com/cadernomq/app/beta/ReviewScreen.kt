@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -174,7 +175,9 @@ private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int,
     val back = angle >= 90f
     val atRest = angle == if (revealed) 180f else 0f
     val mayRate = revealed && atRest && !leaving && !settling && openedPhoto == 0
-    val width = LocalWindowInfo.current.containerSize.width
+    val window = LocalWindowInfo.current.containerSize
+    val width = window.width
+    val frontHeight = with(density) { (window.height * .43f).toDp() }.coerceIn(220.dp, 365.dp)
     val threshold = with(density) { 96.dp.toPx() }
     val exit = width + with(density) { 32.dp.toPx() }
     val press = remember { MutableInteractionSource() }
@@ -242,7 +245,7 @@ private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int,
                 color = Color.Transparent, border = border,
             ) {
                 val image = if (back) card.backImage else card.image
-                val minimum = if (back || image != null) 96.dp else 260.dp
+                val minimum = if (back || image != null) 96.dp else frontHeight
                 Column(Modifier.fillMaxWidth().heightIn(min = minimum).reviewDrag(mayRate, threshold, {
                     dragged = true
                     drag = it
@@ -260,7 +263,12 @@ private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int,
                 }
                 image?.let {
                     Spacer(Modifier.height(12.dp))
-                    ImagePreview(it, Modifier.heightIn(max = 185.dp)) { if (atRest && !leaving) openedPhoto = if (back) 2 else 1 }
+                    val preview = 185.dp * it.painter().aspect().coerceAtMost(1.42f)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        ImagePreview(it, Modifier.widthIn(max = preview)) {
+                            if (atRest && !leaving) openedPhoto = if (back) 2 else 1
+                        }
+                    }
                 }
             }
             AnimatedVisibility(back && card.complement != null,
