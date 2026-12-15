@@ -12,8 +12,8 @@ describe("association question layout", () => {
   it("keeps the statement, ordered items, and instruction in the original order", () => {
     const parsed = parseAssociationColumns(example)!;
     expect(parsed.columns.map((column) => column.items.length)).toEqual([5, 5]);
-    expect(parsed.columns[0].items[1].text).toMatch(/^2- Edema/);
-    expect(parsed.columns[1].items[0].text).toMatch(/^A- Erb/);
+    expect(parsed.columns[0].items[1]!.text).toMatch(/^2- Edema/);
+    expect(parsed.columns[1].items[0]!.text).toMatch(/^A- Erb/);
     expect(parsed.before.text).toMatch(/^O tocotraumatismo/);
     expect(parsed.after.text).toBe("Assinale a alternativa que contém a sequência CORRETA.");
   });
@@ -35,9 +35,9 @@ describe("association question layout", () => {
     render(<TextWithTables text={example} hl={[`s:${offset}:${offset + target.length}`]} field="s" associationColumns />);
     const views = screen.getAllByRole("list");
     expect(views).toHaveLength(2);
-    expect(within(views[0]).getAllByRole("listitem")).toHaveLength(5);
-    expect(within(views[1]).getAllByRole("listitem")).toHaveLength(5);
-    expect(within(views[1]).getByText(target).tagName).toBe("MARK");
+    expect(within(views[0]!).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(views[1]!).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(views[1]!).getByText(target).tagName).toBe("MARK");
     expect(screen.getByText("Assinale a alternativa que contém a sequência CORRETA.")).toBeTruthy();
   });
 
