@@ -6,7 +6,7 @@ import {
   type HighlightField,
   type QuestionSpan,
 } from "@/lib/question-highlight-ranges";
-import { intersects, textOffset, type HighlightColor } from "@/lib/text-highlights";
+import { intersects, questionHighlightPalette, textOffset, type HighlightColor } from "@/lib/text-highlights";
 import { HighlightToolbar, useHighlightSelection } from "./HighlightToolbar";
 
 export function Marked({
@@ -166,6 +166,7 @@ export function HighlightZone({
           toolbar={toolbar}
           placement={active.placement}
           label="Grifos da questão"
+          palette={questionHighlightPalette}
           canErase={canErase}
           canClear={hl.length > 0}
           onApply={apply}

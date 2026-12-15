@@ -167,6 +167,7 @@ export function HighlightToolbar({
   onApply,
   onErase,
   onClear,
+  palette = highlightPalette,
 }: {
   toolbar: RefObject<HTMLDivElement | null>;
   placement: Placement;
@@ -176,6 +177,7 @@ export function HighlightToolbar({
   onApply: (color: HighlightColor) => void;
   onErase: () => void;
   onClear: () => void;
+  palette?: ReadonlyArray<{ color: HighlightColor; label: string }>;
 }) {
   const action =
     "highlight-action rounded-full hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
@@ -199,7 +201,7 @@ export function HighlightToolbar({
       }}
     >
       <Highlighter size={14} aria-hidden="true" className="shrink-0" />
-      {highlightPalette.map(({ color, label }) => (
+      {palette.map(({ color, label }) => (
         <button
           type="button"
           key={color}
