@@ -1,6 +1,6 @@
-import { notebookPresetUrl, readNotebookPreset } from "@/lib/notebook-cover-presets";
+import { readNotebookPreset, type CoverColor, type CoverPreset } from "@/lib/notebook-cover-presets";
 import { isNativeShell } from "@/lib/platform";
-import { BookOpen, Bookmark, HeartPulse, Microscope, Save, Stethoscope } from "lucide-react";
+import { BookOpen, Bookmark, Save } from "lucide-react";
 import { useState } from "react";
 import { useNotebookCover } from "@/lib/notebooks";
 import { cn } from "@/lib/utils";
@@ -16,30 +16,22 @@ export const notebookGalleryCardClass =
 export const notebookGalleryTitleClass =
   "font-display text-lg leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-xl";
 
-function pickBookIcon(name: string | undefined, isDefault: boolean) {
-  if (isDefault) return Bookmark;
-  const lower = (name ?? "").toLowerCase();
-  if (/cardio|cora|hemo|clinica|clínica/.test(lower)) return HeartPulse;
-  if (/pedia|obst|ginec|derma|anatom|neuro|semiolog/.test(lower)) return Stethoscope;
-  if (/patol|micro|farmac|histol|biolog|imun/.test(lower)) return Microscope;
-  return BookOpen;
-}
-
-function hashTone(seed: string | undefined): "wine" | "cream" {
-  if (!seed) return "wine";
-  let sum = 0;
-  for (let i = 0; i < seed.length; i++) sum += seed.charCodeAt(i);
-  return sum % 2 === 0 ? "cream" : "wine";
-}
+const coverPalette: Record<CoverColor, string> = {
+  vinho: "border-[#7E3443]/60 bg-gradient-to-br from-[#612230] via-[#45232E] to-[#271017] text-[#F4E6E8]",
+  vermelho: "border-[#AA424D]/60 bg-gradient-to-br from-[#AF3542] via-[#852531] to-[#4E1420] text-[#F4E6E8]",
+  creme: "border-[#F5E6D6]/70 bg-gradient-to-br from-[#F0DEC9] via-[#E5CCB4] to-[#CFAF93] text-[#5D242E]",
+  preto: "border-[#5C555B]/60 bg-gradient-to-br from-[#3B373D] via-[#29262C] to-[#171519] text-[#F4E6E8]",
+};
 
 const galleryCoverFrameClass = "relative grid aspect-[4/4.3] w-full place-items-center px-3 pt-2 pb-4";
 const galleryCoverFaceClass = "relative h-full w-full max-w-[11.5rem]";
 
-export function NotebookCover({ src, isDefault = false, variant = "default", title }: {
+export function NotebookCover({ src, isDefault = false, variant = "default", choice, compact = false }: {
   src: string | null | undefined;
   isDefault?: boolean;
   variant?: NotebookCoverVariant | undefined;
-  title?: string | undefined;
+  choice?: CoverPreset;
+  compact?: boolean;
 }) {
   const [failed, setFailed] = useState<string>();
   const showImage = !!src && src !== failed;
@@ -66,37 +58,20 @@ export function NotebookCover({ src, isDefault = false, variant = "default", tit
       </div>
     );
   }
-  const preset = !isNativeShell && variant === "gallery" && !isDefault && showImage
-    ? readNotebookPreset(src)
-    : null;
-  const presetImage = preset ? notebookPresetUrl(preset) : null;
-  if (presetImage && presetImage !== failed) {
-    return (
-      <div className={galleryCoverFrameClass}>
-        <div className={cn(galleryCoverFaceClass, "motion-safe:transition-transform motion-safe:group-hover:scale-[1.02]")}>
-          {/* The artwork includes the page edges and ribbon beyond the shared cover face. */}
-          <img src={presetImage} alt="" loading="lazy" width={320} height={406}
-            className="absolute inset-0 h-[112%] w-[106.5%] max-w-none"
-            onError={() => setFailed(presetImage)} />
-        </div>
-      </div>
-    );
-  }
   if (variant === "gallery") {
-    const Icon = pickBookIcon(title, isDefault);
-    const tone = isDefault ? "wine" : hashTone(title);
-    const isWine = tone === "wine";
+    const preset = isDefault ? null : choice ?? (showImage ? readNotebookPreset(src) : null);
+    const showCustomImage = showImage && !preset;
+    const color = preset?.color ?? "vinho";
+    const onCream = color === "creme";
+    const Icon = isDefault ? Bookmark : BookOpen;
 
     return (
-      <div className={galleryCoverFrameClass}>
+      <div className={cn(galleryCoverFrameClass, compact && "px-1.5 pb-3 pt-1")}>
         <div
           className={cn(
             galleryCoverFaceClass,
             "rounded-r-2xl rounded-l-md shadow-[0_18px_28px_-10px_rgba(0,0,0,0.8)] transition-transform duration-200 group-hover:scale-[1.02]",
-            !showImage && (isWine
-              ? "border border-[#7E3443]/60 bg-gradient-to-br from-[#612230] via-[#45232E] to-[#271017] text-[#F4E6E8]"
-              : "border border-[#F5E6D6]/70 bg-gradient-to-br from-[#F0DEC9] via-[#E5CCB4] to-[#CFAF93] text-[#5D242E]"),
-            showImage && "overflow-hidden border border-border bg-muted",
+            showCustomImage ? "overflow-hidden border border-border bg-muted" : cn("border", coverPalette[color]),
           )}
         >
           {/* Spine shadow crease */}
@@ -104,16 +79,16 @@ export function NotebookCover({ src, isDefault = false, variant = "default", tit
             aria-hidden="true"
             className={cn(
               "pointer-events-none absolute inset-y-0 left-0 z-20 w-3.5 border-r",
-              showImage
+              showCustomImage
                 ? "border-black/25 bg-gradient-to-r from-black/45 to-transparent"
-                : isWine
-                  ? "border-black/35 bg-gradient-to-r from-black/35 via-white/5 to-transparent"
-                  : "border-[#9C785C]/35 bg-gradient-to-r from-[#8A674C]/30 via-white/20 to-transparent",
+                : onCream
+                  ? "border-[#9C785C]/35 bg-gradient-to-r from-[#8A674C]/30 via-white/20 to-transparent"
+                  : "border-black/35 bg-gradient-to-r from-black/35 via-white/5 to-transparent",
             )}
           />
 
           {/* Layered pages along right and bottom edges */}
-          {!showImage && (
+          {!showCustomImage && (
             <>
               <div
                 aria-hidden="true"
@@ -133,7 +108,7 @@ export function NotebookCover({ src, isDefault = false, variant = "default", tit
             style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)" }}
           />
 
-          {showImage ? (
+          {showCustomImage ? (
             <img
               src={src}
               alt=""
@@ -142,12 +117,16 @@ export function NotebookCover({ src, isDefault = false, variant = "default", tit
               onError={() => setFailed(src)}
             />
           ) : (
-            <div aria-hidden="true" data-default-notebook-cover={isDefault || undefined} className="relative z-10 grid size-full place-items-center px-5">
+            <div aria-hidden="true" data-default-notebook-cover={isDefault || undefined} className="relative z-10 grid size-full place-items-center">
               <div className={cn(
-                "grid size-14 place-items-center rounded-2xl border",
-                isWine ? "border-[#F4E6E8]/20 bg-black/15" : "border-[#6B2B37]/20 bg-white/25",
+                "grid aspect-square w-14 max-w-[60%] place-items-center rounded-2xl border",
+                compact && "rounded-md",
+                onCream ? "border-[#6B2B37]/20 bg-white/25" : "border-[#F4E6E8]/20 bg-black/15",
               )}>
-                <Icon className="size-8" strokeWidth={1.6} />
+                {preset ? (
+                  <span data-cover-symbol={preset.theme} className="size-[58%] bg-current [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]"
+                    style={{ maskImage: `url("/notebook-covers/symbols/${preset.theme}.svg")` }} />
+                ) : <Icon className="size-8" strokeWidth={1.6} />}
               </div>
             </div>
           )}
@@ -174,14 +153,13 @@ export function NotebookCover({ src, isDefault = false, variant = "default", tit
   );
 }
 
-export function SavedNotebookCover({ userId, id, revision, isDefault, variant, title }: {
+export function SavedNotebookCover({ userId, id, revision, isDefault, variant }: {
   userId: string;
   id: string;
   revision: string | null;
   isDefault: boolean;
   variant?: NotebookCoverVariant;
-  title?: string;
 }) {
   const cover = useNotebookCover(userId, id, revision);
-  return <NotebookCover src={cover.data} isDefault={isDefault} variant={variant} title={title} />;
+  return <NotebookCover src={cover.data} isDefault={isDefault} variant={variant} />;
 }

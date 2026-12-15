@@ -81,5 +81,13 @@ def render(pair):
 
 if __name__ == "__main__":
     Path("public/notebook-covers/frontal").mkdir(parents=True, exist_ok=True)
+    symbols = Path("public/notebook-covers/symbols")
+    symbols.mkdir(parents=True, exist_ok=True)
+    for theme, paths in ICONS.items():
+        (symbols / f"{theme}.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+            'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+            f'{paths}</svg>\n'
+        )
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(render, product(ICONS, TONES)))

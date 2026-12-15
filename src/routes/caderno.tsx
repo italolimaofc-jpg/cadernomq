@@ -88,7 +88,7 @@ function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSum
         <Link to="/caderno/$id" params={{ id: notebook.id }} state={{ fromNotebookGallery: true }}
           className={cn(notebookGalleryCardClass, "group flex h-full min-w-0 flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:active:translate-y-px")}>
           <SavedNotebookCover userId={uid} id={notebook.id} revision={notebook.coverRevision}
-            isDefault={notebook.isDefault} title={notebook.name} variant="gallery" />
+            isDefault={notebook.isDefault} variant="gallery" />
           <div className="flex flex-1 flex-col gap-2.5 p-3 sm:p-4">
             <h2 className={notebookGalleryTitleClass}>{notebook.name}</h2>
             <div className="mt-auto flex items-end justify-between gap-1.5">

@@ -82,3 +82,7 @@ Build e TypeScript passaram. A suíte sem banco passou com 351 testes. A rodada 
 ### Posição frontal das capas
 
 As variações da biblioteca agora usam a posição vertical e frontal de Questões salvas, com o mesmo enquadramento na galeria web. Capas de biblioteca já armazenadas são reconhecidas pelos metadados e usam a nova arte ao abrir a galeria ou a prévia. As imagens personalizadas seguem o tratamento original.
+
+### Acabamento igual ao de Questões salvas
+
+Todas as capas da biblioteca renderizam o mesmo livro de Questões salvas na galeria, na seleção e na prévia web. O símbolo é aplicado separado. O vinho é o padrão, e cores diferentes são aplicadas quando escolhidas. A galeria continua reconhecendo tema e cor das capas já gravadas. Os WebP continuam disponíveis para o fluxo de armazenamento existente. Verificado no Chromium em sete larguras e com 81 testes direcionados.

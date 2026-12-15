@@ -143,17 +143,29 @@ describe("capas dos cadernos", () => {
     );
   });
 
-  it("exibe a arte frontal mesmo quando o caderno ainda contém a imagem original", () => {
+  it("reusa o corpo de Questões salvas para capas vinho armazenadas", () => {
     const tagged = btoa(
-      'imagem anterior XMP 0000<caderno-cover version="1" theme="pediatria" color="creme"/>',
+      'imagem anterior XMP 0000<caderno-cover version="1" theme="pediatria" color="vinho"/>',
     );
     const { container } = render(
-      <NotebookCover src={`data:image/webp;base64,${tagged}`} variant="gallery" />,
+      <>
+        <NotebookCover src={null} variant="gallery" isDefault />
+        <NotebookCover src={`data:image/webp;base64,${tagged}`} variant="gallery" />
+      </>,
     );
-    expect(container.querySelector("img")).toHaveAttribute(
-      "src",
-      "/notebook-covers/frontal/pediatria-creme.webp",
-    );
+    expect(container.querySelector('[data-cover-symbol="pediatria"]')).toBeInTheDocument();
+    const [saved, preset] = Array.from(container.children, (frame) => {
+      const copy = frame.cloneNode(true) as HTMLElement;
+      const badge = copy.querySelector("[data-default-notebook-cover], [data-cover-symbol]")!;
+      if (badge.hasAttribute("data-default-notebook-cover")) {
+        badge.removeAttribute("data-default-notebook-cover");
+        badge.querySelector("svg")?.remove();
+      } else {
+        badge.remove();
+      }
+      return copy.outerHTML;
+    });
+    expect(preset).toBe(saved);
   });
 
   it("mantém a biblioteca fora do caderno Questões salvas", () => {

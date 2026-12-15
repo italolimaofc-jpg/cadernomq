@@ -1,8 +1,8 @@
+import { NotebookCover } from "@/components/NotebookCover";
 import { useId } from "react";
 import {
   notebookCoverColors,
   notebookCoverThemes,
-  notebookPresetUrl,
   type CoverColor,
   type CoverPreset,
   type CoverTheme,
@@ -50,14 +50,7 @@ export function NotebookCoverPicker({
               onChange={() => onChange({ theme, color })}
             />
             <span className="grid h-full content-start gap-1 rounded-lg border border-border p-1.5 text-center text-xs wrap-anywhere peer-checked:border-primary peer-checked:bg-brand-wine peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-ring">
-              <img
-                src={notebookPresetUrl({ theme, color })}
-                alt=""
-                loading="lazy"
-                width={320}
-                height={406}
-                className="w-full"
-              />
+              <NotebookCover src={null} variant="gallery" choice={{ theme, color }} compact />
               <span>{notebookCoverThemes[theme]}</span>
             </span>
           </label>
