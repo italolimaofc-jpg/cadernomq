@@ -10,6 +10,9 @@ export const NOTEBOOK_COVER_MAX_BYTES = 2 * 1024 * 1024;
 
 type NotebookCoverVariant = "default" | "gallery";
 
+export const notebookGalleryGridClass =
+  "notebook-grid grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4";
+
 export const notebookGalleryCardClass =
   isNativeShell ? "overflow-hidden rounded-xl border border-border bg-card text-card-foreground motion-safe:transition-[translate,border-color,box-shadow] motion-safe:duration-150 [@media(hover:hover)]:hover:border-ring/60 [@media(hover:hover)]:motion-safe:hover:-translate-y-0.5 [@media(hover:hover)]:hover:shadow-md focus-within:border-ring/60" : "rounded-2xl border border-transparent bg-transparent text-card-foreground motion-safe:transition-[translate,border-color] motion-safe:duration-150 [@media(hover:hover)]:motion-safe:hover:-translate-y-1 focus-within:border-ring/60";
 

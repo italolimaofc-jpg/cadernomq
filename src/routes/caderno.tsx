@@ -2,7 +2,7 @@ import { isNativeShell } from "@/lib/platform";
 import { createFileRoute, Link, useElementScrollRestoration } from "@tanstack/react-router";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { notebookGalleryCardClass, notebookGalleryTitleClass, SavedNotebookCover } from "@/components/NotebookCover";
+import { notebookGalleryCardClass, notebookGalleryGridClass, notebookGalleryTitleClass, SavedNotebookCover } from "@/components/NotebookCover";
 import { NotebookDialog } from "@/components/NotebookDialog";
 import { Button } from "@/components/ui/button";
 import { notebookSearch, questionCountLabel, useNotebookGallery, type NotebookSummary } from "@/lib/notebooks";
@@ -83,7 +83,7 @@ function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSum
 
   if (!notebooks.length) return <p role="status" className="status-panel">Nenhum caderno encontrado.</p>;
   return (
-    <ul className="notebook-grid grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+    <ul className={notebookGalleryGridClass}>
       {notebooks.map(notebook => <li key={notebook.id} className="min-w-0">
         <Link to="/caderno/$id" params={{ id: notebook.id }} state={{ fromNotebookGallery: true }}
           className={cn(notebookGalleryCardClass, "group flex h-full min-w-0 flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:active:translate-y-px")}>
