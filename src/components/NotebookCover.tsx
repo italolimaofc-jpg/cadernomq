@@ -119,14 +119,14 @@ export function NotebookCover({ src, isDefault = false, variant = "default", cho
           ) : (
             <div aria-hidden="true" data-default-notebook-cover={isDefault || undefined} className="relative z-10 grid size-full place-items-center">
               <div className={cn(
-                "grid aspect-square w-14 max-w-[60%] place-items-center rounded-2xl border",
-                compact && "rounded-md",
+                "grid aspect-square max-w-[60%] place-items-center border",
+                compact ? "w-16 rounded-md" : "w-24 rounded-2xl",
                 onCream ? "border-[#6B2B37]/20 bg-white/25" : "border-[#F4E6E8]/20 bg-black/15",
               )}>
                 {preset ? (
-                  <span data-cover-symbol={preset.theme} className="size-[58%] bg-current [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]"
+                  <span data-cover-symbol={preset.theme} className="size-3/4 bg-current [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]"
                     style={{ maskImage: `url("/notebook-covers/symbols/${preset.theme}.svg")` }} />
-                ) : <Icon className="size-8" strokeWidth={1.6} />}
+                ) : <Icon className="size-3/4" strokeWidth={1.6} />}
               </div>
             </div>
           )}
