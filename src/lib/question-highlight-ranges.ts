@@ -1,5 +1,4 @@
 import {
-  highlightPalette,
   updateTextHighlights,
   type HighlightColor,
   type TextHighlight,
@@ -11,14 +10,14 @@ export type HighlightField = { field: string; text: string; offset: number };
 type QuestionMark = QuestionSpan & TextHighlight;
 
 function position(value: string): QuestionMark | null {
-  const match = /^([^:]+):(\d+):(\d+)(?::(yellow|green|pink|blue))?$/.exec(value);
+  const match = /^([^:]+):(\d+):(\d+)(?::(yellow|green|pink|blue|red))?$/.exec(value);
   if (!match) return null;
-  const [, field, start, end, color] = match;
+  const [, field, start, end, color = "yellow"] = match as [string, string, string, string, HighlightColor?];
   return {
     field: field!,
     start: Number(start),
     end: Number(end),
-    color: highlightPalette.find((item) => item.color === color)?.color ?? "yellow",
+    color,
   };
 }
 

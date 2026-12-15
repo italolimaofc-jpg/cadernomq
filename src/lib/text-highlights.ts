@@ -5,7 +5,16 @@ export const highlightPalette = [
   { color: "blue", label: "Azul" },
 ] as const;
 
-export type HighlightColor = (typeof highlightPalette)[number]["color"];
+export const questionHighlightPalette = [
+  highlightPalette[0],
+  { color: "red", label: "Vermelho" },
+  highlightPalette[3],
+  highlightPalette[1],
+] as const;
+
+export type HighlightColor =
+  | (typeof highlightPalette)[number]["color"]
+  | (typeof questionHighlightPalette)[number]["color"];
 export type TextSpan = { start: number; end: number };
 export type TextHighlight = TextSpan & { color: HighlightColor };
 
