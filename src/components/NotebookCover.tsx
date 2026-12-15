@@ -94,7 +94,7 @@ export function NotebookCover({ src, isDefault = false, variant = "default", cho
           className={cn(
             galleryCoverFaceClass,
             galleryCoverEffectsClass,
-            "rounded-r-2xl rounded-l-md border",
+            "rounded-r-2xl rounded-l-md border inset-shadow-[-3px_0_4px_rgba(0,0,0,0.24)]",
             coverPalette[color],
           )}
         >
@@ -109,11 +109,7 @@ export function NotebookCover({ src, isDefault = false, variant = "default", cho
             )}
           />
 
-          {/* Layered pages along right and bottom edges */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-1.5 -right-1 w-1.5 rounded-r-sm border-y border-r border-[#C4AE9A]/60 bg-[#E6D5C4]"
-          />
+          {/* Visible pages below the cover */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute right-1 -bottom-1.5 left-2.5 h-2 rounded-b-sm border-x border-b border-[#B39B85]/60 bg-gradient-to-b from-[#DFCEBC] to-[#C8B29D]"
