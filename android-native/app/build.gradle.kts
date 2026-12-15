@@ -14,9 +14,21 @@ val websiteEnv = providers.fileContents(layout.projectDirectory.file("../../.env
         val (name, value) = line.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
         name.trim() to value.trim().removeSurrounding("\"")
     }.toMap()
-val supabaseUrl = websiteEnv.getValue("VITE_SUPABASE_URL").trimEnd('/')
-val supabaseKey = websiteEnv.getValue("VITE_SUPABASE_PUBLISHABLE_KEY")
-val supabaseProjectId = websiteEnv.getValue("VITE_SUPABASE_PROJECT_ID")
+val productionUrl = websiteEnv.getValue("VITE_SUPABASE_URL").trimEnd('/')
+val productionKey = websiteEnv.getValue("VITE_SUPABASE_PUBLISHABLE_KEY")
+val productionProjectId = websiteEnv.getValue("VITE_SUPABASE_PROJECT_ID")
+val stagingProjectId = providers.gradleProperty("cadernoPkceStageProjectRef").orElse("").get().trim()
+val stagingKey = providers.gradleProperty("cadernoPkceStagePublishableKey")
+    .orElse(providers.environmentVariable("CADERNO_PKCE_STAGE_PUBLISHABLE_KEY"))
+    .orElse("").get().trim()
+val staging = stagingProjectId.isNotEmpty()
+require(staging == stagingKey.isNotEmpty()) { "Informe a referência e a chave pública de homologação juntas." }
+require(!staging || (stagingProjectId != productionProjectId && stagingKey != productionKey)) {
+    "Use um projeto e uma chave pública de homologação separados do site publicado."
+}
+val supabaseProjectId = if (staging) stagingProjectId else productionProjectId
+val supabaseUrl = if (staging) "https://$supabaseProjectId.supabase.co" else productionUrl
+val supabaseKey = if (staging) stagingKey else productionKey
 val cadernoApplicationId = providers.gradleProperty("cadernoApplicationId").orElse("com.cadernomq.app.beta").get()
 val googleWebClientId = providers.gradleProperty("cadernoGoogleWebClientId")
     .orElse(providers.environmentVariable("CADERNO_GOOGLE_WEB_CLIENT_ID"))
@@ -25,6 +37,9 @@ require(supabaseUrl.matches(Regex("https://[a-zA-Z0-9.-]+")))
 require(supabaseKey.matches(Regex("sb_publishable_[a-zA-Z0-9_-]+")))
 require(supabaseProjectId.matches(Regex("[a-z0-9]{20}")))
 require(cadernoApplicationId in setOf("com.cadernomq.app.beta", "com.cadernomq.app"))
+require(!staging || googleWebClientId.isEmpty()) {
+    "No build PKCE, configure o cliente Web Google no Supabase de homologação."
+}
 require(googleWebClientId.isEmpty() || googleWebClientId.matches(Regex("[0-9]+-[a-zA-Z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
     "Informe o OAuth Client ID Web em cadernoGoogleWebClientId."
 }
@@ -34,7 +49,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = cadernoApplicationId
+        applicationId = if (staging) "com.cadernomq.app.beta.hml" else cadernoApplicationId
         minSdk = 23
         targetSdk = 36
         versionCode = 8
@@ -43,6 +58,8 @@ android {
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
         buildConfigField("String", "SUPABASE_CANONICAL_URL", "\"https://$supabaseProjectId.supabase.co\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        buildConfigField("boolean", "GOOGLE_PKCE_STAGING", staging.toString())
+        manifestPlaceholders["googlePkceStaging"] = staging.toString()
     }
 
     buildFeatures {

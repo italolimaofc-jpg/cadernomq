@@ -44,6 +44,7 @@ internal class SupabaseStore(
         saveSession = { session ->
             context.getSharedPreferences("supabase_session", Context.MODE_PRIVATE).edit()
                 .putString("session", session?.let { betaJson.encodeToString(it) }).apply()
+            if (BuildConfig.GOOGLE_PKCE_STAGING) context.clearBrowserGoogleAttempt()
         },
         clearGoogle = { clearGoogleCredentialState(context) },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
@@ -87,6 +88,17 @@ internal class SupabaseStore(
             moveTo(EmailScreen.SignIn)
             replaceSession(signedIn)
         }
+
+    fun signInWithBrowserGoogle(exchange: BrowserGoogleReturn.Code) =
+        authenticate("O Supabase não concluiu a entrada. Abra uma nova tentativa no navegador.") {
+            val signedIn = api.exchangeBrowserCode(exchange)
+            moveTo(EmailScreen.SignIn)
+            replaceSession(signedIn)
+        }
+
+    fun browserGoogleDenied() {
+        if (session == null && !signingIn) signInError = "A entrada pelo navegador foi cancelada ou recusada."
+    }
 
     fun createAccount(email: String, password: String) =
         authenticate("Não foi possível iniciar o cadastro. Confira o e-mail e os requisitos da senha.") {

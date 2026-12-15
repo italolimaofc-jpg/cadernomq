@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caderno · Comparação de conta em homologação</title>
+<style>
+  body { max-width: 42rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui; }
+  label, input, output { display: block; }
+  label, output { margin-top: 1rem; }
+  input { box-sizing: border-box; max-width: 100%; width: 32rem; padding: .5rem; font: inherit; }
+  button { margin: 1rem .4rem 0 0; padding: .5rem .8rem; font: inherit; }
+  pre { padding: 1rem; background: #f3f4f6; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+<h1>Conta de homologação</h1>
+<form id="configuration">
+  <label for="project">Referência do projeto Supabase</label>
+  <input id="project" required pattern="[a-z0-9]{20}" autocomplete="off">
+  <label for="key">Chave pública do projeto</label>
+  <input id="key" required pattern="sb_publishable_[a-zA-Z0-9_\-]+" autocomplete="off">
+  <button>Entrar com Google</button>
+</form>
+<button id="read" disabled>Ler UUID, cadernos e baralhos</button>
+<button id="logout" disabled>Sair da conta</button>
+<output id="status" role="status"></output>
+<pre id="result" hidden></pre>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"
+  integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
+<script type="module">
+  const { createClient } = window.supabase;
+
+  const production = "sbfyomcyrfuakvotstxf";
+  const configName = "caderno-pkce-web-config";
+  const form = document.querySelector("#configuration");
+  const projectInput = document.querySelector("#project");
+  const keyInput = document.querySelector("#key");
+  const login = form.querySelector("button");
+  const read = document.querySelector("#read");
+  const logout = document.querySelector("#logout");
+  const status = document.querySelector("#status");
+  const result = document.querySelector("#result");
+  let client;
+  let busy = false;
+  let session = false;
+
+  function valid({ project, key }) {
+    return /^[a-z0-9]{20}$/.test(project) && project !== production && /^sb_publishable_[\w-]+$/.test(key);
+  }
+
+  function setButtons() {
+    read.disabled = busy || !session;
+    logout.disabled = busy || !session;
+    login.disabled = busy || session;
+    projectInput.disabled = busy || session;
+    keyInput.disabled = busy || session;
+  }
+
+  function open(config) {
+    if (!valid(config)) throw new Error("Informe um projeto de homologação e sua chave pública.");
+    client = createClient(`https://${config.project}.supabase.co`, config.key, { auth: { flowType: "pkce" } });
+    return client;
+  }
+
+  function clearResult() {
+    result.textContent = "";
+    result.hidden = true;
+  }
+
+  async function run(operation) {
+    if (busy) return;
+    busy = true;
+    setButtons();
+    clearResult();
+    status.textContent = "";
+    try {
+      await operation();
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : "Não foi possível concluir.";
+    } finally {
+      busy = false;
+      setButtons();
+    }
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    run(async () => {
+      const config = { project: projectInput.value.trim(), key: keyInput.value.trim() };
+      const current = open(config);
+      sessionStorage.setItem(configName, JSON.stringify(config));
+      const { error } = await current.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } },
+      });
+      if (error) throw new Error("O projeto de homologação recusou a entrada pelo Google.");
+    });
+  });
+
+  read.addEventListener("click", () => run(async () => {
+    const { data: { user }, error } = await client.auth.getUser();
+    if (error || !user) throw new Error("Entre novamente na conta de homologação.");
+    const ownRows = (table) => client.from(table).select("id,name").eq("user_id", user.id).order("id");
+    const [notebooks, decks] = await Promise.all([ownRows("question_notebooks"), ownRows("flashcard_decks")]);
+    if (notebooks.error || decks.error) throw new Error("Confira o esquema e as políticas de leitura em homologação.");
+    result.textContent = JSON.stringify({ uuid: user.id, cadernos: notebooks.data, baralhos: decks.data }, null, 2);
+    result.hidden = false;
+  }));
+
+  logout.addEventListener("click", () => run(async () => {
+    const { error } = await client.auth.signOut({ scope: "local" });
+    if (error) throw new Error("Não foi possível sair da conta.");
+    session = false;
+  }));
+
+  await run(async () => {
+    const config = JSON.parse(sessionStorage.getItem(configName) || "null");
+    if (!config) return;
+    const current = open(config);
+    projectInput.value = config.project;
+    keyInput.value = config.key;
+    const { data, error } = await current.auth.getSession();
+    if (error) throw new Error("O retorno PKCE falhou. Confira os callbacks e tente novamente.");
+    session = Boolean(data.session);
+    if (session) status.textContent = "Sessão pronta para a comparação de leitura.";
+  });
+</script>
+</html>

@@ -65,6 +65,12 @@ internal class SupabaseApi(
             put("nonce", proof.rawNonce)
         })
 
+    suspend fun exchangeBrowserCode(exchange: BrowserGoogleReturn.Code): SupabaseSession =
+        token("pkce", buildJsonObject {
+            put("auth_code", exchange.value)
+            put("code_verifier", exchange.verifier)
+        })
+
     suspend fun signUp(email: String, password: String) {
         val response = request("/auth/v1/signup", body = buildJsonObject {
             put("email", email)

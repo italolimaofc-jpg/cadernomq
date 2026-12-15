@@ -13,5 +13,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".BrowserGoogleReturnActivity"
+            android:enabled="${googlePkceStaging}"
+            android:exported="${googlePkceStaging}"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.cadernomq.app.beta.hml" android:host="auth" android:path="/google" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

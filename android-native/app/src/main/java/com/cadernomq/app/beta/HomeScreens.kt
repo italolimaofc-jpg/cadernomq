@@ -192,7 +192,9 @@ internal fun Explore(accountId: String, online: Boolean, go: (Destination) -> Un
 }
 
 @Composable
-internal fun AccountExplore(email: String, online: Boolean, go: (Destination) -> Unit, onSignOut: () -> Unit) {
+internal fun AccountExplore(
+    email: String, online: Boolean, go: (Destination) -> Unit, onSignOut: () -> Unit, stagingUuid: String? = null,
+) {
     ScreenFrame("Mais", titleBackground = true) {
         if (!online) Text("Sem internet. A revisão está disponível para flashcards baixados.", color = Accent)
         moreLinks.forEach { (page, _) ->
@@ -207,6 +209,7 @@ internal fun AccountExplore(email: String, online: Boolean, go: (Destination) ->
         PanelDivider()
         Title("Minha conta", 22)
         Text(email, color = Muted)
+        stagingUuid?.let { Text("UUID de homologação: $it", color = Muted) }
         TextButton(onClick = onSignOut) { Text("Sair da conta", color = Accent) }
     }
 }

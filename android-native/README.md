@@ -44,3 +44,7 @@ A confirmação permanece habilitada. O app usa os endpoints de Auth e pode cons
 - O teste opt-in `CADERNO_AUTH_INTEGRATION=1 ./gradlew :app:testDebugUnitTest` usa GoTrue em `127.0.0.1:17121/auth/v1`, Mailpit em `127.0.0.1:17123` e remetentes e endereços de teste. Ele verifica cadastro ainda não confirmado, reenvio, chegada ao SMTP de teste, confirmação, recuperação, rejeição da senha antiga e UUID estável com a nova senha.
 - Para a troca de conta, confira que as leituras e a interface são vinculadas ao UUID da sessão. O teste de regressão alterna contas enquanto uma leitura da primeira ainda está pendente.
 - Em produção, depois da autorização, valide uma conta Google existente e uma nova nos dois clientes, a chegada dos e-mails numa caixa real e o login do site. A checagem HTTP do OAuth verifica a chegada ao Google, sem autenticar uma conta.
+
+## Google via navegador em homologação
+
+A verificação do cliente gerenciado, as URLs exatas e o comparador Web estão em [Google PKCE em homologação](test-environment/GOOGLE-PKCE.md).

@@ -239,7 +239,10 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                         onReload = ::reloadDashboard, catalog = catalog, remoteDue = flashcardData?.due.orEmpty(),
                         connected = true, syncError = backend.questions.error ?: backend.flashcards.error ?: backend.notebooks.error,
                     )
-                    Page.Explore -> AccountExplore(session.user.email, online, ::navigate, backend::signOut)
+                    Page.Explore -> AccountExplore(
+                        session.user.email, online, ::navigate, backend::signOut,
+                        stagingUuid = session.user.id.takeIf { BuildConfig.GOOGLE_PKCE_STAGING },
+                    )
                     Page.Flashcards -> {
                         if (online && flashcardData == null) {
                             ContentStatus("Flashcards", null, backend.flashcards.error, "Carregando baralhos…", backend::loadFlashcards)
