@@ -91,9 +91,15 @@ internal fun FlashcardCatalog(
     onOpen: (Deck) -> Unit, onDownload: (Deck) -> Unit, onRefresh: () -> Unit,
     onDue: (() -> Unit)? = null, dueCount: Int = 0,
     onSync: () -> Unit,
+    onWrite: ((FlashcardAction) -> Unit)? = null,
 ) {
     val shown = if (online) decks else state.downloaded.values.toList()
     ScreenFrame("Flashcards") {
+        if (online && onWrite != null) {
+            TextButton({ onWrite(FlashcardAction.Deck) }) { Text("Criar baralho") }
+            TextButton({ onWrite(FlashcardAction.Card) }, enabled = decks.isNotEmpty()) { Text("Adicionar cartão") }
+            TextButton({ onWrite(FlashcardAction.Import) }) { Text("Importar JSON ou ZIP") }
+        }
         if (!online) Text("Sem internet · apenas baralhos baixados", color = Accent)
         if (online) TextButton(onClick = onRefresh) { Text("Atualizar") }
         error?.let { Text(it, color = Accent) }

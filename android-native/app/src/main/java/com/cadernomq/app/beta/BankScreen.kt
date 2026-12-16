@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BankScreen(
     state: AccountProgress,
@@ -63,6 +64,8 @@ internal fun BankScreen(
     pendingAnswers: Set<String>,
     complete: Boolean = true,
     loadComment: (suspend (DemoQuestion) -> String)? = null,
+    onSave: ((List<String>) -> Unit)? = null,
+    onCreate: (() -> Unit)? = null,
 ) {
     val bank = state.bank
     val filters = state.bankOptions[bank] ?: BankFilters.initial(bank)
@@ -76,6 +79,7 @@ internal fun BankScreen(
     val run = remember(result, state.runs, state.attempts, catalog) {
         result?.let { state.inlineBankRun(bank, filters, catalog = catalog, matches = it.ids) }
     }
+    var batch by remember(bank) { mutableStateOf(false) }
     var sheet by rememberSaveable(bank) { mutableStateOf(false) }
     val edit: (BankFilters) -> Unit = { if (it != filters) onFilters(bank, it) }
     val active = remember(filters, defaults) { filters.activeFilters(defaults) }
@@ -96,6 +100,22 @@ internal fun BankScreen(
             LineIcon(Glyph.Down, Muted, Modifier.size(14.dp))
         }
         if (active.isNotEmpty()) ActiveBankFilters(active, edit)
+        if (onSave != null || onCreate != null && bank == QuestionBank.Mine) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (onSave != null) {
+                    val questionId = run?.questions?.getOrNull(run.index)
+                    TextButton({ questionId?.let { onSave(listOf(it)) } }, enabled = usable && questionId != null) {
+                        Text("Salvar questão")
+                    }
+                    TextButton({ batch = true }, enabled = complete && !result?.ids.isNullOrEmpty()) {
+                        Text("Selecionar questões")
+                    }
+                }
+                if (onCreate != null && bank == QuestionBank.Mine) {
+                    TextButton(onCreate, enabled = complete) { Text("Criar questão") }
+                }
+            }
+        }
     }
     Column(Modifier.fillMaxSize()) {
         BrandBar()
@@ -123,6 +143,12 @@ internal fun BankScreen(
                     sending = sending, pendingAnswers = pendingAnswers, loadComment = loadComment,
                 )
             }
+        }
+    }
+    if (batch && result != null && onSave != null) {
+        BatchQuestionSelection(result.ids, catalog, { batch = false }) {
+            batch = false
+            onSave(it)
         }
     }
     if (sheet) BankFilterSheet(bank, catalog, filters, { sheet = false }, complete = complete) {

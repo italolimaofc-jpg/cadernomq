@@ -238,6 +238,144 @@ internal class SupabaseApi(
             .mapNotNull { resolveStudyImage(session, it.contentOrNull) }
     }
 
+    suspend fun saveNotebookQuestions(session: SupabaseSession, notebook: String, ids: List<String>) {
+        val owned = rows(session, "question_notebooks", "id", session.owner, "id" to "eq.$notebook")
+        check(owned.singleOrNull() != null)
+        for ((bank, group) in ids.distinct().groupBy { it.substringBefore('/') }) {
+            require(bank == "private" || bank == "public")
+            val field = "${bank}_question_id"
+            for (batch in group.chunked(500)) {
+                val body = JsonArray(batch.map { id ->
+                    buildJsonObject {
+                        put("user_id", session.user.id)
+                        put("notebook_id", notebook)
+                        put(field, id.substringAfter('/'))
+                    }
+                })
+                request("/rest/v1/question_notebook_items?on_conflict=notebook_id,$field", session, body,
+                    prefer = "resolution=ignore-duplicates,return=minimal")
+            }
+        }
+    }
+
+    suspend fun createNotebook(session: SupabaseSession, id: String, name: String) {
+        insertOwned(session, "question_notebooks", id, buildJsonObject { put("name", name) })
+    }
+
+    suspend fun createQuestion(session: SupabaseSession, id: String, draft: QuestionDraft) {
+        val letters = when (draft.type) {
+            QuestionType.Open -> emptyList()
+            QuestionType.Judgment -> listOf("C", "E")
+            QuestionType.TrueFalse -> draft.options.indices.map { (it + 1).toString() }
+            QuestionType.Closed -> draft.options.indices.map { ('A' + it).toString() }
+        }
+        insertOwned(session, "questions", id, buildJsonObject {
+            put("source", "Manual")
+            put("area", draft.area)
+            put("subject", draft.subject)
+            put("statement", draft.prompt)
+            put("options", JsonArray(letters.zip(draft.options).map { (letter, option) ->
+                buildJsonObject { put("letter", letter); put("text", option) }
+            }))
+            put("answer", draft.answer)
+            put("explanation", draft.comment)
+            if (draft.institution.isNotBlank()) put("banca", draft.institution)
+            draft.year?.let { put("ano", it) }
+        })
+    }
+
+    internal suspend fun insertOwned(
+        session: SupabaseSession, table: String, id: String, fields: JsonObject,
+    ) {
+        val row = JsonObject(fields + mapOf("id" to JsonPrimitive(id), "user_id" to JsonPrimitive(session.user.id)))
+        request("/rest/v1/$table?on_conflict=id", session, row, prefer = "resolution=ignore-duplicates,return=minimal")
+    }
+
+    suspend fun readSummaries(session: SupabaseSession): List<StudySummary> =
+        rows(session, "summaries", "id,title,area,subject", session.owner, "order" to "updated_at.desc,id.asc")
+            .map { it.summary() }
+
+    suspend fun readSummary(session: SupabaseSession, id: String): StudySummary? =
+        rows(session, "summaries", "id,title,area,subject,content", session.owner, "id" to "eq.$id")
+            .singleOrNull()?.summary()
+
+    suspend fun createSummary(
+        session: SupabaseSession, id: String, draft: ImportSummary, area: String, subject: String,
+    ) {
+        var html = draft.html
+        for ((placeholder, image) in draft.images) {
+            val asset = java.util.UUID.nameUUIDFromBytes("$id/$placeholder".toByteArray())
+            val extension = image.mime.substringAfter('/')
+            val path = "${session.user.id}/$asset.$extension"
+            try {
+                request("/storage/v1/object/question-images/$path", session, method = "POST",
+                    binary = image.bytes, contentType = image.mime)
+            } catch (error: SupabaseHttpError) {
+                if (error.status != 409 && error.code != "Duplicate") throw error
+            }
+            val result = request("/storage/v1/object/sign/question-images/$path", session,
+                buildJsonObject { put("expiresIn", 315_360_000) }) as? JsonObject
+            val signed = result?.text("signedURL")?.takeIf { it.startsWith("/object/sign/question-images/") }
+                ?: error("Não foi possível gerar o acesso à imagem do resumo.")
+            html = html.replace(placeholder, org.jsoup.nodes.Entities.escape(origin + "/storage/v1" + signed))
+        }
+        insertOwned(session, "summaries", id, buildJsonObject {
+            put("title", draft.title)
+            put("area", area)
+            put("subject", subject)
+            put("content", safeSummaryHtml(html))
+        })
+    }
+
+    suspend fun createDeck(session: SupabaseSession, id: String, title: String, area: String, subject: String) {
+        insertOwned(session, "flashcard_decks", id, buildJsonObject {
+            put("name", title)
+            put("area", area)
+            put("subject", subject)
+        })
+    }
+
+    suspend fun addCards(
+        session: SupabaseSession, deckId: String, operationId: String, draft: ImportDeck, origin: String,
+    ) {
+        val owned = rows(session, "flashcard_decks", "id", session.owner, "id" to "eq.$deckId")
+        check(owned.singleOrNull() != null)
+        fun key(suffix: String) = java.util.UUID.nameUUIDFromBytes("$operationId/$suffix".toByteArray()).toString()
+        for ((index, figure) in draft.figures.withIndex()) {
+            val imageId = key("figure/$index")
+            val present = rows(session, "flashcard_deck_images", "id", "deck_id" to "eq.$deckId", "id" to "eq.$imageId")
+            if (present.isEmpty()) request("/rest/v1/rpc/append_flashcard_deck_image", session, buildJsonObject {
+                put("p_deck_id", deckId)
+                put("p_image_id", imageId)
+                put("p_source", figure.source)
+                put("p_cards", JsonArray(figure.cards.map(ImportCard::fields)))
+            })
+        }
+        val batches = draft.cards.withIndex().asSequence().map { (index, card) ->
+            JsonObject(card.fields + mapOf(
+                "id" to JsonPrimitive(key("card/$index")),
+                "user_id" to JsonPrimitive(session.user.id),
+                "deck_id" to JsonPrimitive(deckId),
+                "origin" to JsonPrimitive(origin),
+            ))
+        }
+        // Bound each request by one image or a batch of text cards.
+        val pending = mutableListOf<JsonObject>()
+        suspend fun savePending() {
+            if (pending.isNotEmpty()) {
+                request("/rest/v1/flashcards?on_conflict=id", session, JsonArray(pending.toList()),
+                    prefer = "resolution=ignore-duplicates,missing=default,return=minimal")
+                pending.clear()
+            }
+        }
+        for (card in batches) {
+            if (card.containsKey("image")) savePending()
+            pending += card
+            if (pending.size == 100 || card.containsKey("image")) savePending()
+        }
+        savePending()
+    }
+
     suspend fun readNotebooks(session: SupabaseSession): NotebookCatalog = coroutineScope {
         // The website's gallery RPC may create the default notebook. These SELECTs have no side effects.
         val notebooks = async {
@@ -406,8 +544,10 @@ internal class SupabaseApi(
     }
 
     private suspend fun request(
-        path: String, session: SupabaseSession? = null, body: JsonObject? = null,
+        path: String, session: SupabaseSession? = null, body: JsonElement? = null,
         method: String = if (body == null) "GET" else "POST",
+        prefer: String? = null,
+        binary: ByteArray? = null, contentType: String? = null,
     ): JsonElement =
         withContext(Dispatchers.IO) {
             val connection = URL(origin + path).openConnection() as HttpURLConnection
@@ -419,7 +559,12 @@ internal class SupabaseApi(
                 connection.setRequestProperty("apikey", publicKey)
                 connection.setRequestProperty("Accept", "application/json")
                 session?.let { connection.setRequestProperty("Authorization", "Bearer ${it.access}") }
-                if (body != null) {
+                prefer?.let { connection.setRequestProperty("Prefer", it) }
+                if (binary != null) {
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", contentType ?: "application/octet-stream")
+                    connection.outputStream.use { it.write(binary) }
+                } else if (body != null) {
                     connection.doOutput = true
                     connection.setRequestProperty("Content-Type", "application/json")
                     connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(body.toString()) }
@@ -428,7 +573,9 @@ internal class SupabaseApi(
                 if (status !in 200..299) {
                     val code = runCatching {
                         connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-                            (betaJson.parseToJsonElement(reader.readText()) as? JsonObject)?.text("error_code")
+                            (betaJson.parseToJsonElement(reader.readText()) as? JsonObject)?.let {
+                                it.text("error_code").ifBlank { it.text("code").ifBlank { it.text("error") } }
+                            }
                         }
                     }.getOrNull()
                     throw SupabaseHttpError(status, code)
@@ -464,6 +611,9 @@ private fun JsonObject.obj(name: String) = get(name) as? JsonObject
 private fun JsonObject.array(name: String) = (get(name) as? JsonArray).orEmpty()
 private fun JsonObject.bool(name: String) = (get(name) as? JsonPrimitive)?.booleanOrNull
 private fun JsonObject.float(name: String) = (get(name) as? JsonPrimitive)?.floatOrNull
+
+private fun JsonObject.summary() = StudySummary(text("id"), text("title"), text("area"), text("subject"),
+    emptyList(), text("content"))
 
 private fun JsonObject.question(bank: QuestionBank): DemoQuestion {
     val options = array("options").filterIsInstance<JsonObject>()

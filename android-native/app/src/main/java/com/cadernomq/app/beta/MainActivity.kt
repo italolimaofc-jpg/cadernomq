@@ -163,11 +163,16 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
     val notebooks = notebookData?.notebooks.orEmpty()
     val state = workspace.account.copy(attempts = attempts, notebooks = notebooks)
     val decks = flashcardData?.decks.orEmpty()
-    val reading = state.importedSummaries
+    val reading = backend.summaries.value.orEmpty() + state.importedSummaries
     var path by rememberSaveable { mutableStateOf(betaJson.encodeToString(listOf(Destination(Page.Dashboard)))) }
     val screenStates = rememberSaveableStateHolder()
     val stack = remember(path) { betaJson.decodeFromString<List<Destination>>(path) }
     val current = stack.last()
+    var saveSelection by remember { mutableStateOf<List<String>?>(null) }
+    var createQuestion by remember { mutableStateOf(false) }
+    var createNotebook by remember { mutableStateOf(false) }
+    var createSummary by remember { mutableStateOf(false) }
+    var flashcardAction by remember { mutableStateOf<FlashcardAction?>(null) }
     var answerRetry by remember { mutableStateOf(0) }
     var sendingAnswer by remember { mutableStateOf(false) }
     var answerError by remember { mutableStateOf<String?>(null) }
@@ -287,7 +292,8 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
         store.account { account ->
             val saved = account.runs[run.id]
             val use = if (fresh || saved == null || saved.expired(System.currentTimeMillis())) {
-                account.copy(attempts = attempts).openBankRun(run, run.questions.first(), catalog).runs[run.id] ?: run
+                if (run.work.values.any { it.redo }) run
+                else account.copy(attempts = attempts).openBankRun(run, run.questions.first(), catalog).runs[run.id] ?: run
             } else saved
             account.copy(runs = account.runs + (use.id to use), last = destination)
         }
@@ -318,6 +324,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                 if (questionData == null) backend.loadQuestions(state.bank, force = false)
             }
             Page.Area -> {
+                backend.loadSummaries()
                 if (questionData == null) backend.loadQuestions(state.bank, force = false)
                 if (flashcardData == null) backend.loadFlashcards()
             }
@@ -377,7 +384,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                             onDownload = { backend.downloadDeck(it.id, store::download) },
                             onRefresh = backend::loadFlashcards,
                             onDue = { navigate(Destination(Page.DueReview)) }, dueCount = flashcardData?.due?.size ?: 0,
-                            onSync = { reviewRetry++ },
+                            onSync = { reviewRetry++ }, onWrite = { flashcardAction = it },
                         )
                     }
                     Page.Review -> {
@@ -436,6 +443,8 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                         loadImages = backend::readQuestionImages, catalog = catalog,
                         onRefresh = { backend.loadQuestions(state.bank) },
                         complete = questionData?.complete == true, loadComment = backend::readQuestionComment,
+                        onSave = { saveSelection = it; if (notebookData == null) backend.loadNotebooks() },
+                        onCreate = { createQuestion = true },
                         onSubmit = ::submit, sending = sendingAnswer, pendingAnswers = state.pendingAnswers.keys,
                     )
                     Page.Solve -> {
@@ -461,11 +470,24 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                         } },
                         onTab = { tab -> store.account { it.copy(studyTab = tab) } },
                         onQuestions = { startRun(it) }, catalog = catalog, connected = true,
+                        onCreateSummary = { createSummary = true }, onRefreshSummaries = backend::loadSummaries,
+                        summaryError = backend.summaries.error,
                     )
                     Page.Summary -> {
-                        val summary = reading.firstOrNull { it.id == current.id }
-                        if (summary != null) SummaryRead(summary, ::back)
-                        else PendingPage("Resumo indisponível", null, ::back)
+                        val local = state.importedSummaries.firstOrNull { it.id == current.id }
+                        var failed by remember(current.id) { mutableStateOf(false) }
+                        var retry by remember(current.id) { mutableStateOf(0) }
+                        val summary by produceState(local, current.id, retry) {
+                            if (local == null) {
+                                failed = false
+                                value = readOptional { backend.readSummary(current.id) }
+                                failed = value == null
+                            }
+                        }
+                        val opened = summary
+                        if (opened != null) SummaryRead(opened, ::back)
+                        else ContentStatus("Resumo", ::back, "Resumo indisponível.".takeIf { failed },
+                            "Carregando resumo…") { retry++ }
                     }
                     Page.Notebooks -> {
                         if (notebookData == null) {
@@ -473,7 +495,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                         } else Notebooks(notebookData,
                             onOpen = { navigate(Destination(Page.Notebook, it.id)) },
                             onRefresh = backend::loadNotebooks, error = backend.notebooks.error,
-                            loadCover = backend::readNotebookCover,
+                            loadCover = backend::readNotebookCover, onCreate = { createNotebook = true },
                         )
                     }
                     Page.Notebook -> {
@@ -491,7 +513,13 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                         initial = if (current.id.isBlank()) ErrorContext()
                         else betaJson.decodeFromString<ErrorContext>(current.id),
                         onSettings = { goal, gap -> store.account { it.copy(goal = goal, gap = gap) } },
-                        onPractice = { startRun(QuestionRun(newId(), "Refazer erros", it), fresh = true) },
+                        onPractice = { ids ->
+                            val work = ids.associateWith { id ->
+                                QuestionWork(redo = true, redoFrom = attempts[id]?.lastOrNull()?.id)
+                            }
+                            startRun(QuestionRun(newId(),
+                                if (ids.size == 1) "Refazer questão" else "Refazer erros", ids, work = work), fresh = true)
+                        },
                         catalog = catalog, connected = true,
                     )
                     Page.Community -> Community(workspace, decks, reading, ::back,
@@ -518,9 +546,13 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                     }
                     Page.Exams -> Exams(state, ::back,
                         onOpen = { navigate(Destination(Page.Solve, it.id)) },
-                        onNew = { bank ->
-                            val ids = catalog.filter { it.bank == bank }.map(DemoQuestion::id)
-                            startRun(QuestionRun(newId(), "Simulado · ${bank.label}", ids, timedAt = System.currentTimeMillis()), true)
+                        catalog = catalog,
+                        onNew = { bank, ids ->
+                            val work = ids.associateWith { id ->
+                                QuestionWork(redo = true, redoFrom = attempts[id]?.lastOrNull()?.id)
+                            }
+                            startRun(QuestionRun(newId(), "Simulado · ${bank.label}", ids,
+                                work = work, timedAt = System.currentTimeMillis()), true)
                         },
                     )
                 }
@@ -528,6 +560,19 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
             }
         }
     }
+    if (online) {
+        saveSelection?.let { selection ->
+            SaveNotebookSelection(selection, notebookData?.notebooks, backend.notebooks.error,
+                { saveSelection = null }, backend::saveNotebookQuestions)
+        }
+        if (createNotebook) NewNotebookDialog({ createNotebook = false }, backend::createNotebook)
+        if (createQuestion) NewQuestionDialog({ createQuestion = false }, backend::createQuestion)
+        if (createSummary) SummaryWriteDialog({ createSummary = false }, backend::createSummary)
+        flashcardAction?.let { action ->
+            FlashcardWriteDialog(action, decks, { flashcardAction = null }, backend::createDeck, backend::addCards)
+        }
+    }
+
 }
 
 @Composable

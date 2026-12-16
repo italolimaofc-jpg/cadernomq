@@ -78,6 +78,7 @@ internal class SupabaseStore(
 
     val questions = RemoteContent<QuestionCatalog>()
     val notebooks = RemoteContent<NotebookCatalog>()
+    val summaries = RemoteContent<List<StudySummary>>()
     val flashcards = RemoteContent<FlashcardCatalogData>()
 
     fun signIn(email: String, password: String) =
@@ -253,6 +254,50 @@ internal class SupabaseStore(
         api.syncReview(session, event)
     }
 
+    fun loadSummaries() = load(summaries, "Não foi possível carregar os resumos.", api::readSummaries)
+
+    suspend fun readSummary(id: String): StudySummary? = authorized { api.readSummary(it, id) }
+
+    suspend fun createSummary(id: String, draft: ImportSummary, area: String, subject: String) {
+        authorized { api.createSummary(it, id, draft, area, subject) }
+        loadSummaries()
+    }
+
+    suspend fun createDeck(id: String, title: String, area: String, subject: String) {
+        authorized { api.createDeck(it, id, title, area, subject) }
+        loadFlashcards()
+    }
+
+    suspend fun addCards(deck: String?, id: String, draft: ImportDeck, manual: Boolean) {
+        try {
+            authorized { session ->
+                val actualDeck = deck ?: id
+                if (deck == null) api.createDeck(session, actualDeck, draft.title, "Geral", "Geral")
+                api.addCards(session, actualDeck, id, draft, if (manual) "manual" else "json")
+            }
+        } finally {
+            loadFlashcards()
+        }
+    }
+
+    suspend fun saveNotebookQuestions(notebook: String, ids: List<String>) {
+        try {
+            authorized { api.saveNotebookQuestions(it, notebook, ids) }
+        } finally {
+            loadNotebooks()
+        }
+    }
+
+    suspend fun createNotebook(id: String, name: String) {
+        authorized { api.createNotebook(it, id, name) }
+        loadNotebooks()
+    }
+
+    suspend fun createQuestion(id: String, draft: QuestionDraft) {
+        authorized { api.createQuestion(it, id, draft) }
+        loadQuestions(QuestionBank.Mine)
+    }
+
     fun loadNotebooks() = load(notebooks, "Não foi possível carregar os cadernos.", api::readNotebooks)
 
     fun loadFlashcards() = load(flashcards, "Não foi possível carregar os flashcards.", api::readFlashcards)
@@ -342,6 +387,7 @@ internal class SupabaseStore(
         questions.clear()
         answersWhileLoading.clear()
         notebooks.clear()
+        summaries.clear()
         flashcards.clear()
         downloading = false
         downloadError = null

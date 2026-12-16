@@ -151,6 +151,7 @@ internal data class StudySummary(
     val area: String,
     val subject: String,
     val sections: List<String>,
+    val html: String = "",
 )
 
 @Serializable

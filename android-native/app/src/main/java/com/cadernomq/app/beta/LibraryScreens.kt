@@ -46,6 +46,7 @@ internal fun StudyArea(
     onBack: () -> Unit, onOpen: (Destination) -> Unit, onFilter: (TopicFilter) -> Unit,
     onTab: (StudyTab) -> Unit, onQuestions: (QuestionRun) -> Unit,
     catalog: List<DemoQuestion> = questions, connected: Boolean = false,
+    onCreateSummary: (() -> Unit)? = null, onRefreshSummaries: (() -> Unit)? = null, summaryError: String? = null,
 ) {
     val filter = state.filters
     val tab = state.studyTab
@@ -62,6 +63,9 @@ internal fun StudyArea(
         Segments(StudyTab.entries, tab, StudyTab::label, onTab)
         when (tab) {
             StudyTab.Summaries -> {
+                if (onCreateSummary != null) TextButton(onCreateSummary) { Text("Criar ou importar resumo") }
+                if (onRefreshSummaries != null) TextButton(onRefreshSummaries) { Text("Atualizar resumos") }
+                summaryError?.let { Text(it, color = Accent) }
                 val items = reading.filter { filter.includes(it.area, it.subject) }
                 if (items.isEmpty()) Text("Nenhum resumo para este assunto.", color = Muted)
                 items.forEach { item -> LinkCard(item.title, item.subject) {
@@ -91,14 +95,46 @@ internal fun StudyArea(
 
 @Composable
 internal fun SummaryRead(summary: StudySummary, onBack: () -> Unit) {
-    ScreenFrame("Resumo", onBack) {
-        Caption(summary.subject.uppercase(), Accent)
-        Title(summary.title, 33)
-        PanelCard {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                summary.sections.forEach { Text(it, color = Ink, style = MaterialTheme.typography.bodyLarge) }
+    if (summary.html.isNotBlank()) {
+        Column(Modifier.fillMaxSize()) {
+            ScreenTitle(summary.title, onBack)
+            Text("${summary.area} · ${summary.subject}", Modifier.padding(horizontal = 18.dp), color = Muted)
+            val html = remember(summary.html) {
+                val raw = if (summary.html.trimStart().startsWith('<')) summary.html else plainSummary(summary.html)
+                safeSummaryHtml(raw)
             }
+            androidx.compose.ui.viewinterop.AndroidView(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                factory = { context ->
+                    android.webkit.WebView(context).apply {
+                        setBackgroundColor(android.graphics.Color.rgb(19, 18, 21))
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.javaScriptEnabled = false
+                        settings.textZoom = (resources.configuration.fontScale * 100).toInt()
+                        webViewClient = object : android.webkit.WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: android.webkit.WebView, request: android.webkit.WebResourceRequest,
+                            ): Boolean {
+                                if (request.isForMainFrame && request.url.scheme in listOf("http", "https")) {
+                                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, request.url)) }
+                                }
+                                return true
+                            }
+                        }
+                        loadDataWithBaseURL(null, """<!doctype html><html lang="pt-BR"><head>
+                            <meta name="viewport" content="width=device-width, initial-scale=1">
+                            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'">
+                            <style>body{margin:18px;color:#f6ede9;background:#131215;font:17px/1.58 sans-serif;overflow-wrap:anywhere}a{color:#ff8f96}img{max-width:100%;height:auto}figure{margin-inline:0}td,th{border:1px solid #625159;padding:.35rem}</style>
+                            </head><body>$html</body></html>""".trimIndent(), "text/html", "UTF-8", null)
+                    }
+                },
+                onRelease = { it.destroy() },
+            )
         }
+    } else ScreenFrame(summary.title, onBack) {
+        Text("${summary.area} · ${summary.subject}", color = Muted)
+        summary.sections.forEach { Text(it, color = Ink) }
     }
 }
 
@@ -106,9 +142,11 @@ internal fun SummaryRead(summary: StudySummary, onBack: () -> Unit) {
 internal fun Notebooks(
     data: NotebookCatalog, onOpen: (QuestionNotebook) -> Unit, onRefresh: () -> Unit,
     error: String?, loadCover: suspend (String, String) -> CardImage?,
+    onCreate: (() -> Unit)? = null,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     ScreenFrame("Cadernos") {
+        if (onCreate != null) TextButton(onClick = onCreate) { Text("Criar caderno") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(search, { search = it }, label = { Text("Buscar por título") },

@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -214,7 +215,7 @@ internal fun QuestionScreen(
                     PrimaryAction("Responder", { onSubmit(question, null) },
                         enabled = editable && if (sequence) work.sequence.size == question.statements.size else work.choice != null)
                 }
-                if (attempt == null && !open && !pending) {
+                if (attempt == null && !open && !pending && !work.redo) {
                     TextButton(onClick = { showAnswer = !showAnswer }) {
                         Text(if (showAnswer) "Ocultar gabarito" else "Mostrar gabarito")
                     }
@@ -317,6 +318,7 @@ internal fun Errors(
                 PanelActionRow(question.subject, "$count tentativas · ${question.prompt.take(94)}", Glyph.Target) {
                     onPractice(listOf(question.id))
                 }
+                TextButton({ onPractice(listOf(question.id)) }) { Text("Refazer questão") }
             }
         }
         TextButton(onClick = { showSettings = !showSettings }) {
@@ -332,11 +334,23 @@ internal fun Errors(
 }
 
 @Composable
-internal fun Exams(state: AccountProgress, onBack: () -> Unit, onOpen: (QuestionRun) -> Unit, onNew: (QuestionBank) -> Unit) {
+internal fun Exams(
+    state: AccountProgress, onBack: () -> Unit, onOpen: (QuestionRun) -> Unit,
+    catalog: List<DemoQuestion>, onNew: (QuestionBank, List<String>) -> Unit,
+) {
     var bank by rememberSaveable { mutableStateOf(QuestionBank.Mine) }
+    var encoded by rememberSaveable(bank) { mutableStateOf(betaJson.encodeToString(BankFilters())) }
+    val filters = remember(encoded) { betaJson.decodeFromString<BankFilters>(encoded) }
+    val edit: (BankFilters) -> Unit = { encoded = betaJson.encodeToString(it) }
+    var count by rememberSaveable { mutableStateOf("10") }
+    val matching by produceState<List<String>?>(null, bank, filters, catalog, state.attempts) {
+        value = null
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            filteredBank(catalog, bank, filters, state.attempts).map(DemoQuestion::id)
+        }
+    }
     val visible = state.runs.values.filter { it.timedAt != null && !it.expired(System.currentTimeMillis()) }
     ScreenFrame("Simulados", onBack) {
-        Caption("DADOS DE DEMONSTRAÇÃO")
         val resumable = visible.firstOrNull { !it.finished }
         if (resumable != null) {
             StudyHighlight("Continuar simulado", R.drawable.study_exam, detail = resumable.title,
@@ -345,7 +359,20 @@ internal fun Exams(state: AccountProgress, onBack: () -> Unit, onOpen: (Question
             StudyHighlight("Pratique com um simulado", R.drawable.study_exam)
         }
         Segments(QuestionBank.entries, bank, QuestionBank::label) { bank = it }
-        PrimaryAction("Novo simulado", { onNew(bank) }, glyph = Glyph.Plus)
+        TopicFacets(bank, catalog, filters, edit)
+        AdditionalFacets(bank, catalog, filters, edit)
+        CheckLine("Somente questões não respondidas", filters.status == AnswerStatus.Unanswered) {
+            edit(filters.copy(status = if (filters.status == AnswerStatus.Unanswered) AnswerStatus.All else AnswerStatus.Unanswered))
+        }
+        val active = filters.activeFilters(BankFilters())
+        if (active.isNotEmpty()) ActiveBankFilters(active, edit)
+        OutlinedTextField(count, { count = it.filter(Char::isDigit).take(4) }, label = { Text("Quantidade de questões") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text(matching?.let { "${it.size} questões disponíveis" } ?: "Conferindo questões…", color = Muted)
+        PrimaryAction("Iniciar simulado", {
+            val pool = matching.orEmpty()
+            onNew(bank, pool.shuffled().take(count.toIntOrNull()?.coerceAtLeast(1) ?: 10))
+        }, enabled = !matching.isNullOrEmpty() && (count.toIntOrNull() ?: 0) > 0, glyph = Glyph.Plus)
         Text("Simulados inacabados expiram 24 horas após a última atividade.", color = Muted,
             style = MaterialTheme.typography.bodySmall)
         visible.forEach { run ->
