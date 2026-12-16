@@ -296,7 +296,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
 
     fun reloadDashboard() {
         if (store.loadFailed) store.reload()
-        backend.loadQuestions()
+        backend.loadQuestions(state.bank)
         backend.loadFlashcards()
         backend.loadNotebooks()
     }
@@ -304,17 +304,21 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
     LaunchedEffect(online, current.page) {
         if (!online) return@LaunchedEffect
         when (current.page) {
-            Page.Dashboard -> reloadDashboard()
-            Page.Questions, Page.Errors, Page.Exams -> backend.loadQuestions()
+            Page.Dashboard -> {
+                backend.loadQuestions(state.bank, force = false)
+                if (flashcardData == null) backend.loadFlashcards()
+                if (notebookData == null) backend.loadNotebooks()
+            }
+            Page.Questions, Page.Errors, Page.Exams -> backend.loadQuestions(state.bank, force = false)
             Page.Flashcards, Page.DueReview -> backend.loadFlashcards()
             Page.Notebooks -> backend.loadNotebooks()
-            Page.Solve -> if (questionData == null) backend.loadQuestions()
+            Page.Solve -> if (questionData == null) backend.loadQuestions(state.bank, force = false)
             Page.Notebook -> {
                 if (notebookData == null) backend.loadNotebooks()
-                if (questionData == null) backend.loadQuestions()
+                if (questionData == null) backend.loadQuestions(state.bank, force = false)
             }
             Page.Area -> {
-                if (questionData == null) backend.loadQuestions()
+                if (questionData == null) backend.loadQuestions(state.bank, force = false)
                 if (flashcardData == null) backend.loadFlashcards()
             }
             else -> Unit
@@ -343,11 +347,11 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                     OfflinePage(page, if (top) null else ::back) {
                         navigate(Destination(Page.Flashcards))
                     }
-                } else if (questionData == null &&
-                    current.page in setOf(Page.Questions, Page.Solve, Page.Errors, Page.Exams, Page.Notebook)
+                } else if ((questionData == null && current.page == Page.Questions) || questionData?.complete != true &&
+                    current.page in setOf(Page.Solve, Page.Errors, Page.Exams, Page.Notebook)
                 ) {
                     ContentStatus(current.page.title, if (top) null else ::back, backend.questions.error,
-                        "Carregando questões…", backend::loadQuestions)
+                        "Carregando questões…", { backend.loadQuestions(state.bank) })
                 } else when (current.page) {
                     Page.Dashboard -> Dashboard(state, decks, ::navigate,
                         onTask = { id -> store.account {
@@ -387,6 +391,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                                 ReviewScreen(
                                     deck, state, ::back, store.error ?: reviewError,
                                     onRate = { id, rating -> rate(deck.id, id, rating) },
+                                    loadMedia = backend::readFlashcardMedia,
                                     onImage = { index -> store.account {
                                         it.copy(diagramsAt = it.diagramsAt + (deck.id to index))
                                     } },
@@ -411,7 +416,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                             if (nextDeck == null) {
                                 ScreenFrame("Flashcards vencidos", ::back) { Text("Nenhum cartão para revisar agora.", color = Muted) }
                             } else DeckContent(backend, nextDeck.id, null, ::back) { deck ->
-                                DueReview(listOf(deck), state, ::back, store.error, due) { deckId, cardId, rating ->
+                                DueReview(listOf(deck), state, ::back, store.error, due, backend::readFlashcardMedia) { deckId, cardId, rating ->
                                     reviewed = ArrayList(reviewed + cardId)
                                     rate(deckId, cardId, rating, due = true)
                                 }
@@ -420,16 +425,17 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                     }
                     Page.Questions -> BankScreen(state, answerError ?: backend.questions.error ?: store.error, { bank -> store.account { it.copy(bank = bank) } },
                         onFilters = { bank, filters -> store.account {
-                            val run = it.copy(attempts = attempts).inlineBankRun(bank, filters, reset = true, catalog = catalog)
-                            it.copy(bankOptions = it.bankOptions + (bank to filters), runs = it.runs + (run.id to run))
+                            val id = "bank/v3/${bank.name}"
+                            val reset = it.runs[id]?.copy(questions = emptyList(), index = 0)
+                            it.copy(bankOptions = it.bankOptions + (bank to filters),
+                                runs = if (reset == null) it.runs else it.runs + (id to reset))
                         } },
                         onChange = { run, edit -> store.account {
-                            val bank = state.bank
-                            val latest = it.copy(attempts = attempts)
-                                .inlineBankRun(bank, it.bankOptions[bank] ?: BankFilters.initial(bank), catalog = catalog)
-                            it.copy(runs = it.runs + (run.id to edit(latest)), last = Destination(Page.Questions, bank.name))
+                            it.copy(runs = it.runs + (run.id to edit(run)), last = Destination(Page.Questions, state.bank.name))
                         } },
-                        loadImages = backend::readQuestionImages, catalog = catalog, onRefresh = backend::loadQuestions,
+                        loadImages = backend::readQuestionImages, catalog = catalog,
+                        onRefresh = { backend.loadQuestions(state.bank) },
+                        complete = questionData?.complete == true, loadComment = backend::readQuestionComment,
                         onSubmit = ::submit, sending = sendingAnswer, pendingAnswers = state.pendingAnswers.keys,
                     )
                     Page.Solve -> {
@@ -442,7 +448,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                                     val old = account.runs[run.id] ?: return@account account
                                     account.copy(runs = account.runs + (run.id to edit(old.withAttempts(attempts))))
                                 } },
-                                loadImages = backend::readQuestionImages, catalog = catalog,
+                                loadImages = backend::readQuestionImages, catalog = catalog, loadComment = backend::readQuestionComment,
                                 onSubmit = { question, grade -> submit(run, question, grade) },
                                 sending = sendingAnswer, pendingAnswers = state.pendingAnswers.keys,
                             )

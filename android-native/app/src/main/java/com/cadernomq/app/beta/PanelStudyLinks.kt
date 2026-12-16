@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 internal fun DueReview(
     decks: List<Deck>, state: AccountProgress, onBack: () -> Unit, error: String?,
     remoteDue: Map<String, String>? = null,
+    loadMedia: (suspend (String) -> CardImage?)? = null,
     onRate: (String, String, Rating) -> Unit,
 ) {
     val due = remember(state.pending, state.receipts, remoteDue) {
@@ -54,7 +55,7 @@ internal fun DueReview(
         ReviewScreen(deck, state.copy(study = state.study.copy(ratings = ratings),
             diagramsAt = state.diagramsAt + (deck.id to image)), onBack, error,
             onRate = { card, rating -> onRate(deck.id, card, rating) },
-            onImage = { image = it }, onRestart = {},
+            onImage = { image = it }, onRestart = {}, loadMedia = loadMedia,
         )
     }
 }

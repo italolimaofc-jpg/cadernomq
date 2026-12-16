@@ -56,6 +56,7 @@ internal fun QuestionScreen(
     onSubmit: (DemoQuestion, Int?) -> Unit,
     sending: Boolean,
     pendingAnswers: Set<String>,
+    loadComment: (suspend (DemoQuestion) -> String)? = null,
 ) {
     val question = catalog.firstOrNull { it.id == run.questions.getOrNull(run.index) }
     if (question == null) {
@@ -143,6 +144,14 @@ internal fun QuestionScreen(
                         }
                     }
                 }
+                val wantsComment = showKey && (open || showComments)
+                var commentRetry by remember { mutableStateOf(0) }
+                val comment by produceState<String?>(question.comment.takeIf { loadComment == null },
+                    question.id, wantsComment, commentRetry) {
+                    if (wantsComment && value == null && loadComment != null) {
+                        value = readOptional { loadComment(question) } ?: ""
+                    }
+                }
                 if (showKey) {
                     PanelCard {
                         val result = when {
@@ -153,17 +162,21 @@ internal fun QuestionScreen(
                         }
                         Caption(result, if (attempt?.correct == true) Color(0xFF9DD3BE) else Accent)
                         Spacer(Modifier.height(6.dp))
-                        if (open) Text(question.comment, color = Ink)
+                        if (open) Text(comment ?: "Carregando resposta modelo…", color = Ink)
                         if (sequence) Text("Gabarito: ${question.answerKey.orEmpty()}", color = Ink)
                         else if (!open && question.correct in question.answers.indices) {
                             Text("Gabarito: ${question.answerLetters.getOrNull(question.correct) ?: letter(question.correct)} · ${question.answers[question.correct]}", color = Ink)
                         }
-                        if (!open && (question.comment.isNotBlank() || question.table != null)) {
+                        if (!open && (loadComment != null || question.comment.isNotBlank() || question.table != null)) {
                             TextButton(onClick = { showComments = !showComments }) {
                                 Text(if (showComments) "Ocultar comentários" else "Mostrar comentários")
                             }
                             if (showComments) {
-                                Text(question.comment, color = Ink, style = MaterialTheme.typography.bodyMedium)
+                                Text(comment?.ifBlank { "Nenhum comentário disponível." } ?: "Carregando comentários…",
+                                    color = Ink, style = MaterialTheme.typography.bodyMedium)
+                                if (comment == "") TextButton(onClick = { commentRetry++; showComments = false }) {
+                                    Text("Recarregar comentários")
+                                }
                                 question.table?.let {
                                     Spacer(Modifier.height(9.dp))
                                     AnswerTable(it)

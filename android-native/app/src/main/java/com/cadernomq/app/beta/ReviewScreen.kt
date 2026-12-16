@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -128,10 +129,11 @@ internal fun FlashcardCatalog(
 internal fun ReviewScreen(
     deck: Deck, state: AccountProgress, onBack: () -> Unit, error: String?,
     onRate: (String, Rating) -> Unit, onImage: (Int) -> Unit, onRestart: () -> Unit,
+    loadMedia: (suspend (String) -> CardImage?)? = null,
 ) {
     val card = state.study.currentCard(deck)
     if (card == null && deck.diagrams.isNotEmpty()) {
-        DiagramReview(deck, state, onBack, error, onRate, onImage, onRestart)
+        DiagramReview(deck, state, onBack, error, onRate, onImage, onRestart, loadMedia)
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -147,7 +149,7 @@ internal fun ReviewScreen(
                 }
             }
         } else key(card.id) {
-            TextReview(deck.title, card, deck.cards.indexOf(card) + 1, deck.cards.size, error, onBack) {
+            TextReview(deck.title, card.displayBack(), deck.cards.indexOf(card) + 1, deck.cards.size, error, onBack, loadMedia) {
                 onRate(card.id, it)
             }
         }
@@ -156,7 +158,7 @@ internal fun ReviewScreen(
 
 @Composable
 private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int, error: String?,
-    onBack: () -> Unit, onRate: (Rating) -> Unit,
+    onBack: () -> Unit, loadMedia: (suspend (String) -> CardImage?)?, onRate: (Rating) -> Unit,
 ) {
     var revealed by rememberSaveable { mutableStateOf(false) }
     var openedPhoto by rememberSaveable { mutableStateOf(0) }
@@ -172,6 +174,9 @@ private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int,
     else Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
     val angle by animateFloatAsState(if (revealed) 180f else 0f, if (motion) tween(410) else snap(), label = "virada")
     val back = angle >= 90f
+    val front = reviewImage(card.image, loadMedia, !back)
+    val verso = reviewImage(card.backImage, loadMedia, back)
+    val visible = if (back) verso else front
     val atRest = angle == if (revealed) 180f else 0f
     val mayRate = revealed && atRest && !leaving && !settling && openedPhoto == 0
     val window = LocalWindowInfo.current.containerSize
@@ -243,8 +248,8 @@ private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int,
                 }.animateContentSize(if (motion) tween(220) else snap()).editorialSurface(),
                 color = Color.Transparent, border = border,
             ) {
-                val image = if (back) card.backImage else card.image
-                val minimum = if (back || image != null) 96.dp else frontHeight
+                val image = visible.image
+                val minimum = if (back || image != null || visible.loading) 96.dp else frontHeight
                 Column(Modifier.fillMaxWidth().heightIn(min = minimum).reviewDrag(mayRate, threshold, {
                     dragged = true
                     drag = it
@@ -260,6 +265,8 @@ private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int,
                     Title(if (back) card.answer else card.question, if (back) 27 else 31,
                         Modifier.fillMaxWidth(), align = if (back) TextAlign.Start else TextAlign.Center)
                 }
+                if (visible.loading) Text("Carregando imagem…", color = Muted)
+                if (visible.failed) Text("Não foi possível carregar a imagem.", color = Accent)
                 image?.let {
                     Spacer(Modifier.height(12.dp))
                     val preview = 185.dp * it.painter().aspect().coerceAtMost(1.42f)
@@ -292,8 +299,8 @@ private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int,
         }
     }
     when (openedPhoto) {
-        1 -> card.image?.let { ImageViewer(it) { openedPhoto = 0 } }
-        2 -> if (back) card.backImage?.let { ImageViewer(it) { openedPhoto = 0 } }
+        1 -> front.image?.let { ImageViewer(it) { openedPhoto = 0 } }
+        2 -> if (back) verso.image?.let { ImageViewer(it) { openedPhoto = 0 } }
     }
 }
 
@@ -324,6 +331,7 @@ private fun Ratings(enabled: Boolean = true, onRate: (Rating) -> Unit) {
 private fun DiagramReview(
     deck: Deck, state: AccountProgress, onBack: () -> Unit, error: String?,
     onRate: (String, Rating) -> Unit, onImage: (Int) -> Unit, onRestart: () -> Unit,
+    loadMedia: (suspend (String) -> CardImage?)? = null,
 ) {
     val index = (state.diagramsAt[deck.id] ?: 0).coerceIn(deck.diagrams.indices)
     val diagram = deck.diagrams[index]
@@ -332,7 +340,8 @@ private fun DiagramReview(
     var fullscreen by rememberSaveable(diagram.id) { mutableStateOf(false) }
     val active = diagram.marks.find { it.id == revealed.active }
     val count = diagram.marks.count { it.id in state.study.ratings }
-    val painter = diagram.image.painter()
+    val media = reviewImage(diagram.image, loadMedia)
+    val painter = media.image?.painter()
     fun updateReveal(update: (RevealState) -> RevealState) {
         visits[diagram.id] = update(visits[diagram.id] ?: RevealState())
     }
@@ -345,14 +354,16 @@ private fun DiagramReview(
         Text("Imagem ${index + 1} de ${deck.diagrams.size}", color = Ink, fontWeight = FontWeight.Bold)
         Text("$count de ${diagram.marks.size} avaliadas nesta imagem", color = Muted)
         StudyMeter(count.toFloat() / diagram.marks.size, Modifier.fillMaxWidth().height(4.dp))
-        key(diagram.id) {
+        if (painter == null) {
+            Text(if (media.loading) "Carregando imagem…" else "Imagem indisponível.", color = Muted)
+        } else key(diagram.id) {
             DiagramLayer(diagram, painter, revealed, Modifier.fillMaxWidth().aspectRatio(painter.aspect()), ::reveal)
+            TextButton(onClick = { fullscreen = true }) { Text("Tela cheia", color = Accent) }
         }
-        TextButton(onClick = { fullscreen = true }) { Text("Tela cheia", color = Accent) }
         DiagramControls(revealed, onPlain = ::togglePlain, onClose = ::closeAll)
         if (!revealed.plain && active != null) {
             PanelCard {
-                Caption("SETA ${active.number}", Accent)
+                Caption(markLabel(active).uppercase(), Accent)
                 Title(active.answer, 23)
                 if (revealed.canRate(active.id, state.study.ratings)) Ratings { onRate(active.id, it) }
                 else state.study.ratings[active.id]?.let { Text("Avaliação: ${it.label}", color = Muted) }
@@ -371,7 +382,7 @@ private fun DiagramReview(
         })
     }
 
-    if (fullscreen) MediaDialog("Imagem do flashcard", painter.aspect(), { fullscreen = false },
+    if (fullscreen && painter != null) MediaDialog("Imagem do flashcard", painter.aspect(), { fullscreen = false },
         controls = {
             DiagramControls(revealed, onPlain = ::togglePlain, onClose = ::closeAll)
         },
@@ -395,12 +406,14 @@ private fun DiagramLayer(
         if (!state.plain) {
             Canvas(Modifier.fillMaxSize()) {
                 diagram.marks.forEach { mark ->
-                    val a = mark.mask.arrowStart(mark.tip)
+                    if (mark.maskOnly) return@forEach
+                    val a = mark.label ?: mark.mask.arrowStart(mark.tip)
                     val start = Offset(a.x * size.width, a.y * size.height)
                     val end = Offset(mark.tip.x * size.width, mark.tip.y * size.height)
                     val angle = atan2(end.y - start.y, end.x - start.x)
                     val tipSize = 8.dp.toPx()
-                    val color = if (mark.id == state.active) Ink else Accent
+                    val color = if (mark.id == state.active) Ink else
+                        mark.color?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Accent
                     drawLine(color, start, end, 1.6.dp.toPx(), StrokeCap.Round)
                     listOf(-.55f, .55f).forEach { offset ->
                         val tip = Offset(end.x - cos(angle + offset) * tipSize, end.y - sin(angle + offset) * tipSize)
@@ -415,7 +428,7 @@ private fun DiagramLayer(
                     onClick = { onReveal(mark.id) },
                     modifier = Modifier.offset(x = maxWidth * mask.x, y = maxHeight * mask.y)
                         .size(maxWidth * mask.width, maxHeight * mask.height)
-                        .semantics { contentDescription = "Seta ${mark.number}" },
+                        .semantics { contentDescription = markLabel(mark) },
                     color = if (opened) Color(0xFF422932) else Graphite,
                     shape = RoundedCornerShape(6.dp),
                     border = BorderStroke(1.dp, if (mark.id == state.active) Ink else Accent),
@@ -431,4 +444,27 @@ private fun DiagramLayer(
             }
         }
     }
+}
+
+private fun markLabel(mark: Mark) = if (mark.maskOnly) "Máscara ${mark.number}" else "Seta ${mark.number}"
+
+private data class ReviewImage(val image: CardImage? = null, val loading: Boolean = false, val failed: Boolean = false)
+
+@Composable
+private fun reviewImage(
+    source: CardImage?, loadMedia: (suspend (String) -> CardImage?)?, visible: Boolean = true,
+): ReviewImage {
+    val reference = source?.remote
+    if (reference == null) return ReviewImage(source)
+    val result by produceState(ReviewImage(loading = true), reference, visible) {
+        if (visible && value.loading) {
+            value = try {
+                ReviewImage(loadMedia?.invoke(reference))
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                ReviewImage(failed = true)
+            }
+        }
+    }
+    return result
 }

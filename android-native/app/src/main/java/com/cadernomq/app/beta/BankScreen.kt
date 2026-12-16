@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -34,6 +36,9 @@ import androidx.compose.runtime.key
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,15 +61,25 @@ internal fun BankScreen(
     onSubmit: (QuestionRun, DemoQuestion, Int?) -> Unit,
     sending: Boolean,
     pendingAnswers: Set<String>,
+    complete: Boolean = true,
+    loadComment: (suspend (DemoQuestion) -> String)? = null,
 ) {
     val bank = state.bank
     val filters = state.bankOptions[bank] ?: BankFilters.initial(bank)
-    val bankRows = remember(bank, catalog) { catalog.filter { it.bank == bank } }
-    val run = remember(bank, filters, state.runs, state.attempts, catalog) { state.inlineBankRun(bank, filters, catalog = catalog) }
+    val defaults = BankFilters.initial(bank)
+    val match by produceState<BankMatch?>(null, bank, filters, state.attempts, catalog) {
+        value = withContext(Dispatchers.Default) {
+            BankMatch(bank, filters, bankQuestionIds(bank, filters, catalog, state.attempts))
+        }
+    }
+    val result = match?.takeIf { it.bank == bank && it.filters == filters }
+    val run = remember(result, state.runs, state.attempts, catalog) {
+        result?.let { state.inlineBankRun(bank, filters, catalog = catalog, matches = it.ids) }
+    }
     var sheet by rememberSaveable(bank) { mutableStateOf(false) }
     val edit: (BankFilters) -> Unit = { if (it != filters) onFilters(bank, it) }
-    val defaults = BankFilters.initial(bank)
-    val active = filters.activeFilters(defaults)
+    val active = remember(filters, defaults) { filters.activeFilters(defaults) }
+    val usable = complete || filters == defaults
     val header: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Title(bank.label, 31, Modifier.weight(1f))
@@ -72,7 +87,7 @@ internal fun BankScreen(
         }
         if (onRefresh == null) Caption("DADOS DE DEMONSTRAÇÃO")
         Segments(QuestionBank.entries, bank, QuestionBank::label, onBank)
-        TopicFacets(bank, bankRows, filters, edit)
+        TopicFacets(bank, catalog, filters, edit)
         TextButton(onClick = { sheet = true }, modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 4.dp)) {
             LineIcon(Glyph.Filter, Ink, Modifier.size(15.dp))
@@ -85,41 +100,53 @@ internal fun BankScreen(
     Column(Modifier.fillMaxSize()) {
         BrandBar()
         key(bank) {
-            if (run.questions.isEmpty()) {
+            if (!usable || run == null || run.questions.isEmpty()) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     header()
                     error?.let { Text(it, color = Accent) }
-                    Text("Nenhuma questão encontrada com estes filtros.", color = Muted)
-                    TextButton(onClick = { edit(defaults) }) { Text("Limpar filtros", color = Accent) }
+                    Text(if (!complete || run == null) "Carregando questões…" else
+                        "Nenhuma questão encontrada com estes filtros.", color = Muted)
+                    if (complete && run != null) {
+                        TextButton(onClick = { edit(defaults) }) { Text("Limpar filtros", color = Accent) }
+                    }
                 }
             } else {
                 val current = run.questions[run.index]
-                val group = remember(filters.group, current, bankRows) {
-                    groupBank(bankRows.filter { it.id == current }, filters.group).joinToString(" · ") { it.label }
+                val group = remember(filters.group, current, catalog) {
+                    groupBank(listOfNotNull(catalog.firstOrNull { it.id == current }), filters.group).joinToString(" · ") { it.label }
                 }
                 QuestionScreen(run, state, null, error,
                     onChange = { onChange(run, it) }, loadImages = loadImages,
                     leading = header, group = group, catalog = catalog,
                     onSubmit = { question, grade -> onSubmit(run, question, grade) },
-                    sending = sending, pendingAnswers = pendingAnswers,
+                    sending = sending, pendingAnswers = pendingAnswers, loadComment = loadComment,
                 )
             }
         }
     }
-    if (sheet) BankFilterSheet(bank, bankRows, filters, { sheet = false }) {
+    if (sheet) BankFilterSheet(bank, catalog, filters, { sheet = false }, complete = complete) {
         edit(it)
         sheet = false
     }
 }
 
+private data class BankMatch(val bank: QuestionBank, val filters: BankFilters, val ids: List<String>)
+
 @Composable
-private fun TopicFacets(
+internal fun TopicFacets(
     bank: QuestionBank, rows: List<DemoQuestion>, filters: BankFilters, edit: (BankFilters) -> Unit,
 ) {
-    val subjects = rows.filter { filters.areas.isEmpty() || it.area in filters.areas }
+    val areas by produceState<Map<String, Int?>>(emptyMap(), rows, bank) {
+        value = withContext(Dispatchers.Default) { rows.filter { it.bank == bank }.facet(DemoQuestion::area) }
+    }
+    val subjects by produceState<Map<String, Int?>>(emptyMap(), rows, bank, filters.areas) {
+        value = withContext(Dispatchers.Default) {
+            rows.asSequence().filter { it.bank == bank && (filters.areas.isEmpty() || it.area in filters.areas) }
+                .toList().facet(DemoQuestion::subject)
+        }
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val areas = rows.facet(DemoQuestion::area)
         if (bank == QuestionBank.Mine) {
             Column(Modifier.weight(1f)) {
                 MenuPicker("Área", filters.areas.firstOrNull() ?: "Todas", listOf("") + areas.keys,
@@ -132,25 +159,25 @@ private fun TopicFacets(
             MultiFacet("Área", areas, filters.areas,
                 { if (it != filters.areas) edit(filters.changeAreas(it)) }, Modifier.weight(1f), stacked = true)
         }
-        MultiFacet("Assunto", subjects.facet(DemoQuestion::subject), filters.subjects,
+        MultiFacet("Assunto", subjects, filters.subjects,
             { edit(filters.copy(subjects = it)) }, Modifier.weight(1f), stacked = true)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BankFilterSheet(
+internal fun BankFilterSheet(
     bank: QuestionBank, rows: List<DemoQuestion>, applied: BankFilters,
-    onClose: () -> Unit, onApply: (BankFilters) -> Unit,
+    onClose: () -> Unit, complete: Boolean = true, onApply: (BankFilters) -> Unit,
 ) {
-    var encoded by rememberSaveable { mutableStateOf(betaJson.encodeToString(applied)) }
-    val draft = remember(encoded) { betaJson.decodeFromString<BankFilters>(encoded) }
-    fun edit(next: BankFilters) { encoded = betaJson.encodeToString(next) }
+    var draft by remember { mutableStateOf(applied) }
+    fun edit(next: BankFilters) { draft = next }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Panel) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Title("Mais filtros", 25)
+            if (!complete) Text("Carregando opções do banco…", color = Muted)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(draft.search, { edit(draft.copy(search = it)) },
@@ -158,13 +185,7 @@ private fun BankFilterSheet(
                 MultiFacet("Tipo", QuestionType.entries.associate { it.name to null }, draft.types,
                     { edit(draft.copy(types = it)) }, label = { QuestionType.valueOf(it).label })
                 if (bank == QuestionBank.Public) {
-                    MultiFacet("Instituição", rows.facet { it.institution }, draft.institutions,
-                        { edit(draft.copy(institutions = it)) })
-                    MultiFacet("Ano", rows.facet { it.year?.toString() }.toList().asReversed().toMap(), draft.years,
-                        { edit(draft.copy(years = it)) })
-                    val tags = rows.filter { draft.areas.isEmpty() || it.area in draft.areas }
-                        .flatMap { it.labels }.distinctBy(::tagKey).sortedBy(::tagKey).associateWith { null }
-                    MultiFacet("Tags", tags, draft.tags, { edit(draft.copy(tags = it)) }, max = PUBLIC_TAG_LIMIT)
+                    AdditionalFacets(bank, rows, draft, ::edit)
                 }
                 MenuPicker("Situação da resposta", draft.status.label, bank.statuses(), AnswerStatus::label) {
                     edit(draft.copy(status = it))
@@ -185,12 +206,40 @@ private fun BankFilterSheet(
     }
 }
 
+@Composable
+internal fun AdditionalFacets(
+    bank: QuestionBank, rows: List<DemoQuestion>, filters: BankFilters, edit: (BankFilters) -> Unit,
+) {
+    val options by produceState(ExtraFacets(), bank, rows, filters.areas) {
+        value = withContext(Dispatchers.Default) {
+            val scoped = rows.filter { it.bank == bank && (filters.areas.isEmpty() || it.area in filters.areas) }
+            ExtraFacets(scoped.facet { it.institution },
+                scoped.facet { it.year?.toString() }.toSortedMap(compareByDescending { it.toIntOrNull() }),
+                scoped.flatMap { it.labels }.distinctBy(::tagKey).sortedBy(::tagKey).associateWith { null })
+        }
+    }
+    MultiFacet("Instituição", options.institutions, filters.institutions,
+        { edit(filters.copy(institutions = it)) })
+    MultiFacet("Ano", options.years, filters.years, { edit(filters.copy(years = it)) })
+    if (bank == QuestionBank.Public) {
+        MultiFacet("Tags", options.tags, filters.tags, { edit(filters.copy(tags = it)) }, max = PUBLIC_TAG_LIMIT)
+    }
+}
+
+private data class ExtraFacets(
+    val institutions: Map<String, Int?> = emptyMap(),
+    val years: Map<String, Int?> = emptyMap(),
+    val tags: Map<String, Int?> = emptyMap(),
+)
+
 private fun List<DemoQuestion>.facet(field: (DemoQuestion) -> String?): Map<String, Int?> =
     mapNotNull(field).groupingBy { it }.eachCount().toList().sortedBy { tagKey(it.first) }.toMap()
 
-private data class ActiveBankFilter(val key: String, val value: String, val next: BankFilters)
+internal data class ActiveBankFilter(val key: String, val value: String, val next: BankFilters)
 
-private fun BankFilters.activeFilters(defaults: BankFilters) = buildList {
+internal fun BankFilters.activeFilters(defaults: BankFilters) = buildList {
+    areas.forEach { add(ActiveBankFilter("Área", it, changeAreas(areas - it))) }
+    subjects.forEach { add(ActiveBankFilter("Assunto", it, copy(subjects = subjects - it))) }
     if (search.isNotBlank()) add(ActiveBankFilter("Busca", search, copy(search = "")))
     types.forEach { add(ActiveBankFilter("Tipo", QuestionType.valueOf(it).label, copy(types = types - it))) }
     institutions.forEach { add(ActiveBankFilter("Instituição", it, copy(institutions = institutions - it))) }
@@ -203,7 +252,7 @@ private fun BankFilters.activeFilters(defaults: BankFilters) = buildList {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ActiveBankFilters(active: List<ActiveBankFilter>, onRemove: (BankFilters) -> Unit) {
+internal fun ActiveBankFilters(active: List<ActiveBankFilter>, onRemove: (BankFilters) -> Unit) {
     Text("Filtros ativos", color = Muted, style = MaterialTheme.typography.labelMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         active.forEach { entry ->
@@ -219,7 +268,7 @@ private fun ActiveBankFilters(active: List<ActiveBankFilter>, onRemove: (BankFil
 }
 
 @Composable
-private fun MultiFacet(
+internal fun MultiFacet(
     title: String, options: Map<String, Int?>, selected: Set<String>, onChange: (Set<String>) -> Unit,
     modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE, stacked: Boolean = false, label: (String) -> String = { it },
 ) {
@@ -253,11 +302,16 @@ private fun MultiFacet(
                     if (max == PUBLIC_TAG_LIMIT || options.size > 8) {
                         OutlinedTextField(query, { query = it }, label = { Text("Buscar opção") }, singleLine = true)
                     }
-                    val term = tagKey(query)
-                    val shown = options.filterKeys { term in tagKey(label(it)) || it in selected }
-                    Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-                        if (shown.isEmpty()) Text("Nenhuma opção neste recorte.", color = Muted)
-                        shown.forEach { (value, count) ->
+                    val shown by produceState<List<String>>(emptyList(), options, query, selected) {
+                        value = withContext(Dispatchers.Default) {
+                            val term = tagKey(query)
+                            (options.keys + selected).filter { term in tagKey(label(it)) || it in selected }
+                        }
+                    }
+                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                        if (shown.isEmpty()) item { Text("Nenhuma opção neste recorte.", color = Muted) }
+                        items(shown, key = { it }) { value ->
+                            val count = options[value]
                             val text = if (count == null) label(value) else "${label(value)} · $count"
                             CheckLine(text, value in selected) {
                                 if (value in selected || selected.size < max) onChange(selected.toggle(value))

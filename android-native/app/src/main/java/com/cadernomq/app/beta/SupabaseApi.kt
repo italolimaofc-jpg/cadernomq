@@ -37,6 +37,7 @@ internal data class SupabaseSession(
 internal data class QuestionCatalog(
     val questions: List<DemoQuestion>,
     val attempts: Map<String, List<QuestionAttempt>>,
+    val complete: Boolean = true,
 )
 
 internal data class FlashcardCatalogData(val decks: List<Deck>, val due: Map<String, String>)
@@ -48,9 +49,9 @@ internal data class NotebookCatalog(
 
 internal class SupabaseHttpError(val status: Int, val code: String?) : Exception("Supabase HTTP $status")
 
-private const val questionFields = "id,area,subject,statement,options,answer,explanation,banca,ano,tags"
+private const val questionFields = "id,area,subject,statement,options,answer,banca,ano,tags"
 private const val deckFields = "id,name,description,area,subject"
-private const val cardFields = "id,deck_id,front,back,image,image_side,image_annotation,image_id,image_position,created_at"
+private const val cardFields = "id,deck_id,front,back,image_side,image_annotation,image_id,image_position,created_at"
 
 internal class SupabaseApi(
     private val origin: String = BuildConfig.SUPABASE_URL,
@@ -165,41 +166,76 @@ internal class SupabaseApi(
         }
     }
 
-    suspend fun readQuestions(session: SupabaseSession): QuestionCatalog = coroutineScope {
-        val privateRows = async {
-            rows(session, "questions", "$questionFields,source,difficulty,attempt", session.owner,
-                "order" to "created_at.asc,id.asc")
+    suspend fun readQuestions(
+        session: SupabaseSession, firstBank: QuestionBank? = null,
+        onFirstPage: suspend (QuestionCatalog) -> Unit = {},
+    ): QuestionCatalog = withContext(Dispatchers.Default) {
+        suspend fun readBank(bank: QuestionBank): List<JsonObject> {
+            val filters = questionScope(session, bank)
+            val order = if (bank == QuestionBank.Mine) "created_at.asc,id.asc" else "created_at.desc,id.desc"
+            return rows(session, bank.table, bankFields(bank), *filters, "order" to order,
+                onFirstPage = if (firstBank == bank) ({ page ->
+                    val (questions, attempts) = parseQuestions(page, bank)
+                    onFirstPage(QuestionCatalog(questions, attempts, complete = false))
+                }) else null)
         }
-        val publicRows = async {
-            rows(session, "public_questions", "$questionFields,instituicao", "order" to "created_at.desc,id.desc")
-        }
+        val privateRows = async { readBank(QuestionBank.Mine) }
+        val publicRows = async { readBank(QuestionBank.Public) }
         val publicAnswers = async {
-            rows(session, "user_answers", "question_id,selected,correct,response,detail,answered_at",
-                session.owner, "bank" to "eq.public", "order" to "question_id.asc")
+            rows(session, "user_answers", answerFields, session.owner,
+                "bank" to "eq.public", "order" to "question_id.asc")
         }
-        val privateQuestions = privateRows.await().map { it.question(QuestionBank.Mine) }
+        val (privateQuestions, attempts) = parseQuestions(privateRows.await(), QuestionBank.Mine)
         val publicQuestions = publicRows.await().map { it.question(QuestionBank.Public) }
-        val attempts = mutableMapOf<String, List<QuestionAttempt>>()
-        privateRows.await().zip(privateQuestions).forEach { (row, question) ->
-            row.obj("attempt")?.let { attempts[question.id] = it.history(question) }
-        }
         val byId = publicQuestions.associateBy(DemoQuestion::id)
         publicAnswers.await().forEach { row ->
             val question = byId[QuestionBank.Public.questionId(row.text("question_id"))] ?: return@forEach
-            val snapshot = JsonObject(row.obj("detail").orEmpty() +
-                row.filterKeys { it in setOf("selected", "correct", "response") } +
-                ("at" to JsonPrimitive(parseWebTime(row.text("answered_at")))))
-            attempts[question.id] = snapshot.history(question)
+            attempts[question.id] = row.publicHistory(question)
         }
         QuestionCatalog(privateQuestions + publicQuestions, attempts)
     }
+
+    private fun parseQuestions(rows: List<JsonObject>, bank: QuestionBank):
+        Pair<List<DemoQuestion>, MutableMap<String, List<QuestionAttempt>>> {
+        val attempts = mutableMapOf<String, List<QuestionAttempt>>()
+        val questions = rows.map { row ->
+            row.question(bank).also { question ->
+                row.obj("attempt")?.let { attempts[question.id] = it.history(question) }
+            }
+        }
+        return questions to attempts
+    }
+
+    private fun bankFields(bank: QuestionBank) = if (bank == QuestionBank.Mine) {
+        "$questionFields,source,difficulty,attempt,highlights"
+    } else "$questionFields,instituicao"
+
+    private fun questionScope(session: SupabaseSession, bank: QuestionBank) =
+        if (bank == QuestionBank.Mine) arrayOf(session.owner) else emptyArray()
+
+    suspend fun readQuestionAttempt(
+        session: SupabaseSession, question: DemoQuestion,
+    ): List<QuestionAttempt> {
+        val id = question.id.substringAfter('/')
+        return if (question.bank == QuestionBank.Mine) {
+            rows(session, "questions", "attempt", session.owner, "id" to "eq.$id")
+                .singleOrNull()?.obj("attempt")?.history(question).orEmpty()
+        } else {
+            rows(session, "user_answers", answerFields, session.owner, "bank" to "eq.public",
+                "question_id" to "eq.$id").singleOrNull()?.publicHistory(question).orEmpty()
+        }
+    }
+
+    suspend fun readQuestionComment(session: SupabaseSession, question: DemoQuestion): String =
+        rows(session, question.bank.table, "explanation", *questionScope(session, question.bank),
+            "id" to "eq.${question.id.substringAfter('/')}").singleOrNull()?.text("explanation").orEmpty()
 
     suspend fun readQuestionImages(session: SupabaseSession, question: DemoQuestion): List<CardImage> {
         val filter = "id" to "eq.${question.id.substringAfter('/')}"
         val row = if (question.bank == QuestionBank.Mine) rows(session, "questions", "images", session.owner, filter)
         else rows(session, "public_questions", "images", filter)
         return row.singleOrNull()?.array("images").orEmpty().filterIsInstance<JsonPrimitive>()
-            .mapNotNull { dataImage(it.contentOrNull) }
+            .mapNotNull { resolveStudyImage(session, it.contentOrNull) }
     }
 
     suspend fun readNotebooks(session: SupabaseSession): NotebookCatalog = coroutineScope {
@@ -256,28 +292,115 @@ internal class SupabaseApi(
         }, due)
     }
 
-    suspend fun readDeck(session: SupabaseSession, id: String): Deck? {
+    suspend fun readDeck(session: SupabaseSession, id: String, deferred: Boolean = false): Deck? {
         val deckFilter = "deck_id" to "eq.$id"
-        val deck = rows(session, "flashcard_decks", "$deckFields,image_source", session.owner, "id" to "eq.$id")
+        val mediaField = if (deferred) "" else ",image_source"
+        val deck = rows(session, "flashcard_decks", deckFields + mediaField, session.owner, "id" to "eq.$id")
             .singleOrNull() ?: return null
-        val cards = rows(session, "flashcards", cardFields, session.owner, deckFilter,
-            "order" to "image_position.asc.nullslast,created_at.asc,id.asc", size = 10)
-        val images = rows(session, "flashcard_deck_images", "id,image_source", deckFilter,
-            "order" to "position.asc,id.asc", size = 2)
-        return deck.deck(cards, images)
+        val cards = rows(session, "flashcards", cardFields + if (deferred) "" else ",image",
+            session.owner, deckFilter, "order" to "image_position.asc.nullslast,created_at.asc,id.asc",
+            size = if (deferred) 200 else 10)
+        val images = rows(session, "flashcard_deck_images", "id" + mediaField, deckFilter,
+            "order" to "position.asc,id.asc", size = if (deferred) 200 else 2)
+        val model = deck.deck(cards, images, deferred)
+        if (deferred) return model
+        val sources = mutableMapOf<String, CardImage>()
+        suspend fun resolve(image: CardImage?): CardImage? {
+            val source = image?.remote ?: return image
+            return sources[source] ?: checkNotNull(resolveStudyImage(session, source)).also { sources[source] = it }
+        }
+        return model.copy(
+            cards = model.cards.map { it.copy(image = resolve(it.image), backImage = resolve(it.backImage)) },
+            diagrams = model.diagrams.map { it.copy(image = checkNotNull(resolve(it.image))) },
+        )
+    }
+
+    suspend fun readFlashcardMedia(session: SupabaseSession, reference: String): CardImage? {
+        val kind = reference.substringBefore('/')
+        val id = reference.substringAfter('/')
+        val (table, field) = when (kind) {
+            "card" -> "flashcards" to "image"
+            "diagram" -> "flashcard_deck_images" to "image_source"
+            "deck" -> "flashcard_decks" to "image_source"
+            else -> error("Referência de imagem inválida.")
+        }
+        val scope = if (kind == "diagram") emptyArray() else arrayOf(session.owner)
+        val source = rows(session, table, field, *scope, "id" to "eq.$id")
+            .singleOrNull()?.text(field)?.takeIf(String::isNotBlank) ?: return null
+        return checkNotNull(resolveStudyImage(session, source))
+    }
+
+    private suspend fun resolveStudyImage(session: SupabaseSession, source: String?): CardImage? {
+        dataImage(source)?.let { return it }
+        if (source.isNullOrBlank()) return null
+        val uri = runCatching { java.net.URI(source) }.getOrNull()
+        val storagePath = uri?.rawPath?.let { path ->
+            listOf("/storage/v1/object/sign/", "/storage/v1/object/authenticated/", "/storage/v1/object/public/")
+                .firstOrNull(path::startsWith)?.let(path::removePrefix)
+        }
+        val originHost = java.net.URI(origin).host
+        val path = when {
+            uri?.host == originHost -> storagePath
+            source.startsWith("question-images/") -> source
+            uri?.scheme == null && !source.startsWith("/") && "/" in source &&
+                source.substringBefore('/') == session.user.id -> "question-images/$source"
+            else -> null
+        }
+        val safeStoragePath = path?.takeIf { it.split('/').none { part -> part in setOf("", ".", "..") } }
+        if (safeStoragePath != null) {
+            // Always obtain fresh access through Storage policies for paths owned by this project.
+            val signed = request("/storage/v1/object/sign/$safeStoragePath", session,
+                buildJsonObject { put("expiresIn", 300) }) as? JsonObject
+            val url = signed?.text("signedURL")?.takeIf { it.startsWith("/object/sign/") }
+                ?: error("A imagem está indisponível para esta conta.")
+            return downloadStudyImage(origin + "/storage/v1" + url)
+        }
+        if (uri?.scheme == "https" && uri.host != null && uri.userInfo == null) {
+            // External addresses receive no Supabase authorization headers.
+            return downloadStudyImage(source)
+        }
+        return null
+    }
+
+    private suspend fun downloadStudyImage(url: String): CardImage = withContext(Dispatchers.IO) {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 6000
+            connection.readTimeout = 12000
+            check(connection.responseCode in 200..299 && connection.contentType.orEmpty().startsWith("image/"))
+            val bytes = connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    check(output.size() + read <= 10 * 1024 * 1024)
+                    output.write(buffer, 0, read)
+                }
+                output.toByteArray()
+            }
+            CardImage(0, "Imagem do material de estudo",
+                png = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private val SupabaseSession.owner get() = "user_id" to "eq.${user.id}"
 
     private suspend fun rows(
         session: SupabaseSession, table: String, columns: String, vararg filters: Pair<String, String>, size: Int = 200,
+        onFirstPage: (suspend (List<JsonObject>) -> Unit)? = null,
     ): List<JsonObject> {
         val result = mutableListOf<JsonObject>()
         while (true) {
             val query = queryString(filters.toList() +
                 listOf("select" to columns, "offset" to result.size.toString(), "limit" to size.toString()))
             val page = request("/rest/v1/$table?$query", session) as? JsonArray ?: error("Resposta inválida do Supabase.")
-            result += page.map { it as JsonObject }
+            val entries = page.map { it as JsonObject }
+            if (result.isEmpty()) onFirstPage?.invoke(entries)
+            result += entries
             if (page.size < size) return result
         }
     }
@@ -316,6 +439,16 @@ internal class SupabaseApi(
                 connection.disconnect()
             }
         }
+}
+
+private const val answerFields = "question_id,selected,correct,response,detail,answered_at"
+internal val QuestionBank.table get() = if (this == QuestionBank.Mine) "questions" else "public_questions"
+
+private fun JsonObject.publicHistory(question: DemoQuestion): List<QuestionAttempt> {
+    val snapshot = JsonObject(obj("detail").orEmpty() +
+        filterKeys { it in setOf("selected", "correct", "response") } +
+        ("at" to JsonPrimitive(parseWebTime(text("answered_at")))))
+    return snapshot.history(question)
 }
 
 private fun QuestionBank.questionId(id: String): String =
@@ -384,19 +517,23 @@ private fun JsonObject.history(question: DemoQuestion): List<QuestionAttempt> {
     }
 }
 
-private fun JsonObject.deck(cards: List<JsonObject>, images: List<JsonObject>): Deck {
+private fun JsonObject.deck(cards: List<JsonObject>, images: List<JsonObject>, deferred: Boolean): Deck {
     val id = text("id")
     val title = text("name")
     val children = cards
     val plain = children.filter { it.obj("image_annotation") == null }.map { row ->
-        val image = dataImage(row.text("image"))
+        val image = if (deferred) remoteImage("card/${row.text("id")}") else storedImage(row.text("image"))
         val onBack = row.text("image_side") == "back"
         StudyCard(row.text("id"), title, row.text("front"), row.text("back"),
             row.text("complement").takeIf(String::isNotBlank), image.takeUnless { onBack }, image.takeIf { onBack },
             createdAt = parseWebTime(row.text("created_at")).takeIf { it > 0 })
     }
-    val sources = listOfNotNull(dataImage(text("image_source"))?.let { null to it }) +
-        images.mapNotNull { row -> dataImage(row.text("image_source"))?.let { row.text("id") to it } }
+    val legacy = if (deferred) remoteImage("deck/$id") else storedImage(text("image_source"))
+    val sources = listOfNotNull(legacy?.let { null to it }) + images.mapNotNull { row ->
+        val imageId = row.text("id")
+        val image = if (deferred) remoteImage("diagram/$imageId") else storedImage(row.text("image_source"))
+        image?.let { imageId to it }
+    }
     val marksByImage = children.groupBy { it.text("image_id").ifBlank { null } }
     val diagrams = sources.mapNotNull { (imageId, image) ->
         val marks = marksByImage[imageId].orEmpty().mapIndexedNotNull { index, item ->
@@ -409,13 +546,18 @@ private fun JsonObject.deck(cards: List<JsonObject>, images: List<JsonObject>): 
                 mask.float("width") ?: .2f, mask.float("height") ?: .2f)
             else DiagramMask((label?.float("x") ?: point.x).minus(.06f).coerceIn(0f, .88f),
                 (label?.float("y") ?: point.y).minus(.025f).coerceIn(0f, .95f), .12f, .05f)
-            Mark(item.text("id"), index + 1, item.text("back"), point, rect)
+            Mark(item.text("id"), index + 1, item.text("back"), point, rect,
+                label = label?.let { DiagramPoint(it.float("x") ?: point.x, it.float("y") ?: point.y) }.takeIf { mask == null },
+                maskOnly = annotation.bool("maskOnly") == true, color = annotation.text("color").takeIf(String::isNotBlank))
         }
         if (marks.isEmpty()) null else Diagram(imageId ?: id, image, marks)
     }
     return Deck(id, title, text("description"), Cover.Heart, plain, area = text("area"),
         subject = text("subject"), diagrams = diagrams)
 }
+
+private fun remoteImage(source: String) = CardImage(0, "Imagem do material de estudo", remote = source)
+private fun storedImage(source: String) = dataImage(source) ?: source.takeIf(String::isNotBlank)?.let(::remoteImage)
 
 private fun dataImage(source: String?): CardImage? {
     if (source == null || !source.startsWith("data:image/") || ";base64," !in source) return null

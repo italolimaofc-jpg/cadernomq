@@ -8,6 +8,7 @@ internal data class CardImage(
     val description: String,
     val png: String? = null,
     val resourceName: String? = null,
+    val remote: String? = null,
 )
 
 @Serializable
@@ -46,6 +47,9 @@ internal data class Mark(
     val answer: String,
     val tip: DiagramPoint,
     val mask: DiagramMask,
+    val label: DiagramPoint? = null,
+    val maskOnly: Boolean = false,
+    val color: String? = null,
 )
 
 @Serializable
@@ -107,4 +111,22 @@ internal data class StudyProgress(
         if (currentCard(deck)?.id != card.id) return this
         return copy(lastDeckId = deck.id, ratings = ratings + (card.id to rating))
     }
+}
+
+private val backSection = Regex(
+    """(?:^|\n)[ \t]*(\*\*)?(informa(?:ç|c)(?:ã|a)o[ \t]+completa|complemento|refer(?:ê|e)ncia(?:s)?(?:[ \t]+origina(?:l|is))?)[ \t]*(?::(?:\*\*)?|(?:\*\*)?:|(?:\*\*)?(?=[ \t]*(?:\r?\n|$)))[ \t]*""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun StudyCard.displayBack(): StudyCard {
+    val text = answer.trim()
+    val match = backSection.find(text)?.takeUnless { it.range.first == 0 } ?: return this
+    val primary = text.substring(0, match.range.first).trimEnd()
+    val embedded = if (match.groupValues[2].equals("complemento", ignoreCase = true)) {
+        text.substring(match.range.last + 1).trim()
+    } else text.substring(match.range.first).trim()
+    if (primary.isBlank() || embedded.isBlank()) return this
+    val extras = listOfNotNull(embedded, complement?.trim()?.takeIf(String::isNotEmpty))
+        .distinct().joinToString("\n\n")
+    return copy(answer = primary, complement = extras)
 }

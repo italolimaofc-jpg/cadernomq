@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -55,6 +56,7 @@ internal class SupabaseStore(
     private val tokenLock = Mutex()
     private val questionLock = Mutex()
     private var revision = 0
+    private val answersWhileLoading = mutableMapOf<String, List<QuestionAttempt>>()
     private var recoverySession: SupabaseSession? = null
 
     var session by mutableStateOf(initialSession)
@@ -201,18 +203,50 @@ internal class SupabaseStore(
         scope.launch { readOptional { clearGoogle() } }
     }
 
-    fun loadQuestions() = load(questions, "Não foi possível carregar as questões.") { session ->
-        questionLock.withLock { api.readQuestions(session) }
+    fun loadQuestions(firstBank: QuestionBank? = null, force: Boolean = true) {
+        if (session == null || questions.loading || (!force && questions.value?.complete == true)) return
+        val generation = revision
+        questions.loading = true
+        questions.error = null
+        answersWhileLoading.clear()
+        scope.launch {
+            try {
+                val complete = authorized { session ->
+                    api.readQuestions(session, firstBank.takeIf { questions.value == null }) { first ->
+                        withContext(scope.coroutineContext.minusKey(kotlinx.coroutines.Job)) {
+                            if (generation == revision && questions.value == null && first.questions.isNotEmpty()) {
+                                questions.value = first
+                            }
+                        }
+                    }
+                }
+                questions.value = complete.copy(attempts = complete.attempts + answersWhileLoading)
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                if (generation == revision) questions.error = "Não foi possível carregar todas as questões."
+            } finally {
+                if (generation == revision) {
+                    questions.loading = false
+                    answersWhileLoading.clear()
+                }
+            }
+        }
     }
 
-    suspend fun submitAnswer(owner: String, event: AnswerEvent): QuestionCatalog =
-        questionLock.withLock {
-            authorized { session ->
-                check(session.user.id == owner)
-                api.submitAnswer(session, event)
-                api.readQuestions(session)
-            }.also { questions.value = it }
+    suspend fun submitAnswer(owner: String, event: AnswerEvent) = questionLock.withLock {
+        val question = checkNotNull(questions.value?.questions?.firstOrNull { it.id == event.questionId })
+        val history = authorized { session ->
+            check(session.user.id == owner)
+            api.submitAnswer(session, event)
+            api.readQuestionAttempt(session, question).also { check(it.isNotEmpty()) }
         }
+        if (questions.loading) answersWhileLoading[question.id] = history
+        val current = checkNotNull(questions.value)
+        questions.value = current.copy(attempts = current.attempts + (question.id to history))
+    }
+
+    suspend fun readQuestionComment(question: DemoQuestion): String =
+        authorized { api.readQuestionComment(it, question) }
 
     suspend fun syncReview(owner: String, event: ReviewEvent): Boolean = authorized { session ->
         check(session.user.id == owner)
@@ -223,7 +257,10 @@ internal class SupabaseStore(
 
     fun loadFlashcards() = load(flashcards, "Não foi possível carregar os flashcards.", api::readFlashcards)
 
-    suspend fun readDeck(id: String): Deck? = authorized { api.readDeck(it, id) }
+    suspend fun readDeck(id: String): Deck? = authorized { api.readDeck(it, id, deferred = true) }
+
+    suspend fun readFlashcardMedia(reference: String): CardImage? =
+        authorized { api.readFlashcardMedia(it, reference) }
 
     suspend fun readQuestionImages(question: DemoQuestion): List<CardImage> =
         authorized { api.readQuestionImages(it, question) }
@@ -238,7 +275,7 @@ internal class SupabaseStore(
         downloadError = null
         scope.launch {
             try {
-                val deck = checkNotNull(readDeck(id))
+                val deck = checkNotNull(authorized { api.readDeck(it, id) })
                 if (generation == revision) save(deck)
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
@@ -303,6 +340,7 @@ internal class SupabaseStore(
     private fun replaceSession(value: SupabaseSession?) {
         revision++
         questions.clear()
+        answersWhileLoading.clear()
         notebooks.clear()
         flashcards.clear()
         downloading = false

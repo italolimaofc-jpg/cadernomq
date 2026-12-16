@@ -120,7 +120,12 @@ internal fun CardImage.resource(context: Context): Int =
 private fun Deck.fullSnapshot(context: Context): Deck {
     val images = mutableMapOf<Int, String>()
     fun snapshot(source: CardImage?): CardImage? {
-        if (source == null || source.png != null) return source
+        if (source == null) return null
+        check(source.remote == null)
+        source.png?.let { encoded ->
+            checkNotNull(decodeStudyBitmap(encoded)).recycle()
+            return source
+        }
         val id = source.resource(context)
         val png = images.getOrPut(id) {
             val drawable = checkNotNull(context.getDrawable(id))

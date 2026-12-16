@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -57,6 +58,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 internal fun swipeDirection(dx: Float, dy: Float, threshold: Float): Int = when {
@@ -146,21 +149,25 @@ internal fun CardImage.painter(): Painter {
     val context = LocalContext.current
     val packed = png
     if (packed == null) return painterResource(resource(context))
-    val bitmap = remember(packed) {
-        runCatching {
-            val bytes = Base64.decode(packed, Base64.DEFAULT)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 3072) sample *= 2
-            val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
-        }.getOrNull()
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, packed) {
+        value = withContext(Dispatchers.IO) { decodeStudyBitmap(packed)?.asImageBitmap() }
     }
-    return if (bitmap == null) painterResource(R.drawable.study_book) else remember(bitmap) { BitmapPainter(bitmap) }
+    return bitmap?.let { remember(it) { BitmapPainter(it) } }
+        ?: remember { androidx.compose.ui.graphics.painter.ColorPainter(Panel) }
 }
 
-internal fun Painter.aspect(): Float = intrinsicSize.width / intrinsicSize.height
+internal fun decodeStudyBitmap(packed: String): android.graphics.Bitmap? = runCatching {
+    val bytes = Base64.decode(packed, Base64.DEFAULT)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 3072) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}.getOrNull()
+
+internal fun Painter.aspect(): Float = (intrinsicSize.width / intrinsicSize.height).takeIf { it.isFinite() && it > 0 } ?: 1f
 
 @Composable
 internal fun ImagePreview(image: CardImage, modifier: Modifier = Modifier, onOpen: () -> Unit) {

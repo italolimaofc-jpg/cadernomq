@@ -172,13 +172,19 @@ internal fun AccountProgress.openBankRun(run: QuestionRun, questionId: String, c
     return copy(runs = runs + (chosen.id to chosen), last = Destination(Page.Solve, chosen.id))
 }
 
+internal fun bankQuestionIds(
+    bank: QuestionBank, filters: BankFilters, catalog: List<DemoQuestion>,
+    attempts: Map<String, List<QuestionAttempt>>,
+): List<String> = groupBank(filteredBank(catalog, bank, filters, attempts), filters.group)
+    .flatMap { it.questions }.map(DemoQuestion::id).distinct()
+
 internal fun AccountProgress.inlineBankRun(
     bank: QuestionBank, filters: BankFilters, reset: Boolean = false, catalog: List<DemoQuestion> = questions,
+    matches: List<String> = bankQuestionIds(bank, filters, catalog, attempts),
 ): QuestionRun {
     val id = "bank/v3/${bank.name}"
     val previous = runs[id]
-    val results = filteredBank(catalog, bank, filters, attempts)
-    val ids = groupBank(results, filters.group).flatMap { it.questions }.map(DemoQuestion::id).distinct()
+    val ids = matches
     val current = previous?.questions?.getOrNull(previous.index).takeUnless { reset }
     // Leave feedback visible until the learner moves, even when answering removes this item from a filter.
     val visible = if (current != null && current !in ids && catalog.any { it.id == current } &&
