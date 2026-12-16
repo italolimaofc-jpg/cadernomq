@@ -98,6 +98,16 @@ internal data class QuestionWork(
     val redoFrom: String? = null,
 )
 
+internal fun QuestionRun.withAttempts(attempts: Map<String, List<QuestionAttempt>>): QuestionRun {
+    val graded = questions.mapNotNull { id ->
+        val latest = attempts[id]?.lastOrNull() ?: return@mapNotNull null
+        val draft = work[id]
+        if (draft?.redo == true && draft.redoFrom == latest.id) return@mapNotNull null
+        id to QuestionWork(latest.choice, latest.id, latest.response.orEmpty(), latest.response != null)
+    }.toMap()
+    return copy(work = work + graded)
+}
+
 @Serializable
 internal data class QuestionRun(
     val id: String,
@@ -176,6 +186,33 @@ internal data class ReviewEvent(
 )
 
 @Serializable
+internal data class AnswerEvent(
+    val id: String,
+    val questionId: String,
+    val bank: QuestionBank,
+    val selected: String,
+    val response: String?,
+    val gap: Int,
+)
+
+internal val openAnswerResults = listOf("acertou", "parcial", "errou")
+
+internal fun QuestionWork.answerEvent(question: DemoQuestion, grade: Int?, gap: Int): AnswerEvent? {
+    if (submitted != null) return null
+    val response = response.trim().takeIf { question.kind == QuestionType.Open && it.isNotEmpty() }
+    val selected = when {
+        question.kind == QuestionType.Open ->
+            if (response != null && modelVisible) openAnswerResults.getOrNull(grade ?: -1) else null
+        question.statements.isNotEmpty() ->
+            question.statements.indices.map { sequence[it] }.takeIf { values ->
+                values.all { it == "V" || it == "F" }
+            }?.joinToString("")
+        else -> question.answerLetters.getOrNull(choice ?: -1)
+    } ?: return null
+    return AnswerEvent(newId(), question.id, question.bank, selected, response, gap)
+}
+
+@Serializable
 internal data class AccountProgress(
     val last: Destination? = null,
     val study: StudyProgress = StudyProgress(),
@@ -199,11 +236,16 @@ internal data class AccountProgress(
     val bankOptions: Map<QuestionBank, BankFilters> = emptyMap(),
     val lastTopic: TopicFilter? = null,
     val addedCards: Map<String, List<StudyCard>> = emptyMap(),
+    val pendingAnswers: Map<String, AnswerEvent> = emptyMap(),
 ) {
     fun grade(deckId: String, cardId: String, id: String, rating: Rating, now: Long, dueOnly: Boolean = false): AccountProgress {
         if (dueOnly) {
             if (cardId !in dueFlashcards(now)) return this
         } else if (cardId in study.ratings) return this
+        return queueReview(deckId, cardId, id, rating, now)
+    }
+
+    fun queueReview(deckId: String, cardId: String, id: String, rating: Rating, now: Long): AccountProgress {
         val event = ReviewEvent(id, deckId, cardId, rating, now)
         return copy(
             study = study.copy(lastDeckId = deckId, ratings = study.ratings + (cardId to rating)),

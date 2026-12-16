@@ -24,6 +24,8 @@ val stagingKey = providers.gradleProperty("cadernoPkceStagePublishableKey")
 val stageSetup = providers.gradleProperty("cadernoPkceStageSetup").orNull == "true"
 val staging = stageSetup || stagingProjectId.isNotEmpty()
 val pilot = providers.gradleProperty("cadernoPkcePilot").orNull == "true"
+val localStudyPort = providers.gradleProperty("cadernoLocalStudyPort").orNull?.toInt()
+require(localStudyPort == null || (localStudyPort in 1024..65535 && !staging && !pilot))
 require(!pilot || !staging) { "Selecione apenas piloto ou homologação." }
 val browserPkce = staging || pilot
 val callbackScheme = if (pilot) "com.cadernomq.app.beta.piloto" else "com.cadernomq.app.beta.hml"
@@ -36,18 +38,23 @@ require(!staging || (stagingProjectId != productionProjectId && stagingKey != pr
 }
 val supabaseProjectId = if (staging) stagingProjectId else productionProjectId
 val supabaseUrl = when {
+    localStudyPort != null -> "http://127.0.0.1:$localStudyPort"
     stageSetup -> ""
     staging -> "https://$supabaseProjectId.supabase.co"
     else -> productionUrl
 }
 val supabaseCanonicalUrl = if (stageSetup) "" else "https://$supabaseProjectId.supabase.co"
-val supabaseKey = if (staging) stagingKey else productionKey
+val supabaseKey = when {
+    localStudyPort != null -> "caderno-isolado-public"
+    staging -> stagingKey
+    else -> productionKey
+}
 val cadernoApplicationId = providers.gradleProperty("cadernoApplicationId").orElse("com.cadernomq.app.beta").get()
 val googleWebClientId = providers.gradleProperty("cadernoGoogleWebClientId")
     .orElse(providers.environmentVariable("CADERNO_GOOGLE_WEB_CLIENT_ID"))
     .orElse("").get().trim()
-require(stageSetup || supabaseUrl.matches(Regex("https://[a-zA-Z0-9.-]+")))
-require(stageSetup || supabaseKey.matches(Regex("sb_publishable_[a-zA-Z0-9_-]+")))
+require(localStudyPort != null || stageSetup || supabaseUrl.matches(Regex("https://[a-zA-Z0-9.-]+")))
+require(localStudyPort != null || stageSetup || supabaseKey.matches(Regex("sb_publishable_[a-zA-Z0-9_-]+")))
 require(stageSetup || supabaseProjectId.matches(Regex("[a-z0-9]{20}")))
 require(cadernoApplicationId in setOf("com.cadernomq.app.beta", "com.cadernomq.app"))
 require(!browserPkce || googleWebClientId.isEmpty()) {
@@ -62,7 +69,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = if (browserPkce) callbackScheme else cadernoApplicationId
+        applicationId = when {
+            localStudyPort != null -> "com.cadernomq.app.beta.local"
+            browserPkce -> callbackScheme
+            else -> cadernoApplicationId
+        }
         minSdk = 23
         targetSdk = 36
         versionCode = 8
@@ -81,6 +92,7 @@ android {
         manifestPlaceholders["cadernoAppLabel"] = when {
             pilot -> "Caderno Piloto"
             staging -> "Caderno Homologação"
+            localStudyPort != null -> "Caderno Teste Local"
             else -> "@string/app_name"
         }
     }
@@ -93,6 +105,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) {
+        if (localStudyPort != null) it.enable = false
     }
 }
 

@@ -53,6 +53,7 @@ internal class SupabaseStore(
     )
 
     private val tokenLock = Mutex()
+    private val questionLock = Mutex()
     private var revision = 0
     private var recoverySession: SupabaseSession? = null
 
@@ -200,7 +201,23 @@ internal class SupabaseStore(
         scope.launch { readOptional { clearGoogle() } }
     }
 
-    fun loadQuestions() = load(questions, "Não foi possível carregar as questões.", api::readQuestions)
+    fun loadQuestions() = load(questions, "Não foi possível carregar as questões.") { session ->
+        questionLock.withLock { api.readQuestions(session) }
+    }
+
+    suspend fun submitAnswer(owner: String, event: AnswerEvent): QuestionCatalog =
+        questionLock.withLock {
+            authorized { session ->
+                check(session.user.id == owner)
+                api.submitAnswer(session, event)
+                api.readQuestions(session)
+            }.also { questions.value = it }
+        }
+
+    suspend fun syncReview(owner: String, event: ReviewEvent): Boolean = authorized { session ->
+        check(session.user.id == owner)
+        api.syncReview(session, event)
+    }
 
     fun loadNotebooks() = load(notebooks, "Não foi possível carregar os cadernos.", api::readNotebooks)
 

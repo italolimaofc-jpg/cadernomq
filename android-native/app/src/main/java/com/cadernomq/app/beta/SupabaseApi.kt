@@ -4,7 +4,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -128,6 +130,39 @@ internal class SupabaseApi(
 
     suspend fun logout(session: SupabaseSession) {
         request("/auth/v1/logout?scope=local", session, buildJsonObject {})
+    }
+
+    suspend fun submitAnswer(session: SupabaseSession, event: AnswerEvent) {
+        val result = request("/rest/v1/rpc/record_beta_question_attempt", session, buildJsonObject {
+            put("p_event", event.id)
+            put("p_bank", if (event.bank == QuestionBank.Mine) "private" else "public")
+            put("p_question", event.questionId.substringAfter('/'))
+            put("p_selected", event.selected)
+            event.response?.let { put("p_response", it) }
+            put("p_gap_hours", event.gap)
+        }) as? JsonPrimitive
+        check(result?.contentOrNull in setOf("applied", "duplicate"))
+    }
+
+    suspend fun syncReview(session: SupabaseSession, event: ReviewEvent): Boolean {
+        val reviewedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date(event.occurredAt))
+        val result = request("/rest/v1/rpc/sync_offline_flashcard_review", session, buildJsonObject {
+            put("p_event_id", event.id)
+            put("p_card_id", event.cardId)
+            put("p_rating", when (event.rating) {
+                Rating.AGAIN -> "nao_sei"
+                Rating.HARD -> "dificil"
+                Rating.GOOD, Rating.EASY -> "sei"
+            })
+            put("p_reviewed_at", reviewedAt)
+        }) as? JsonPrimitive
+        return when (result?.contentOrNull) {
+            "applied", "duplicate", "recorded" -> true
+            "missing" -> false
+            else -> error("Resposta inválida ao sincronizar revisão.")
+        }
     }
 
     suspend fun readQuestions(session: SupabaseSession): QuestionCatalog = coroutineScope {
@@ -341,7 +376,7 @@ private fun JsonObject.history(question: DemoQuestion): List<QuestionAttempt> {
     return history.mapIndexed { index, (at, right, choice) ->
         val latest = index == history.lastIndex
         val effective = if (latest && selected.isNotBlank()) selected else choice
-        val optionIndex = if (question.kind == QuestionType.Open) listOf("acertou", "parcial", "errou").indexOf(effective)
+        val optionIndex = if (question.kind == QuestionType.Open) openAnswerResults.indexOf(effective)
             else question.answerLetters.indexOf(effective.uppercase())
         QuestionAttempt("server/${question.id}/$at/$index", optionIndex, right, at,
             streak = num("streak")?.toInt().takeIf { latest }, streakAt = num("streakAt").takeIf { latest },

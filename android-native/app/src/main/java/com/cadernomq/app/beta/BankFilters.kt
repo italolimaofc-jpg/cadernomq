@@ -168,11 +168,7 @@ internal fun AccountProgress.openBankRun(run: QuestionRun, questionId: String, c
     val previous = runs[run.id]
     val legacy = runs.values.filter { it.id.startsWith("bank/${bank.name}/") }
         .flatMap { it.work.entries }.associate { it.key to it.value }
-    val graded = run.questions.mapNotNull { id ->
-        attempts[id]?.lastOrNull()?.let { id to QuestionWork(it.choice, it.id, it.response.orEmpty(), it.response != null) }
-    }.toMap()
-    val previousWork = previous?.work.orEmpty()
-    val chosen = run.copy(index = position, work = legacy + previousWork + graded + previousWork.filterValues { it.redo })
+    val chosen = run.copy(index = position, work = legacy + previous?.work.orEmpty()).withAttempts(attempts)
     return copy(runs = runs + (chosen.id to chosen), last = Destination(Page.Solve, chosen.id))
 }
 
@@ -186,8 +182,8 @@ internal fun AccountProgress.inlineBankRun(
     val current = previous?.questions?.getOrNull(previous.index).takeUnless { reset }
     // Leave feedback visible until the learner moves, even when answering removes this item from a filter.
     val visible = if (current != null && current !in ids && catalog.any { it.id == current } &&
-        previous?.work?.get(current)?.submitted != null) {
-        ids.toMutableList().apply { add(previous.index.coerceIn(0, size), current) }
+        (previous?.work?.get(current)?.submitted != null || current in attempts)) {
+        ids.toMutableList().apply { add((previous?.index ?: 0).coerceIn(0, size), current) }
     } else ids
     val position = visible.indexOf(current).coerceAtLeast(0)
     val run = QuestionRun(id, bank.label, visible, position, previous?.work.orEmpty())

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -67,6 +68,11 @@ internal class BetaStore(private val app: Context) {
         change { workspace -> if (workspace.accountId == owner) workspace.updateAccount(update) else workspace }
     }
 
+    suspend fun confirmProgress(owner: String, update: (AccountProgress) -> AccountProgress): Boolean =
+        lock.withLock {
+            if (loadFailed || data.accountId != owner) false else persist(data.updateAccount(update))
+        }
+
     fun switchAccount(id: String) = change { it.copy(accountId = id) }
 
     fun sync() = change { workspace ->
@@ -96,13 +102,14 @@ internal class BetaStore(private val app: Context) {
         }
     }
 
-    private suspend fun persist(next: DemoWorkspace) {
-        if (next == data) return
+    private suspend fun persist(next: DemoWorkspace): Boolean = withContext(NonCancellable) {
+        if (next == data) return@withContext true
         error = null
         val saved = withContext(Dispatchers.IO) {
             runCatching { prefs.edit().putString("data", betaJson.encodeToString(next)).commit() }.getOrDefault(false)
         }
-        if (saved) data = next else error = "Não foi possível salvar a demonstração."
+        if (saved) data = next else error = "Não foi possível salvar os dados neste aparelho."
+        saved
     }
 }
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 class BetaApplication : Application() {
     internal var stagingProject by mutableStateOf<StagingProject?>(null)
@@ -167,6 +168,91 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
     val screenStates = rememberSaveableStateHolder()
     val stack = remember(path) { betaJson.decodeFromString<List<Destination>>(path) }
     val current = stack.last()
+    var answerRetry by remember { mutableStateOf(0) }
+    var sendingAnswer by remember { mutableStateOf(false) }
+    var answerError by remember { mutableStateOf<String?>(null) }
+    var reviewRetry by remember { mutableStateOf(0) }
+    var reviewError by remember { mutableStateOf<String?>(null) }
+
+    fun submit(run: QuestionRun, question: DemoQuestion, grade: Int?) {
+        if (!online || sendingAnswer || run.finished || run.expired(System.currentTimeMillis())) return
+        if (question.id in state.pendingAnswers) {
+            answerRetry++
+            return
+        }
+        val event = run.work[question.id]?.answerEvent(question, grade, state.gap) ?: return
+        store.account { account ->
+            if (question.id in account.pendingAnswers) account
+            else account.copy(
+                pendingAnswers = account.pendingAnswers + (question.id to event),
+                runs = account.runs + (run.id to run),
+            )
+        }
+    }
+
+    LaunchedEffect(online, state.pendingAnswers, answerRetry) {
+        if (!online || state.pendingAnswers.isEmpty()) return@LaunchedEffect
+        val event = state.pendingAnswers.values.first()
+        var wait = 10_000L
+        while (true) {
+            sendingAnswer = true
+            answerError = null
+            val saved = try {
+                readOptional {
+                    backend.submitAnswer(session.user.id, event)
+                    store.confirmProgress(workspace.accountId) { account ->
+                        account.copy(pendingAnswers = account.pendingAnswers - event.questionId)
+                    }
+                } == true
+            } finally {
+                sendingAnswer = false
+            }
+            if (saved) break
+            answerError = "Envio sem confirmação. Tente enviar novamente."
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(60_000L)
+        }
+    }
+
+    LaunchedEffect(online, state.pending, reviewRetry) {
+        reviewError = null
+        if (!online || state.pending.isEmpty()) return@LaunchedEffect
+        var wait = 2_000L
+        while (true) {
+            val confirmed = mutableSetOf<String>()
+            val sent = readOptional {
+                for (event in state.pending) {
+                    if (backend.syncReview(session.user.id, event)) confirmed += event.id
+                }
+                true
+            } == true
+            if (confirmed.isNotEmpty()) {
+                backend.loadFlashcards()
+                val saved = store.confirmProgress(workspace.accountId) { account ->
+                    account.copy(pending = account.pending.filterNot { it.id in confirmed })
+                }
+                if (saved) break
+            }
+            reviewError = "Há avaliações aguardando sincronização."
+            if (sent && confirmed.isEmpty()) break
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(60_000L)
+        }
+    }
+
+    fun rate(deckId: String, cardId: String, rating: Rating, due: Boolean = false) {
+        val eventId = newId()
+        val now = System.currentTimeMillis()
+        store.account { account ->
+            when {
+                !online && cardId !in account.downloaded[deckId]?.itemIds.orEmpty() -> account
+                !due && cardId in account.study.ratings -> account
+                due && account.pending.any { it.cardId == cardId } -> account
+                account.importedDecks.any { it.id == deckId } -> account.rateLocally(deckId, cardId, rating)
+                else -> account.queueReview(deckId, cardId, eventId, rating, now)
+            }
+        }
+    }
 
     fun navigate(destination: Destination) {
         if (destination.page == Page.Questions && destination.id.isNotEmpty()) {
@@ -270,7 +356,8 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                         onPlan = { edit -> store.account { it.copy(plan = edit(it.plan)) } },
                         loadFailed = store.loadFailed,
                         onReload = ::reloadDashboard, catalog = catalog, remoteDue = flashcardData?.due.orEmpty(),
-                        connected = true, syncError = backend.questions.error ?: backend.flashcards.error ?: backend.notebooks.error,
+                        connected = true, syncError = backend.questions.error ?: backend.flashcards.error ?: backend.notebooks.error
+                            ?: answerError ?: reviewError,
                     )
                     Page.Explore -> AccountExplore(
                         session.user.email, online, ::navigate, backend::signOut,
@@ -281,11 +368,12 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                             ContentStatus("Flashcards", null, backend.flashcards.error, "Carregando baralhos…", backend::loadFlashcards)
                         } else FlashcardCatalog(
                             decks, state, online, store.downloading || backend.downloading,
-                            backend.flashcards.error ?: backend.downloadError ?: store.error,
+                            backend.flashcards.error ?: backend.downloadError ?: store.error ?: reviewError,
                             onOpen = { navigate(Destination(Page.Review, it.id)) },
                             onDownload = { backend.downloadDeck(it.id, store::download) },
                             onRefresh = backend::loadFlashcards,
                             onDue = { navigate(Destination(Page.DueReview)) }, dueCount = flashcardData?.due?.size ?: 0,
+                            onSync = { reviewRetry++ },
                         )
                     }
                     Page.Review -> {
@@ -297,8 +385,8 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                             val cached = if (online) localDeck else offlineDeck
                             DeckContent(backend, current.id.takeIf { online && cached == null }, cached, ::back) { deck ->
                                 ReviewScreen(
-                                    deck, state, ::back, store.error,
-                                    onRate = { id, rating -> store.account { it.rateLocally(deck.id, id, rating) } },
+                                    deck, state, ::back, store.error ?: reviewError,
+                                    onRate = { id, rating -> rate(deck.id, id, rating) },
                                     onImage = { index -> store.account {
                                         it.copy(diagramsAt = it.diagramsAt + (deck.id to index))
                                     } },
@@ -318,19 +406,19 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                                 "Carregando baralhos…", backend::loadFlashcards)
                         } else {
                             var reviewed by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-                            val due = flashcardData.due - reviewed.toSet()
+                            val due = flashcardData.due - reviewed.toSet() - state.pending.map { it.cardId }.toSet()
                             val nextDeck = decks.firstOrNull { it.id in due.values }
                             if (nextDeck == null) {
                                 ScreenFrame("Flashcards vencidos", ::back) { Text("Nenhum cartão para revisar agora.", color = Muted) }
                             } else DeckContent(backend, nextDeck.id, null, ::back) { deck ->
                                 DueReview(listOf(deck), state, ::back, store.error, due) { deckId, cardId, rating ->
                                     reviewed = ArrayList(reviewed + cardId)
-                                    store.account { it.rateLocally(deckId, cardId, rating) }
+                                    rate(deckId, cardId, rating, due = true)
                                 }
                             }
                         }
                     }
-                    Page.Questions -> BankScreen(state, backend.questions.error ?: store.error, { bank -> store.account { it.copy(bank = bank) } },
+                    Page.Questions -> BankScreen(state, answerError ?: backend.questions.error ?: store.error, { bank -> store.account { it.copy(bank = bank) } },
                         onFilters = { bank, filters -> store.account {
                             val run = it.copy(attempts = attempts).inlineBankRun(bank, filters, reset = true, catalog = catalog)
                             it.copy(bankOptions = it.bankOptions + (bank to filters), runs = it.runs + (run.id to run))
@@ -342,21 +430,21 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                             it.copy(runs = it.runs + (run.id to edit(latest)), last = Destination(Page.Questions, bank.name))
                         } },
                         loadImages = backend::readQuestionImages, catalog = catalog, onRefresh = backend::loadQuestions,
+                        onSubmit = ::submit, sending = sendingAnswer, pendingAnswers = state.pendingAnswers.keys,
                     )
                     Page.Solve -> {
                         val saved = state.runs[current.id]
                         if (saved == null) PendingPage("Abrindo questões", store.error, ::back)
                         else {
-                            val work = saved.questions.mapNotNull { id ->
-                                attempts[id]?.lastOrNull()?.let { id to QuestionWork(it.choice, it.id, it.response.orEmpty()) }
-                            }.toMap()
-                            val run = saved.copy(work = work)
-                            QuestionScreen(run, state, ::back, backend.questions.error ?: store.error,
+                            val run = saved.withAttempts(attempts)
+                            QuestionScreen(run, state, ::back, answerError ?: backend.questions.error ?: store.error,
                                 onChange = { edit -> store.account { account ->
                                     val old = account.runs[run.id] ?: return@account account
-                                    account.copy(runs = account.runs + (run.id to edit(old)))
+                                    account.copy(runs = account.runs + (run.id to edit(old.withAttempts(attempts))))
                                 } },
                                 loadImages = backend::readQuestionImages, catalog = catalog,
+                                onSubmit = { question, grade -> submit(run, question, grade) },
+                                sending = sendingAnswer, pendingAnswers = state.pendingAnswers.keys,
                             )
                         }
                     }

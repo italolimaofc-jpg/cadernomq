@@ -22,7 +22,7 @@ const credentials = [
   { id: "10000000-0000-4000-8000-000000000002", email: "leitora@teste.local", name: "Leitora de teste" },
 ];
 const accessTokens = new Map(), refreshTokens = new Map();
-const failFirst = new Set(["private", "public"]);
+const failFirst = new Set(["private", "public", "review"]);
 const readableTables = new Set([
   "questions", "public_questions", "user_answers", "profiles", "user_roles", "question_filter_meta",
   "flashcards", "flashcard_decks", "flashcard_deck_images", "flashcard_reviews",
@@ -262,6 +262,9 @@ async function dispatch(request, response) {
       (await tx.query(`select public.${field(name)}(${placeholders}) as value`, args.map(key => body[key]))).rows[0].value);
     if (name === "record_beta_question_attempt" && result === "applied" && failFirst.delete(body.p_bank)) {
       return reply(response, 503, { message: "Confirmação descartada pelo teste após a gravação" });
+    }
+    if (name === "sync_offline_flashcard_review" && result === "applied" && failFirst.delete("review")) {
+      return reply(response, 503, { message: "Confirmação descartada pelo teste após a revisão" });
     }
     return reply(response, 200, result);
   }

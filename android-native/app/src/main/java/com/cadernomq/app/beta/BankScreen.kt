@@ -53,6 +53,9 @@ internal fun BankScreen(
     loadImages: suspend (DemoQuestion) -> List<CardImage>,
     catalog: List<DemoQuestion> = questions,
     onRefresh: (() -> Unit)? = null,
+    onSubmit: (QuestionRun, DemoQuestion, Int?) -> Unit,
+    sending: Boolean,
+    pendingAnswers: Set<String>,
 ) {
     val bank = state.bank
     val filters = state.bankOptions[bank] ?: BankFilters.initial(bank)
@@ -98,6 +101,8 @@ internal fun BankScreen(
                 QuestionScreen(run, state, null, error,
                     onChange = { onChange(run, it) }, loadImages = loadImages,
                     leading = header, group = group, catalog = catalog,
+                    onSubmit = { question, grade -> onSubmit(run, question, grade) },
+                    sending = sending, pendingAnswers = pendingAnswers,
                 )
             }
         }

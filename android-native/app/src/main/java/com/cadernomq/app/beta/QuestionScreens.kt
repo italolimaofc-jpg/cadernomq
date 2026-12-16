@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -37,10 +38,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.OutlinedTextField
 
 @Composable
 internal fun QuestionScreen(
@@ -50,6 +53,9 @@ internal fun QuestionScreen(
     leading: (@Composable () -> Unit)? = null,
     group: String = "",
     catalog: List<DemoQuestion> = questions,
+    onSubmit: (DemoQuestion, Int?) -> Unit,
+    sending: Boolean,
+    pendingAnswers: Set<String>,
 ) {
     val question = catalog.firstOrNull { it.id == run.questions.getOrNull(run.index) }
     if (question == null) {
@@ -71,6 +77,10 @@ internal fun QuestionScreen(
             val history = account.attempts[question.id].orEmpty()
             val attempt = history.firstOrNull { it.id == work.submitted }
             val sequence = question.statements.isNotEmpty()
+            val pending = question.id in pendingAnswers
+            val editable = attempt == null && !run.finished && !sending && !pending
+            fun editWork(edit: (QuestionWork) -> QuestionWork) =
+                onChange { it.editResponse(question.id, edit) }
             val scroll = rememberScrollState()
             var showAnswer by rememberSaveable { mutableStateOf(false) }
             var showComments by rememberSaveable { mutableStateOf(false) }
@@ -100,18 +110,36 @@ internal fun QuestionScreen(
                         ImagePreview(image) { photo = index }
                     }
                 }
-                if (work.response.isNotBlank()) Text(work.response, color = Muted)
-                val showKey = showAnswer || attempt != null
+                if (open) {
+                    if (attempt == null && !run.finished) {
+                        OutlinedTextField(work.response,
+                            { response -> editWork { it.copy(response = response, modelVisible = false) } },
+                            label = { Text("Sua resposta") }, enabled = editable, modifier = Modifier.fillMaxWidth())
+                        if (editable && work.response.isNotBlank() && !work.modelVisible) {
+                            PrimaryAction("Ver resposta modelo", { editWork { it.copy(modelVisible = true) } })
+                        }
+                    } else if (work.response.isNotBlank()) Text(work.response, color = Muted)
+                }
+                val showKey = showAnswer || attempt != null || open && work.modelVisible
                 if (sequence) {
                     question.statements.forEachIndexed { index, statement ->
                         Text("${index + 1}. $statement", color = Ink)
+                        val selected = attempt?.selected?.getOrNull(index)?.toString() ?: work.sequence[index]
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("V", "F").forEach { value ->
+                                TextButton(enabled = editable, onClick = {
+                                    editWork { it.copy(sequence = it.sequence + (index to value)) }
+                                }) { Text(if (selected == value) "$value ✓" else value, color = if (selected == value) Accent else Ink) }
+                            }
+                        }
                     }
                 } else if (!open) {
                     Column(Modifier.selectableGroup().studySwipe { move(run.index - it) },
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         question.answers.forEachIndexed { index, option ->
                             OptionRow(question.answerLetters.getOrNull(index) ?: letter(index), option,
-                                selected = work.choice == index, correct = showKey && question.correct == index)
+                                selected = work.choice == index, correct = showKey && question.correct == index,
+                                enabled = editable) { editWork { it.copy(choice = index) } }
                         }
                     }
                 }
@@ -148,14 +176,35 @@ internal fun QuestionScreen(
                     Text("Tentativas registradas: ${history.size}", color = Muted,
                         style = MaterialTheme.typography.labelMedium)
                 }
+                if (attempt != null && !run.finished && !pending && !sending) {
+                    TextButton(onClick = {
+                        showAnswer = false
+                        onChange { current -> current.copy(work = current.work +
+                            (question.id to QuestionWork(redo = true, redoFrom = attempt.id))) }
+                    }) { Text("Responder novamente") }
+                }
                 error?.let { Text(it, color = Accent) }
             }
             HorizontalDivider(color = Edge)
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (attempt == null) {
-                    PrimaryAction(if (showAnswer) "Ocultar gabarito" else "Mostrar gabarito",
-                        { showAnswer = !showAnswer })
+                if (pending) {
+                    PrimaryAction(if (sending) "Enviando…" else "Tentar enviar novamente",
+                        { onSubmit(question, null) }, enabled = !sending)
+                } else if (editable && open && work.modelVisible) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        listOf("Acertei", "Parcial", "Errei").forEachIndexed { index, label ->
+                            TextButton(onClick = { onSubmit(question, index) }) { Text(label) }
+                        }
+                    }
+                } else if (attempt == null && !open && !run.finished) {
+                    PrimaryAction("Responder", { onSubmit(question, null) },
+                        enabled = editable && if (sequence) work.sequence.size == question.statements.size else work.choice != null)
+                }
+                if (attempt == null && !open && !pending) {
+                    TextButton(onClick = { showAnswer = !showAnswer }) {
+                        Text(if (showAnswer) "Ocultar gabarito" else "Mostrar gabarito")
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
@@ -174,7 +223,7 @@ internal fun QuestionScreen(
 private fun letter(index: Int) = ('A' + index).toString()
 
 @Composable
-private fun OptionRow(letter: String, label: String, selected: Boolean, correct: Boolean) {
+private fun OptionRow(letter: String, label: String, selected: Boolean, correct: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val color = when {
         correct -> Color(0xFF9DD3BE)
         selected -> Accent
@@ -182,7 +231,7 @@ private fun OptionRow(letter: String, label: String, selected: Boolean, correct:
     }
     val shape = RoundedCornerShape(10.dp)
     Surface(
-        Modifier.fillMaxWidth().clip(shape),
+        Modifier.fillMaxWidth().clip(shape).selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
         color = if (selected) Wine else Graphite,
         shape = shape, border = if (selected || correct) BorderStroke(1.dp, color) else null,
     ) {

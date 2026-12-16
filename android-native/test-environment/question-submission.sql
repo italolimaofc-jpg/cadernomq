@@ -46,9 +46,8 @@ begin
     raise exception 'Invalid answer request';
   end if;
 
-  -- The learner's profile provides an RLS-protected lock for concurrent Android submissions.
-  perform 1 from public.profiles where id = learner for update;
-  if not found then raise exception 'Unavailable learner'; end if;
+  -- Serialize attempts from the same account across Android sessions.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('beta-question/' || learner::text, 0));
 
   select * into exists_receipt from public.beta_question_receipts
     where owner = learner and event_id = p_event;

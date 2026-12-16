@@ -89,12 +89,17 @@ internal fun FlashcardCatalog(
     decks: List<Deck>, state: AccountProgress, online: Boolean, downloading: Boolean, error: String?,
     onOpen: (Deck) -> Unit, onDownload: (Deck) -> Unit, onRefresh: () -> Unit,
     onDue: (() -> Unit)? = null, dueCount: Int = 0,
+    onSync: () -> Unit,
 ) {
     val shown = if (online) decks else state.downloaded.values.toList()
     ScreenFrame("Flashcards") {
         if (!online) Text("Sem internet · apenas baralhos baixados", color = Accent)
         if (online) TextButton(onClick = onRefresh) { Text("Atualizar") }
         error?.let { Text(it, color = Accent) }
+        if (state.pending.isNotEmpty()) {
+            Text("Avaliações pendentes: ${state.pending.size}", color = Muted)
+            if (online) TextButton(onClick = onSync) { Text("Sincronizar avaliações") }
+        }
         if (shown.isEmpty()) PanelCard {
             Text(if (online) "Nenhum baralho na sua conta." else "Você ainda não baixou um baralho.", color = Muted)
         }
@@ -105,7 +110,6 @@ internal fun FlashcardCatalog(
         }
         if (shown.isNotEmpty()) {
             Title(if (online) "Meus baralhos" else "Baixados", 23)
-            Text("As avaliações ficam neste aparelho.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         shown.forEach { deck ->
             PanelActionRow("Estudar ${deck.title}", "${state.study.remaining(deck)} a revisar", Glyph.Stack) { onOpen(deck) }

@@ -20,6 +20,7 @@
   <button>Entrar com Google</button>
 </form>
 <button id="read" disabled>Ler UUID, cadernos e baralhos</button>
+<button id="history" disabled>Ler histórico de estudo</button>
 <button id="logout" disabled>Sair da conta</button>
 <output id="status" role="status"></output>
 <pre id="result" hidden></pre>
@@ -35,6 +36,7 @@
   const keyInput = document.querySelector("#key");
   const login = form.querySelector("button");
   const read = document.querySelector("#read");
+  const history = document.querySelector("#history");
   const logout = document.querySelector("#logout");
   const status = document.querySelector("#status");
   const result = document.querySelector("#result");
@@ -48,6 +50,7 @@
 
   function setButtons() {
     read.disabled = busy || !session;
+    history.disabled = busy || !session;
     logout.disabled = busy || !session;
     login.disabled = busy || session;
     projectInput.disabled = busy || session;
@@ -102,6 +105,20 @@
     const [notebooks, decks] = await Promise.all([ownRows("question_notebooks"), ownRows("flashcard_decks")]);
     if (notebooks.error || decks.error) throw new Error("Confira o esquema e as políticas de leitura em homologação.");
     result.textContent = JSON.stringify({ uuid: user.id, cadernos: notebooks.data, baralhos: decks.data }, null, 2);
+    result.hidden = false;
+  }));
+
+  history.addEventListener("click", () => run(async () => {
+    const { data: { user }, error } = await client.auth.getUser();
+    if (error || !user) throw new Error("Entre novamente na conta de homologação.");
+    const [answers, reviews] = await Promise.all([
+      client.from("user_answers").select("bank,question_id,selected,correct,answered_at")
+        .eq("user_id", user.id).order("answered_at", { ascending: false }).limit(50),
+      client.from("flashcard_reviews").select("id,card_id,rating,reviewed_at")
+        .eq("user_id", user.id).order("reviewed_at", { ascending: false }).limit(50),
+    ]);
+    if (answers.error || reviews.error) throw new Error("Confira a instalação do esquema de progresso de homologação.");
+    result.textContent = JSON.stringify({ uuid: user.id, respostas: answers.data, revisoes: reviews.data }, null, 2);
     result.hidden = false;
   }));
 

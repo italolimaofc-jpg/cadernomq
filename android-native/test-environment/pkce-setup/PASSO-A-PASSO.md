@@ -47,3 +47,12 @@ Use a Web privada ou a local. Abra a Web privada no navegador em que você tem a
 4. No Android, compare **Mais → Minha conta → UUID de homologação** com o UUID da Web. Abra o caderno e o baralho de teste. Saia e entre novamente em um dos clientes para conferir que o UUID e os dados continuam iguais.
 
 A configuração fica salva no APK de homologação. Para trocar de projeto, use **Configurações do Android → Apps → Caderno Homologação → Armazenamento → Limpar dados**. Isso reinicia a configuração e a sessão local desse APK.
+
+## Validar respostas e avaliações
+
+Se o projeto de homologação foi montado com `01-esquema.sql`, aplique `03-progresso.sql` uma vez nesse projeto. Em seguida, instale `../question-submission.sql` e a migração `drizzle/migrations/0026_offline_flashcard_reviews.sql` na raiz do repositório. Em uma homologação que já usa o esquema completo do Caderno com a migração 0026, basta instalar a RPC do arquivo `../question-submission.sql`.
+
+1. Instale o APK privado com o pacote `com.cadernomq.app.beta.hml`. Use a mesma conta no Android e na Web de teste.
+2. Responda uma questão em **Banco** no Android e aguarde a confirmação. Na Web de teste, toque em **Ler histórico de estudo** e compare a questão e a resposta.
+3. Baixe um baralho, ative o modo avião, avalie um cartão e feche o app. Ao reabrir, confira a avaliação pendente em **Flashcards**.
+4. Reconecte e aguarde a sincronização. Na Web de teste, atualize **Ler histórico de estudo** e confira um único registro para a avaliação. Cada avaliação tem um UUID próprio.
