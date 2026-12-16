@@ -83,9 +83,9 @@ internal fun QuestionScreen(
             val work = run.work[question.id] ?: QuestionWork()
             val open = question.kind == QuestionType.Open
             val history = account.attempts[question.id].orEmpty()
-            val attempt = history.firstOrNull { it.id == work.submitted }
             val sequence = question.statements.isNotEmpty()
             val pending = question.id in pendingAnswers
+            val attempt = history.firstOrNull { it.id == work.submitted }.takeUnless { pending }
             val editable = attempt == null && !run.finished && !sending && !pending
             fun editWork(edit: (QuestionWork) -> QuestionWork) =
                 onChange { it.editResponse(question.id, edit) }
@@ -121,7 +121,7 @@ internal fun QuestionScreen(
                 }
             }
             var showAnswer by rememberSaveable { mutableStateOf(false) }
-            var showComments by rememberSaveable { mutableStateOf(false) }
+            var showComments by rememberSaveable(attempt?.id) { mutableStateOf(false) }
             var photo by rememberSaveable { mutableStateOf(-1) }
             val images by produceState(listOfNotNull(question.image), question.id) {
                 if (question.image == null) value = readOptional { loadImages(question) }.orEmpty()
@@ -246,13 +246,13 @@ internal fun QuestionScreen(
                         showAnswer = false
                         onChange { current -> current.copy(work = current.work +
                             (question.id to QuestionWork(redo = true, redoFrom = attempt.id))) }
-                    }) { Text("Responder novamente") }
+                    }) { Text("Refazer questão") }
                 }
-                error?.let { Text(it, color = Accent) }
             }
             HorizontalDivider(color = Edge)
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                error?.let { Text(it, color = Accent) }
                 if (pending) {
                     PrimaryAction(if (sending) "Enviando…" else "Tentar enviar novamente",
                         { onSubmit(question, null) }, enabled = !sending)
@@ -263,7 +263,7 @@ internal fun QuestionScreen(
                         }
                     }
                 } else if (attempt == null && !open && !run.finished) {
-                    PrimaryAction("Responder", { onSubmit(question, null) },
+                    PrimaryAction(if (sending) "Enviando…" else "Enviar resposta", { onSubmit(question, null) },
                         enabled = editable && !marking && if (sequence) work.sequence.size == question.statements.size else work.choice != null)
                 }
                 if (attempt == null && !open && !pending && !work.redo) {

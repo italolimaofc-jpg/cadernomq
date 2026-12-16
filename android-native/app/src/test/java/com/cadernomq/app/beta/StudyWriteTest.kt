@@ -50,6 +50,30 @@ class StudyWriteTest {
     }
 
     @Test
+    fun savedAnswerReplacesSelectedDraftAndOnlyExplicitRedoCanSendAgain() {
+        for (bank in QuestionBank.entries) {
+            val question = DemoQuestion("${bank.name}/id", bank, "", "", "",
+                listOf("First", "Second"), 0, "", answerLetters = listOf("A", "B"))
+            val id = question.id
+            val draft = QuestionWork(choice = 1)
+            val run = QuestionRun("bank", bank.label, listOf(id), work = mapOf(id to draft))
+            val first = QuestionAttempt("first", 1, false, 100, selected = "B")
+            val history = mapOf(id to listOf(first))
+            val confirmed = run.withAttempts(history).work.getValue(id)
+            assertEquals(first.id, confirmed.submitted)
+            assertNull(confirmed.answerEvent(question, null, 0))
+
+            val redo = run.copy(work = mapOf(id to QuestionWork(redo = true, redoFrom = first.id)))
+            assertNull(redo.withAttempts(history).work.getValue(id).choice)
+            val chosen = redo.choose(id, 0, 200)
+            val secondEvent = requireNotNull(chosen.withAttempts(history).work.getValue(id).answerEvent(question, null, 0))
+            assertTrue(secondEvent.id != draft.answerEvent(question, null, 0)?.id)
+            val second = QuestionAttempt("second", 0, true, 200, selected = "A")
+            assertEquals(second.id, chosen.withAttempts(mapOf(id to listOf(first, second))).work.getValue(id).submitted)
+        }
+    }
+
+    @Test
     fun answersKeepWireValuesAndRequireCompleteResponses() {
         val base = DemoQuestion("private/id", QuestionBank.Mine, "", "", "", listOf("First", "Second"), 0, "",
             answerLetters = listOf("C", "E"))

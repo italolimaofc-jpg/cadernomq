@@ -31,6 +31,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class BetaApplication : Application() {
     internal var stagingProject by mutableStateOf<StagingProject?>(null)
@@ -173,31 +175,51 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
     var createNotebook by remember { mutableStateOf(false) }
     var createSummary by remember { mutableStateOf(false) }
     var flashcardAction by remember { mutableStateOf<FlashcardAction?>(null) }
+    val answerScope = rememberCoroutineScope()
     var answerRetry by remember { mutableStateOf(0) }
+    var queueingAnswer by remember { mutableStateOf(false) }
     var sendingAnswer by remember { mutableStateOf(false) }
     var answerError by remember { mutableStateOf<String?>(null) }
     var reviewRetry by remember { mutableStateOf(0) }
     var reviewError by remember { mutableStateOf<String?>(null) }
 
     fun submit(run: QuestionRun, question: DemoQuestion, grade: Int?) {
-        if (!online || sendingAnswer || run.finished || run.expired(System.currentTimeMillis())) return
-        if (question.id in state.pendingAnswers) {
+        if (!online || queueingAnswer || sendingAnswer || run.finished || run.expired(System.currentTimeMillis())) return
+        val progress = store.data.account
+        if (question.id in progress.pendingAnswers) {
+            sendingAnswer = true
             answerRetry++
             return
         }
-        val event = run.work[question.id]?.answerEvent(question, grade, state.gap) ?: return
-        store.account { account ->
-            if (question.id in account.pendingAnswers) account
-            else account.copy(
-                pendingAnswers = account.pendingAnswers + (question.id to event),
-                runs = account.runs + (run.id to run),
-            )
+        val latestHistory = backend.questions.value?.attempts.orEmpty()
+        val currentRun = run.withAttempts(latestHistory)
+        val event = currentRun.work[question.id]?.answerEvent(question, grade, progress.gap) ?: return
+        queueingAnswer = true
+        answerError = null
+        answerScope.launch {
+            try {
+                store.confirmProgress(workspace.accountId) { account ->
+                    if (question.id in account.pendingAnswers) account
+                    else account.copy(
+                        pendingAnswers = account.pendingAnswers + (question.id to event),
+                        runs = account.runs + (run.id to run),
+                    )
+                }
+            } finally {
+                queueingAnswer = false
+            }
         }
     }
 
-    LaunchedEffect(online, state.pendingAnswers, answerRetry) {
-        if (!online || state.pendingAnswers.isEmpty()) return@LaunchedEffect
-        val event = state.pendingAnswers.values.first()
+    val pendingAnswer = state.pendingAnswers.values.firstOrNull()
+    val canSendAnswer = online && pendingAnswer != null && catalog.any { it.id == pendingAnswer.questionId }
+    val answerBusy = queueingAnswer || sendingAnswer || (canSendAnswer && answerError == null)
+    LaunchedEffect(canSendAnswer, pendingAnswer, answerRetry) {
+        if (!canSendAnswer || pendingAnswer == null) {
+            sendingAnswer = false
+            return@LaunchedEffect
+        }
+        val event = pendingAnswer
         var wait = 10_000L
         while (true) {
             sendingAnswer = true
@@ -206,7 +228,9 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                 readOptional {
                     backend.submitAnswer(session.user.id, event)
                     store.confirmProgress(workspace.accountId) { account ->
-                        account.copy(pendingAnswers = account.pendingAnswers - event.questionId)
+                        if (account.pendingAnswers[event.questionId]?.id == event.id) {
+                            account.copy(pendingAnswers = account.pendingAnswers - event.questionId)
+                        } else account
                     }
                 } == true
             } finally {
@@ -456,7 +480,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                         onSave = { saveSelection = it; if (notebookData == null) backend.loadNotebooks() },
                         onCreate = { createQuestion = true }, publicMarks = state.publicMarks,
                         readMarks = backend::readPrivateMarks, saveMarks = ::saveMarks,
-                        onSubmit = ::submit, sending = sendingAnswer, pendingAnswers = state.pendingAnswers.keys,
+                        onSubmit = ::submit, sending = answerBusy, pendingAnswers = state.pendingAnswers.keys,
                     )
                     Page.Solve -> {
                         val saved = state.runs[current.id]
@@ -471,7 +495,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                                 loadImages = backend::readQuestionImages, catalog = catalog, loadComment = backend::readQuestionComment,
                                 publicMarks = state.publicMarks, readMarks = backend::readPrivateMarks, saveMarks = ::saveMarks,
                                 onSubmit = { question, grade -> submit(run, question, grade) },
-                                sending = sendingAnswer, pendingAnswers = state.pendingAnswers.keys,
+                                sending = answerBusy, pendingAnswers = state.pendingAnswers.keys,
                             )
                         }
                     }
