@@ -98,6 +98,22 @@ function PrivacyPage() {
             da plataforma para controlar o acesso e os limites de uso.
           </p>
         </section>
+
+        <section className="space-y-2">
+          <h2 className="study-section-title">Responsável e contato</h2>
+          <p>Ítalo de Lima Sales é o responsável pelo tratamento de dados pessoais no Caderno.</p>
+          <p>
+            Para solicitar acesso, correção ou exclusão de dados pessoais, ou pedir a exclusão da
+            conta, escreva para{" "}
+            <a
+              href="mailto:contato.cadernomq@gmail.com"
+              className="text-primary-text underline underline-offset-4"
+            >
+              contato.cadernomq@gmail.com
+            </a>
+            .
+          </p>
+        </section>
       </article>
     </main>
   );
