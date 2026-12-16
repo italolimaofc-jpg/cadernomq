@@ -7,7 +7,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlin.io.encoding.Base64
 
-internal const val browserGoogleCallback = "com.cadernomq.app.beta.hml://auth/google"
+internal const val browserGoogleCallback = "${BuildConfig.GOOGLE_CALLBACK_SCHEME}://auth/google"
 private const val attemptLifetimeMillis = 10 * 60 * 1000L
 private val urlBase64 = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
 
@@ -34,7 +34,7 @@ internal class BrowserGoogleAttempt(val state: String, val verifier: String, val
     fun readReturn(value: String, now: Long): BrowserGoogleReturn? {
         if (expired(now)) return null
         val uri = runCatching { URI(value) }.getOrNull() ?: return null
-        if (uri.scheme != "com.cadernomq.app.beta.hml" || uri.rawAuthority != "auth" || uri.rawPath != "/google") return null
+        if (uri.scheme != BuildConfig.GOOGLE_CALLBACK_SCHEME || uri.rawAuthority != "auth" || uri.rawPath != "/google") return null
         // GoTrue matches the allowlist without the fragment and preserves it on PKCE returns.
         if (uri.rawFragment != "state=$state") return null
         val parameters = runCatching {

@@ -56,9 +56,10 @@ class BrowserGooglePkceTest {
             "$browserGoogleCallback?code=one&access_token=fixture#state=attempt-state",
             "$browserGoogleCallback?code=one#state=attempt-state&refresh_token=fixture",
             "$browserGoogleCallback#access_token=fixture&refresh_token=fixture",
+            "com.cadernomq.app://auth/google?code=fixture#state=attempt-state",
             "cadernomq://auth-callback?code=fixture#state=attempt-state",
-            "com.cadernomq.app.beta.hml://auth:1234/google?code=fixture#state=attempt-state",
-            "com.cadernomq.app.beta.hml://auth/elsewhere?code=fixture#state=attempt-state",
+            "${BuildConfig.GOOGLE_CALLBACK_SCHEME}://auth:1234/google?code=fixture#state=attempt-state",
+            "${BuildConfig.GOOGLE_CALLBACK_SCHEME}://auth/elsewhere?code=fixture#state=attempt-state",
         ).forEach { assertNull(attempt.readReturn(it, now)) }
         assertNull(attempt.readReturn("$browserGoogleCallback?code=fixture#state=attempt-state", now + 600_001L))
     }

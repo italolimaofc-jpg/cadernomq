@@ -14,7 +14,7 @@ internal fun Context.clearBrowserGoogleAttempt() {
 }
 
 internal fun Activity.openBrowserGoogle(): Boolean {
-    if (!BuildConfig.GOOGLE_PKCE_STAGING) return false
+    if (!BuildConfig.GOOGLE_BROWSER_PKCE) return false
     val origin = (application as BetaApplication).browserAuthOrigin ?: return false
     val attempt = BrowserGoogleAttempt.create(System.currentTimeMillis())
     val stored = browserGooglePrefs().edit()
@@ -39,7 +39,7 @@ internal fun Activity.openBrowserGoogle(): Boolean {
 class BrowserGoogleReturnActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (BuildConfig.GOOGLE_PKCE_STAGING) consumeReturn(intent.dataString)
+        if (BuildConfig.GOOGLE_BROWSER_PKCE) consumeReturn(intent.dataString)
         finish()
     }
 

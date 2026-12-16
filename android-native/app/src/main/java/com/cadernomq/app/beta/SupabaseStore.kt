@@ -46,7 +46,7 @@ internal class SupabaseStore(
         saveSession = { session ->
             context.getSharedPreferences(sessionPreferences, Context.MODE_PRIVATE).edit()
                 .putString("session", session?.let { betaJson.encodeToString(it) }).apply()
-            if (BuildConfig.GOOGLE_PKCE_STAGING) context.clearBrowserGoogleAttempt()
+            if (BuildConfig.GOOGLE_BROWSER_PKCE) context.clearBrowserGoogleAttempt()
         },
         clearGoogle = { clearGoogleCredentialState(context) },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),

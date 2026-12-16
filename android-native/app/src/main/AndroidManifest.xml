@@ -14,14 +14,14 @@
             </intent-filter>
         </activity>
         <activity android:name=".BrowserGoogleReturnActivity"
-            android:enabled="${googlePkceStaging}"
-            android:exported="${googlePkceStaging}"
+            android:enabled="${googleBrowserPkce}"
+            android:exported="${googleBrowserPkce}"
             android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.cadernomq.app.beta.hml" android:host="auth" android:path="/google" />
+                <data android:scheme="${googleCallbackScheme}" android:host="auth" android:path="/google" />
             </intent-filter>
         </activity>
     </application>

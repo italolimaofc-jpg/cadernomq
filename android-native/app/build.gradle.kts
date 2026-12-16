@@ -23,6 +23,10 @@ val stagingKey = providers.gradleProperty("cadernoPkceStagePublishableKey")
     .orElse("").get().trim()
 val stageSetup = providers.gradleProperty("cadernoPkceStageSetup").orNull == "true"
 val staging = stageSetup || stagingProjectId.isNotEmpty()
+val pilot = providers.gradleProperty("cadernoPkcePilot").orNull == "true"
+require(!pilot || !staging) { "Selecione apenas piloto ou homologação." }
+val browserPkce = staging || pilot
+val callbackScheme = if (pilot) "com.cadernomq.app.beta.piloto" else "com.cadernomq.app.beta.hml"
 require(!stageSetup || (stagingProjectId.isEmpty() && stagingKey.isEmpty())) {
     "No APK configurável, informe o projeto e a chave pública somente no aparelho."
 }
@@ -46,8 +50,8 @@ require(stageSetup || supabaseUrl.matches(Regex("https://[a-zA-Z0-9.-]+")))
 require(stageSetup || supabaseKey.matches(Regex("sb_publishable_[a-zA-Z0-9_-]+")))
 require(stageSetup || supabaseProjectId.matches(Regex("[a-z0-9]{20}")))
 require(cadernoApplicationId in setOf("com.cadernomq.app.beta", "com.cadernomq.app"))
-require(!staging || googleWebClientId.isEmpty()) {
-    "No build PKCE, configure o cliente Web Google no Supabase de homologação."
+require(!browserPkce || googleWebClientId.isEmpty()) {
+    "No build PKCE, configure o cliente Web Google no Supabase correspondente."
 }
 require(googleWebClientId.isEmpty() || googleWebClientId.matches(Regex("[0-9]+-[a-zA-Z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
     "Informe o OAuth Client ID Web em cadernoGoogleWebClientId."
@@ -58,7 +62,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = if (staging) "com.cadernomq.app.beta.hml" else cadernoApplicationId
+        applicationId = if (browserPkce) callbackScheme else cadernoApplicationId
         minSdk = 23
         targetSdk = 36
         versionCode = 8
@@ -70,8 +74,15 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         buildConfigField("boolean", "GOOGLE_PKCE_STAGING", staging.toString())
         buildConfigField("boolean", "PKCE_STAGE_SETUP", stageSetup.toString())
-        manifestPlaceholders["googlePkceStaging"] = staging.toString()
-        manifestPlaceholders["cadernoAppLabel"] = if (staging) "Caderno Homologação" else "@string/app_name"
+        buildConfigField("boolean", "GOOGLE_BROWSER_PKCE", browserPkce.toString())
+        buildConfigField("String", "GOOGLE_CALLBACK_SCHEME", "\"$callbackScheme\"")
+        manifestPlaceholders["googleBrowserPkce"] = browserPkce.toString()
+        manifestPlaceholders["googleCallbackScheme"] = callbackScheme
+        manifestPlaceholders["cadernoAppLabel"] = when {
+            pilot -> "Caderno Piloto"
+            staging -> "Caderno Homologação"
+            else -> "@string/app_name"
+        }
     }
 
     buildFeatures {

@@ -47,7 +47,7 @@ internal fun SignIn(activity: Activity, backend: SupabaseStore, online: Boolean)
     var googleInProgress by remember { mutableStateOf(false) }
     var googleError by remember { mutableStateOf<String?>(null) }
     val signInScope = rememberCoroutineScope()
-    val browserGoogle = BuildConfig.GOOGLE_PKCE_STAGING
+    val browserGoogle = BuildConfig.GOOGLE_BROWSER_PKCE
     val googleConfigured = browserGoogle || BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotEmpty()
     val busy = googleInProgress || backend.signingIn
     val canSubmit = online && !busy
@@ -63,7 +63,7 @@ internal fun SignIn(activity: Activity, backend: SupabaseStore, online: Boolean)
                 Title("Entre no\nCaderno", 39)
             }
             if (screen == EmailScreen.SignIn) {
-                Text(if (browserGoogle) "Homologação · use a conta do site de teste." else "Use a mesma conta do site.", color = Muted)
+                Text(if (BuildConfig.GOOGLE_PKCE_STAGING) "Homologação · use a conta do site de teste." else "Use a mesma conta do site.", color = Muted)
                 OutlinedButton(
                     onClick = {
                         if (googleInProgress || backend.signingIn) return@OutlinedButton
@@ -98,7 +98,7 @@ internal fun SignIn(activity: Activity, backend: SupabaseStore, online: Boolean)
                 ) {
                     Image(painterResource(R.drawable.google_sign_in_mark), contentDescription = null, Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text(if (browserGoogle) "Entrar com Google pelo navegador" else "Entrar com Google")
+                    Text(if (BuildConfig.GOOGLE_PKCE_STAGING) "Entrar com Google pelo navegador" else "Entrar com Google")
                 }
                 if (!googleConfigured) Text("O login com Google aguarda configuração neste APK.", color = Muted)
                 googleError?.let { Text(it, color = Accent) }
