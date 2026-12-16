@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.asImageBitmap
@@ -354,7 +355,8 @@ private fun GalleryTile(
             }
             Column(Modifier.padding(horizontal = 9.dp, vertical = 7.dp)) {
                 Text(title, color = Ink, style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 23.sp),
+                    fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                    lineHeight = 23.sp, letterSpacing = (-0.5).sp),
                     minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
