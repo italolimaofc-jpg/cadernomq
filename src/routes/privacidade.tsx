@@ -6,7 +6,7 @@ export const Route = createFileRoute("/privacidade")({
       { title: "Política de privacidade | Caderno" },
       {
         name: "description",
-        content: "Como o site e o aplicativo Android do Caderno tratam seus dados.",
+        content: "Como o site, o APK público e o piloto nativo do Caderno tratam dados pessoais.",
       },
     ],
   }),
@@ -29,12 +29,13 @@ function PrivacyPage() {
           </div>
           <h1 className="page-title">Política de privacidade</h1>
           <p className="text-muted-foreground">
-            Esta política explica como o Caderno usa dados no site e no aplicativo Android.
+            Esta política explica como o Caderno usa dados no site, no aplicativo Android público e
+            no piloto nativo para Android.
           </p>
         </header>
 
         <section className="space-y-2">
-          <h2 className="study-section-title">Cadastro e acesso</h2>
+          <h2 className="study-section-title">Cadastro e acesso no site e no APK público</h2>
           <p>
             Ao criar uma conta por e-mail, você informa nome, e-mail e senha. O serviço de
             autenticação usa esses dados para criar a conta, confirmar o endereço quando necessário
@@ -43,17 +44,17 @@ function PrivacyPage() {
           <p>
             Se você escolher entrar com o Google, o Caderno usa o identificador da conta, o e-mail e
             o nome de perfil disponibilizado no login para reconhecer sua conta e mostrar seu nome.
-            No Android, essa etapa abre no navegador do aparelho e depois retorna ao app.
+            No APK público, essa etapa abre no navegador do aparelho e depois retorna ao app.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="study-section-title">Dados de estudo e da Comunidade</h2>
           <p>
-            O Caderno vincula à sua conta questões, respostas e tentativas, anotações, comentários,
-            etiquetas, marcações salvas, cadernos, resumos, flashcards, imagens e histórico de
-            revisão. Esses dados permitem retomar o estudo e acompanhar seu progresso no site e no
-            app.
+            No site e no APK público, o Caderno vincula à sua conta questões, respostas e
+            tentativas, anotações, comentários, etiquetas, marcações salvas, cadernos, resumos,
+            flashcards, imagens e histórico de revisão. Esses dados permitem retomar o estudo e
+            acompanhar seu progresso.
           </p>
           <p>
             Ao publicar um caderno, resumo ou baralho na Comunidade, você disponibiliza o material
@@ -64,16 +65,33 @@ function PrivacyPage() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="study-section-title">Armazenamento no aparelho e uso offline</h2>
+          <h2 className="study-section-title">
+            Armazenamento e uso offline no site e no APK público
+          </h2>
           <p>
-            O navegador e a área do app Android que exibe o site guardam dados de sessão para manter
-            o acesso. Também armazenam preferências, listas de tarefas de provas e rascunhos de
-            resumos e simulados no aparelho.
+            O APK público para Android, na versão 1.2, abre o site dentro do aplicativo. O site e o
+            APK público guardam dados de sessão, preferências, listas de tarefas de provas e
+            rascunhos de resumos e simulados no aparelho.
           </p>
           <p>
-            Ao baixar um baralho para uso offline, o Caderno guarda uma cópia dos cartões e imagens
-            no aparelho. As avaliações feitas sem internet ficam em uma fila local e são
-            sincronizadas quando a conexão volta e a mesma conta está ativa no Caderno.
+            Ao baixar um baralho para estudar sem internet, o Caderno guarda uma cópia dos cartões e
+            das imagens no aparelho. As avaliações feitas sem internet ficam em uma fila local. O
+            site, inclusive quando aberto no APK público, tenta enviá-las ao servidor quando a
+            conexão volta e a mesma conta está ativa.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="study-section-title">Android nativo em piloto</h2>
+          <p>
+            Nesta versão de teste, o cadastro por e-mail e o acesso com e-mail e senha usam a
+            autenticação do Supabase. O app guarda a sessão no aparelho. A opção de entrar com o
+            Google pelo navegador depende da configuração do ambiente do piloto.
+          </p>
+          <p>
+            O piloto consulta, em modo de leitura, questões, o histórico de respostas, cadernos e
+            flashcards já salvos na conta. Os baralhos baixados para estudo sem internet e as
+            avaliações de flashcards feitas no piloto ficam no aparelho.
           </p>
         </section>
 
@@ -81,14 +99,15 @@ function PrivacyPage() {
           <h2 className="study-section-title">Serviços usados pelo Caderno</h2>
           <p>
             O site é hospedado na Lovable. O Lovable Cloud usa serviços do Supabase para
-            autenticação, banco de dados e armazenamento de arquivos. O Google participa do login
-            quando você escolhe essa opção e fornece as fontes carregadas pela interface.
+            autenticação, banco de dados e armazenamento de arquivos. No site e no APK público, o
+            Google participa do login quando você escolhe essa opção e fornece as fontes carregadas
+            pela interface.
           </p>
           <p>
-            Quando você usa recursos de inteligência artificial, como extrair questões de um PDF,
-            aprofundar uma questão ou gerar flashcards, o conteúdo necessário para a tarefa é
-            enviado ao serviço de IA. Na extração, o texto é lido no aparelho. Com o Gemini, as
-            páginas do PDF também podem ser enviadas ao provedor.
+            Quando você usa recursos de inteligência artificial no site ou no APK público, como
+            extrair questões de um PDF, aprofundar uma questão ou gerar flashcards, o Caderno envia
+            o conteúdo necessário ao serviço de IA. Na extração, o texto é lido no aparelho. Com o
+            Gemini, as páginas do PDF também podem ser enviadas ao provedor.
           </p>
           <p>
             A IA da plataforma usa o Lovable AI Gateway com um modelo da OpenAI. Se você configurar
