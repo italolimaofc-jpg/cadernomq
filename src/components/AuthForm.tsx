@@ -1,5 +1,6 @@
 import { isNativeShell } from "@/lib/platform";
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -195,6 +196,14 @@ export function AuthForm() {
         >
           {mode === "entrar" ? "Não tem conta? Criar conta" : "Já tem conta? Entrar"}
         </button>
+      </div>
+      <div className="text-center">
+        <Link
+          to="/privacidade"
+          className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          Política de privacidade
+        </Link>
       </div>
     </div>
   );
