@@ -59,6 +59,7 @@ internal fun QuestionScreen(
     onSubmit: (DemoQuestion, Int?) -> Unit,
     sending: Boolean,
     pendingAnswers: Set<String>,
+    catalogComplete: Boolean = true,
     loadComment: (suspend (DemoQuestion) -> String)? = null,
     publicMarks: Map<String, List<String>> = emptyMap(),
     readMarks: (suspend (DemoQuestion) -> List<String>)? = null,
@@ -273,7 +274,8 @@ internal fun QuestionScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     ActionIcon(Glyph.Back, "Anterior", { move(run.index - 1) }, enabled = !marking && run.index > 0)
-                    Text("Questão ${run.index + 1} de ${run.questions.size}", Modifier.weight(1f),
+                    val total = if (catalogComplete) run.questions.size.toString() else "…"
+                    Text("Questão ${run.index + 1} de $total", Modifier.weight(1f),
                         color = Ink, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
                     ActionIcon(Glyph.Arrow, "Próxima", { move(run.index + 1) }, enabled = !marking && run.index < run.questions.lastIndex)
                 }

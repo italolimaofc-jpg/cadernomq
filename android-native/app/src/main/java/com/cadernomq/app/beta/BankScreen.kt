@@ -152,7 +152,8 @@ internal fun BankScreen(
                     onChange = { onChange(run, it) }, loadImages = loadImages,
                     leading = header, group = group, catalog = catalog,
                     onSubmit = { question, grade -> onSubmit(run, question, grade) },
-                    sending = sending, pendingAnswers = pendingAnswers, loadComment = loadComment,
+                    sending = sending, pendingAnswers = pendingAnswers, catalogComplete = complete,
+                    loadComment = loadComment,
                     publicMarks = publicMarks, readMarks = readMarks, saveMarks = saveMarks,
                 )
             }
