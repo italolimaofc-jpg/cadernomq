@@ -18,6 +18,7 @@ import { Route as CadernoRouteImport } from './routes/caderno'
 import { Route as ComunidadeRouteImport } from './routes/comunidade'
 import { Route as ErrosRouteImport } from './routes/erros'
 import { Route as PainelRouteImport } from './routes/painel'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RelatosRouteImport } from './routes/relatos'
 import { Route as SimuladoRouteImport } from './routes/simulado'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
@@ -71,6 +72,11 @@ const ErrosRoute = ErrosRouteImport.update({
 const PainelRoute = PainelRouteImport.update({
   id: '/painel',
   path: '/painel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RelatosRoute = RelatosRouteImport.update({
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
   '/simulado': typeof SimuladoRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
   '/simulado': typeof SimuladoRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
   '/painel': typeof PainelRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
   '/simulado': typeof SimuladoRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -192,6 +201,7 @@ export interface FileRouteTypes {
     | '/comunidade'
     | '/erros'
     | '/painel'
+    | '/privacidade'
     | '/relatos'
     | '/simulado'
     | '/auth/callback'
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/comunidade'
     | '/erros'
     | '/painel'
+    | '/privacidade'
     | '/relatos'
     | '/simulado'
     | '/auth/callback'
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/comunidade'
     | '/erros'
     | '/painel'
+    | '/privacidade'
     | '/relatos'
     | '/simulado'
     | '/auth/callback'
@@ -253,6 +265,7 @@ export interface RootRouteChildren {
   ComunidadeRoute: typeof ComunidadeRoute
   ErrosRoute: typeof ErrosRoute
   PainelRoute: typeof PainelRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
   RelatosRoute: typeof RelatosRoute
   SimuladoRoute: typeof SimuladoRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
@@ -327,6 +340,13 @@ declare module '@tanstack/react-router' {
       path: '/painel'
       fullPath: '/painel'
       preLoaderRoute: typeof PainelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/relatos': {
@@ -405,6 +425,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComunidadeRoute: ComunidadeRoute,
   ErrosRoute: ErrosRoute,
   PainelRoute: PainelRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
   RelatosRoute: RelatosRoute,
   SimuladoRoute: SimuladoRoute,
   AuthCallbackRoute: AuthCallbackRoute,

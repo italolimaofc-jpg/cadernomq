@@ -242,6 +242,15 @@ function App({ queryClient }: { queryClient: QueryClient }) {
     await supabase.auth.signOut({ scope: "local" });
   }
 
+  if (pathname.replace(/\/$/, "") === "/privacidade") {
+    return (
+      <>
+        <NativeRuntime />
+        <Outlet />
+      </>
+    );
+  }
+
   return (
     <>
       <NativeRuntime />
