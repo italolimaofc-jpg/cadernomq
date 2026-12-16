@@ -213,10 +213,18 @@ internal class SupabaseStore(
         scope.launch {
             try {
                 val complete = authorized { session ->
-                    api.readQuestions(session, firstBank.takeIf { questions.value == null }) { first ->
+                    val preview = questions.value?.complete != true
+                    api.readQuestions(session, firstBank.takeIf { preview }, previewBothBanks = preview) { first ->
                         withContext(scope.coroutineContext.minusKey(kotlinx.coroutines.Job)) {
-                            if (generation == revision && questions.value == null && first.questions.isNotEmpty()) {
-                                questions.value = first
+                            if (generation == revision && first.questions.isNotEmpty()) {
+                                val previous = questions.value
+                                val bank = first.questions.first().bank
+                                if (previous == null || !previous.complete && previous.questions.none { it.bank == bank }) {
+                                    questions.value = first.copy(
+                                        questions = previous?.questions.orEmpty() + first.questions,
+                                        attempts = previous?.attempts.orEmpty() + first.attempts + answersWhileLoading,
+                                    )
+                                }
                             }
                         }
                     }

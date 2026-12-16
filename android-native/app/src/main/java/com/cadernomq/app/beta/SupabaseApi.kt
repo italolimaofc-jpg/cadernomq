@@ -167,14 +167,14 @@ internal class SupabaseApi(
     }
 
     suspend fun readQuestions(
-        session: SupabaseSession, firstBank: QuestionBank? = null,
+        session: SupabaseSession, firstBank: QuestionBank? = null, previewBothBanks: Boolean = false,
         onFirstPage: suspend (QuestionCatalog) -> Unit = {},
     ): QuestionCatalog = withContext(Dispatchers.Default) {
         suspend fun readBank(bank: QuestionBank): List<JsonObject> {
             val filters = questionScope(session, bank)
             val order = if (bank == QuestionBank.Mine) "created_at.asc,id.asc" else "created_at.desc,id.desc"
             return rows(session, bank.table, bankFields(bank), *filters, "order" to order,
-                onFirstPage = if (firstBank == bank) ({ page ->
+                onFirstPage = if (firstBank == bank || previewBothBanks) ({ page ->
                     val (questions, attempts) = parseQuestions(page, bank)
                     onFirstPage(QuestionCatalog(questions, attempts, complete = false))
                 }) else null)
