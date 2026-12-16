@@ -26,9 +26,9 @@ const failFirst = new Set(["private", "public", "review"]);
 const readableTables = new Set([
   "questions", "public_questions", "user_answers", "profiles", "user_roles", "question_filter_meta",
   "flashcards", "flashcard_decks", "flashcard_deck_images", "flashcard_reviews",
-  "summaries", "question_notebooks", "question_notebook_items", "beta_question_receipts",
+  "summaries", "question_notebooks", "question_notebook_items", "question_notebook_covers", "beta_question_receipts",
 ]);
-const writableTables = new Set(["questions", "user_answers", "flashcards", "flashcard_decks"]);
+const writableTables = new Set(["questions", "user_answers", "flashcards", "flashcard_decks", "summaries", "question_notebooks", "question_notebook_items"]);
 const rpc = new Map(Object.entries({
   record_beta_question_attempt: ["p_event", "p_bank", "p_question", "p_selected", "p_response", "p_gap_hours"],
   sync_offline_flashcard_review: ["p_event_id", "p_card_id", "p_rating", "p_reviewed_at"],
@@ -38,6 +38,7 @@ const rpc = new Map(Object.entries({
   search_public_tags: ["p_search", "p_limit"],
   notebook_list: ["p_user_id"],
   notebook_gallery: ["p_user_id"],
+  append_flashcard_deck_image: ["p_deck_id", "p_source", "p_cards", "p_image_id"],
   community_authors: ["p_ids"],
 }));
 
@@ -96,6 +97,18 @@ async function setup() {
     values ('22000000-0000-4000-8000-000000000002',$1,'Clínica médica','Cardiologia',
       'Segunda questão pública da homologação',$2,'A','Comentário da segunda questão.','ENARE',2025,array['Teste'],now() - interval '1 day')`,
     [credentials[0].id, options]);
+  const bulkRows = Math.max(0, Math.min(Number(process.env.CADERNO_TEST_BANK_ROWS || 0), 10000));
+  if (bulkRows) {
+    await db.query(`insert into public.public_questions
+      (created_by,area,subject,statement,options,answer,explanation,instituicao,ano,tags,created_at)
+      select $1, 'Cardiologia', 'Tema ' || (n % 1000), 'Questão sintética ' || n, $2, 'A',
+        repeat('Comentário sintético com ×, ≥, e 50%. ', 24), 'Instituição ' || (n % 40),
+        2000 + (n % 26), array['Categoria ' || (n % 300)], now() - interval '2 days'
+      from generate_series(1, $3::integer) n`, [credentials[0].id, options, bulkRows]);
+  }
+  await db.query(`update public.public_questions
+    set explanation = $1 where id = '22000000-0000-4000-8000-000000000001'`,
+    ["**Resumo do conteúdo:** A proporção pode ser ≥ 50%.\n\n**Resolução:** **A)** Correta. **B)** Incorreta.\n\n**Atenção:** <u>Mantenha o símbolo ×</u>.\n\n**Fontes consultadas:** [Caderno de teste](https://example.test/caderno)"]);
   await db.query(`insert into public.flashcard_decks(id,user_id,name) values
     ('20000000-0000-4000-8000-000000000001',$1,'Texto e imagens'),
     ('20000000-0000-4000-8000-000000000003',$2,'Baralho da leitora')`, credentials.map(user => user.id));
@@ -184,7 +197,12 @@ async function readRows(tx, table, params, headers) {
   return { rows, range: rows.length ? `${start}-${start + rows.length - 1}/${total}` : `*/${total}` };
 }
 
-async function writeRows(tx, table, method, params, body) {
+async function writeRows(tx, table, method, params, body, prefer = "") {
+  if (Array.isArray(body)) {
+    const rows = [];
+    for (const item of body) rows.push(...await writeRows(tx, table, method, params, item, prefer));
+    return rows;
+  }
   const args = [], columns = Object.keys(body || {});
   const selected = projection(params.get("select"));
   if (method === "PATCH") {
@@ -194,10 +212,11 @@ async function writeRows(tx, table, method, params, body) {
     return (await tx.query(`update ${table} set ${set}${where} returning ${selected}`, args)).rows;
   }
   if (method !== "POST" || !columns.length) throw new Error("Método de homologação não disponível");
-  const values = columns.map(key => "$" + args.push(body[key])).join(",");
+  const values = columns.map(key => "$" + args.push(key === "options" ? JSON.stringify(body[key]) : body[key])).join(",");
   const conflict = params.get("on_conflict");
-  const update = conflict ? " on conflict (" + conflict.split(",").map(field).join(",") + ") do update set " +
-    columns.filter(c => !conflict.split(",").includes(c)).map(c => field(c) + "=excluded." + field(c)).join(",") : "";
+  const update = conflict ? " on conflict (" + conflict.split(",").map(field).join(",") + ")" +
+    (prefer.includes("resolution=ignore-duplicates") ? " do nothing" : " do update set " +
+      columns.filter(c => !conflict.split(",").includes(c)).map(c => field(c) + "=excluded." + field(c)).join(",")) : "";
   return (await tx.query(`insert into ${table} (${columns.map(field).join(",")}) values (${values})${update} returning ${selected}`, args)).rows;
 }
 
@@ -283,7 +302,7 @@ async function dispatch(request, response) {
   const result = await authContext(session.user, async tx => {
     if (request.method === "GET") return readRows(tx, table, url.searchParams, request.headers);
     if (!writableTables.has(target)) throw new Error("Use a API autorizada para este recurso");
-    return { rows: await writeRows(tx, table, request.method, url.searchParams, body) };
+    return { rows: await writeRows(tx, table, request.method, url.searchParams, body, request.headers.prefer) };
   });
   if (result.range) response.setHeader("Content-Range", result.range);
   if (object && result.rows.length !== 1) return reply(response, 406, { code: "PGRST116", message: "Resultado individual indisponível" });

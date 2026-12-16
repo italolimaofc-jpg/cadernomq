@@ -275,9 +275,8 @@ private fun TextReview(deck: String, card: StudyCard, position: Int, total: Int,
                 if (visible.failed) Text("Não foi possível carregar a imagem.", color = Accent)
                 image?.let {
                     Spacer(Modifier.height(12.dp))
-                    val preview = 185.dp * it.painter().aspect().coerceAtMost(1.42f)
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        ImagePreview(it, Modifier.widthIn(max = preview)) {
+                        ImagePreview(it, Modifier.widthIn(max = 258.dp)) {
                             if (atRest && !leaving) openedPhoto = if (back) 2 else 1
                         }
                     }

@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +86,13 @@ internal fun BankScreen(
     var batch by remember(bank) { mutableStateOf(false) }
     var sheet by rememberSaveable(bank) { mutableStateOf(false) }
     val edit: (BankFilters) -> Unit = { if (it != filters) onFilters(bank, it) }
+    var visitedSheet by remember(bank) { mutableStateOf(false) }
+    val extra = rememberExtraFacets(bank, catalog, filters.areas, visitedSheet && bank == QuestionBank.Public)
+    LaunchedEffect(complete, run?.questions?.firstOrNull()) {
+        if (!complete && run != null && run.questions.isNotEmpty() && state.runs[run.id] == null) {
+            onChange(run) { it }
+        }
+    }
     val active = remember(filters, defaults) { filters.activeFilters(defaults) }
     val usable = complete || filters == defaults
     val header: @Composable () -> Unit = {
@@ -95,10 +103,11 @@ internal fun BankScreen(
         if (onRefresh == null) Caption("DADOS DE DEMONSTRAÇÃO")
         Segments(QuestionBank.entries, bank, QuestionBank::label, onBank)
         TopicFacets(bank, catalog, filters, edit)
-        TextButton(onClick = { sheet = true }, modifier = Modifier.fillMaxWidth(),
+        TextButton(onClick = { visitedSheet = true; sheet = true }, modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 4.dp)) {
             LineIcon(Glyph.Filter, Ink, Modifier.size(15.dp))
-            Text(if (active.isEmpty()) "Mais filtros" else "Mais filtros (${active.size})",
+            val count = active.count { it.key != "Área" && it.key != "Assunto" }
+            Text(if (count == 0) "Mais filtros" else "Mais filtros ($count)",
                 color = Ink, modifier = Modifier.weight(1f).padding(start = 7.dp))
             LineIcon(Glyph.Down, Muted, Modifier.size(14.dp))
         }
@@ -155,7 +164,7 @@ internal fun BankScreen(
             onSave(it)
         }
     }
-    if (sheet) BankFilterSheet(bank, catalog, filters, { sheet = false }, complete = complete) {
+    if (sheet) BankFilterSheet(bank, filters, extra, { sheet = false }, complete = complete) {
         edit(it)
         sheet = false
     }
@@ -196,8 +205,8 @@ internal fun TopicFacets(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BankFilterSheet(
-    bank: QuestionBank, rows: List<DemoQuestion>, applied: BankFilters,
+private fun BankFilterSheet(
+    bank: QuestionBank, applied: BankFilters, extra: ExtraFacets,
     onClose: () -> Unit, complete: Boolean = true, onApply: (BankFilters) -> Unit,
 ) {
     var draft by remember { mutableStateOf(applied) }
@@ -215,7 +224,7 @@ internal fun BankFilterSheet(
                 MultiFacet("Tipo", QuestionType.entries.associate { it.name to null }, draft.types,
                     { edit(draft.copy(types = it)) }, label = { QuestionType.valueOf(it).label })
                 if (bank == QuestionBank.Public) {
-                    AdditionalFacets(bank, rows, draft, ::edit)
+                    ExtraFacetFields(bank, extra, draft, ::edit)
                 }
                 MenuPicker("Situação da resposta", draft.status.label, bank.statuses(), AnswerStatus::label) {
                     edit(draft.copy(status = it))
@@ -240,14 +249,28 @@ internal fun BankFilterSheet(
 internal fun AdditionalFacets(
     bank: QuestionBank, rows: List<DemoQuestion>, filters: BankFilters, edit: (BankFilters) -> Unit,
 ) {
-    val options by produceState(ExtraFacets(), bank, rows, filters.areas) {
-        value = withContext(Dispatchers.Default) {
-            val scoped = rows.filter { it.bank == bank && (filters.areas.isEmpty() || it.area in filters.areas) }
+    ExtraFacetFields(bank, rememberExtraFacets(bank, rows, filters.areas), filters, edit)
+}
+
+@Composable
+private fun rememberExtraFacets(
+    bank: QuestionBank, rows: List<DemoQuestion>, areas: Set<String>, enabled: Boolean = true,
+): ExtraFacets {
+    val options by produceState(ExtraFacets(), bank, rows, areas, enabled) {
+        if (enabled) value = withContext(Dispatchers.Default) {
+            val scoped = rows.filter { it.bank == bank && (areas.isEmpty() || it.area in areas) }
             ExtraFacets(scoped.facet { it.institution },
                 scoped.facet { it.year?.toString() }.toSortedMap(compareByDescending { it.toIntOrNull() }),
                 scoped.flatMap { it.labels }.distinctBy(::tagKey).sortedBy(::tagKey).associateWith { null })
         }
     }
+    return options
+}
+
+@Composable
+private fun ExtraFacetFields(
+    bank: QuestionBank, options: ExtraFacets, filters: BankFilters, edit: (BankFilters) -> Unit,
+) {
     MultiFacet("Instituição", options.institutions, filters.institutions,
         { edit(filters.copy(institutions = it)) })
     MultiFacet("Ano", options.years, filters.years, { edit(filters.copy(years = it)) })
