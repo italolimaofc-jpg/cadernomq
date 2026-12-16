@@ -36,6 +36,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -58,6 +60,9 @@ internal fun QuestionScreen(
     sending: Boolean,
     pendingAnswers: Set<String>,
     loadComment: (suspend (DemoQuestion) -> String)? = null,
+    publicMarks: Map<String, List<String>> = emptyMap(),
+    readMarks: (suspend (DemoQuestion) -> List<String>)? = null,
+    saveMarks: (suspend (DemoQuestion, List<String>) -> Unit)? = null,
 ) {
     val question = catalog.firstOrNull { it.id == run.questions.getOrNull(run.index) }
     if (question == null) {
@@ -84,6 +89,36 @@ internal fun QuestionScreen(
             fun editWork(edit: (QuestionWork) -> QuestionWork) =
                 onChange { it.editResponse(question.id, edit) }
             val scroll = rememberScrollState()
+            var marking by rememberSaveable { mutableStateOf(false) }
+            var markError by remember { mutableStateOf<String?>(null) }
+            var savingMarks by remember { mutableStateOf(false) }
+            var privateMarks by remember { mutableStateOf<List<String>?>(null) }
+            val scope = rememberCoroutineScope()
+            val marks = if (question.bank == QuestionBank.Public) publicMarks[question.id].orEmpty() else privateMarks.orEmpty()
+            androidx.compose.runtime.LaunchedEffect(question.id, readMarks != null) {
+                if (question.bank == QuestionBank.Mine && readMarks != null) {
+                    privateMarks = readOptional { readMarks(question) }
+                }
+            }
+            val fields = remember(question) {
+                mapOf("s" to question.prompt) + question.answers.mapIndexed { index, value ->
+                    (question.answerLetters.getOrNull(index) ?: letter(index)) to value
+                }
+            }
+            fun updateMarks(next: List<String>) {
+                if (saveMarks == null || savingMarks || next == marks) return
+                savingMarks = true
+                markError = null
+                scope.launch {
+                    try {
+                        val saved = readOptional { saveMarks(question, next); true } == true
+                        if (saved && question.bank == QuestionBank.Mine) privateMarks = next
+                        if (!saved) markError = "Não foi possível salvar o grifo."
+                    } finally {
+                        savingMarks = false
+                    }
+                }
+            }
             var showAnswer by rememberSaveable { mutableStateOf(false) }
             var showComments by rememberSaveable { mutableStateOf(false) }
             var photo by rememberSaveable { mutableStateOf(-1) }
@@ -96,16 +131,23 @@ internal fun QuestionScreen(
                 leading?.invoke()
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     HorizontalDivider(color = Edge, modifier = Modifier.padding(bottom = 6.dp))
-                    Column(Modifier.fillMaxWidth().studySwipe { move(run.index - it) }) {
+                    Column(Modifier.fillMaxWidth().studySwipe(enabled = !marking) { move(run.index - it) }) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Questão", color = Muted, style = MaterialTheme.typography.labelMedium)
+                            Text("Questão", color = Muted, style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(end = 10.dp))
                             Text(if (group.isNotBlank()) group else question.subject,
+                                modifier = Modifier.weight(1f), textAlign = TextAlign.End,
                                 color = Muted, style = MaterialTheme.typography.labelMedium)
                         }
-                        Spacer(Modifier.height(5.dp))
-                        SelectionContainer {
-                            Text(question.prompt, color = Ink, style = MaterialTheme.typography.bodyLarge)
+                        if (saveMarks != null) {
+                            TextButton({ marking = !marking },
+                                enabled = question.bank == QuestionBank.Public || privateMarks != null) {
+                                Text(if (marking) "Concluir marca-texto" else "Marca-texto")
+                            }
                         }
+                        MarkableText(question.prompt, "s", fields, marks, marking, ::updateMarks,
+                            Modifier.fillMaxWidth(), MaterialTheme.typography.bodyLarge)
+                        markError?.let { Text(it, color = Accent) }
                     }
                     images.forEachIndexed { index, image ->
                         Spacer(Modifier.height(10.dp))
@@ -125,23 +167,28 @@ internal fun QuestionScreen(
                 val showKey = showAnswer || attempt != null || open && work.modelVisible
                 if (sequence) {
                     question.statements.forEachIndexed { index, statement ->
-                        Text("${index + 1}. $statement", color = Ink)
+                        val field = question.answerLetters.getOrNull(index) ?: (index + 1).toString()
+                        Text("${index + 1}.", color = Muted)
+                        MarkableText(statement, field, fields, marks, marking, ::updateMarks)
                         val selected = attempt?.selected?.getOrNull(index)?.toString() ?: work.sequence[index]
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("V", "F").forEach { value ->
-                                TextButton(enabled = editable, onClick = {
+                                TextButton(enabled = editable && !marking, onClick = {
                                     editWork { it.copy(sequence = it.sequence + (index to value)) }
                                 }) { Text(if (selected == value) "$value ✓" else value, color = if (selected == value) Accent else Ink) }
                             }
                         }
                     }
                 } else if (!open) {
-                    Column(Modifier.selectableGroup().studySwipe { move(run.index - it) },
+                    Column(Modifier.selectableGroup().studySwipe(enabled = !marking) { move(run.index - it) },
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         question.answers.forEachIndexed { index, option ->
-                            OptionRow(question.answerLetters.getOrNull(index) ?: letter(index), option,
-                                selected = work.choice == index, correct = showKey && question.correct == index,
-                                enabled = editable) { editWork { it.copy(choice = index) } }
+                            val field = question.answerLetters.getOrNull(index) ?: letter(index)
+                            OptionRow(field, selected = work.choice == index, correct = showKey && question.correct == index,
+                                enabled = editable && !marking, onClick = { editWork { it.copy(choice = index) } }) {
+                                MarkableText(option, field, fields, marks, marking, ::updateMarks, Modifier.weight(1f),
+                                    MaterialTheme.typography.bodyLarge)
+                            }
                         }
                     }
                 }
@@ -150,7 +197,12 @@ internal fun QuestionScreen(
                 val comment by produceState<String?>(question.comment.takeIf { loadComment == null },
                     question.id, wantsComment, commentRetry) {
                     if (wantsComment && value == null && loadComment != null) {
-                        value = readOptional { loadComment(question) } ?: ""
+                        value = try {
+                            loadComment(question)
+                        } catch (failure: Exception) {
+                            if (failure is kotlinx.coroutines.CancellationException) throw failure
+                            null
+                        }
                     }
                 }
                 if (showKey) {
@@ -163,7 +215,7 @@ internal fun QuestionScreen(
                         }
                         Caption(result, if (attempt?.correct == true) Color(0xFF9DD3BE) else Accent)
                         Spacer(Modifier.height(6.dp))
-                        if (open) Text(comment ?: "Carregando resposta modelo…", color = Ink)
+                        if (open) RichQuestionComment(comment ?: "Carregando resposta modelo…")
                         if (sequence) Text("Gabarito: ${question.answerKey.orEmpty()}", color = Ink)
                         else if (!open && question.correct in question.answers.indices) {
                             Text("Gabarito: ${question.answerLetters.getOrNull(question.correct) ?: letter(question.correct)} · ${question.answers[question.correct]}", color = Ink)
@@ -173,11 +225,9 @@ internal fun QuestionScreen(
                                 Text(if (showComments) "Ocultar comentários" else "Mostrar comentários")
                             }
                             if (showComments) {
-                                Text(comment?.ifBlank { "Nenhum comentário disponível." } ?: "Carregando comentários…",
-                                    color = Ink, style = MaterialTheme.typography.bodyMedium)
-                                if (comment == "") TextButton(onClick = { commentRetry++; showComments = false }) {
-                                    Text("Recarregar comentários")
-                                }
+                                RichQuestionComment(comment?.ifBlank { "Nenhum comentário disponível." }
+                                    ?: "Carregando comentários…")
+                                if (comment == null) TextButton(onClick = { commentRetry++ }) { Text("Recarregar comentários") }
                                 question.table?.let {
                                     Spacer(Modifier.height(9.dp))
                                     AnswerTable(it)
@@ -200,7 +250,7 @@ internal fun QuestionScreen(
                 error?.let { Text(it, color = Accent) }
             }
             HorizontalDivider(color = Edge)
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (pending) {
                     PrimaryAction(if (sending) "Enviando…" else "Tentar enviar novamente",
@@ -213,7 +263,7 @@ internal fun QuestionScreen(
                     }
                 } else if (attempt == null && !open && !run.finished) {
                     PrimaryAction("Responder", { onSubmit(question, null) },
-                        enabled = editable && if (sequence) work.sequence.size == question.statements.size else work.choice != null)
+                        enabled = editable && !marking && if (sequence) work.sequence.size == question.statements.size else work.choice != null)
                 }
                 if (attempt == null && !open && !pending && !work.redo) {
                     TextButton(onClick = { showAnswer = !showAnswer }) {
@@ -222,10 +272,10 @@ internal fun QuestionScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    ActionIcon(Glyph.Back, "Anterior", { move(run.index - 1) }, enabled = run.index > 0)
+                    ActionIcon(Glyph.Back, "Anterior", { move(run.index - 1) }, enabled = !marking && run.index > 0)
                     Text("Questão ${run.index + 1} de ${run.questions.size}", Modifier.weight(1f),
                         color = Ink, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
-                    ActionIcon(Glyph.Arrow, "Próxima", { move(run.index + 1) }, enabled = run.index < run.questions.lastIndex)
+                    ActionIcon(Glyph.Arrow, "Próxima", { move(run.index + 1) }, enabled = !marking && run.index < run.questions.lastIndex)
                 }
             }
 
@@ -237,7 +287,10 @@ internal fun QuestionScreen(
 private fun letter(index: Int) = ('A' + index).toString()
 
 @Composable
-private fun OptionRow(letter: String, label: String, selected: Boolean, correct: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun OptionRow(
+    letter: String, selected: Boolean, correct: Boolean, enabled: Boolean, onClick: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
     val color = when {
         correct -> Color(0xFF9DD3BE)
         selected -> Accent
@@ -252,7 +305,7 @@ private fun OptionRow(letter: String, label: String, selected: Boolean, correct:
         Row(Modifier.heightIn(min = 46.dp).padding(horizontal = 9.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(letter, color = color, fontWeight = FontWeight.Bold)
-            Text(label, color = color, modifier = Modifier.weight(1f))
+            content()
         }
         if (!selected && !correct) HorizontalDivider(color = Edge)
     }

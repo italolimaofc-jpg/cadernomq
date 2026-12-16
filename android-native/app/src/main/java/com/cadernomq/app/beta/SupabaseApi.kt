@@ -207,7 +207,7 @@ internal class SupabaseApi(
     }
 
     private fun bankFields(bank: QuestionBank) = if (bank == QuestionBank.Mine) {
-        "$questionFields,source,difficulty,attempt,highlights"
+        "$questionFields,source,difficulty,attempt"
     } else "$questionFields,instituicao"
 
     private fun questionScope(session: SupabaseSession, bank: QuestionBank) =
@@ -224,6 +224,21 @@ internal class SupabaseApi(
             rows(session, "user_answers", answerFields, session.owner, "bank" to "eq.public",
                 "question_id" to "eq.$id").singleOrNull()?.publicHistory(question).orEmpty()
         }
+    }
+
+    suspend fun readPrivateMarks(session: SupabaseSession, question: DemoQuestion): List<String> {
+        check(question.bank == QuestionBank.Mine)
+        return rows(session, "questions", "highlights", session.owner, "id" to "eq.${question.id.substringAfter('/')}")
+            .single().array("highlights").filterIsInstance<JsonPrimitive>().mapNotNull(JsonPrimitive::contentOrNull)
+    }
+
+    suspend fun savePrivateMarks(session: SupabaseSession, question: DemoQuestion, marks: List<String>) {
+        check(question.bank == QuestionBank.Mine)
+        val query = queryString(listOf(session.owner, "id" to "eq.${question.id.substringAfter('/')}", "select" to "id"))
+        val response = request("/rest/v1/questions?$query", session,
+            buildJsonObject { put("highlights", JsonArray(marks.map(::JsonPrimitive))) },
+            method = "PATCH", prefer = "return=representation") as? JsonArray
+        check(response?.size == 1)
     }
 
     suspend fun readQuestionComment(session: SupabaseSession, question: DemoQuestion): String =
@@ -483,6 +498,9 @@ internal class SupabaseApi(
             uri?.scheme == null && !source.startsWith("/") && "/" in source &&
                 source.substringBefore('/') == session.user.id -> "question-images/$source"
             else -> null
+        }
+        if (uri?.scheme == "https" && uri.userInfo == null && uri.rawPath.orEmpty().contains("/storage/v1/object/sign/")) {
+            readOptional { downloadStudyImage(source) }?.let { return it }
         }
         val safeStoragePath = path?.takeIf { it.split('/').none { part -> part in setOf("", ".", "..") } }
         if (safeStoragePath != null) {

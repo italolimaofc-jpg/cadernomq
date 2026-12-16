@@ -66,6 +66,9 @@ internal fun BankScreen(
     loadComment: (suspend (DemoQuestion) -> String)? = null,
     onSave: ((List<String>) -> Unit)? = null,
     onCreate: (() -> Unit)? = null,
+    publicMarks: Map<String, List<String>> = emptyMap(),
+    readMarks: (suspend (DemoQuestion) -> List<String>)? = null,
+    saveMarks: (suspend (DemoQuestion, List<String>) -> Unit)? = null,
 ) {
     val bank = state.bank
     val filters = state.bankOptions[bank] ?: BankFilters.initial(bank)
@@ -141,6 +144,7 @@ internal fun BankScreen(
                     leading = header, group = group, catalog = catalog,
                     onSubmit = { question, grade -> onSubmit(run, question, grade) },
                     sending = sending, pendingAnswers = pendingAnswers, loadComment = loadComment,
+                    publicMarks = publicMarks, readMarks = readMarks, saveMarks = saveMarks,
                 )
             }
         }

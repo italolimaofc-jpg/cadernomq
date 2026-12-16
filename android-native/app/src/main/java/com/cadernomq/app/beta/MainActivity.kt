@@ -259,6 +259,16 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
         }
     }
 
+    suspend fun saveMarks(question: DemoQuestion, marks: List<String>) {
+        if (question.bank == QuestionBank.Public) {
+            val saved = store.confirmProgress(workspace.accountId) { account ->
+                account.copy(publicMarks = if (marks.isEmpty()) account.publicMarks - question.id
+                    else account.publicMarks + (question.id to marks))
+            }
+            check(saved)
+        } else backend.savePrivateMarks(question, marks)
+    }
+
     fun navigate(destination: Destination) {
         if (destination.page == Page.Questions && destination.id.isNotEmpty()) {
             val bank = QuestionBank.entries.firstOrNull { it.name == destination.id } ?: state.bank
@@ -444,7 +454,8 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                         onRefresh = { backend.loadQuestions(state.bank) },
                         complete = questionData?.complete == true, loadComment = backend::readQuestionComment,
                         onSave = { saveSelection = it; if (notebookData == null) backend.loadNotebooks() },
-                        onCreate = { createQuestion = true },
+                        onCreate = { createQuestion = true }, publicMarks = state.publicMarks,
+                        readMarks = backend::readPrivateMarks, saveMarks = ::saveMarks,
                         onSubmit = ::submit, sending = sendingAnswer, pendingAnswers = state.pendingAnswers.keys,
                     )
                     Page.Solve -> {
@@ -458,6 +469,7 @@ private fun StudyApp(store: BetaStore, backend: SupabaseStore, session: Supabase
                                     account.copy(runs = account.runs + (run.id to edit(old.withAttempts(attempts))))
                                 } },
                                 loadImages = backend::readQuestionImages, catalog = catalog, loadComment = backend::readQuestionComment,
+                                publicMarks = state.publicMarks, readMarks = backend::readPrivateMarks, saveMarks = ::saveMarks,
                                 onSubmit = { question, grade -> submit(run, question, grade) },
                                 sending = sendingAnswer, pendingAnswers = state.pendingAnswers.keys,
                             )

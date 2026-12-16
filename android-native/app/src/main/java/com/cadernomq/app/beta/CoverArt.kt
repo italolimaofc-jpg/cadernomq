@@ -53,7 +53,7 @@ private fun Cover.path() = when (this) {
 }
 
 @Composable
-internal fun CoverArt(cover: Cover, modifier: Modifier = Modifier, saved: Boolean = false) {
+internal fun CoverArt(cover: Cover, modifier: Modifier = Modifier, saved: Boolean = false, frontal: Boolean = false) {
     val palette = cover.palette()
     val drawing = remember(cover, saved) {
         PathParser().parsePathString(if (saved) "M33,23 H71 V79 L52,67 L33,79 Z" else cover.path()).toPath()
@@ -61,12 +61,12 @@ internal fun CoverArt(cover: Cover, modifier: Modifier = Modifier, saved: Boolea
     Canvas(modifier.clip(RoundedCornerShape(12.dp))) {
         drawRect(Brush.linearGradient(listOf(Wine, Graphite)))
         val unit = size.minDimension / 103f
-        val width = 68 * unit
+        val width = (if (frontal) 76 else 68) * unit
         val height = 80 * unit
         val left = (size.width - width) * .5f
         val top = (size.height - height) * .42f
         val corner = CornerRadius(5 * unit)
-        rotate(-12f) {
+        rotate(if (frontal) 0f else -12f) {
             drawRoundRect(Color.Black.copy(alpha = .45f), Offset(left + 5 * unit, top + 9 * unit), Size(width, height), corner)
             drawRoundRect(palette.background, Offset(left + 2 * unit, top + 6 * unit), Size(width, height), corner)
             drawRoundRect(Color(0xFFCFAD9B), Offset(left + 4 * unit, top + 3 * unit), Size(width - 3 * unit, height + 2 * unit), corner)

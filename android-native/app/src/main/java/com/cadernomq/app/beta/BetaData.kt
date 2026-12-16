@@ -103,6 +103,10 @@ internal fun QuestionRun.withAttempts(attempts: Map<String, List<QuestionAttempt
         val latest = attempts[id]?.lastOrNull() ?: return@mapNotNull null
         val draft = work[id]
         if (draft?.redo == true && draft.redoFrom == latest.id) return@mapNotNull null
+        if (draft != null && draft.submitted == null && !draft.redo &&
+            (draft.choice != null || draft.response.isNotBlank() || draft.sequence.isNotEmpty())) {
+            return@mapNotNull id to draft.copy(redo = true, redoFrom = latest.id)
+        }
         id to QuestionWork(latest.choice, latest.id, latest.response.orEmpty(), latest.response != null)
     }.toMap()
     return copy(work = work + graded)
@@ -215,6 +219,7 @@ internal fun QuestionWork.answerEvent(question: DemoQuestion, grade: Int?, gap: 
 
 @Serializable
 internal data class AccountProgress(
+    val publicMarks: Map<String, List<String>> = emptyMap(),
     val last: Destination? = null,
     val study: StudyProgress = StudyProgress(),
     val diagramsAt: Map<String, Int> = emptyMap(),

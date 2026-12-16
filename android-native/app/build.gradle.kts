@@ -24,6 +24,8 @@ val stagingKey = providers.gradleProperty("cadernoPkceStagePublishableKey")
 val stageSetup = providers.gradleProperty("cadernoPkceStageSetup").orNull == "true"
 val staging = stageSetup || stagingProjectId.isNotEmpty()
 val pilot = providers.gradleProperty("cadernoPkcePilot").orNull == "true"
+val localStudyAddress = providers.gradleProperty("cadernoLocalStudyAddress").orElse("127.0.0.1").get()
+require(localStudyAddress in setOf("127.0.0.1", "10.0.2.2"))
 val localStudyPort = providers.gradleProperty("cadernoLocalStudyPort").orNull?.toInt()
 require(localStudyPort == null || (localStudyPort in 1024..65535 && !staging && !pilot))
 require(!pilot || !staging) { "Selecione apenas piloto ou homologação." }
@@ -38,7 +40,7 @@ require(!staging || (stagingProjectId != productionProjectId && stagingKey != pr
 }
 val supabaseProjectId = if (staging) stagingProjectId else productionProjectId
 val supabaseUrl = when {
-    localStudyPort != null -> "http://127.0.0.1:$localStudyPort"
+    localStudyPort != null -> "http://$localStudyAddress:$localStudyPort"
     stageSetup -> ""
     staging -> "https://$supabaseProjectId.supabase.co"
     else -> productionUrl
@@ -76,8 +78,8 @@ android {
         }
         minSdk = 23
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.8.0"
+        versionCode = 9
+        versionName = "0.9.0"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
         buildConfigField("String", "SUPABASE_CANONICAL_URL", "\"$supabaseCanonicalUrl\"")

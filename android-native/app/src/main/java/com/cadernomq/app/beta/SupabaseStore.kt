@@ -246,6 +246,11 @@ internal class SupabaseStore(
         questions.value = current.copy(attempts = current.attempts + (question.id to history))
     }
 
+    suspend fun readPrivateMarks(question: DemoQuestion) = authorized { api.readPrivateMarks(it, question) }
+
+    suspend fun savePrivateMarks(question: DemoQuestion, marks: List<String>) =
+        authorized { api.savePrivateMarks(it, question, marks) }
+
     suspend fun readQuestionComment(question: DemoQuestion): String =
         authorized { api.readQuestionComment(it, question) }
 

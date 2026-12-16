@@ -231,9 +231,9 @@ internal fun StudyHighlight(
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = if (feature) 196.dp else 122.dp)
-            .editorialSurface().padding(start = 13.dp, top = 10.dp, end = 6.dp, bottom = 10.dp),
+            .editorialSurface().padding(horizontal = 13.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             eyebrow?.let { Text(it, color = Ink, style = MaterialTheme.typography.bodySmall) }
@@ -250,7 +250,7 @@ internal fun StudyHighlight(
             }
         }
         Image(painterResource(illustration), null,
-            Modifier.weight(if (feature) .98f else .74f).height(if (feature) 166.dp else 99.dp), contentScale = ContentScale.Fit)
+            Modifier.weight(if (feature) .66f else .65f).height(if (feature) 166.dp else 99.dp), contentScale = ContentScale.Fit)
     }
 }
 

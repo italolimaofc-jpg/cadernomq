@@ -38,6 +38,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -321,11 +329,33 @@ private fun GalleryTile(
 ) {
     Surface(onClick = onClick, modifier = modifier, color = Wine, shape = RoundedCornerShape(13.dp)) {
         Column {
-            val coverSize = Modifier.fillMaxWidth().aspectRatio(1.24f)
-            if (image == null) CoverArt(cover, coverSize, saved = saved)
-            else Image(image.painter(), null, coverSize, contentScale = ContentScale.Crop)
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-                Title(title, 21)
+            val coverSize = Modifier.fillMaxWidth().aspectRatio(4f / 4.3f).padding(horizontal = 8.dp, vertical = 6.dp)
+            val context = LocalContext.current
+            val preset by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, image) {
+                value = withContext(Dispatchers.IO) {
+                    val encoded = image?.png ?: return@withContext null
+                    val tail = runCatching { android.util.Base64.decode(encoded.takeLast(160), android.util.Base64.DEFAULT) }
+                        .getOrNull()?.decodeToString().orEmpty()
+                    val id = Regex("""<caderno-cover version="1" theme="([a-z-]+)" color="([a-z-]+)"/>""")
+                        .find(tail)?.groupValues?.drop(1)?.joinToString("-") ?: return@withContext null
+                    runCatching {
+                        context.assets.open("notebook-covers/$id.webp").use {
+                            android.graphics.BitmapFactory.decodeStream(it)?.asImageBitmap()
+                        }
+                    }.getOrNull()
+                }
+            }
+            val face = preset
+            when {
+                face != null && !saved -> Image(face, null, coverSize, contentScale = ContentScale.Fit)
+                image == null || saved -> CoverArt(cover, coverSize, saved = saved, frontal = true)
+                else -> Image(image.painter(), null, coverSize.clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop)
+            }
+            Column(Modifier.padding(horizontal = 9.dp, vertical = 7.dp)) {
+                Text(title, color = Ink, style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 23.sp),
+                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     LineIcon(Glyph.Bank, Muted, Modifier.size(12.dp))
