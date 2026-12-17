@@ -1,5 +1,6 @@
 import { isNativeShell } from "@/lib/platform";
 import { BankFilters } from "@/components/BankFilters";
+import { FilteredQuestionNav, useBankQuestionNavigation } from "@/components/FilteredQuestionNav";
 import { QTYPES, TIPO_DB, questionType, useSession } from "@/lib/store";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { SwipeList } from "@/components/SwipeList";
@@ -8,7 +9,7 @@ import { toast } from "sonner";
 import { ChevronDown, Pencil, Search, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PAGE_SIZE, parsePublicSearch, type PublicFilters } from "@/lib/public-query";
-import { fetchAllPublicSelectionIds, fetchPublicExplanation, usePublicBank, type PublicQuestion } from "@/lib/public-bank";
+import { fetchAllPublicSelectionIds, fetchPublicExplanation, usePublicBank, usePublicNavigation, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { findPublicImportMatches, replacePublicImported } from "@/lib/public-duplicate-review";
@@ -109,6 +110,8 @@ function BancoPublico() {
   const selectionRequest = useRef<AbortController | null>(null);
   const { page: _page, ...selectionFilters } = sp;
   const filtersKey = JSON.stringify([userId, selectionFilters]);
+  const sessionGrid = usePublicNavigation(sp, userId, !isNativeShell);
+  const questionNav = useBankQuestionNavigation(filtersKey, !bank.isPlaceholderData && !bank.isFetching && !bank.error);
   const clearSelection = () => {
     selectionRequest.current?.abort();
     selectionRequest.current = null;
@@ -149,6 +152,17 @@ function BancoPublico() {
   const pages = Math.max(1, Math.ceil(bank.total / PAGE_SIZE));
   const cur = Math.min(page, pages - 1);
   const paged = questions;
+  const pageNumbers = useMemo(() => new Map(paged.map((question, index) => [question.id, page * PAGE_SIZE + index + 1])), [page, paged]);
+  const pickQuestion = (id: string, index: number) => {
+    const nextPage = Math.floor(index / PAGE_SIZE);
+    questionNav.jump(id);
+    if (nextPage !== page) {
+      void navigate({ search: (prev) => ({ ...prev, page: nextPage }), resetScroll: false });
+    } else if (pageNumbers.get(id) !== index + 1 || bank.isPlaceholderData) {
+      // An answer can change the membership or ordering while the card stays open for correction.
+      void bank.retry();
+    }
+  };
   useEffect(() => {
     if (bank.ready && !bank.isFetching && page >= pages)
       void navigate({ search: (prev) => ({ ...prev, page: pages - 1 }), replace: true });
@@ -395,8 +409,9 @@ function BancoPublico() {
       )}
 
       <div className={isNativeShell ? "contents" : "bank-layout"}>
+      <div className={isNativeShell ? "contents" : "bank-sidebar"}>
       <section
-        className="public-filters grid gap-3 border-b border-border pb-3"
+        className="bank-filter-panel public-filters grid gap-3 border-b border-border pb-3"
         aria-label="Busca e filtros"
       >
         <h2 className="web-only study-section-title">Filtros</h2>
@@ -540,8 +555,20 @@ function BancoPublico() {
           </div>
         </BankFilters>
       </section>
+      {!isNativeShell && (
+        <FilteredQuestionNav
+          entries={sessionGrid.data ?? []}
+          current={questionNav.current}
+          pending={questionNav.pending}
+          loading={search !== sp.search || sessionGrid.isPending || sessionGrid.isFetching}
+          error={sessionGrid.isError}
+          retry={() => { void sessionGrid.refetch(); }}
+          onPick={pickQuestion}
+        />
+      )}
+      </div>
 
-      <section className="min-w-0 space-y-4" aria-labelledby="public-results">
+      <section ref={questionNav.resultsRef} className="bank-results min-w-0 space-y-4" aria-labelledby="public-results">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
             <h2 id="public-results" className="study-section-title">
@@ -680,7 +707,10 @@ function BancoPublico() {
                           }
                         : {})}
                     >
-                      {qs.map((question) => renderQuestion(question, ++n))}
+                      {qs.map((question) => {
+                        n++;
+                        return renderQuestion(question, isNativeShell ? n : pageNumbers.get(question.id) ?? n);
+                      })}
                     </SwipeList>
                   );
                   return groupBy === "nenhum" ? (
@@ -756,7 +786,14 @@ function BancoPublico() {
     ) : null;
 
     return (
-      <div key={q.id + round} className="min-w-0">
+      <div
+        key={q.id + round}
+        className="min-w-0"
+        data-bank-question={isNativeShell ? undefined : q.id}
+        tabIndex={isNativeShell ? undefined : -1}
+        aria-label={isNativeShell ? undefined : `Questão ${i}`}
+        role={isNativeShell ? undefined : "group"}
+      >
         {isAdmin && editing !== "new" && editing?.id === q.id ? (
           <>
             {explanationSource
@@ -777,7 +814,11 @@ function BancoPublico() {
               if (checked) next.add(q.id); else next.delete(q.id);
               return next;
             })}
-            onAnswer={(selected, ms, response) => void bank.answer(q, selected, response, ms)}
+            onAnswer={(selected, ms, response) => {
+              const saved = bank.answer(q, selected, response, ms);
+              if (!isNativeShell) void saved.catch((error: Error) => toast.error(error.message));
+            }}
+            {...(!isNativeShell && { onPendingEvaluation: questionNav.setPendingEvaluation })}
             highlights={highlights[q.id] ?? []}
             {...(userId && { onHighlights: (h: string[]) => setHighlights(q.id, h) })}
             notebookAction={<SaveQuestionToNotebook bank="public" questionId={q.id} />}

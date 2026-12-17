@@ -16,4 +16,10 @@ describe("visible private question groups", () => {
     expect(visibleQuestionGroups(input, 100).groups.flatMap((entry) => entry.shown)).toEqual(group(98));
     expect(visibleQuestionGroups([], 25).total).toBe(0);
   });
+  it("opens a later batch without mounting preceding cards or losing group membership", () => {
+    const { groups, total, visible } = visibleQuestionGroups(input, 75, 50);
+    expect(groups.flatMap(({ shown }) => shown)).toEqual(group(25, 50));
+    expect(groups[0]?.all).toBe(input[1][1]);
+    expect({ total, visible }).toEqual({ total: 98, visible: 25 });
+  });
 });

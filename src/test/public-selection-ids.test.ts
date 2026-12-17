@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchAllPublicSelectionIds } from "@/lib/public-bank";
+import { createHash } from "node:crypto";
+import { fetchAllPublicSelectionIds, fetchPublicNavigation } from "@/lib/public-bank";
 import { parsePublicSearch } from "@/lib/public-query";
 
 const request = vi.hoisted(() => vi.fn<typeof fetch>());
@@ -9,6 +10,62 @@ vi.mock("@/integrations/supabase/client", async () => {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: request },
   }) };
+});
+
+describe("navegação das questões filtradas", () => {
+  const ordered = [...ids].reverse();
+  const answerRows = [
+    { question_id: ids[0], correct: false, streak: null },
+    { question_id: ids[1], correct: true, streak: "1" },
+    { question_id: ids[2], correct: false, streak: null },
+  ];
+  const load = (options: Parameters<typeof parsePublicSearch>[0]) =>
+    fetchPublicNavigation(parsePublicSearch(options), "user-id", new AbortController().signal);
+
+  beforeEach(() => {
+    request.mockReset().mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      const params = url.searchParams;
+      if (url.pathname.endsWith("/user_answers")) {
+        expect(params.get("user_id")).toBe("eq.user-id");
+        expect(params.get("bank")).toBe("eq.public");
+        expect(params.get("select")).toBe("question_id,correct,streak:detail->>streak");
+        if (params.has("question_id")) return Response.json([]);
+        const streak = params.get("detail->streak");
+        return Response.json(streak === "is.null" ? answerRows.slice(0, 1)
+          : streak === "not.is.null" ? answerRows.slice(1) : answerRows);
+      }
+      expect(params.get("select")).toBe("id");
+      const offset = Number(params.get("offset"));
+      const page = ordered.slice(offset, offset + Number(params.get("limit")));
+      return Response.json(page.map(id => ({ id })), {
+        headers: { "content-range": `${offset}-${offset + page.length - 1}/${ordered.length}` },
+      });
+    });
+  });
+
+  it("lê apenas IDs na ordem paginada e inclui respostas fora da página atual", async () => {
+    const result = await load({ page: 9, sort: "ano-asc" });
+    expect(result.map(row => row.id)).toEqual(ordered);
+    expect(result.at(-1)).toEqual({ id: ids[0], correct: false });
+    expect(request.mock.calls.some(([url]) => new URL(String(url)).searchParams.get("offset") === "500")).toBe(true);
+    expect(request.mock.calls.some(([url]) => new URL(String(url)).searchParams.get("order")?.startsWith("ano.asc"))).toBe(true);
+  });
+
+  it("ordena por resposta e mantém a mesma sequência aleatória do banco", async () => {
+    const result = await load({ sort: "resp" });
+    expect(result.slice(-3).map(row => row.id)).toEqual(ordered.slice(-3));
+    expect(result[0]?.correct).toBeUndefined();
+    const seed = "ordenação de teste";
+    const hash = (id: string) => createHash("md5").update(id + seed).digest("hex");
+    const shuffled = await load({ sort: "random", seed });
+    expect(shuffled.map(row => row.id)).toEqual([...ordered].sort((a, b) => hash(a).localeCompare(hash(b))));
+  });
+
+  it("distingue uma sequência ausente de uma sequência nula no filtro de revisão", async () => {
+    const rows = await load({ status: "review", goal: 2 });
+    expect(rows.map(row => row.id)).toEqual([ids[1], ids[0]]);
+  });
 });
 
 const ids = Array.from({ length: 501 }, (_, index) => String(index + 1).padStart(4, "0"));

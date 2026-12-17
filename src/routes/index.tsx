@@ -1,5 +1,6 @@
 import { isNativeShell } from "@/lib/platform";
 import { BankFilters } from "@/components/BankFilters";
+import { FilteredQuestionNav, useBankQuestionNavigation } from "@/components/FilteredQuestionNav";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
@@ -70,6 +71,7 @@ function Index() {
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const areaInput = useRef<HTMLSelectElement>(null);
 
   const areas = useMemo(() => [...new Set(questions.map((q) => q.area))].sort(), [questions]);
   const byArea = area === "Todos" ? questions : questions.filter((q) => q.area === area);
@@ -107,13 +109,34 @@ function Index() {
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [list, groupBy, tags]);
   const viewKey = JSON.stringify([filtersKey, sort, shuffleRound, groupBy]);
-  const [visibleWindow, setVisibleWindow] = useState({ key: viewKey, limit: QUESTIONS_PER_BATCH });
-  const visibleLimit = visibleWindow.key === viewKey ? visibleWindow.limit : QUESTIONS_PER_BATCH;
+  const questionNav = useBankQuestionNavigation<HTMLDivElement>(JSON.stringify([userId, viewKey]), bankStatus === "ready");
+  const entries = useMemo(() => isNativeShell ? [] : list.map(({ id }) => ({ id, correct: attempts[id]?.correct })), [list, attempts]);
+  const questionNumbers = useMemo(() => new Map(entries.map(({ id }, index) => [id, index + 1])), [entries]);
+  const [visibleWindow, setVisibleWindow] = useState({ key: viewKey, start: 0, limit: QUESTIONS_PER_BATCH });
+  const groupSize = useMemo(() => groups.reduce((size, [, items]) => size + items.length, 0), [groups]);
+  const sameWindow = visibleWindow.key === viewKey && visibleWindow.start < groupSize;
+  const visibleStart = sameWindow ? visibleWindow.start : 0;
+  const visibleLimit = sameWindow ? visibleWindow.limit : QUESTIONS_PER_BATCH;
   const { groups: shownGroups, total: groupedTotal, visible: shownTotal } = useMemo(
-    () => visibleQuestionGroups(groups, visibleLimit), [groups, visibleLimit],
+    () => visibleQuestionGroups(groups, visibleLimit, visibleStart), [groups, visibleLimit, visibleStart],
   );
   const showMore = () => {
-    if (shownTotal < groupedTotal) setVisibleWindow({ key: viewKey, limit: visibleLimit + QUESTIONS_PER_BATCH });
+    if (visibleLimit < groupedTotal) setVisibleWindow({ key: viewKey, start: visibleStart, limit: visibleLimit + QUESTIONS_PER_BATCH });
+  };
+  const pickQuestion = (id: string) => {
+    if (!shownGroups.some(({ shown }) => shown.some((question) => question.id === id))) {
+      let offset = 0;
+      for (const [, items] of groups) {
+        const index = items.findIndex((question) => question.id === id);
+        if (index !== -1) {
+          const start = Math.floor((offset + index) / QUESTIONS_PER_BATCH) * QUESTIONS_PER_BATCH;
+          setVisibleWindow({ key: viewKey, start, limit: start + QUESTIONS_PER_BATCH });
+          break;
+        }
+        offset += items.length;
+      }
+    }
+    questionNav.jump(id);
   };
   const answered = questions.filter((q) => attempts[q.id]).length;
   const right = questions.filter((q) => attempts[q.id]?.correct).length;
@@ -132,6 +155,7 @@ function Index() {
     );
   }
   function clearFilters() {
+    if (!isNativeShell) areaInput.current?.focus();
     changeArea("Todos");
     setTypes([]);
     setStatus("Todas");
@@ -310,15 +334,17 @@ function Index() {
       {questions.length > 0 ? (
         <>
           <div className={isNativeShell ? "contents" : "bank-layout"}>
+          <div className={isNativeShell ? "contents" : "bank-sidebar"}>
           <section
             aria-label="Filtrar questões"
-            className="grid min-w-0 gap-3 rounded-xl border border-border bg-card p-3 sm:p-4"
+            className="bank-filter-panel grid min-w-0 gap-3 rounded-xl border border-border bg-card p-3 sm:p-4"
           >
             <h2 className="font-display text-lg font-semibold leading-tight">Filtros</h2>
             <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:max-w-xl sm:gap-3">
               <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
                 Área
                 <select
+                  ref={areaInput}
                   className="field text-sm"
                   value={area}
                   onChange={(event) => changeArea(event.target.value)}
@@ -399,7 +425,11 @@ function Index() {
               </div>
             </BankFilters>
           </section>
-          <div className={isNativeShell ? "contents" : "min-w-0 space-y-5"}>
+          {!isNativeShell && (
+            <FilteredQuestionNav entries={entries} current={questionNav.current} pending={questionNav.pending} onPick={pickQuestion} />
+          )}
+          </div>
+          <div ref={questionNav.resultsRef} className={isNativeShell ? "contents" : "bank-results min-w-0 space-y-5"}>
           <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
               <h2 className="study-section-title">Questões</h2>
@@ -494,12 +524,17 @@ function Index() {
           {sel.size > 0 && <BulkBar ids={[...sel]} onDone={() => setSel(new Set())} />}
           {editing && <EditQuestionDialog q={editing} onClose={() => setEditing(null)} />}
           <div className="mx-auto max-w-3xl space-y-6">
+            {visibleStart > 0 && (
+              <Button type="button" variant="outline" onClick={() => setVisibleWindow({
+                key: viewKey, start: Math.max(0, visibleStart - QUESTIONS_PER_BATCH), limit: visibleLimit,
+              })}>Mostrar questões anteriores</Button>
+            )}
             {!list.length && (
               <p className="status-panel">Nenhuma questão encontrada com estes filtros.</p>
             )}
             {shownGroups.map(({ name, all: qs, shown }, groupIndex) => {
               const groupId = `private-bank-group-${groupIndex}`;
-              const atBatchEnd = groupIndex === shownGroups.length - 1 && shownTotal < groupedTotal;
+              const atBatchEnd = groupIndex === shownGroups.length - 1 && visibleLimit < groupedTotal;
               const advanceBatch = atBatchEnd ? () => {
                 showMore();
                 if (shown.length === qs.length) requestAnimationFrame(() => {
@@ -517,7 +552,8 @@ function Index() {
                     <QuestionCard
                       key={q.id}
                       q={q}
-                      index={i + 1}
+                      index={questionNumbers.get(q.id) ?? i + 1}
+                      {...(!isNativeShell && { bankNavigation: true, onPendingEvaluation: questionNav.setPendingEvaluation })}
                       notebookAction={<SaveQuestionToNotebook bank="private" questionId={q.id} />}
                       attempt={attempts[q.id]}
                       onAnswer={(l, ms, resp) => answer(q, l, ms, resp)}
@@ -567,11 +603,11 @@ function Index() {
               );
             })}
             {groupedTotal > QUESTIONS_PER_BATCH && <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" variant="outline" aria-disabled={shownTotal >= groupedTotal} onClick={showMore}>
-                {shownTotal < groupedTotal ? "Mostrar mais questões" : "Todas as questões visíveis"}
+              <Button type="button" variant="outline" aria-disabled={visibleLimit >= groupedTotal} onClick={showMore}>
+                {visibleLimit < groupedTotal ? "Mostrar mais questões" : visibleStart > 0 ? "Fim das questões" : "Todas as questões visíveis"}
               </Button>
               <span className="text-sm text-muted-foreground" role="status">
-                Mostrando {shownTotal} de {groupedTotal} {groupBy === "etiqueta" ? "itens nos grupos" : "questões"}
+                Mostrando {visibleStart > 0 ? `${visibleStart + 1}–${visibleStart + shownTotal}` : shownTotal} de {groupedTotal} {groupBy === "etiqueta" ? "itens nos grupos" : "questões"}
               </span>
             </div>}
           </div>

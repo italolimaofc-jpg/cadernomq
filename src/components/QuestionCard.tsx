@@ -62,6 +62,8 @@ export function QuestionCard({
   notebookAction,
   explanationSource,
   layout = "default",
+  bankNavigation,
+  onPendingEvaluation,
 }: {
   q: Question;
   index: number;
@@ -83,6 +85,8 @@ export function QuestionCard({
   notebookAction?: ReactNode;
   explanationSource?: ExplanationSource | undefined;
   layout?: "default" | "study";
+  bankNavigation?: boolean;
+  onPendingEvaluation?: (id: string, pending: boolean) => void;
 }) {
   const hl = highlights ?? [];
   const [card, setCard] = useState(false);
@@ -141,6 +145,9 @@ export function QuestionCard({
   return (
     <article
       ref={ref}
+      data-bank-question={bankNavigation ? q.id : undefined}
+      tabIndex={bankNavigation ? -1 : undefined}
+      aria-label={bankNavigation ? `Questão ${index}` : undefined}
       className={cn(
         "paper-card min-w-0 p-4 sm:p-6",
         publicMetadata !== undefined && "public-question",
@@ -237,7 +244,7 @@ export function QuestionCard({
         })}
       </ul>}
       </HighlightZone>
-      {type === "Discursivas" && <Discursive q={q} done={done} attempt={fresh ? undefined : attempt} onSubmit={(r, text) => submit(r, text)} />}
+      {type === "Discursivas" && <Discursive q={q} done={done} attempt={fresh ? undefined : attempt} onSubmit={(r, text) => submit(r, text)} onPendingEvaluation={onPendingEvaluation} />}
       {done && (
         <div className={cn("mt-5", studyLayout ? "question-study-result" : "border-t border-border pt-4")}>
           {studyLayout && <p className="mb-1 text-xs font-medium text-muted-foreground">Resultado</p>}
@@ -534,10 +541,15 @@ function VFItems({ q, hl, done, selected, onSubmit }: { q: Question; hl: string[
   );
 }
 
-function Discursive({ q, done, attempt, onSubmit }: { q: Question; done: boolean; attempt?: Attempt | undefined; onSubmit: (r: Result, text: string) => void }) {
+function Discursive({ q, done, attempt, onSubmit, onPendingEvaluation }: { q: Question; done: boolean; attempt?: Attempt | undefined; onSubmit: (r: Result, text: string) => void; onPendingEvaluation?: ((id: string, pending: boolean) => void) | undefined }) {
   const [text, setText] = useState(attempt?.response ?? "");
   const [revealed, setRevealed] = useState(false);
   const show = revealed || done;
+  useEffect(() => {
+    if (!revealed || done || !onPendingEvaluation) return;
+    onPendingEvaluation(q.id, true);
+    return () => onPendingEvaluation(q.id, false);
+  }, [done, onPendingEvaluation, q.id, revealed]);
   return (
     <div className="mt-5 space-y-3">
       <label className="block text-sm text-muted-foreground">

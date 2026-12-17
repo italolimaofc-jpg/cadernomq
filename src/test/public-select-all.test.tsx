@@ -25,6 +25,7 @@ vi.mock("@/lib/store", async importOriginal => ({
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/lib/public-bank", () => ({
   fetchAllPublicSelectionIds: state.fetch,
+  usePublicNavigation: () => ({ data: [] }),
   usePublicBank: () => ({
     ready: true, isAdmin: state.isAdmin, total: 26, meta: [], attempts: {},
     questions: [{ id: state.search['page'] === 0 ? "first" : "last", tags: [], area: "Pediatria", subject: "Asma" }],

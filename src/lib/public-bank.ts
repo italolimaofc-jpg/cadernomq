@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { md5 } from 'js-md5';
 import type { Database } from '@/integrations/supabase/types';
 import { PAGE_SIZE, parsePublicSearch, cleanSearch, type PublicFilters, type BankStats } from './public-query';
 import { isMissingPublicTagSchema, parsePublicImportTags, PUBLIC_TAGS_UNAVAILABLE, publicTagArrayFilter } from "./public-tags";
@@ -69,7 +70,13 @@ function publicQuestionsQuery(columns: "*" | "id" | typeof PUBLIC_LIST_COLUMNS, 
 }
 
 const SELECTION_BATCH_SIZE = 500;
-type SelectionAnswer = Pick<AnswerRow, 'question_id' | 'correct' | 'detail'>;
+type SelectionAnswer = Pick<AnswerRow, 'question_id' | 'correct'> & { detail: unknown };
+
+function publicOrder(query: ReturnType<typeof publicQuestionsQuery>, sort: PublicFilters['sort']) {
+  const column = sort.startsWith('ano-') ? 'ano' : sort === 'area' ? 'area' : sort === 'assunto' ? 'subject' : sort === 'instituicao' ? 'institution_filter' : 'created_at';
+  return query.order(column, { ascending: !['padrao', 'ano-desc', 'resp', 'random'].includes(sort), nullsFirst: false })
+    .order('created_at', { ascending: false }).order('id');
+}
 
 function selectionMatchesStatus(filters: PublicFilters, answer?: SelectionAnswer) {
   switch (filters.status) {
@@ -150,16 +157,80 @@ export async function fetchPublicExplanation(id: string, signal: AbortSignal) {
   return data.explanation;
 }
 
+const publicNavigationKey = (userId?: string) => ['public-navigation', userId] as const;
+
+export async function fetchPublicNavigation(filters: PublicFilters, userId: string, signal: AbortSignal) {
+  const advanced = filters.sort === 'random' || filters.sort === 'resp' || filters.status !== 'Todas';
+  if (advanced) {
+    await requirePublicTagFilters(filters.tags, signal);
+    if (filters.ano.length) {
+      const ano = filters.ano.filter(year => String(Number(year)) === year && Number.isInteger(Number(year)));
+      if (!ano.length) return [];
+      filters = { ...filters, ano };
+    }
+    // The RPC compares the specific question as text.
+    if (filters.q && !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(filters.q)) return [];
+  }
+
+  async function readIds() {
+    const ids: string[] = [];
+    let total = 0;
+    while (true) {
+      const { data, error, count } = await publicOrder(publicQuestionsQuery('id', filters, ids.length === 0 ? 'exact' : undefined), filters.sort)
+        .range(ids.length, ids.length + SELECTION_BATCH_SIZE - 1).abortSignal(signal).returns<{ id: string }[]>();
+      signal.throwIfAborted();
+      if (error || !data) throw error ?? new Error('Resposta vazia.');
+      total = count ?? total;
+      ids.push(...data.map(row => row.id));
+      if (!data.length || ids.length >= total) return ids;
+    }
+  }
+  type NavigationAnswer = { question_id: string; correct: boolean; streak: string | null };
+  const readAnswers = (withStreak?: boolean) => collectSelectionRows<NavigationAnswer>(after => {
+    const query = supabase.from('user_answers')
+      .select('question_id,correct,streak:detail->>streak').eq('user_id', userId).eq('bank', 'public')
+      .order('question_id').limit(SELECTION_BATCH_SIZE);
+    if (withStreak === true) query.not('detail->streak', 'is', null);
+    if (withStreak === false) query.is('detail->streak', null);
+    return (after ? query.gt('question_id', after) : query).abortSignal(signal).returns<NavigationAnswer[]>();
+  }, row => row.question_id, signal);
+  // In review, SQL treats an absent streak and an explicit JSON null differently.
+  const [ids, answers] = await Promise.all([
+    readIds(),
+    readAnswers(filters.status === 'review' ? false : undefined),
+  ]);
+  const byId = new Map<string, SelectionAnswer>(answers.map(row => [row.question_id, { ...row, detail: null }]));
+  if (filters.status === 'review')
+    for (const row of await readAnswers(true)) byId.set(row.question_id, { ...row, detail: { streak: row.streak } });
+  const matching = ids.filter(id => selectionMatchesStatus(filters, byId.get(id)));
+  if (filters.sort === 'resp') {
+    matching.sort((a, b) => Number(byId.has(a)) - Number(byId.has(b)));
+  } else if (filters.sort === 'random') {
+    const hashes = new Map(matching.map(id => [id, md5(id + filters.seed)]));
+    matching.sort((a, b) => hashes.get(a)!.localeCompare(hashes.get(b)!));
+  }
+  return matching.map(id => ({ id, correct: byId.get(id)?.correct }));
+}
+
+export function usePublicNavigation(filters: PublicFilters, userId: string | undefined, enabled: boolean) {
+  const allResults = { ...filters, page: 0 };
+  return useQuery({
+    queryKey: [...publicNavigationKey(userId), allResults],
+    queryFn: ({ signal }) => fetchPublicNavigation(allResults, userId!, signal),
+    enabled: !!userId && enabled,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export async function fetchPublicPage(
   filters: PublicFilters,
   { signal, userId, deferComments = false }: { signal?: AbortSignal; userId?: string; deferComments?: boolean } = {},
 ): Promise<PublicPage> {
   signal?.throwIfAborted();
   if (filters.status === 'Todas' && filters.sort !== 'random' && filters.sort !== 'resp') {
-    const column = filters.sort.startsWith('ano-') ? 'ano' : filters.sort === 'area' ? 'area' : filters.sort === 'assunto' ? 'subject' : filters.sort === 'instituicao' ? 'institution_filter' : 'created_at';
     const readPage = (columns: '*' | typeof PUBLIC_LIST_COLUMNS) => {
-      const query = publicQuestionsQuery(columns, filters, 'exact')
-        .order(column, { ascending: !['padrao', 'ano-desc'].includes(filters.sort), nullsFirst: false }).order('created_at', { ascending: false }).order('id')
+      const query = publicOrder(publicQuestionsQuery(columns, filters, 'exact'), filters.sort)
         .range(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE - 1).returns<DbRow[]>();
       return signal ? query.abortSignal(signal) : query;
     };
@@ -303,7 +374,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     setLocal(prev => { const out = { ...prev }; for (const id of new Set([...Object.keys(attemptsRef.current), ...Object.keys(next.attempts)])) out[id] = next.attempts[id] ?? null; return out; });
     attemptsRef.current = next.attempts;
   };
-  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: ['public-question-explanation', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] }), qc.invalidateQueries({ queryKey: publicReviewKey(uid) }), qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) })]); }, [qc, uid]);
+  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: publicNavigationKey(uid) }), qc.invalidateQueries({ queryKey: ['public-question-explanation', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] }), qc.invalidateQueries({ queryKey: publicReviewKey(uid) }), qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) })]); }, [qc, uid]);
   useEffect(() => {
     if (!enabled || !uid || readyIds !== undefined || !query.data || (filters.page + 1) * PAGE_SIZE >= query.data.total || query.isPlaceholderData) return;
     const next = { ...filters, page: filters.page + 1 };
@@ -343,6 +414,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     }
     // Mark pages stale without refetching: answered questions stay in place.
     qc.invalidateQueries({ queryKey: ['public-page', uid], refetchType: 'none' });
+    void qc.invalidateQueries({ queryKey: publicNavigationKey(uid) });
   }, [qc, uid]);
   const reset = useCallback(async (ids?: string[]) => {
     let qy = supabase.from("user_answers").delete().eq("bank", "public");
@@ -353,6 +425,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     void qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) });
     qc.invalidateQueries({ queryKey: publicReviewKey(uid) });
     qc.invalidateQueries({ queryKey: ['public-page', uid], refetchType: 'none' });
+    void qc.invalidateQueries({ queryKey: publicNavigationKey(uid) });
     setS((p) => {
       if (!ids) return { ...p, attempts: {} };
       const a = { ...p.attempts };
