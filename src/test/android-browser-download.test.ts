@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
-import { URL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { androidBrowserDownload } from "../lib/android-browser-download";
 import { androidUpdate } from "../lib/android-update";
 
 const readManifest = (name: string) =>
-  JSON.parse(readFileSync(new URL(`../../public/downloads/${name}.json`, import.meta.url), "utf8"));
+  JSON.parse(readFileSync(`public/downloads/${name}.json`, "utf8"));
 
 describe("Android downloads by distribution channel", () => {
   it("points the browser to the direct APK for the mobile release", () => {
