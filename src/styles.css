@@ -703,8 +703,13 @@ html:not(.native-app) {
   .bank-tools > summary::-webkit-details-marker { display: none; }
   .bank-tools[open] > summary svg:last-child { rotate: 180deg; }
   .bank-tools[open] > div { padding: .25rem 0 .75rem; }
-  .study-catalog-hero img { width: clamp(4.5rem, 23%, 10rem); aspect-ratio: 4 / 3; flex-shrink: 0; }
-  .study-catalog-hero { padding-block: clamp(.875rem, 2vw, 1.5rem); }
+  .study-catalog-hero { padding-block: 0; }
+  .study-catalog-hero > div { padding-block: .875rem; overflow-wrap: anywhere; }
+  .study-catalog-hero img {
+    width: clamp(4.5rem, min(40%, 100% - 11rem), 13.125rem);
+    aspect-ratio: 576 / 461;
+    flex-shrink: 0;
+  }
   .notebook-grid { grid-template-columns: repeat(auto-fill, minmax(min(42%, 12rem), 1fr)); }
   .notebook-grid > li { max-width: 17rem; }
   .notebook-grid > li:only-child { width: 100%; }
