@@ -1,3 +1,4 @@
+import { readSharedAttempt, recordSharedAttempt, sharedAttemptEnabled } from "./shared-attempt";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { md5 } from 'js-md5';
@@ -343,8 +344,10 @@ async function fetchReadyReviewPage(ids: readonly string[], total: number, userI
 }
 
 export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true, readyIds?: readonly string[], deferComments = false) {
-  const { session } = useSession();
+  const { session, accountVersion } = useSession();
   const uid = session?.user.id;
+  const activeVersion = useRef(accountVersion);
+  activeVersion.current = accountVersion;
   const filters = parsePublicSearch(input);
   const qc = useQueryClient();
   const readyPageIds = readyIds?.slice(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE);
@@ -363,15 +366,26 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
   }, staleTime: 10 * 60_000 });
   const roles = useAdminRole();
   const stats = usePublicStats();
-  const [local, setLocal] = useState<Record<string, Attempt | null>>({});
-  useEffect(() => setLocal({}), [uid]);
+  const [overrides, setOverrides] = useState<{ version: number; items: Record<string, Attempt | null> }>({
+    version: accountVersion, items: {},
+  });
+  const local: Record<string, Attempt | null> = overrides.version === accountVersion ? overrides.items : {};
   const attempts: Record<string, Attempt> = { ...(query.data?.attempts ?? {}) };
   for (const [id, a] of Object.entries(local)) { if (a) attempts[id] = a; else delete attempts[id]; }
   const attemptsRef = useRef(attempts);
   attemptsRef.current = attempts;
   const setS = (update: (s: { attempts: Record<string, Attempt> }) => { attempts: Record<string, Attempt> }) => {
-    const next = update({ attempts: attemptsRef.current });
-    setLocal(prev => { const out = { ...prev }; for (const id of new Set([...Object.keys(attemptsRef.current), ...Object.keys(next.attempts)])) out[id] = next.attempts[id] ?? null; return out; });
+    if (accountVersion !== activeVersion.current) return;
+    const before = attemptsRef.current;
+    const next = update({ attempts: before });
+    // Não esconder alterações feitas no celular em outras questões desta página.
+    setOverrides(prev => {
+      const items = prev.version === accountVersion ? { ...prev.items } : {};
+      for (const id of new Set([...Object.keys(before), ...Object.keys(next.attempts)])) {
+        if (before[id] !== next.attempts[id]) items[id] = next.attempts[id] ?? null;
+      }
+      return { version: accountVersion, items };
+    });
     attemptsRef.current = next.attempts;
   };
   const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: publicNavigationKey(uid) }), qc.invalidateQueries({ queryKey: ['public-question-explanation', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] }), qc.invalidateQueries({ queryKey: publicReviewKey(uid) }), qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) })]); }, [qc, uid]);
@@ -386,15 +400,44 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     };
   }, [enabled, uid, readyIds, query.data, query.isPlaceholderData, JSON.stringify(filters), qc, deferComments]);
   const answer = useCallback(async (q: PublicQuestion, selected: string, response?: string, ms?: number) => {
+    if (!uid || activeVersion.current !== accountVersion) throw new Error("Entre na conta para responder.");
+    const shared = sharedAttemptEnabled(q.tipo);
+    const previous = attemptsRef.current[q.id];
+    const at = Date.now();
+    const gapH = getReviewCfg().gapH;
     const g = grade(q, selected);
-    const st = nextStreak(attemptsRef.current[q.id], g.correct, getReviewCfg().gapH);
-    const d = { ...(g.total ? { hits: g.hits, total: g.total } : {}), ...st, ...(ms ? { ms } : {}), hist: pushHist(attemptsRef.current[q.id], { at: Date.now(), c: g.correct, s: selected, ...(ms ? { ms } : {}) }) };
+    const st = nextStreak(attemptsRef.current[q.id], g.correct, gapH, at);
+    const d = { ...(g.total ? { hits: g.hits, total: g.total } : {}), ...st, ...(ms ? { ms } : {}), hist: pushHist(attemptsRef.current[q.id], { at, c: g.correct, s: selected, ...(ms ? { ms } : {}) }) };
     const detail = Object.keys(d).length ? d : null;
-    setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: { selected, correct: g.correct, result: g.result, at: Date.now(), ...(detail ?? {}), ...(response ? { response } : {}) } } }));
-    const { error } = await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct: g.correct, result: g.result, response: response ?? null, detail, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
-    if (error) throw new Error('Não foi possível salvar a resposta.');
+    const optimistic: Attempt = { selected, correct: g.correct, result: g.result, at, ...(detail ?? {}), ...(response ? { response } : {}) };
+    setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: optimistic } }));
+    if (shared) {
+      try {
+        await recordSharedAttempt({ userId: uid, bank: "public", questionId: q.id, selected, at, ms, gapH });
+      } catch (error) {
+        if (activeVersion.current === accountVersion && attemptsRef.current[q.id] === optimistic) {
+          const attempts = { ...attemptsRef.current };
+          if (previous) attempts[q.id] = previous;
+          else delete attempts[q.id];
+          setS(() => ({ attempts }));
+        }
+        throw error;
+      }
+      const saved = await readSharedAttempt(uid, "public", q.id);
+      if (activeVersion.current !== accountVersion || attemptsRef.current[q.id] !== optimistic) return;
+      if (saved) setS(p => ({ attempts: { ...p.attempts, [q.id]: saved } }));
+    } else {
+      const { error } = await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct: g.correct, result: g.result, response: response ?? null, detail, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
+      if (error) throw new Error('Não foi possível salvar a resposta.');
+    }
     qc.invalidateQueries({ queryKey: ['public-stats', uid] });
     void qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) });
+    if (shared) {
+      void qc.invalidateQueries({ queryKey: publicReviewKey(uid) });
+      void qc.invalidateQueries({ queryKey: ["public-page", uid], refetchType: "none" });
+      void qc.invalidateQueries({ queryKey: publicNavigationKey(uid) });
+      return;
+    }
     // Update the ranking for the question just saved without rereading all answers.
     for (let goal = 1; goal <= 5; goal++) {
       const key = [...publicReviewKey(uid), goal] as const;
@@ -415,7 +458,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     // Mark pages stale without refetching: answered questions stay in place.
     qc.invalidateQueries({ queryKey: ['public-page', uid], refetchType: 'none' });
     void qc.invalidateQueries({ queryKey: publicNavigationKey(uid) });
-  }, [qc, uid]);
+  }, [qc, uid, accountVersion]);
   const reset = useCallback(async (ids?: string[]) => {
     let qy = supabase.from("user_answers").delete().eq("bank", "public");
     if (ids) qy = qy.in("question_id", ids);
@@ -432,7 +475,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
       ids.forEach((i) => delete a[i]);
       return { ...p, attempts: a };
     });
-  }, [qc, uid]);
+  }, [qc, uid, accountVersion]);
   const save = useCallback(async (input: PublicInput, id?: string) => {
     const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, ...(input.imagePresentation === undefined ? {} : { image_presentation: parseQuestionImagePresentation(input.imagePresentation, input.images.length) ?? {} }), ...(input.tags === undefined ? {} : { tags: input.tags }), tipo: TIPO_DB[questionType(input)] };
     const { error } = id ? await supabase.from("public_questions").update(row as never).eq("id", id) : await supabase.from("public_questions").insert(row as never);

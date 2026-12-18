@@ -1,3 +1,4 @@
+import { readSharedAttempt, recordSharedAttempt, sharedAttemptEnabled } from "./shared-attempt";
 import { fingerprint as duplicateFingerprint, splitNew } from "@/lib/duplicates";
 import { useEffect, useCallback, useSyncExternalStore } from "react";
 import type { Session } from "@supabase/supabase-js";
@@ -289,14 +290,43 @@ export function useStore(loadBank = true) {
   }, [accountVersion]);
   const answer = useCallback((q: Question, selected: string, ms?: number, response?: string, loadedAttempt?: Attempt) => {
     const userId = auth.session?.user.id;
-    if (!userId) return;
+    const version = auth.accountVersion;
+    if (!userId || version !== accountVersion) return;
+    const at = Date.now();
+    const gapH = getReviewCfg().gapH;
     const g = grade(q, selected);
     const previous = state.attempts[q.id] ?? loadedAttempt;
     const prevMs = previous?.ms;
-    const st = nextStreak(previous, g.correct, getReviewCfg().gapH);
-    const a: Attempt = { selected, correct: g.correct, result: g.result, at: Date.now(), ...st, ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}), hist: pushHist(previous, { at: Date.now(), c: g.correct, s: selected, ...(ms ? { ms } : {}) }) };
+    const st = nextStreak(previous, g.correct, gapH, at);
+    let shared: boolean;
+    try {
+      shared = sharedAttemptEnabled(TIPO_DB[questionType(q)]);
+    } catch (error) {
+      reportProgressError(error);
+      return;
+    }
+    const a: Attempt = { selected, correct: g.correct, result: g.result, at, ...st, ...(g.total ? { hits: g.hits, total: g.total } : {}), ...(response ? { response } : {}), ...(ms || prevMs ? { ms: (prevMs ?? 0) + (ms ?? 0) } : {}), hist: pushHist(previous, { at, c: g.correct, s: selected, ...(ms ? { ms } : {}) }) };
     set({ attempts: { ...state.attempts, [q.id]: a } });
     void writePrivateProgress(userId, async () => {
+      if (auth.accountVersion !== version) return;
+      if (shared) {
+        try {
+          await recordSharedAttempt({ userId, bank: "private", questionId: q.id, selected, at, ms, gapH });
+        } catch (error) {
+          if (auth.accountVersion === version && state.attempts[q.id] === a) {
+            const attempts = { ...state.attempts };
+            if (previous) attempts[q.id] = previous;
+            else delete attempts[q.id];
+            set({ attempts });
+          }
+          throw error;
+        }
+        const saved = await readSharedAttempt(userId, "private", q.id);
+        if (saved && auth.accountVersion === version && state.attempts[q.id] === a) {
+          set({ attempts: { ...state.attempts, [q.id]: saved } });
+        }
+        return;
+      }
       const { data, error } = await supabase.from("questions")
         .update({ attempt: a }).eq("id", q.id).eq("user_id", userId).select("id").maybeSingle();
       if (error || !data) throw new Error("Não foi possível salvar a resposta no Meu Banco.");
@@ -314,7 +344,7 @@ export function useStore(loadBank = true) {
       }, { onConflict: "user_id,question_id,bank" });
       if (mirrorError) throw new Error("A resposta foi salva no Meu Banco, mas o espelho não foi atualizado.");
     }).catch(reportProgressError);
-  }, []);
+  }, [accountVersion]);
   const reset = useCallback((ids: string[]) => {
     const userId = auth.session?.user.id;
     if (!userId || !ids.length) return;
