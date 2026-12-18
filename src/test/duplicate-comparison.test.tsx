@@ -34,3 +34,60 @@ it("na importação, seleciona o JSON sem excluir o registro existente", async (
   await waitFor(() => expect(onReplace).toHaveBeenCalledExactlyOnceWith(one,expect.objectContaining({explanation:"Comentário novo"})));
   expect(onImport).not.toHaveBeenCalled();
 });
+
+function uploadBatch(container: HTMLElement) {
+  const row = (statement: string, explanation: string) => ({
+    enunciado: statement, alternativas: ["Resposta", "Outra"], resposta: "A", explicacao: explanation,
+  });
+  const file = { name: "lote.json", text: async () => JSON.stringify([
+    row("Pergunta?", "Arquivo 1 A"),
+    row("Outra pergunta?", "Arquivo 1 B"),
+    row("Pergunta?", "Arquivo 2 A"),
+    row("Só no arquivo?", "Arquivo 1 C"),
+    row("Só no arquivo?", "Arquivo 2 C"),
+    row("Questão inédita?", "Inédita"),
+  ]) };
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+}
+
+it("seleciona a versão 2 onde ela existe, sem mudar os demais grupos nem salvar antes de confirmar", async () => {
+  const second = { ...one, id: "banco2", statement: "Outra pergunta?" };
+  const onImport = vi.fn(async () => {});
+  const onReplace = vi.fn(async () => {});
+  const { container } = render(<JsonImporter existing={[one, second]} onImport={onImport} onReplace={onReplace} />);
+  uploadBatch(container);
+  const select = await screen.findByRole("combobox", { name: "Versão para as repetidas" });
+  fireEvent.change(select, { target: { value: "1" } });
+  expect(screen.getByText(/Aplica a 2 de 3 grupos/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Aplicar às repetidas" }));
+  expect(onImport).not.toHaveBeenCalled();
+  expect(onReplace).not.toHaveBeenCalled();
+  expect(screen.getByRole("status").textContent).toContain("1 sem essa versão");
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar importação" }));
+  await waitFor(() => expect(onReplace).toHaveBeenCalledExactlyOnceWith(one, expect.objectContaining({ explanation: "Arquivo 2 A" })));
+  await waitFor(() => expect(onImport).toHaveBeenCalledExactlyOnceWith([
+    expect.objectContaining({ explanation: "Arquivo 2 C" }),
+    expect.objectContaining({ explanation: "Inédita" }),
+  ], "lote.json"));
+});
+
+it("permite manter todas do banco e depois escolher uma exceção individual", async () => {
+  const second = { ...one, id: "banco2", statement: "Outra pergunta?" };
+  const onImport = vi.fn(async () => {});
+  const onReplace = vi.fn(async () => {});
+  const { container } = render(<JsonImporter existing={[one, second]} onImport={onImport} onReplace={onReplace} />);
+  uploadBatch(container);
+  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aplicar às repetidas" }));
+  expect(screen.getByRole("status").textContent).toContain("aplicada a 3 grupos");
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "-1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aplicar às repetidas" }));
+  fireEvent.click(screen.getByRole("button", { name: "Comparar repetidas" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /manter a versão 1 do arquivo/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar escolha" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pular comparação" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pular comparação" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pular comparação" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar importação" }));
+  await waitFor(() => expect(onReplace).toHaveBeenCalledExactlyOnceWith(one, expect.objectContaining({ explanation: "Arquivo 1 A" })));
+});
