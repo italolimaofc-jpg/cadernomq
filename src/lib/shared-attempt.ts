@@ -1,6 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Attempt } from "./store";
 
+// A migração 0028 foi instalada apenas neste backend de produção.
+const productionUrl = "https://c--f47d6958-a163-43c9-a1f7-7b03874da753-prod.lovable.cloud";
 const project = import.meta.env["VITE_HML_PROJECT_REF"];
 const approved = import.meta.env["VITE_HML_RPC_VALIDADA"];
 const url = import.meta.env["VITE_SUPABASE_URL"]?.replace(/\/+$/, "");
@@ -8,7 +10,7 @@ const url = import.meta.env["VITE_SUPABASE_URL"]?.replace(/\/+$/, "");
 // O app só oferece fechadas e certo/errado. Manter os demais fluxos do site.
 export function sharedAttemptEnabled(type: string) {
   if (type !== "fechada" && type !== "certo_errado") return false;
-  if (!project && !approved) return false;
+  if (!project && !approved) return url === productionUrl;
   if (!project || !/^[a-z0-9]{20}$/.test(project) || project === "sbfyomcyrfuakvotstxf" ||
       approved !== project || url !== `https://${project}.supabase.co`) {
     throw new Error("A gravação de tentativas ainda não foi liberada neste ambiente.");
