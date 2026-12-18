@@ -1,13 +1,10 @@
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Download, Smartphone, X } from "lucide-react";
+import { androidBrowserDownload, type AndroidDownload } from "@/lib/android-browser-download";
 
 const DISMISS_KEY = "caderno:android-download-dismissed";
 const DISMISS_FOR_MS = 7 * 24 * 60 * 60 * 1000;
-const APK_PATH = /^\/downloads\/caderno-android-[a-z0-9][a-z0-9._-]*\.apk$/i;
-
-type AndroidDownload = { apk: string; version: string };
-
 function isAndroidBrowser() {
   return /Android/i.test(navigator.userAgent)
     && window.matchMedia("(max-width: 1023px)").matches
@@ -32,17 +29,12 @@ export function AndroidDownloadBanner() {
     const { signal } = controller;
 
     async function load() {
-      const manifest = await fetch("/downloads/android.json", { signal, cache: "no-cache" });
+      const manifest = await fetch("/downloads/android-mobile.json", { signal, cache: "no-cache" });
       if (!manifest.ok || !manifest.headers.get("content-type")?.includes("application/json")) return;
-      const config: { apk?: unknown; version?: unknown } = await manifest.json();
-      if (typeof config?.apk !== "string" || !APK_PATH.test(config.apk) ||
-          typeof config.version !== "string" || !/^\d+(\.\d+){0,3}$/.test(config.version)) return;
-      const file = await fetch(config.apk, { method: "HEAD", signal });
-      const type = file.headers.get("content-type")?.split(";")[0];
-      if (file.ok && !file.redirected && !signal.aborted &&
-          (type === "application/vnd.android.package-archive" || type === "application/octet-stream")) {
-        setDownload({ apk: config.apk, version: config.version });
-      }
+      const config = androidBrowserDownload(await manifest.json());
+      // The external host serves the file to the browser directly. A cross-origin HEAD
+      // is not a reliable download check; release verification happens before publishing.
+      if (config && !signal.aborted) setDownload(config);
     }
 
     void load().catch(() => { /* Sem download publicado, não exibe o aviso. */ });
@@ -73,7 +65,6 @@ export function AndroidDownloadBanner() {
       <a
         className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary-text hover:underline focus-visible:outline-2"
         href={download.apk}
-        download
       >
         <Download className="size-4" aria-hidden="true" />
         Baixar APK
