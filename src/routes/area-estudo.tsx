@@ -1,4 +1,3 @@
-import { StackedNotebooksHeroIllustration } from "@/components/EditorialIllustrations";
 import { readLastStudyTopic, saveLastStudyTopic } from "@/lib/dashboard-today";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -393,7 +392,7 @@ function StudyCatalog({ userId }: { userId: string | null }) {
           </div>
 
           <section className="web-only hero-wine-surface study-catalog-hero flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
-            <StackedNotebooksHeroIllustration className="order-last w-1/3 max-w-56 sm:order-first" />
+            <img src="/study-desk.webp" alt="" className="order-last select-none object-contain sm:order-first" />
             <div className="min-w-0">
               <h2 className="study-section-title">{lastTopic ? "Retomar assunto" : "Estudar por assunto"}</h2>
               <p className="my-2 text-sm">{lastTopic ? [lastTopic.area, lastTopic.subject].join(" · ") : "Escolha uma área e um assunto para reunir seus materiais."}</p>
