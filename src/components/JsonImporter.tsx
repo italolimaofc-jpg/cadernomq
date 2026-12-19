@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { JSON_TEMPLATE, parseQuestionsJson, parseQuestionsMeta } from "@/lib/json-import";
 import { MAX_PUBLIC_TAG_LENGTH, MAX_PUBLIC_TAGS } from "@/lib/public-tags";
@@ -11,6 +11,7 @@ import { DuplicateComparison } from "./DuplicateComparison";
 export type ImportItem = NewQuestion & { instituicao: string | null; ano: number | null };
 type Group = ReturnType<typeof reviewGroups<ImportItem>>[number];
 type Comparison = { group: number; challenger: number };
+type BatchFeedback = { applied: number; skipped: number };
 type Props = {
   onImport: (items: ImportItem[], fileName: string) => Promise<unknown>;
   onReplace?: (saved: StoredVersion, incoming: ImportItem) => Promise<void>;
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export function JsonImporter({ onImport, onReplace, existing = [], loadExisting, title = "Importar arquivo JSON", publicTags = false }: Props) {
+  const batchSelectId = useId();
   const input = useRef<HTMLInputElement>(null);
   const running = useRef(false);
   const [preview, setPreview] = useState<{ name: string; groups: Group[] } | null>(null);
@@ -28,6 +30,8 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
   const [step, setStep] = useState<number | null>(null);
   const [winners, setWinners] = useState<Record<number, number>>({});
   const [choice, setChoice] = useState<0 | 1 | null>(null);
+  const [batchVersion, setBatchVersion] = useState("");
+  const [batchFeedback, setBatchFeedback] = useState<BatchFeedback | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -36,6 +40,8 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
     setStep(null);
     setWinners({});
     setChoice(null);
+    setBatchVersion("");
+    setBatchFeedback(null);
     setLoading(true);
     try {
       const raw = await file.text();
@@ -66,6 +72,52 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
     : -1;
   const left = group ? current < 0 ? group.saved : group.incoming[current] : null;
   const right = group ? candidate < 0 ? group.saved : group.incoming[candidate] : null;
+
+  const duplicateGroups = preview?.groups.filter((g) => g.saved || g.incoming.length > 1) ?? [];
+  const canKeepBank = duplicateGroups.some((g) => g.saved);
+  const fileVersionCount = duplicateGroups.reduce((count, g) =>
+    g.saved && !onReplace ? count : Math.max(count, g.incoming.length), 0);
+  const batchTarget = batchVersion === "" ? null : Number(batchVersion);
+  const batchChoices = preview && batchTarget !== null
+    ? preview.groups.flatMap((g, index) => {
+      if (!g.saved && g.incoming.length < 2) return [];
+      const available = batchTarget < 0 ? !!g.saved : !!g.incoming[batchTarget] && (!g.saved || !!onReplace);
+      return available ? [[index, batchTarget] as const] : [];
+    })
+    : [];
+
+  function applyBatch() {
+    if (!batchChoices.length || running.current) return;
+    setWinners((old) => ({ ...old, ...Object.fromEntries(batchChoices) }));
+    setBatchFeedback({ applied: batchChoices.length, skipped: duplicateGroups.length - batchChoices.length });
+    setChoice(null);
+    setStep(null);
+  }
+
+  const batchControls = comparisons.length > 0 && (
+    <fieldset disabled={saving} className="w-full min-w-0 rounded-lg border border-border p-3 text-sm">
+      <legend className="px-1 font-medium">Escolher versão em lote</legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="sr-only" htmlFor={batchSelectId}>Versão para as repetidas</label>
+        <select id={batchSelectId} className="min-h-11 min-w-0 max-w-full rounded-md border border-border bg-background px-2"
+          value={batchVersion} onChange={(event) => setBatchVersion(event.target.value)}>
+          <option value="">Escolha uma versão</option>
+          {canKeepBank && <option value="-1">Manter a versão do banco</option>}
+          {Array.from({ length: fileVersionCount }, (_, i) =>
+            <option key={i} value={i}>Usar a versão {i + 1} do arquivo</option>)}
+        </select>
+        <Button variant="outline" type="button" disabled={!batchChoices.length} onClick={applyBatch}>
+          Aplicar às repetidas
+        </Button>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {batchTarget === null
+          ? "A escolha substitui as seleções individuais nos grupos em que essa versão existe. Os demais ficam como estão."
+          : `Aplica a ${batchChoices.length} de ${duplicateGroups.length} grupos. Grupos sem essa versão ficam como estão.`}
+        {" "}Nada é salvo até confirmar a importação.
+      </p>
+    </fieldset>
+  );
 
   function advance(apply: boolean) {
     if (!challenge || step === null || (apply && choice === null)) return;
@@ -132,6 +184,12 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
         <span>{comparisons.length} comparação(ões) de repetidas. Sem escolha, mantemos a versão já salva ou a primeira do arquivo.</span>
         <button type="button" className="chip" disabled={saving} onClick={() => { setChoice(null); setStep(0); }}>Comparar repetidas</button>
       </div>}
+      {step === null && batchControls}
+      {batchFeedback && <p role="status" className="text-sm text-muted-foreground">
+        Escolha em lote aplicada a {batchFeedback.applied} grupos.
+        {batchFeedback.skipped > 0 && ` ${batchFeedback.skipped} sem essa versão mantiveram a escolha anterior.`}
+        {" "}Você ainda pode revisar uma por uma antes de importar.
+      </p>}
       <ul className="max-h-72 space-y-2 overflow-auto text-sm">
         {newItems.map((q, i) => <li key={i} className="rounded bg-muted p-2">
           <p className="text-xs text-muted-foreground">{i + 1}. {questionType(q)} · {q.area} · {q.subject}{q.instituicao ? ` · ${q.instituicao}` : ""}{q.ano ? ` · ${q.ano}` : ""}</p>
@@ -148,6 +206,7 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
       labels={[current < 0 ? "A versão do banco" : `A versão ${current + 1} do arquivo`, candidate < 0 ? "A versão do banco" : `A versão ${candidate + 1} do arquivo`]}
       choice={choice} onChoose={setChoice} onClose={() => setStep(null)}
       summary={`${step + 1} de ${comparisons.length}. Nenhuma escolha altera o banco até você confirmar a importação.`}>
+      {batchControls}
       {group?.saved && <p className="w-full text-xs text-muted-foreground">Se escolher o arquivo, os dados enviados atualizam a questão existente sem perder seu histórico. Campos ausentes não apagam informações já salvas.</p>}
       <Button variant="outline" type="button" onClick={() => advance(false)}>Pular comparação</Button>
       <Button type="button" disabled={choice === null} onClick={() => advance(true)}>Confirmar escolha</Button>
