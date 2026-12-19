@@ -29,7 +29,7 @@ export function StudyTopicQuestions({
   onBankChange: (bank: StudyBank) => void;
 }) {
   if (isUnlinked({ area, subject })) {
-    return <p className="status-panel">Nenhuma questão é exibida porque este material está sem vínculo. Edite o material para escolher uma área ou assunto.</p>;
+    return <p className="status-panel">Este material está sem vínculo na Área de Estudo. Para reunir questões, flashcards e resumos por tema, edite o material e escolha uma área ou assunto.</p>;
   }
   return (
     <section aria-label="Questões do assunto" className="min-w-0 space-y-3">
