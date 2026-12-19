@@ -16,6 +16,10 @@ export const Route = createFileRoute("/flashcards/novo")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): { area?: string; subject?: string } => ({
+    ...(typeof search["area"] === "string" ? { area: search["area"] } : {}),
+    ...(typeof search["subject"] === "string" ? { subject: search["subject"] } : {}),
+  }),
   component: NovoBaralho,
 });
 
@@ -26,11 +30,12 @@ const BLANK: CardDraft = { front: "", back: "", area: "", subject: "", tags: [],
 function NovoBaralho() {
   const { createDeck, createImageDeck, addCards } = useFlashcards();
   const navigate = useNavigate();
+  const defaults = Route.useSearch();
   const [imagePreview, setImagePreview] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [area, setArea] = useState("");
-  const [subject, setSubject] = useState("");
+  const [area, setArea] = useState(defaults.area ?? "");
+  const [subject, setSubject] = useState(defaults.subject ?? "");
   const [deckId, setDeckId] = useState<string | null>(null);
   const [count, setCount] = useState(0);
   const [saving, setSaving] = useState(false);

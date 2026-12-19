@@ -20,15 +20,16 @@ export type SummaryMetadata = {
   updated_at: string;
 };
 
-export function useSummaryCatalog(userId: string | null) {
+export function useSummaryCatalog(userId: string | null, ownOnly = false) {
   return useQuery({
-    queryKey: catalogKey(userId),
+    queryKey: [...catalogKey(userId), ownOnly],
     enabled: !!userId,
     staleTime: CATALOG_STALE_TIME,
     queryFn: async ({ signal }) => {
       const results: SummaryMetadata[] = [];
       for (let offset = 0; ; offset += CATALOG_BATCH_SIZE) {
-        const { data, error } = await supabase.from("summaries").select(columns)
+        const base = supabase.from("summaries").select(columns);
+        const { data, error } = await (ownOnly ? base.eq("user_id", userId!) : base)
           .order("title").order("id").range(offset, offset + CATALOG_BATCH_SIZE - 1).abortSignal(signal);
         if (error) throw error;
         results.push(...data);
@@ -43,9 +44,9 @@ export function useInvalidateSummaryCatalog(userId: string | null) {
   return () => queryClient.invalidateQueries({ queryKey: catalogKey(userId) });
 }
 
-export function useSummaryDetail(userId: string | null, id: string | null, publicOnly = false) {
+export function useSummaryDetail(userId: string | null, id: string | null, publicOnly = false, ownOnly = false) {
   const detail = useQuery({
-    queryKey: ["summary-detail", userId, id, publicOnly],
+    queryKey: ["summary-detail", userId, id, publicOnly, ownOnly],
     enabled: !!userId && !!id,
     gcTime: 0,
     refetchOnWindowFocus: "always",
@@ -53,6 +54,7 @@ export function useSummaryDetail(userId: string | null, id: string | null, publi
     queryFn: async ({ signal }) => {
       let query = supabase.from("summaries").select(`${columns},content`).eq("id", id!);
       if (publicOnly) query = query.eq("is_public", true);
+      if (ownOnly) query = query.eq("user_id", userId!);
       const { data, error } = await query.abortSignal(signal).maybeSingle();
       if (error || !data) throw new Error("Não foi possível abrir o resumo.");
       return data;

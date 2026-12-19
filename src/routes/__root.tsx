@@ -222,7 +222,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
     "/painel",
     "/simulado",
     "/caderno",
-  ].includes(pathname.replace(/\/$/, "") || "/") || pathname.startsWith("/caderno/");
+  ].includes(pathname.replace(/\/$/, "") || "/") || pathname.startsWith("/caderno/") || pathname.startsWith("/area-estudo/");
 
   async function switchAccount() {
     hideOfflineFlashcards();

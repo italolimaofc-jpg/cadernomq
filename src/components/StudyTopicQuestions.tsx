@@ -1,0 +1,196 @@
+import { Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { PrivateBankStatus } from "@/components/PrivateBankStatus";
+import { QuestionCard } from "@/components/QuestionCard";
+import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { fetchPublicExplanation, usePublicBank } from "@/lib/public-bank";
+import { PAGE_SIZE } from "@/lib/public-query";
+import { useSession, useStore } from "@/lib/store";
+import type { StudyBank } from "@/lib/study-navigation";
+
+type Topic = { area: string; subject: string };
+
+export function StudyTopicQuestions({
+  area,
+  subject,
+  bank,
+  onBankChange,
+}: Topic & {
+  bank: StudyBank;
+  onBankChange: (bank: StudyBank) => void;
+}) {
+  return (
+    <section aria-label="Questões do assunto" className="min-w-0 space-y-3">
+      <h2 className="study-section-title">Questões do assunto</h2>
+      <Tabs
+        value={bank}
+        onValueChange={(value) => {
+          if (value === "public" || value === "private") onBankChange(value);
+        }}
+      >
+        <TabsList aria-label="Origem das questões" className="max-w-full overflow-x-auto">
+          <TabsTrigger value="public" className="min-h-11 px-3">
+            Banco Público
+          </TabsTrigger>
+          <TabsTrigger value="private" className="min-h-11 px-3">
+            Meu Banco
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="public">
+          <PublicQuestions area={area} subject={subject} />
+        </TabsContent>
+        <TabsContent value="private">
+          <PrivateQuestions area={area} subject={subject} />
+        </TabsContent>
+      </Tabs>
+    </section>
+  );
+}
+
+function PublicQuestions({ area, subject }: Topic) {
+  const [page, setPage] = useState(0);
+  const userId = useSession().session?.user.id;
+  const bank = usePublicBank({ area: [area], subject: [subject], page }, true, undefined, true);
+  if (!bank.ready || bank.isPlaceholderData) {
+    return bank.error ? (
+      <div role="alert" className="status-panel space-y-3">
+        <p>Não foi possível carregar as questões do Banco Público.</p>
+        <Button variant="outline" onClick={() => void bank.retry()}>
+          Tentar novamente
+        </Button>
+      </div>
+    ) : (
+      <LoadingQuestions label="Carregando questões do Banco Público…" />
+    );
+  }
+  return (
+    <div className="min-w-0 space-y-3">
+      {bank.questions.length ? (
+        bank.questions.map((q, i) => (
+          <QuestionCard
+            key={q.id}
+            q={q}
+            index={page * PAGE_SIZE + i + 1}
+            layout="study"
+            attempt={bank.attempts[q.id]}
+            onAnswer={(selected, ms, response) => {
+              void bank
+                .answer(q, selected, response, ms)
+                .catch((error) =>
+                  toast.error(
+                    error instanceof Error ? error.message : "Não foi possível salvar a resposta.",
+                  ),
+                );
+            }}
+            reportable
+            publicMetadata={[q.instituicao, q.ano].filter(Boolean).join(" · ") || null}
+            explanationSource={
+              userId && q.explanationDeferred
+                ? { owner: userId, load: (signal) => fetchPublicExplanation(q.id, signal) }
+                : undefined
+            }
+            notebookAction={<SaveQuestionToNotebook bank="public" questionId={q.id} />}
+          />
+        ))
+      ) : (
+        <p className="status-panel">Não há questões deste assunto no Banco Público.</p>
+      )}
+      <PageButtons page={page} total={bank.total} onChange={setPage} />
+      <Button asChild variant="outline">
+        <Link to="/banco-publico" search={{ area: [area], subject: [subject] }}>
+          Abrir no Banco Público
+        </Link>
+      </Button>
+    </div>
+  );
+}
+
+function PrivateQuestions({ area, subject }: Topic) {
+  const [page, setPage] = useState(0);
+  const bank = useStore();
+  const questions = useMemo(
+    () => bank.questions.filter((q) => q.area === area && q.subject === subject),
+    [bank.questions, area, subject],
+  );
+  if (bank.bankStatus === "loading")
+    return <LoadingQuestions label="Carregando questões do Meu Banco…" />;
+  if (bank.bankStatus === "error")
+    return <PrivateBankStatus status="error" className="status-panel" />;
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(questions.length / PAGE_SIZE) - 1));
+  const start = currentPage * PAGE_SIZE;
+  return (
+    <div className="min-w-0 space-y-3">
+      {questions.length ? (
+        questions
+          .slice(start, start + PAGE_SIZE)
+          .map((q, i) => (
+            <QuestionCard
+              key={q.id}
+              q={q}
+              index={start + i + 1}
+              layout="study"
+              attempt={bank.attempts[q.id]}
+              onAnswer={(selected, ms, response) => bank.answer(q, selected, ms, response)}
+              note={bank.notes[q.id]}
+              onNote={(note) => bank.setNote(q.id, note)}
+              tags={bank.tags[q.id] ?? []}
+              onTags={(tags) => bank.setTags(q.id, tags)}
+              highlights={bank.highlights[q.id] ?? []}
+              onHighlights={(highlights) => bank.setHighlights(q.id, highlights)}
+              notebookAction={<SaveQuestionToNotebook bank="private" questionId={q.id} />}
+            />
+          ))
+      ) : (
+        <p className="status-panel">Você ainda não tem questões deste assunto no Meu Banco.</p>
+      )}
+      <PageButtons page={currentPage} total={questions.length} onChange={setPage} />
+      <Button asChild variant="outline">
+        <Link to="/">
+          {questions.length ? "Abrir Meu Banco" : "Adicionar questões no Meu Banco"}
+        </Link>
+      </Button>
+    </div>
+  );
+}
+
+function LoadingQuestions({ label }: { label: string }) {
+  return (
+    <div role="status" className="min-w-0 space-y-2">
+      <span className="sr-only">{label}</span>
+      <Skeleton aria-hidden="true" className="h-32 rounded-xl" />
+    </div>
+  );
+}
+
+function PageButtons({
+  page,
+  total,
+  onChange,
+}: {
+  page: number;
+  total: number;
+  onChange: (page: number) => void;
+}) {
+  const pages = Math.ceil(total / PAGE_SIZE);
+  if (pages <= 1) return null;
+  return (
+    <nav
+      aria-label="Paginação de questões"
+      className="flex flex-wrap items-center justify-between gap-2"
+    >
+      <Button variant="outline" disabled={page === 0} onClick={() => onChange(page - 1)}>
+        Anterior
+      </Button>
+      <span className="text-sm text-muted-foreground" aria-live="polite">
+        Página {page + 1} de {pages}
+      </span>
+      <Button variant="outline" disabled={page + 1 >= pages} onClick={() => onChange(page + 1)}>
+        Próxima
+      </Button>
+    </nav>
+  );
+}
