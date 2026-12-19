@@ -484,9 +484,9 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     if (error) throw new Error("Não foi possível salvar (apenas administradores podem alterar o banco público).");
     await load();
   }, [load]);
-  const saveMany = useCallback(async (inputs: PublicInput[]) => {
+  const saveMany = useCallback(async (inputs: PublicInput[], { refresh = true } = {}) => {
     try { await insertPublicQuestions(inputs); }
-    finally { await load(); }
+    finally { if (refresh) await load(); }
   }, [load]);
   const remove = useCallback(async (id: string) => {
     const { error } = await supabase.from("public_questions").delete().eq("id", id);
@@ -506,5 +506,5 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     await load();
   }, [load]);
 
-  return { ready: !enabled || !!query.data, isAdmin: roles.data ?? false, questions: query.data?.questions ?? [], attempts, total: query.data?.total ?? 0, meta: meta.data ?? [], stats: stats.data, isFetching: query.isFetching, isPlaceholderData: query.isPlaceholderData, error: query.error ?? meta.error, retry: query.refetch, answer, reset, save, saveMany, remove, updateMany, removeMany };
+  return { ready: !enabled || !!query.data, isAdmin: roles.data ?? false, questions: query.data?.questions ?? [], attempts, total: query.data?.total ?? 0, meta: meta.data ?? [], stats: stats.data, isFetching: query.isFetching, isPlaceholderData: query.isPlaceholderData, error: query.error ?? meta.error, retry: query.refetch, refreshAfterImport: load, answer, reset, save, saveMany, remove, updateMany, removeMany };
 }
