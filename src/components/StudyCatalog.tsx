@@ -1,5 +1,3 @@
-import { StackedNotebooksHeroIllustration } from "@/components/EditorialIllustrations";
-import { StackedNotebooksHeroIllustration } from "@/components/EditorialIllustrations";
 import { readLastStudyTopic, saveLastStudyTopic } from "@/lib/dashboard-today";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -557,7 +555,11 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
       )}
       {!areaSlug && (
         <section className="web-only hero-wine-surface study-catalog-hero flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
-          <StackedNotebooksHeroIllustration className="order-last w-1/3 max-w-56 sm:order-first" />
+          <img
+            src="/study-desk.webp"
+            alt=""
+            className="order-last select-none object-contain sm:order-first"
+          />
           <div className="min-w-0">
             <h2 className="study-section-title">
               {lastTopicExists ? "Retomar assunto" : "Estudar por assunto"}
