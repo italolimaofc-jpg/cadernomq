@@ -21,12 +21,16 @@ import { Route as PainelRouteImport } from './routes/painel'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RelatosRouteImport } from './routes/relatos'
 import { Route as SimuladoRouteImport } from './routes/simulado'
+import { Route as AreaEstudoIndexRouteImport } from './routes/area-estudo.index'
+import { Route as AreaEstudoAreaRouteImport } from './routes/area-estudo.$area'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as CadernoIdRouteImport } from './routes/caderno_.$id'
 import { Route as FlashcardsIndexRouteImport } from './routes/flashcards.index'
 import { Route as FlashcardsDeckIdRouteImport } from './routes/flashcards.$deckId'
 import { Route as FlashcardsIaRouteImport } from './routes/flashcards.ia'
 import { Route as FlashcardsNovoRouteImport } from './routes/flashcards.novo'
+import { Route as AreaEstudoAreaIndexRouteImport } from './routes/area-estudo.$area.index'
+import { Route as AreaEstudoAreaAssuntoRouteImport } from './routes/area-estudo.$area.$assunto'
 import { Route as FlashcardsEstudarDeckIdRouteImport } from './routes/flashcards.estudar.$deckId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -89,6 +93,16 @@ const SimuladoRoute = SimuladoRouteImport.update({
   path: '/simulado',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AreaEstudoIndexRoute = AreaEstudoIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AreaEstudoRoute,
+} as any)
+const AreaEstudoAreaRoute = AreaEstudoAreaRouteImport.update({
+  id: '/$area',
+  path: '/$area',
+  getParentRoute: () => AreaEstudoRoute,
+} as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
@@ -119,6 +133,16 @@ const FlashcardsNovoRoute = FlashcardsNovoRouteImport.update({
   path: '/flashcards/novo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AreaEstudoAreaIndexRoute = AreaEstudoAreaIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AreaEstudoAreaRoute,
+} as any)
+const AreaEstudoAreaAssuntoRoute = AreaEstudoAreaAssuntoRouteImport.update({
+  id: '/$assunto',
+  path: '/$assunto',
+  getParentRoute: () => AreaEstudoAreaRoute,
+} as any)
 const FlashcardsEstudarDeckIdRoute = FlashcardsEstudarDeckIdRouteImport.update({
   id: '/flashcards/estudar/$deckId',
   path: '/flashcards/estudar/$deckId',
@@ -129,7 +153,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/adicionar': typeof AdicionarRoute
   '/admins': typeof AdminsRoute
-  '/area-estudo': typeof AreaEstudoRoute
+  '/area-estudo': typeof AreaEstudoRouteWithChildren
   '/banco-publico': typeof BancoPublicoRoute
   '/caderno': typeof CadernoRoute
   '/comunidade': typeof ComunidadeRoute
@@ -138,19 +162,22 @@ export interface FileRoutesByFullPath {
   '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
   '/simulado': typeof SimuladoRoute
+  '/area-estudo/$area': typeof AreaEstudoAreaRouteWithChildren
   '/auth/callback': typeof AuthCallbackRoute
   '/caderno/$id': typeof CadernoIdRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
   '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
+  '/area-estudo/': typeof AreaEstudoIndexRoute
   '/flashcards/': typeof FlashcardsIndexRoute
+  '/area-estudo/$area/$assunto': typeof AreaEstudoAreaAssuntoRoute
   '/flashcards/estudar/$deckId': typeof FlashcardsEstudarDeckIdRoute
+  '/area-estudo/$area/': typeof AreaEstudoAreaIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/adicionar': typeof AdicionarRoute
   '/admins': typeof AdminsRoute
-  '/area-estudo': typeof AreaEstudoRoute
   '/banco-publico': typeof BancoPublicoRoute
   '/caderno': typeof CadernoRoute
   '/comunidade': typeof ComunidadeRoute
@@ -164,15 +191,18 @@ export interface FileRoutesByTo {
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
   '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
+  '/area-estudo': typeof AreaEstudoIndexRoute
   '/flashcards': typeof FlashcardsIndexRoute
+  '/area-estudo/$area/$assunto': typeof AreaEstudoAreaAssuntoRoute
   '/flashcards/estudar/$deckId': typeof FlashcardsEstudarDeckIdRoute
+  '/area-estudo/$area': typeof AreaEstudoAreaIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/adicionar': typeof AdicionarRoute
   '/admins': typeof AdminsRoute
-  '/area-estudo': typeof AreaEstudoRoute
+  '/area-estudo': typeof AreaEstudoRouteWithChildren
   '/banco-publico': typeof BancoPublicoRoute
   '/caderno': typeof CadernoRoute
   '/comunidade': typeof ComunidadeRoute
@@ -181,13 +211,17 @@ export interface FileRoutesById {
   '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
   '/simulado': typeof SimuladoRoute
+  '/area-estudo/$area': typeof AreaEstudoAreaRouteWithChildren
   '/auth/callback': typeof AuthCallbackRoute
   '/caderno_/$id': typeof CadernoIdRoute
   '/flashcards/$deckId': typeof FlashcardsDeckIdRoute
   '/flashcards/ia': typeof FlashcardsIaRoute
   '/flashcards/novo': typeof FlashcardsNovoRoute
+  '/area-estudo/': typeof AreaEstudoIndexRoute
   '/flashcards/': typeof FlashcardsIndexRoute
+  '/area-estudo/$area/$assunto': typeof AreaEstudoAreaAssuntoRoute
   '/flashcards/estudar/$deckId': typeof FlashcardsEstudarDeckIdRoute
+  '/area-estudo/$area/': typeof AreaEstudoAreaIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -204,19 +238,22 @@ export interface FileRouteTypes {
     | '/privacidade'
     | '/relatos'
     | '/simulado'
+    | '/area-estudo/$area'
     | '/auth/callback'
     | '/caderno/$id'
     | '/flashcards/$deckId'
     | '/flashcards/ia'
     | '/flashcards/novo'
+    | '/area-estudo/'
     | '/flashcards/'
+    | '/area-estudo/$area/$assunto'
     | '/flashcards/estudar/$deckId'
+    | '/area-estudo/$area/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/adicionar'
     | '/admins'
-    | '/area-estudo'
     | '/banco-publico'
     | '/caderno'
     | '/comunidade'
@@ -230,8 +267,11 @@ export interface FileRouteTypes {
     | '/flashcards/$deckId'
     | '/flashcards/ia'
     | '/flashcards/novo'
+    | '/area-estudo'
     | '/flashcards'
+    | '/area-estudo/$area/$assunto'
     | '/flashcards/estudar/$deckId'
+    | '/area-estudo/$area'
   id:
     | '__root__'
     | '/'
@@ -246,20 +286,24 @@ export interface FileRouteTypes {
     | '/privacidade'
     | '/relatos'
     | '/simulado'
+    | '/area-estudo/$area'
     | '/auth/callback'
     | '/caderno_/$id'
     | '/flashcards/$deckId'
     | '/flashcards/ia'
     | '/flashcards/novo'
+    | '/area-estudo/'
     | '/flashcards/'
+    | '/area-estudo/$area/$assunto'
     | '/flashcards/estudar/$deckId'
+    | '/area-estudo/$area/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdicionarRoute: typeof AdicionarRoute
   AdminsRoute: typeof AdminsRoute
-  AreaEstudoRoute: typeof AreaEstudoRoute
+  AreaEstudoRoute: typeof AreaEstudoRouteWithChildren
   BancoPublicoRoute: typeof BancoPublicoRoute
   CadernoRoute: typeof CadernoRoute
   ComunidadeRoute: typeof ComunidadeRoute
@@ -363,6 +407,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SimuladoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/area-estudo/': {
+      id: '/area-estudo/'
+      path: '/'
+      fullPath: '/area-estudo/'
+      preLoaderRoute: typeof AreaEstudoIndexRouteImport
+      parentRoute: typeof AreaEstudoRoute
+    }
+    '/area-estudo/$area': {
+      id: '/area-estudo/$area'
+      path: '/$area'
+      fullPath: '/area-estudo/$area'
+      preLoaderRoute: typeof AreaEstudoAreaRouteImport
+      parentRoute: typeof AreaEstudoRoute
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/auth/callback'
@@ -405,6 +463,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlashcardsNovoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/area-estudo/$area/': {
+      id: '/area-estudo/$area/'
+      path: '/'
+      fullPath: '/area-estudo/$area/'
+      preLoaderRoute: typeof AreaEstudoAreaIndexRouteImport
+      parentRoute: typeof AreaEstudoAreaRoute
+    }
+    '/area-estudo/$area/$assunto': {
+      id: '/area-estudo/$area/$assunto'
+      path: '/$assunto'
+      fullPath: '/area-estudo/$area/$assunto'
+      preLoaderRoute: typeof AreaEstudoAreaAssuntoRouteImport
+      parentRoute: typeof AreaEstudoAreaRoute
+    }
     '/flashcards/estudar/$deckId': {
       id: '/flashcards/estudar/$deckId'
       path: '/flashcards/estudar/$deckId'
@@ -415,11 +487,39 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AreaEstudoAreaRouteChildren {
+  AreaEstudoAreaAssuntoRoute: typeof AreaEstudoAreaAssuntoRoute
+  AreaEstudoAreaIndexRoute: typeof AreaEstudoAreaIndexRoute
+}
+
+const AreaEstudoAreaRouteChildren: AreaEstudoAreaRouteChildren = {
+  AreaEstudoAreaAssuntoRoute: AreaEstudoAreaAssuntoRoute,
+  AreaEstudoAreaIndexRoute: AreaEstudoAreaIndexRoute,
+}
+
+const AreaEstudoAreaRouteWithChildren = AreaEstudoAreaRoute._addFileChildren(
+  AreaEstudoAreaRouteChildren,
+)
+
+interface AreaEstudoRouteChildren {
+  AreaEstudoAreaRoute: typeof AreaEstudoAreaRouteWithChildren
+  AreaEstudoIndexRoute: typeof AreaEstudoIndexRoute
+}
+
+const AreaEstudoRouteChildren: AreaEstudoRouteChildren = {
+  AreaEstudoAreaRoute: AreaEstudoAreaRouteWithChildren,
+  AreaEstudoIndexRoute: AreaEstudoIndexRoute,
+}
+
+const AreaEstudoRouteWithChildren = AreaEstudoRoute._addFileChildren(
+  AreaEstudoRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdicionarRoute: AdicionarRoute,
   AdminsRoute: AdminsRoute,
-  AreaEstudoRoute: AreaEstudoRoute,
+  AreaEstudoRoute: AreaEstudoRouteWithChildren,
   BancoPublicoRoute: BancoPublicoRoute,
   CadernoRoute: CadernoRoute,
   ComunidadeRoute: ComunidadeRoute,

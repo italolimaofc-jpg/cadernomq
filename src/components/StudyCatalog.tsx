@@ -1,0 +1,1062 @@
+import { readLastStudyTopic, saveLastStudyTopic } from "@/lib/dashboard-today";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { toast } from "sonner";
+import {
+  ArrowLeft,
+  BookOpen,
+  ChevronRight,
+  Ellipsis,
+  FileArchive,
+  FileText,
+  GraduationCap,
+  Users,
+} from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useSession } from "@/lib/store";
+import { SummaryReader } from "@/components/SummaryReader";
+import { Button } from "@/components/ui/button";
+import { SummaryEditor, type SummaryEditorHandle } from "@/components/SummaryEditor";
+import { SummaryWorkspace } from "@/components/SummaryWorkspace";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StudyTopicQuestions } from "@/components/StudyTopicQuestions";
+import {
+  countDeckCards,
+  groupStudyMaterials,
+  studySlug,
+  type StudyTab as Tab,
+} from "@/lib/study-navigation";
+import {
+  SUMMARY_PAGE_SIZE,
+  useInvalidateSummaryCatalog,
+  useSummaryCatalog,
+  useSummaryDetail,
+  useSummaryExcerpts,
+  type SummaryMetadata,
+} from "@/lib/summary-catalog";
+import {
+  discardSummaryDraft,
+  newSummaryDraftId,
+  readSummaryDraft,
+  summaryDraftKey,
+  writeSummaryDraft,
+  type SummaryDraft,
+} from "@/lib/summary-draft";
+
+const studyRoute = getRouteApi("/area-estudo");
+type Deck = { id: string; name: string; description: string | null; area: string; subject: string };
+type Location = { areaSlug?: string; subjectSlug?: string };
+
+const sel = "field text-sm";
+const dateInPtBr = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
+
+function SummaryBadges({ summary }: { summary: SummaryMetadata }) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      <span>{summary.area}</span>
+      {summary.subject !== summary.area && <span>· {summary.subject}</span>}
+      <span className="tag">{summary.is_public ? "Público" : "Privado"}</span>
+    </span>
+  );
+}
+
+function SummaryRow({
+  summary,
+  own,
+  excerpt,
+  onOpen,
+}: {
+  summary: SummaryMetadata;
+  own: boolean;
+  excerpt: string | undefined;
+  onOpen: () => void;
+}) {
+  const lastUpdate = new Date(summary.updated_at);
+  return (
+    <button
+      type="button"
+      id={`resumo-card-${summary.id}`}
+      className="flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-md px-2 py-3.5 text-start transition-colors hover:bg-muted sm:px-3"
+      onClick={onOpen}
+    >
+      <FileText aria-hidden="true" className="mt-1 size-[18px] shrink-0 text-muted-foreground" />
+      <span className="grid min-w-0 flex-1 gap-1.5">
+        <span className="break-words font-display text-xl font-semibold">{summary.title}</span>
+        <SummaryBadges summary={summary} />
+        <span className="line-clamp-2 break-words text-sm text-muted-foreground">
+          {excerpt === "" ? "Sem prévia de texto." : (excerpt ?? " ")}
+        </span>
+        <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+          {own && <span>Você</span>}
+          {Number.isFinite(lastUpdate.getTime()) && (
+            <time dateTime={summary.updated_at}>Atualizado em {dateInPtBr.format(lastUpdate)}</time>
+          )}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+export function StudyCatalog(props: Location) {
+  const { session } = useSession();
+  const userId = session?.user.id ?? null;
+  return (
+    <StudyCatalogView
+      key={JSON.stringify([userId, props.areaSlug, props.subjectSlug])}
+      userId={userId}
+      {...props}
+    />
+  );
+}
+
+function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId: string | null }) {
+  const { tab: selectedTab, bank } = studyRoute.useSearch();
+  const navigate = useNavigate();
+  const [previousTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
+  const tab = selectedTab ?? "resumo";
+
+  const catalog = useSummaryCatalog(userId, true);
+  const invalidateCatalog = useInvalidateSummaryCatalog(userId);
+  const deckQuery = useQuery({
+    queryKey: ["study-decks", userId],
+    enabled: !!userId,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const decks: Deck[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await supabase
+          .from("flashcard_decks")
+          .select("id,name,description,area,subject")
+          .eq("user_id", userId!)
+          .order("name")
+          .order("id")
+          .range(offset, offset + 499)
+          .abortSignal(signal);
+        if (error) throw error;
+        decks.push(...data);
+        if (data.length < 500) return decks;
+      }
+    },
+  });
+  const cardsQuery = useQuery({
+    queryKey: ["study-card-metadata", userId],
+    enabled: !!userId,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const cards: { deck_id: string }[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await supabase
+          .from("flashcards")
+          .select("deck_id")
+          .eq("user_id", userId!)
+          .order("id")
+          .range(offset, offset + 499)
+          .abortSignal(signal);
+        if (error) throw error;
+        cards.push(...data);
+        if (data.length < 500) return cards;
+      }
+    },
+  });
+  const cardCounts = useMemo(() => countDeckCards(cardsQuery.data ?? []), [cardsQuery.data]);
+  const decks = useMemo(
+    () =>
+      (deckQuery.data ?? []).map((deck) => ({
+        ...deck,
+        cardCount: cardCounts.get(deck.id) ?? 0,
+      })),
+    [deckQuery.data, cardCounts],
+  );
+  const summaries = catalog.data ?? [];
+  const loading = catalog.isPending || deckQuery.isPending || cardsQuery.isPending;
+  const resourceError = catalog.isError || deckQuery.isError || cardsQuery.isError;
+  const areas = useMemo(
+    () => groupStudyMaterials(catalog.data ?? [], decks),
+    [catalog.data, decks],
+  );
+  const activeArea = areas.find((row) => studySlug(row.name) === areaSlug);
+  const activeSubject = activeArea?.subjects.find((row) => studySlug(row.name) === subjectSlug);
+  const search = { area: activeArea?.name, subject: activeSubject?.name };
+  const validTopic = !!activeArea && !!activeSubject;
+  const visibleDecks =
+    activeArea && activeSubject
+      ? decks.filter((deck) => deck.area === activeArea.name && deck.subject === activeSubject.name)
+      : [];
+  const lastTopicExists =
+    previousTopic &&
+    areas.some(
+      (row) =>
+        row.name === previousTopic.area &&
+        row.subjects.some((subject) => subject.name === previousTopic.subject),
+    );
+  const [selectedSummary, setSelectedSummary] = useState<{ id: string; title?: string } | null>(
+    null,
+  );
+  const detail = useSummaryDetail(userId, selectedSummary?.id ?? null, false, true);
+  const [editing, setEditing] = useState<"new" | "edit" | null>(null);
+  const [draftInfo, setDraftInfo] = useState<{ owner: string; value: SummaryDraft | null } | null>(
+    null,
+  );
+  const [openedDraft, setOpenedDraft] = useState<{
+    owner: string;
+    value: SummaryDraft | null;
+  } | null>(null);
+  const localDraft = draftInfo?.owner === userId ? (draftInfo?.value ?? null) : null;
+  const restoreDraft = openedDraft?.owner === userId ? (openedDraft?.value ?? null) : null;
+  const refreshDraft = useCallback(() => {
+    setDraftInfo(userId ? { owner: userId, value: readSummaryDraft(userId) } : null);
+  }, [userId]);
+
+  useEffect(() => {
+    refreshDraft();
+    function sync(event: StorageEvent) {
+      if (userId && (event.key === null || event.key === summaryDraftKey(userId))) refreshDraft();
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [refreshDraft, userId]);
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const filterKey = JSON.stringify([search.area, search.subject, debouncedQuery]);
+  const [pagination, setPagination] = useState({ filterKey, page: 0 });
+  const [fullscreen, setFullscreen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const editor = useRef<SummaryEditorHandle>(null);
+  const newSummary = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const openingFromMenu = useRef(false);
+  const zipInput = useRef<HTMLInputElement>(null);
+  const zipButton = useRef<HTMLButtonElement>(null);
+  const zipRequest = useRef<AbortController | null>(null);
+  const zipContext = useRef({ userId, tab, editing, selectedSummary });
+  zipContext.current = { userId, tab, editing, selectedSummary };
+  const [zipStatus, setZipStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    setZipStatus(null);
+    return () => {
+      zipRequest.current?.abort();
+      zipRequest.current = null;
+    };
+  }, [userId]);
+
+  async function importZip(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !userId || zipRequest.current) return;
+    if (readSummaryDraft(userId)) {
+      toast.error("Salve ou descarte o rascunho atual antes de importar outro.");
+      refreshDraft();
+      return;
+    }
+    const request = new AbortController();
+    zipRequest.current = request;
+    setZipStatus("Abrindo o pacote do resumo…");
+    try {
+      const [{ importSummaryZip }, { uploadImageForOwner }] = await Promise.all([
+        import("@/lib/summary-zip"),
+        import("@/lib/images"),
+      ]);
+      const result = await importSummaryZip(file, {
+        signal: request.signal,
+        upload: (image) => uploadImageForOwner(image, userId),
+        onProgress: ({ done, total }) => {
+          if (!request.signal.aborted)
+            setZipStatus(
+              total ? `Processando imagens: ${done} de ${total}…` : "Montando o resumo…",
+            );
+        },
+      });
+      const current = zipContext.current;
+      if (request.signal.aborted || current.userId !== userId) return;
+      const draft: SummaryDraft = {
+        id: newSummaryDraftId(),
+        fields: {
+          title: result.title,
+          area: search.area ?? "",
+          subject: search.subject ?? "",
+          content: result.content,
+          is_public: false,
+        },
+      };
+      if (!writeSummaryDraft(userId, draft)) {
+        if (readSummaryDraft(userId)) {
+          refreshDraft();
+          throw new Error(
+            "Outro rascunho foi criado durante a importação. Ele não foi substituído.",
+          );
+        }
+        throw new Error(
+          "O navegador não conseguiu guardar o rascunho. Libere espaço ou permita o armazenamento neste site e tente novamente.",
+        );
+      }
+      refreshDraft();
+      if (current.tab === "resumo" && !current.editing && !current.selectedSummary) {
+        opener.current = zipButton.current;
+        setOpenedDraft({ owner: userId, value: draft });
+        setOutlineOpen(false);
+        setFullscreen(false);
+        setEditing("new");
+      }
+      const figures =
+        result.placed === 1 ? "1 imagem incluída" : `${result.placed} imagens incluídas`;
+      if (result.missing)
+        toast.warning(
+          `Rascunho importado: ${figures}; ${result.missing} ${result.missing === 1 ? "pendência marcada" : "pendências marcadas"} no texto.`,
+        );
+      else toast.success(`Rascunho importado: ${figures}.`);
+    } catch (error) {
+      if (!request.signal.aborted)
+        toast.error(error instanceof Error ? error.message : "Não foi possível importar o resumo.");
+    } finally {
+      if (zipRequest.current === request) {
+        zipRequest.current = null;
+        setZipStatus(null);
+      }
+    }
+  }
+
+  function openSummary(summary: SummaryMetadata, edit = false) {
+    opener.current = document.getElementById(`resumo-card-${summary.id}`);
+    setSelectedSummary({ id: summary.id, title: summary.title });
+    setEditing(edit ? "edit" : null);
+    setFullscreen(false);
+    setOutlineOpen(false);
+  }
+
+  function openNew() {
+    if (zipRequest.current) return;
+    opener.current = newSummary.current;
+    setOpenedDraft(userId ? { owner: userId, value: readSummaryDraft(userId) } : null);
+    setSelectedSummary(null);
+    setEditing("new");
+    setFullscreen(false);
+    setOutlineOpen(false);
+  }
+
+  function discardDraft() {
+    if (!userId || !localDraft || !confirm("Descartar o rascunho guardado neste navegador?"))
+      return;
+    if (!discardSummaryDraft(userId, localDraft.id))
+      toast.error("Não foi possível descartar o rascunho.");
+    refreshDraft();
+  }
+
+  function restoreFocus() {
+    const target =
+      opener.current?.isConnected &&
+      !(opener.current instanceof HTMLButtonElement && opener.current.disabled)
+        ? opener.current
+        : (newSummary.current ?? heading.current);
+    target?.focus({ preventScroll: true });
+  }
+
+  function closeWorkspace() {
+    if (editing && editor.current) {
+      void editor.current.requestClose();
+      return;
+    }
+    setEditing(null);
+    setSelectedSummary(null);
+    setFullscreen(false);
+  }
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim().toLowerCase()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    if (userId && search.area && search.subject) {
+      saveLastStudyTopic(userId, { area: search.area, subject: search.subject, tab });
+    }
+  }, [userId, search.area, search.subject, tab]);
+
+  const filteredSummaries = validTopic
+    ? summaries.filter(
+        (row) =>
+          row.area === search.area &&
+          row.subject === search.subject &&
+          row.title.toLowerCase().includes(debouncedQuery),
+      )
+    : [];
+  const pages = Math.max(1, Math.ceil(filteredSummaries.length / SUMMARY_PAGE_SIZE));
+  const page = Math.min(pagination.filterKey === filterKey ? pagination.page : 0, pages - 1);
+  const visibleSummaries = filteredSummaries.slice(
+    page * SUMMARY_PAGE_SIZE,
+    (page + 1) * SUMMARY_PAGE_SIZE,
+  );
+  const excerpts = useSummaryExcerpts(
+    userId,
+    visibleSummaries,
+    false,
+    tab === "resumo" && validTopic,
+  );
+  const current = detail.data;
+
+  async function refreshSelected(id: string) {
+    if (id === selectedSummary?.id) {
+      await Promise.all([detail.refetch(), invalidateCatalog()]);
+    } else {
+      setSelectedSummary({ id });
+      await invalidateCatalog();
+    }
+  }
+
+  const tabs: { key: Tab; label: string }[] = [
+    { key: "resumo", label: "Resumos" },
+    { key: "flashcards", label: "Flashcards" },
+    { key: "questoes", label: "Questões" },
+  ];
+
+  const summaryActions = (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={zipInput}
+          type="file"
+          hidden
+          accept=".zip,application/zip"
+          onChange={(event) => {
+            void importZip(event);
+          }}
+        />
+        <Button
+          ref={zipButton}
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          disabled={!userId || !!zipStatus || !!localDraft}
+          aria-describedby="summary-zip-help"
+          onClick={() => zipInput.current?.click()}
+        >
+          <FileArchive aria-hidden="true" /> Importar resumo (.zip)
+        </Button>
+        <Button ref={newSummary} className="min-h-11" disabled={!!zipStatus} onClick={openNew}>
+          {localDraft
+            ? "Continuar rascunho"
+            : !areaSlug && !areas.length
+              ? "Criar primeiro resumo"
+              : "Novo resumo"}
+        </Button>
+      </div>
+      <p id="summary-zip-help" className="text-xs text-muted-foreground">
+        {localDraft ? (
+          "Salve ou descarte o rascunho atual para importar outro."
+        ) : (
+          <>
+            ZIP de até 40 MB com <code>resumo.html</code> e a pasta <code>imagens/</code>. Aceita
+            até 250 imagens e abre como rascunho privado.
+          </>
+        )}
+      </p>
+      {zipStatus && (
+        <p role="status" className="status-panel">
+          {zipStatus}
+        </p>
+      )}
+      {localDraft && (
+        <section
+          aria-label="Rascunho neste navegador"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card p-3"
+        >
+          <div className="min-w-0">
+            <p className="break-words text-sm font-medium">
+              {localDraft.fields.title.trim() || "Resumo sem título"}
+            </p>
+            <p className="text-xs text-muted-foreground">Rascunho guardado só neste navegador.</p>
+          </div>
+          <Button type="button" variant="ghost" className="min-h-10" onClick={discardDraft}>
+            Descartar rascunho
+          </Button>
+        </section>
+      )}
+    </>
+  );
+
+  return (
+    <div className="mx-auto min-w-0 max-w-5xl study-catalog space-y-5">
+      {areaSlug && (
+        <>
+          <StudyBack areaSlug={activeArea && subjectSlug ? areaSlug : undefined} />
+          <nav aria-label="Localização" className="text-sm text-muted-foreground">
+            <ol className="flex flex-wrap items-center gap-1">
+              <li>
+                <Link
+                  to="/area-estudo"
+                  className="inline-flex min-h-11 items-center hover:underline"
+                >
+                  Área de Estudo
+                </Link>
+              </li>
+              {activeArea && (
+                <li className="flex min-w-0 items-center gap-1">
+                  <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+                  {subjectSlug ? (
+                    <Link
+                      to="/area-estudo/$area"
+                      params={{ area: areaSlug }}
+                      className="inline-flex min-h-11 min-w-0 items-center break-words hover:underline"
+                    >
+                      {activeArea.name}
+                    </Link>
+                  ) : (
+                    <span aria-current="page" className="min-w-0 break-words">
+                      {activeArea.name}
+                    </span>
+                  )}
+                </li>
+              )}
+              {activeSubject && (
+                <li aria-current="page" className="flex min-w-0 items-center gap-1">
+                  <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="min-w-0 break-words">{activeSubject.name}</span>
+                </li>
+              )}
+            </ol>
+          </nav>
+        </>
+      )}
+      <header className="border-b border-border pb-4">
+        <h1 ref={heading} tabIndex={-1} className="study-title break-words">
+          {activeSubject?.name ?? activeArea?.name ?? "Área de Estudo"}
+        </h1>
+        {!areaSlug && (
+          <p className="mt-2 text-muted-foreground">
+            Estude o mesmo assunto com resumos, flashcards e questões.
+          </p>
+        )}
+      </header>
+
+      {!areaSlug && (
+        <nav aria-label="Seções da Área de Estudo" className="flex flex-wrap items-center gap-2">
+          <span
+            aria-current="page"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-primary-text/30 bg-brand-wine px-4 py-1.5 text-sm font-medium"
+          >
+            <GraduationCap aria-hidden="true" className="size-4" /> Estudo privado
+          </span>
+          <Button asChild variant="ghost" className="min-h-11">
+            <Link to="/comunidade">
+              <Users aria-hidden="true" /> Comunidade
+            </Link>
+          </Button>
+        </nav>
+      )}
+      {!areaSlug && (
+        <section className="web-only hero-wine-surface study-catalog-hero flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
+          <img
+            src="/study-desk.webp"
+            alt=""
+            className="order-last select-none object-contain sm:order-first"
+          />
+          <div className="min-w-0">
+            <h2 className="study-section-title">
+              {lastTopicExists ? "Retomar assunto" : "Estudar por assunto"}
+            </h2>
+            <p className="my-2 text-sm">
+              {lastTopicExists
+                ? [previousTopic.area, previousTopic.subject].join(" · ")
+                : "Escolha uma área e um assunto para reunir seus materiais."}
+            </p>
+            {lastTopicExists && (
+              <Button asChild className="min-h-11">
+                <Link
+                  to="/area-estudo/$area/$assunto"
+                  params={{
+                    area: studySlug(previousTopic.area),
+                    assunto: studySlug(previousTopic.subject),
+                  }}
+                  search={{ tab: previousTopic.tab }}
+                >
+                  Continuar
+                </Link>
+              </Button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {loading && userId && <StudySkeleton />}
+      {resourceError && (
+        <div role="alert" className="status-panel space-y-3">
+          <p>Não foi possível carregar todos os conteúdos.</p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (catalog.isError) void catalog.refetch();
+              if (deckQuery.isError) void deckQuery.refetch();
+              if (cardsQuery.isError) void cardsQuery.refetch();
+            }}
+          >
+            Tentar novamente
+          </Button>
+        </div>
+      )}
+      {!loading &&
+        !resourceError &&
+        areaSlug &&
+        (!activeArea || (subjectSlug && !activeSubject)) && (
+          <section className="status-panel space-y-3">
+            <p>
+              {!activeArea
+                ? "Área não encontrada nos seus materiais."
+                : "Assunto não encontrado nesta área."}
+            </p>
+          </section>
+        )}
+      {!loading && !resourceError && !subjectSlug && (!areaSlug || activeArea) && (
+        <ul
+          aria-label={areaSlug ? "Assuntos" : "Áreas"}
+          className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        >
+          {(areaSlug ? (activeArea?.subjects ?? []) : areas).map((row) => (
+            <li key={row.name} className="min-w-0">
+              {areaSlug ? (
+                <Link
+                  className="block h-full rounded-xl"
+                  to="/area-estudo/$area/$assunto"
+                  params={{ area: areaSlug, assunto: studySlug(row.name) }}
+                >
+                  <MaterialCard
+                    name={row.name}
+                    summaries={row.summaries}
+                    flashcards={row.flashcards}
+                  />
+                </Link>
+              ) : (
+                <Link
+                  className="block h-full rounded-xl"
+                  to="/area-estudo/$area"
+                  params={{ area: studySlug(row.name) }}
+                >
+                  <MaterialCard
+                    name={row.name}
+                    summaries={row.summaries}
+                    flashcards={row.flashcards}
+                  />
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!loading &&
+        !resourceError &&
+        !subjectSlug &&
+        (!areaSlug && !areas.length ? (
+          <div className="status-panel">
+            Você ainda não tem resumos ou flashcards. Crie seu primeiro resumo para começar.
+          </div>
+        ) : activeArea && !activeArea.subjects.length ? (
+          <div className="status-panel">
+            Você ainda não tem materiais organizados por assunto nesta área.
+          </div>
+        ) : null)}
+
+      {!subjectSlug && (!areaSlug || activeArea) && (
+        <section aria-label="Ações de estudo" className="space-y-3">
+          <h2 className="study-section-title">Seus materiais</h2>
+          {summaryActions}
+        </section>
+      )}
+
+      {!loading && !resourceError && validTopic && (
+        <Tabs
+          value={tab}
+          onValueChange={(tab) => {
+            if (areaSlug && subjectSlug && tabs.some((item) => item.key === tab)) {
+              setSelectedSummary(null);
+              void navigate({
+                to: "/area-estudo/$area/$assunto",
+                params: { area: areaSlug, assunto: subjectSlug },
+                search: { tab: tab as Tab, bank },
+              });
+            }
+          }}
+          className="min-w-0 space-y-4"
+        >
+          <TabsList
+            aria-label="Conteúdos de estudo"
+            className="flex w-full min-w-0 overflow-x-auto"
+          >
+            {tabs.map((item) => (
+              <TabsTrigger key={item.key} value={item.key} className="min-h-11 px-3 sm:px-4">
+                {item.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {tab === "resumo" && (
+            <TabsContent value="resumo" className="min-w-0 space-y-3">
+              <h2 className="study-section-title">Resumos</h2>
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <label className="block w-full max-w-sm text-sm text-muted-foreground">
+                  Buscar resumo
+                  <input
+                    className={`${sel} mt-1 block`}
+                    placeholder="Buscar resumo por título…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+              </div>
+              {summaryActions}
+              {excerpts.isError && (
+                <div role="alert" className="status-panel">
+                  Não foi possível carregar as prévias dos resumos.
+                  <Button
+                    variant="outline"
+                    className="ms-2"
+                    onClick={() => void excerpts.refetch()}
+                  >
+                    Tentar novamente
+                  </Button>
+                </div>
+              )}
+              {visibleSummaries.length ? (
+                <ul
+                  className="divide-y divide-border border-y border-border"
+                  aria-label="Resumos encontrados"
+                >
+                  {visibleSummaries.map((summary) => (
+                    <li key={summary.id} className="flex min-w-0 items-start gap-1 py-1">
+                      <SummaryRow
+                        summary={summary}
+                        own={summary.user_id === userId}
+                        excerpt={excerpts.data?.[summary.id]}
+                        onOpen={() => openSummary(summary)}
+                      />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-11 shrink-0"
+                            aria-label={`Ações para ${summary.title}`}
+                            title="Ações do resumo"
+                          >
+                            <Ellipsis />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          onCloseAutoFocus={(event) => {
+                            if (openingFromMenu.current) {
+                              event.preventDefault();
+                              openingFromMenu.current = false;
+                            }
+                          }}
+                        >
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              openingFromMenu.current = true;
+                              openSummary(summary);
+                            }}
+                          >
+                            Abrir resumo
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              openingFromMenu.current = true;
+                              openSummary(summary, true);
+                            }}
+                          >
+                            Editar resumo
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="status-panel">
+                  Nenhum resumo encontrado neste assunto.{" "}
+                  {localDraft
+                    ? "Você pode retomar o rascunho acima."
+                    : "Crie o primeiro em “Novo resumo”."}
+                </p>
+              )}
+              {pages > 1 && (
+                <nav
+                  className="flex flex-wrap items-center justify-between gap-2"
+                  aria-label="Paginação de resumos"
+                >
+                  <Button
+                    variant="outline"
+                    className="min-h-10"
+                    disabled={page === 0}
+                    onClick={() => setPagination({ filterKey, page: page - 1 })}
+                  >
+                    Anterior
+                  </Button>
+                  <span className="text-sm text-muted-foreground">Página {page + 1}</span>
+                  <Button
+                    variant="outline"
+                    className="min-h-10"
+                    disabled={page + 1 >= pages}
+                    onClick={() => setPagination({ filterKey, page: page + 1 })}
+                  >
+                    Próxima
+                  </Button>
+                </nav>
+              )}
+            </TabsContent>
+          )}
+
+          {tab === "flashcards" && activeArea && activeSubject && (
+            <TabsContent value="flashcards" className="min-w-0 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="study-section-title">Baralhos do assunto</h2>
+                <Button asChild>
+                  <Link
+                    to="/flashcards/novo"
+                    search={{ area: activeArea.name, subject: activeSubject.name }}
+                  >
+                    Criar baralho
+                  </Link>
+                </Button>
+              </div>
+              {visibleDecks.length ? (
+                <ul
+                  aria-label="Baralhos do assunto"
+                  className="divide-y divide-border border-y border-border"
+                >
+                  {visibleDecks.map((deck) => (
+                    <li
+                      key={deck.id}
+                      className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="break-words font-display text-xl font-semibold">
+                          {deck.name}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {deck.cardCount.toLocaleString("pt-BR")}{" "}
+                          {deck.cardCount === 1 ? "cartão" : "cartões"}
+                        </p>
+                        {deck.description && (
+                          <p className="break-words text-sm text-muted-foreground">
+                            {deck.description}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button asChild variant="outline">
+                          <Link
+                            to="/flashcards/$deckId"
+                            params={{ deckId: deck.id }}
+                            search={{
+                              ...(areaSlug && subjectSlug
+                                ? { studyArea: areaSlug, studySubject: subjectSlug }
+                                : {}),
+                            }}
+                            aria-label={`Abrir baralho ${deck.name}`}
+                          >
+                            Abrir
+                          </Link>
+                        </Button>
+                        {deck.cardCount > 0 && (
+                          <Button asChild>
+                            <Link
+                              to="/flashcards/estudar/$deckId"
+                              params={{ deckId: deck.id }}
+                              search={{
+                                ...(areaSlug && subjectSlug
+                                  ? { studyArea: areaSlug, studySubject: subjectSlug }
+                                  : {}),
+                              }}
+                              aria-label={`Estudar baralho ${deck.name}`}
+                            >
+                              Estudar
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="status-panel">Você ainda não tem baralhos neste assunto.</p>
+              )}
+            </TabsContent>
+          )}
+          {tab === "questoes" && activeArea && activeSubject && areaSlug && subjectSlug && (
+            <TabsContent value="questoes" className="min-w-0 space-y-4">
+              <StudyTopicQuestions
+                area={activeArea.name}
+                subject={activeSubject.name}
+                bank={bank ?? "public"}
+                onBankChange={(next) => {
+                  void navigate({
+                    to: "/area-estudo/$area/$assunto",
+                    params: { area: areaSlug, assunto: subjectSlug },
+                    search: { tab: "questoes", bank: next },
+                  });
+                }}
+              />
+            </TabsContent>
+          )}
+        </Tabs>
+      )}
+      <SummaryWorkspace
+        open={tab === "resumo" && !!(editing || selectedSummary)}
+        title={
+          editing === "new"
+            ? restoreDraft
+              ? "Rascunho de resumo"
+              : "Novo resumo"
+            : editing
+              ? "Editar resumo"
+              : (current?.title ?? selectedSummary?.title ?? "Resumo")
+        }
+        fullscreen={fullscreen}
+        outlineOpen={outlineOpen}
+        onOutlineChange={setOutlineOpen}
+        wide={!!editing}
+        reading={!editing}
+        onFullscreenChange={setFullscreen}
+        onClose={closeWorkspace}
+        onRestoreFocus={restoreFocus}
+        actions={
+          !editing &&
+          current && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-h-11"
+              onClick={() => setEditing("edit")}
+            >
+              Editar
+            </Button>
+          )
+        }
+      >
+        {editing !== "new" && !current && selectedSummary ? (
+          detail.isError ? (
+            <div role="alert" className="status-panel">
+              Não foi possível abrir o resumo.
+              <Button variant="outline" className="ms-2" onClick={() => void detail.refetch()}>
+                Tentar novamente
+              </Button>
+            </div>
+          ) : (
+            <p role="status" className="status-panel">
+              Carregando resumo…
+            </p>
+          )
+        ) : editing ? (
+          <SummaryEditor
+            key={editing === "edit" ? current?.id : `new:${userId ?? ""}:${restoreDraft?.id ?? ""}`}
+            ref={editor}
+            fullWidth={fullscreen}
+            onShowOutline={() => setOutlineOpen(true)}
+            summary={editing === "edit" ? (current ?? null) : null}
+            draftOwner={editing === "new" ? (userId ?? undefined) : undefined}
+            localDraft={editing === "new" ? restoreDraft : null}
+            defaultArea={search.area}
+            defaultSubject={search.subject}
+            onCancel={() => {
+              setSelectedSummary(null);
+              setEditing(null);
+              setFullscreen(false);
+              refreshDraft();
+              if (editing === "edit") void invalidateCatalog();
+            }}
+            onSaved={async (id) => {
+              await refreshSelected(id);
+              refreshDraft();
+              setEditing(null);
+            }}
+            onDeleted={async () => {
+              opener.current = newSummary.current;
+              setSelectedSummary(null);
+              setEditing(null);
+              setFullscreen(false);
+              await invalidateCatalog();
+            }}
+          />
+        ) : (
+          current && (
+            <article className={`min-w-0 space-y-5 ${fullscreen ? "" : "mx-auto max-w-3xl"}`}>
+              <header className="space-y-3 border-b border-border pb-5">
+                <h2 className="break-words font-display text-3xl font-semibold leading-tight sm:text-5xl">
+                  {current.title}
+                </h2>
+                <SummaryBadges summary={current} />
+              </header>
+              <SummaryReader content={current.content} fullWidth={fullscreen} />
+            </article>
+          )
+        )}
+      </SummaryWorkspace>
+    </div>
+  );
+}
+
+function StudyBack({ areaSlug }: { areaSlug?: string | undefined }) {
+  const label = (
+    <>
+      <ArrowLeft aria-hidden="true" /> Voltar
+    </>
+  );
+  return areaSlug ? (
+    <Link
+      to="/area-estudo/$area"
+      params={{ area: areaSlug }}
+      className="study-back-link"
+      aria-label="Voltar aos assuntos da área"
+    >
+      {label}
+    </Link>
+  ) : (
+    <Link to="/area-estudo" className="study-back-link" aria-label="Voltar à Área de Estudo">
+      {label}
+    </Link>
+  );
+}
+
+function StudySkeleton() {
+  return (
+    <div role="status" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <span className="sr-only">Carregando materiais de estudo…</span>
+      {[0, 1, 2].map((n) => (
+        <Skeleton key={n} aria-hidden="true" className="h-28 rounded-xl" />
+      ))}
+    </div>
+  );
+}
+
+function MaterialCard({
+  name,
+  summaries,
+  flashcards,
+}: {
+  name: string;
+  summaries: number;
+  flashcards: number;
+}) {
+  return (
+    <Card className="h-full min-w-0 transition-colors hover:border-ring/50 hover:bg-muted">
+      <CardHeader className="gap-2 space-y-0 p-4 pb-2">
+        <span className="inline-flex size-9 items-center justify-center rounded-lg bg-muted text-primary-text">
+          <BookOpen aria-hidden="true" className="size-5" />
+        </span>
+        <CardTitle className="break-words font-display text-lg leading-snug">{name}</CardTitle>
+      </CardHeader>
+      <CardContent className="px-4 pb-4 text-sm text-muted-foreground">
+        {summaries.toLocaleString("pt-BR")} {summaries === 1 ? "resumo" : "resumos"} ·{" "}
+        {flashcards.toLocaleString("pt-BR")} {flashcards === 1 ? "flashcard" : "flashcards"}
+      </CardContent>
+    </Card>
+  );
+}

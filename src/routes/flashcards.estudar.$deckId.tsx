@@ -1,6 +1,8 @@
+import { FlashcardsBackLink } from "@/components/FlashcardsBackLink";
+import { parseStudyReturn } from "@/lib/study-navigation";
 import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { isScheduledCardDue } from "@/lib/dashboard-today";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -24,6 +26,7 @@ export const Route = createFileRoute("/flashcards/estudar/$deckId")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: parseStudyReturn,
   component: Estudar,
 });
 
@@ -60,6 +63,7 @@ function Estudar() {
 }
 
 function StudySession({ deckId }: { deckId: string }) {
+  const origin = Route.useSearch();
   const overdueOnly = deckId === "vencidos";
   const reviewAll = deckId === "hoje" || overdueOnly;
   const { ready, loadError, decks, cards, deckImages, reviewCard } = useFlashcards(
@@ -166,16 +170,16 @@ function StudySession({ deckId }: { deckId: string }) {
 
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
   if (loadError) return <div className="mx-auto max-w-2xl space-y-4">
-    <Link to="/flashcards" className="study-back-link"><ArrowLeft aria-hidden="true" /> Voltar aos flashcards</Link>
+    <FlashcardsBackLink origin={origin} className="study-back-link"><ArrowLeft aria-hidden="true" /> Voltar aos flashcards</FlashcardsBackLink>
     <FlashcardLoadStatus scope={loadError} />
   </div>;
   if (!queue.length) {
     return (
       <div className="py-16 text-center">
         <p className="text-muted-foreground">{overdueOnly ? "Nenhum flashcard vencido." : reviewAll ? "Nenhum cartão para revisar hoje." : "Este baralho não tem cartões."}</p>
-        <Link to="/flashcards" className="study-back-link mt-4">
+        <FlashcardsBackLink origin={origin} className="study-back-link mt-4">
           <ArrowLeft aria-hidden="true" /> Voltar aos flashcards
-        </Link>
+        </FlashcardsBackLink>
       </div>
     );
   }
@@ -259,9 +263,9 @@ function StudySession({ deckId }: { deckId: string }) {
     <div className="flashcard-review mx-auto min-w-0 max-w-2xl space-y-4">
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
         <div className="min-w-0">
-          <Link to="/flashcards" className="study-back-link mb-2">
+          <FlashcardsBackLink origin={origin} className="study-back-link mb-2">
             <ArrowLeft aria-hidden="true" /> Sair da revisão
-          </Link>
+          </FlashcardsBackLink>
           <h1 className="study-title">{overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
         </div>
         {(reviewAll || base.some((item) => !item.image_annotation)) && <div className="flex flex-wrap gap-2">
@@ -306,7 +310,7 @@ function StudySession({ deckId }: { deckId: string }) {
           <p className="text-sm text-muted-foreground">{acertos} dominados · {dificuldades} com dificuldade nesta sessão.</p>
           <div className="flex flex-wrap justify-center gap-2">
             <button type="button" className="chip" onClick={restart}>Estudar novamente</button>
-            <Link to="/flashcards" className="btn-primary">Voltar</Link>
+            <FlashcardsBackLink origin={origin} className="btn-primary">Voltar</FlashcardsBackLink>
           </div>
         </div>
       ) : card && (

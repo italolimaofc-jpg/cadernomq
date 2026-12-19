@@ -1,3 +1,5 @@
+import { FlashcardsBackLink } from "@/components/FlashcardsBackLink";
+import { parseStudyReturn } from "@/lib/study-navigation";
 import { useSession } from "@/lib/store";
 import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -30,6 +32,7 @@ export const Route = createFileRoute("/flashcards/$deckId")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: parseStudyReturn,
   component: DeckPage,
 });
 
@@ -41,6 +44,7 @@ function DeckPage() {
 }
 
 function DeckDetails({ deckId }: { deckId: string }) {
+  const origin = Route.useSearch();
   const { session } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -91,16 +95,16 @@ function DeckDetails({ deckId }: { deckId: string }) {
 
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
   if (loadError) return <div className="mx-auto max-w-2xl space-y-4">
-    <Link to="/flashcards" className="study-back-link"><ArrowLeft aria-hidden="true" /> Voltar aos flashcards</Link>
+    <FlashcardsBackLink origin={origin} className="study-back-link"><ArrowLeft aria-hidden="true" /> Voltar aos flashcards</FlashcardsBackLink>
     <FlashcardLoadStatus scope={loadError} />
   </div>;
   if (!deck)
     return (
       <div className="space-y-3 py-16 text-center text-muted-foreground">
         <p>Baralho não encontrado.</p>
-        <Link to="/flashcards" className="study-back-link">
+        <FlashcardsBackLink origin={origin} className="study-back-link">
           <ArrowLeft aria-hidden="true" /> Voltar aos flashcards
-        </Link>
+        </FlashcardsBackLink>
       </div>
     );
 
@@ -172,15 +176,15 @@ function DeckDetails({ deckId }: { deckId: string }) {
     <div className="deck-detail min-w-0 space-y-5">
       <header className="space-y-3 border-b border-border pb-4">
         <div>
-          <Link to="/flashcards" className="study-back-link mb-2">
+          <FlashcardsBackLink origin={origin} className="study-back-link mb-2">
             <ArrowLeft aria-hidden="true" /> Flashcards
-          </Link>
+          </FlashcardsBackLink>
           <h1 className="study-title">{deck.name}</h1>
           {deck.description && <p className="mt-1 text-sm text-muted-foreground">{deck.description}</p>}
           <p className="mt-1 text-xs text-muted-foreground">{deck.area} · {deck.subject} · criado em {new Date(deck.created_at).toLocaleDateString("pt-BR")}</p>
         </div>
         <DeckActions
-          study={<Link to="/flashcards/estudar/$deckId" params={{ deckId }} className="btn-primary min-h-11 whitespace-nowrap">Estudar{dueN ? ` (${dueN})` : ""}</Link>}
+          study={<Link to="/flashcards/estudar/$deckId" params={{ deckId }} search={origin} className="btn-primary min-h-11 whitespace-nowrap">Estudar{dueN ? ` (${dueN})` : ""}</Link>}
           downloading={savingOffline}
           downloadFailed={!!offlineError}
           canDownload={deckCards.length > 0}
