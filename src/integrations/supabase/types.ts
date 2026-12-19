@@ -536,6 +536,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      public_json_import_candidates_v1: {
+        Args: { p_keys: string[]; p_after?: string }
+        Returns: { id: string; statement: string; options: Json; answer: string | null }[]
+      }
       clean_public_tag: { Args: { label: string }; Returns: string }
       community_authors: {
         Args: { p_ids: string[] }

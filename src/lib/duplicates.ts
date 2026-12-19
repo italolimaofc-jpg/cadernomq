@@ -11,6 +11,17 @@ export function fingerprint(q: Q): string {
   }) : q.options ?? null)), norm(q.answer ?? "")].join("\u0001");
 }
 
+/**
+ * Indexed candidate prefix, not an identity. Keep in sync with SQL v1.
+ * Decompose before keeping ASCII letters/digits, so canonical accents, case
+ * and whitespace differences do not exclude a legacy fingerprint match.
+ * Even an empty prefix is a valid lookup key; always verify fingerprint().
+ */
+export function publicImportStatementKey(statement: string): string {
+  return statement.normalize("NFD").replace(/[A-Z]/g, (c) => c.toLowerCase())
+    .replace(/[^a-z0-9]/g, "").slice(0, 160);
+}
+
 /** Split incoming questions into new ones and repeats (vs. existing bank and within the batch). */
 export function splitNew<T extends Q>(incoming: T[], existing: Q[]): { fresh: T[]; repeated: T[] } {
   const seen = new Set(existing.map(fingerprint));

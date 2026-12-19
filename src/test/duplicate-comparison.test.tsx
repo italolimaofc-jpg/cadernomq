@@ -91,3 +91,45 @@ it("permite manter todas do banco e depois escolher uma exceção individual", a
   fireEvent.click(screen.getByRole("button", { name: "Confirmar importação" }));
   await waitFor(() => expect(onReplace).toHaveBeenCalledExactlyOnceWith(one, expect.objectContaining({ explanation: "Arquivo 1 A" })));
 });
+
+it("atualiza uma vez após substituições e inserção e não rebaixa a conferência para um snapshot antigo", async () => {
+  const second = { ...one, id: "banco2", statement: "Outra pergunta?" };
+  const loadExisting = vi.fn(async () => [one, second]);
+  const recheckExisting = vi.fn(async () => [{
+    ...one, id: "concorrente", statement: "Questão inédita?",
+  }]);
+  const onReplace = vi.fn(async () => {});
+  const onImport = vi.fn(async () => {});
+  const onWritesSettled = vi.fn(async () => {});
+  const { container } = render(<JsonImporter loadExisting={loadExisting}
+    recheckExisting={recheckExisting} onReplace={onReplace}
+    onImport={onImport} onWritesSettled={onWritesSettled} />);
+  uploadBatch(container);
+  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aplicar às repetidas" }));
+  expect(onWritesSettled).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar importação" }));
+  await waitFor(() => expect(onWritesSettled).toHaveBeenCalledTimes(1));
+  expect(loadExisting).toHaveBeenCalledTimes(1);
+  expect(recheckExisting).toHaveBeenCalledTimes(1);
+  expect(onReplace.mock.calls).toHaveLength(2);
+  expect(onImport).toHaveBeenCalledExactlyOnceWith(
+    [expect.objectContaining({ statement: "Só no arquivo?" })], "lote.json");
+});
+
+it("atualiza mesmo se uma gravação do lote falhar depois de outras já terem sido aplicadas", async () => {
+  const second = { ...one, id: "banco2", statement: "Outra pergunta?" };
+  const onReplace = vi.fn(async () => {})
+    .mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Falha parcial"));
+  const onImport = vi.fn(async () => {});
+  const onWritesSettled = vi.fn(async () => {});
+  const { container } = render(<JsonImporter existing={[one, second]}
+    onReplace={onReplace} onImport={onImport} onWritesSettled={onWritesSettled} />);
+  uploadBatch(container);
+  fireEvent.change(await screen.findByRole("combobox"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aplicar às repetidas" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar importação" }));
+  await waitFor(() => expect(onWritesSettled).toHaveBeenCalledTimes(1));
+  expect(onImport).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Confirmar importação" })).toBeTruthy();
+});

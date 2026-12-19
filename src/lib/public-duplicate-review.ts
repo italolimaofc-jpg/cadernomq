@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { fingerprint } from "@/lib/duplicates";
+import { fingerprint, publicImportStatementKey } from "@/lib/duplicates";
 import { replacementFields, type StoredVersion, type Version } from "@/lib/duplicate-review";
 
 const compareColumns = "id,statement,options,answer,area,subject,instituicao,ano,explanation,images,tags" as const;
@@ -13,26 +13,77 @@ export async function getPublicVersions(ids: string[]): Promise<StoredVersion[]>
   }
   return all;
 }
-export async function findPublicImportMatches(incoming: Version[]) {
-  const wanted = new Set(incoming.map(fingerprint));
-  const ids: string[] = [];
-  const found = new Set<string>();
+type Identity = Pick<StoredVersion, "id" | "statement" | "options" | "answer">;
+const PAGE = 400;
+
+async function scanMatches(
+  wanted: Set<string>,
+  read: (after: string | null) => Promise<Identity[]>,
+): Promise<Identity[]> {
+  if (!wanted.size) return [];
+  const found = new Map<string, Identity>();
   let cursor: string | null = null;
-  while (wanted.size && found.size < wanted.size) {
-    let query = supabase.from("public_questions").select("id,statement,options,answer").order("id").limit(400);
-    if (cursor) query = query.gt("id", cursor);
-    const { data, error } = await query;
-    if (error) throw error;
-    const rows: { id: string; statement: string; options: unknown; answer: string | null }[] = data ?? [];
+  while (found.size < wanted.size) {
+    const rows = await read(cursor);
     for (const row of rows) {
       const key = fingerprint(row);
-      if (wanted.has(key) && !found.has(key)) { ids.push(row.id); found.add(key); }
+      // Same survivor as the old scan: first exact match by ID.
+      if (wanted.has(key) && !found.has(key)) found.set(key, row);
     }
     const last = rows.at(-1)?.id;
-    if (!last || last === cursor || rows.length < 400) break;
+    if (!last || last === cursor || rows.length < PAGE) break;
     cursor = last;
   }
-  return getPublicVersions(ids);
+  return [...found.values()];
+}
+
+async function indexedMatches(incoming: Version[]): Promise<Identity[]> {
+  const byPrefix = new Map<string, Set<string>>();
+  for (const question of incoming) {
+    const prefix = publicImportStatementKey(question.statement);
+    const keys = byPrefix.get(prefix) ?? new Set<string>();
+    keys.add(fingerprint(question));
+    byPrefix.set(prefix, keys);
+  }
+  const prefixes = [...byPrefix.keys()];
+  const matches: Identity[] = [];
+  for (let i = 0; i < prefixes.length; i += PAGE) {
+    const p_keys = prefixes.slice(i, i + PAGE);
+    const wanted = new Set(p_keys.flatMap((prefix) => [...byPrefix.get(prefix)!]));
+    const rows = await scanMatches(wanted, async (cursor) => {
+      const { data, error } = await supabase.rpc("public_json_import_candidates_v1", {
+        p_keys, ...(cursor ? { p_after: cursor } : {}),
+      });
+      if (error) throw error;
+      return data ?? [];
+    });
+    matches.push(...rows);
+  }
+  return matches;
+}
+
+/** Recheck identities only before inserting, so a retry doesn't reload images/comments. */
+export async function findPublicImportIdentities(incoming: Version[]): Promise<Identity[]> {
+  try {
+    return await indexedMatches(incoming);
+  } catch (error) {
+    // The old path remains usable if frontend is deployed before the migration.
+    // Never treat network, permission, or other DB errors as "no duplicates".
+    if ((error as { code?: string } | null)?.code !== "PGRST202") throw error;
+    return scanMatches(new Set(incoming.map(fingerprint)), async (cursor) => {
+      let query = supabase.from("public_questions").select("id,statement,options,answer").order("id").limit(PAGE);
+      if (cursor) query = query.gt("id", cursor);
+      const { data, error: scanError } = await query;
+      if (scanError) throw scanError;
+      return data ?? [];
+    });
+  }
+}
+
+/** Load the full saved versions only for preview/comparison. */
+export async function findPublicImportMatches(incoming: Version[]) {
+  const matches = await findPublicImportIdentities(incoming);
+  return getPublicVersions(matches.map((row) => row.id));
 }
 
 export async function replacePublicImported(expected: StoredVersion, incoming: Version) {

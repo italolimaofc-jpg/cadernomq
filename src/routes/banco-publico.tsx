@@ -12,7 +12,7 @@ import { PAGE_SIZE, parsePublicSearch, type PublicFilters } from "@/lib/public-q
 import { fetchAllPublicSelectionIds, fetchPublicExplanation, usePublicBank, usePublicNavigation, type PublicQuestion } from "@/lib/public-bank";
 import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
-import { findPublicImportMatches, replacePublicImported } from "@/lib/public-duplicate-review";
+import { findPublicImportIdentities, findPublicImportMatches, replacePublicImported } from "@/lib/public-duplicate-review";
 import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
 import { QuestionCard, QuestionExplanation } from "@/components/QuestionCard";
@@ -396,9 +396,11 @@ function BancoPublico() {
             publicTags
             title="Importar questões por JSON"
             loadExisting={findPublicImportMatches}
-            onReplace={async (saved, incoming) => { await replacePublicImported(saved, incoming); await bank.retry(); }}
+            recheckExisting={findPublicImportIdentities}
+            onReplace={replacePublicImported}
+            onWritesSettled={bank.refreshAfterImport}
             onImport={async (items) => {
-              await bank.saveMany(items.map((q) => ({ ...q, images: q.images ?? [] })));
+              await bank.saveMany(items.map((q) => ({ ...q, images: q.images ?? [] })), { refresh: false });
             }}
           />
         </details>

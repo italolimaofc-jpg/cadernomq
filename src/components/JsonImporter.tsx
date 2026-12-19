@@ -17,11 +17,13 @@ type Props = {
   onReplace?: (saved: StoredVersion, incoming: ImportItem) => Promise<void>;
   existing?: StoredVersion[];
   loadExisting?: (incoming: ImportItem[]) => Promise<StoredVersion[]>;
+  recheckExisting?: (incoming: ImportItem[]) => Promise<StoredVersion[]>;
+  onWritesSettled?: () => Promise<void>;
   title?: string;
   publicTags?: boolean;
 };
 
-export function JsonImporter({ onImport, onReplace, existing = [], loadExisting, title = "Importar arquivo JSON", publicTags = false }: Props) {
+export function JsonImporter({ onImport, onReplace, existing = [], loadExisting, recheckExisting = loadExisting, onWritesSettled, title = "Importar arquivo JSON", publicTags = false }: Props) {
   const batchSelectId = useId();
   const input = useRef<HTMLInputElement>(null);
   const running = useRef(false);
@@ -131,6 +133,7 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
     running.current = true;
     setSaving(true);
     let replaced = 0;
+    let writeAttempted = false;
     try {
       const fresh: ImportItem[] = [];
       for (const [i, g] of preview.groups.entries()) {
@@ -140,22 +143,31 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
         if (!item) continue;
         if (g.saved) {
           if (!onReplace) continue;
+          writeAttempted = true;
           await onReplace(g.saved, item);
           replaced++;
         } else fresh.push(item);
       }
       // A cancelled or partially completed attempt can be retried without inserting two copies.
-      const currentBank = fresh.length && loadExisting ? await loadExisting(fresh) : [];
+      const currentBank = fresh.length && recheckExisting ? await recheckExisting(fresh) : [];
       const toInsert = currentBank.length
         ? reviewGroups(fresh, currentBank).filter((g) => !g.saved).map((g) => g.incoming[0]!)
         : fresh;
-      if (toInsert.length) await onImport(toInsert, preview.name);
+      if (toInsert.length) {
+        writeAttempted = true;
+        await onImport(toInsert, preview.name);
+      }
       toast.success(`${toInsert.length} nova(s) · ${replaced} versão(ões) atualizada(s)`);
       setPreview(null);
     } catch (err) {
       toast.error((replaced ? `${replaced} atualização(ões) já salvas. ` : "") +
         (err instanceof Error ? err.message : "Erro ao importar"));
     } finally {
+      // A failed batch can already have committed previous chunks.
+      if (writeAttempted && onWritesSettled) {
+        try { await onWritesSettled(); }
+        catch { toast.warning("Não foi possível atualizar a lista. Recarregue o banco para conferir o resultado."); }
+      }
       running.current = false;
       setSaving(false);
     }
