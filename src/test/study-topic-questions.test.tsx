@@ -137,3 +137,12 @@ it("usa os nomes do catálogo para listar questões e abrir o Banco Público com
     JSON.stringify(filters),
   );
 });
+
+it("não consulta questões para materiais sem vínculo e permite filtrar pela área inteira", () => {
+  fixture.publicQuery.mockClear();
+  const { rerender } = render(<StudyTopicQuestions area="Sem vínculo" subject="Sem vínculo" bank="public" onBankChange={vi.fn()} />);
+  expect(screen.getByText(/este material está sem vínculo/)).toBeInTheDocument();
+  expect(fixture.publicQuery).not.toHaveBeenCalled();
+  rerender(<StudyTopicQuestions area="Pediatria" subject="Sem assunto" bank="public" onBankChange={vi.fn()} />);
+  expect(fixture.publicQuery).toHaveBeenLastCalledWith({ area: ["Pediatria"], subject: [], page: 0 });
+});

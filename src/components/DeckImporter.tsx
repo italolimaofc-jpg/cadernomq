@@ -1,3 +1,6 @@
+import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
+import { MATERIAL_LINK_REQUIRED, resolveMaterialLink, suggestMaterialLink, UNDECIDED, type MaterialLink } from "@/lib/study-material-link";
+import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type ParsedDeck } from "@/lib/flashcard-json";
@@ -7,10 +10,11 @@ import type { Deck } from "@/lib/flashcards";
 import PROMPT from "@/assets/prompt-flashcards-json.txt?raw";
 
 /** Imports a deck from JSON (file or pasted text), with preview and target-deck selection. */
-export function DeckImporter({ decks, defaultDeckId, onImport }: {
+export function DeckImporter({ decks, defaultDeckId, onCreate, onImport }: {
   decks: Deck[];
   defaultDeckId?: string;
-  onImport: (deckId: string | null, deck: ParsedDeck) => Promise<void>;
+  onCreate: (name: string, link: MaterialLink) => Promise<string>;
+  onImport: (deckId: string, deck: ParsedDeck) => Promise<void>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const zipInput = useRef<HTMLInputElement>(null);
@@ -19,10 +23,16 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
   const [preview, setPreview] = useState<ParsedDeck | null>(null);
   const [target, setTarget] = useState<string>("novo");
   const [saving, setSaving] = useState(false);
+  const catalog = useStudyMaterialCatalog();
+  const [link, setLink] = useState<MaterialLink>(UNDECIDED);
+  const pendingNewDeck = useRef<{ id: string; name: string } | null>(null);
+  const resolvedLink = resolveMaterialLink(link, catalog.facets);
   const previewCards = preview ? [...preview.cards, ...preview.images.flatMap((image) => image.cards)] : [];
 
   function previewDeck(parsed: ParsedDeck) {
     setPreview(parsed);
+    pendingNewDeck.current = null;
+    setLink(suggestMaterialLink([...parsed.cards, ...parsed.images.flatMap(image => image.cards)]));
     setTarget(parsed.images.length ? "novo" : defaultDeckId ?? "novo");
   }
 
@@ -74,9 +84,16 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
 
   async function confirm() {
     if (!preview || reading || saving) return;
+    if (target === "novo" && !resolvedLink) { toast.error(MATERIAL_LINK_REQUIRED); return; }
     setSaving(true);
     try {
-      await onImport(target === "novo" ? null : target, preview);
+      let destination = target;
+      if (destination === "novo" && resolvedLink) {
+        destination = await onCreate(preview.deck, resolvedLink);
+        pendingNewDeck.current = { id: destination, name: preview.deck };
+        setTarget(destination);
+      }
+      await onImport(destination, preview);
       toast.success(`${previewCards.length} cartões importados`);
       setPreview(null);
       setPasted("");
@@ -143,9 +160,12 @@ export function DeckImporter({ decks, defaultDeckId, onImport }: {
             <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Baralho de destino</span>
             <select className="tag-input w-full" value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="novo">Criar novo: {preview.deck}</option>
+              {pendingNewDeck.current && !decks.some(d => d.id === pendingNewDeck.current?.id) &&
+                <option value={pendingNewDeck.current.id}>Adicionar a: {pendingNewDeck.current.name}</option>}
               {decks.map((d) => <option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
             </select>
           </label>
+          {target === "novo" && <StudyMaterialLinkFields value={link} onChange={setLink} catalog={catalog} disabled={saving} />}
           <div className="flex gap-2">
             <button type="button" className="btn-primary" disabled={saving} onClick={confirm}>{saving ? "Salvando…" : "Confirmar importação"}</button>
             <button type="button" className="chip" disabled={saving} onClick={() => setPreview(null)}>Cancelar</button>

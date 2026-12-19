@@ -87,3 +87,11 @@ it("centraliza a largura de leitura apenas em tela cheia", () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Sair da tela cheia" }));
   expect(page).toHaveClass("mx-auto", "max-w-4xl");
 });
+
+vi.mock("@/lib/use-study-material-catalog", () => ({
+  useStudyMaterialCatalog: () => ({ facets: [
+    { kind: "area", parent: null, value: "Pediatria" },
+    { kind: "subject", parent: "Pediatria", value: "Crescimento" },
+    { kind: "subject", parent: "Pediatria", value: "Vacinas" },
+  ], pending: false, partial: false, retry: () => {} }),
+}));

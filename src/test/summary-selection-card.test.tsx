@@ -66,3 +66,11 @@ it("fecha com Voltar sem criar cartão e restitui o foco ao botão", async () =>
   await waitFor(() => expect(button).toHaveFocus());
   expect(mock.addCards).not.toHaveBeenCalled();
 });
+
+vi.mock("@/lib/use-study-material-catalog", () => ({
+  useStudyMaterialCatalog: () => ({ facets: [
+    { kind: "area", parent: null, value: "Pediatria" },
+    { kind: "subject", parent: "Pediatria", value: "Crescimento" },
+    { kind: "subject", parent: "Pediatria", value: "Vacinas" },
+  ], pending: false, partial: false, retry: () => {} }),
+}));

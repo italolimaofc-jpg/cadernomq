@@ -1,15 +1,18 @@
+import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
+import type { StudyIconId, StudyIconTarget } from "@/lib/study-icons";
+import { UNLINKED_LABEL } from "@/lib/study-material-link";
 import { readLastStudyTopic, saveLastStudyTopic } from "@/lib/dashboard-today";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
-  BookOpen,
   ChevronRight,
   Ellipsis,
   FileArchive,
   FileText,
   GraduationCap,
+  Pencil,
   Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -185,6 +188,26 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
   );
   const activeArea = areas.find((row) => studySlug(row.name) === areaSlug);
   const activeSubject = activeArea?.subjects.find((row) => studySlug(row.name) === subjectSlug);
+  const iconPrefs = useStudyIcons(userId);
+  const [iconTarget, setIconTarget] = useState<StudyIconTarget | null>(null);
+  const iconOpener = useRef<HTMLButtonElement | null>(null);
+  const headingIcon: StudyIconTarget | null = activeArea
+    ? {
+        area: activeArea.name,
+        ...(activeSubject ? { subject: activeSubject.name } : {}),
+      }
+    : null;
+
+  function editIcon(target: StudyIconTarget, opener: HTMLButtonElement) {
+    iconOpener.current = opener;
+    setIconTarget(target);
+  }
+
+  function closeIcon() {
+    setIconTarget(null);
+    requestAnimationFrame(() => iconOpener.current?.focus({ preventScroll: true }));
+  }
+
   const search = { area: activeArea?.name, subject: activeSubject?.name };
   const validTopic = !!activeArea && !!activeSubject;
   const visibleDecks =
@@ -283,8 +306,8 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         id: newSummaryDraftId(),
         fields: {
           title: result.title,
-          area: search.area ?? "",
-          subject: search.subject ?? "",
+          area: search.area === UNLINKED_LABEL ? "" : (search.area ?? ""),
+          subject: search.area === UNLINKED_LABEL ? "" : (search.subject ?? ""),
           content: result.content,
           is_public: false,
         },
@@ -528,9 +551,15 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         </>
       )}
       <header className="border-b border-border pb-4">
-        <h1 ref={heading} tabIndex={-1} className="study-title break-words">
-          {activeSubject?.name ?? activeArea?.name ?? "Área de Estudo"}
-        </h1>
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 ref={heading} tabIndex={-1} className="study-title flex min-w-0 items-center gap-2">
+            {headingIcon && <StudyIconBadge id={iconPrefs.resolve(headingIcon)} />}
+            <span className="min-w-0 break-words">
+              {activeSubject?.name ?? activeArea?.name ?? "Área de Estudo"}
+            </span>
+          </h1>
+          {headingIcon && userId && <IconEditButton target={headingIcon} onEdit={editIcon} />}
+        </div>
         {!areaSlug && (
           <p className="mt-2 text-muted-foreground">
             Estude o mesmo assunto com resumos, flashcards e questões.
@@ -620,35 +649,50 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           aria-label={areaSlug ? "Assuntos" : "Áreas"}
           className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         >
-          {(areaSlug ? (activeArea?.subjects ?? []) : areas).map((row) => (
-            <li key={row.name} className="min-w-0">
-              {areaSlug ? (
-                <Link
-                  className="block h-full rounded-xl"
-                  to="/area-estudo/$area/$assunto"
-                  params={{ area: areaSlug, assunto: studySlug(row.name) }}
-                >
-                  <MaterialCard
-                    name={row.name}
-                    summaries={row.summaries}
-                    flashcards={row.flashcards}
-                  />
-                </Link>
-              ) : (
-                <Link
-                  className="block h-full rounded-xl"
-                  to="/area-estudo/$area"
-                  params={{ area: studySlug(row.name) }}
-                >
-                  <MaterialCard
-                    name={row.name}
-                    summaries={row.summaries}
-                    flashcards={row.flashcards}
-                  />
-                </Link>
-              )}
-            </li>
-          ))}
+          {(areaSlug ? (activeArea?.subjects ?? []) : areas).map((row) => {
+            const target =
+              activeArea && areaSlug
+                ? { area: activeArea.name, subject: row.name }
+                : { area: row.name };
+            const contents = (
+              <MaterialCardContent
+                name={row.name}
+                summaries={row.summaries}
+                flashcards={row.flashcards}
+                icon={iconPrefs.resolve(target)}
+              />
+            );
+            return (
+              <li key={row.name} className="min-w-0">
+                <Card className="relative h-full min-w-0 transition-colors hover:border-ring/50 hover:bg-muted">
+                  {areaSlug ? (
+                    <Link
+                      className="block h-full rounded-xl"
+                      to="/area-estudo/$area/$assunto"
+                      params={{ area: areaSlug, assunto: studySlug(row.name) }}
+                    >
+                      {contents}
+                    </Link>
+                  ) : (
+                    <Link
+                      className="block h-full rounded-xl"
+                      to="/area-estudo/$area"
+                      params={{ area: studySlug(row.name) }}
+                    >
+                      {contents}
+                    </Link>
+                  )}
+                  {userId && (
+                    <IconEditButton
+                      target={target}
+                      onEdit={editIcon}
+                      className="absolute right-1.5 top-1.5"
+                    />
+                  )}
+                </Card>
+              </li>
+            );
+          })}
         </ul>
       )}
       {!loading &&
@@ -820,7 +864,11 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
                 <Button asChild>
                   <Link
                     to="/flashcards/novo"
-                    search={{ area: activeArea.name, subject: activeSubject.name }}
+                    search={
+                      activeArea.name === UNLINKED_LABEL
+                        ? {}
+                        : { area: activeArea.name, subject: activeSubject.name }
+                    }
                   >
                     Criar baralho
                   </Link>
@@ -908,6 +956,14 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           )}
         </Tabs>
       )}
+      {iconTarget && (
+        <StudyIconPicker
+          target={iconTarget}
+          current={iconPrefs.resolve(iconTarget)}
+          onSave={(choice) => iconPrefs.update(iconTarget, choice)}
+          onClose={closeIcon}
+        />
+      )}
       <SummaryWorkspace
         open={tab === "resumo" && !!(editing || selectedSummary)}
         title={
@@ -963,8 +1019,8 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
             summary={editing === "edit" ? (current ?? null) : null}
             draftOwner={editing === "new" ? (userId ?? undefined) : undefined}
             localDraft={editing === "new" ? restoreDraft : null}
-            defaultArea={search.area}
-            defaultSubject={search.subject}
+            defaultArea={search.area === UNLINKED_LABEL ? undefined : search.area}
+            defaultSubject={search.area === UNLINKED_LABEL ? undefined : search.subject}
             onCancel={() => {
               setSelectedSummary(null);
               setEditing(null);
@@ -1036,27 +1092,54 @@ function StudySkeleton() {
   );
 }
 
-function MaterialCard({
+function IconEditButton({
+  target,
+  onEdit,
+  className,
+}: {
+  target: StudyIconTarget;
+  onEdit: (target: StudyIconTarget, opener: HTMLButtonElement) => void;
+  className?: string;
+}) {
+  const label = `Alterar ícone ${target.subject ? "do assunto" : "da área"} ${target.subject ?? target.area}`;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className={`size-11 shrink-0 ${className ?? ""}`}
+      title={label}
+      aria-label={label}
+      onClick={(event) => onEdit(target, event.currentTarget)}
+    >
+      <Pencil aria-hidden="true" />
+    </Button>
+  );
+}
+
+function MaterialCardContent({
   name,
   summaries,
   flashcards,
+  icon,
 }: {
   name: string;
   summaries: number;
   flashcards: number;
+  icon: StudyIconId;
 }) {
   return (
-    <Card className="h-full min-w-0 transition-colors hover:border-ring/50 hover:bg-muted">
-      <CardHeader className="gap-2 space-y-0 p-4 pb-2">
-        <span className="inline-flex size-9 items-center justify-center rounded-lg bg-muted text-primary-text">
-          <BookOpen aria-hidden="true" className="size-5" />
-        </span>
-        <CardTitle className="break-words font-display text-lg leading-snug">{name}</CardTitle>
+    <>
+      <CardHeader className="flex-row items-center gap-2 space-y-0 p-4 pb-2 pr-14">
+        <StudyIconBadge id={icon} />
+        <CardTitle className="min-w-0 break-words font-display text-lg leading-snug">
+          {name}
+        </CardTitle>
       </CardHeader>
       <CardContent className="px-4 pb-4 text-sm text-muted-foreground">
         {summaries.toLocaleString("pt-BR")} {summaries === 1 ? "resumo" : "resumos"} ·{" "}
         {flashcards.toLocaleString("pt-BR")} {flashcards === 1 ? "flashcard" : "flashcards"}
       </CardContent>
-    </Card>
+    </>
   );
 }

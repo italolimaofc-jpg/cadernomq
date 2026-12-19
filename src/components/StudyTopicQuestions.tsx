@@ -1,3 +1,4 @@
+import { isAreaOnly, isUnlinked } from "@/lib/study-material-link";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -27,6 +28,9 @@ export function StudyTopicQuestions({
   bank: StudyBank;
   onBankChange: (bank: StudyBank) => void;
 }) {
+  if (isUnlinked({ area, subject })) {
+    return <p className="status-panel">Nenhuma questão é exibida porque este material está sem vínculo. Edite o material para escolher uma área ou assunto.</p>;
+  }
   return (
     <section aria-label="Questões do assunto" className="min-w-0 space-y-3">
       <h2 className="study-section-title">Questões do assunto</h2>
@@ -60,7 +64,11 @@ function PublicQuestions({ area, subject }: Topic) {
   const userId = useSession().session?.user.id;
   const meta = usePublicQuestionMeta();
   const filters = useMemo(
-    () => publicStudyQuestionFilters({ area, subject }, meta.data ?? []),
+    () => {
+      const topic = { area, subject };
+      const result = publicStudyQuestionFilters(topic, meta.data ?? []);
+      return isAreaOnly(topic) ? { ...result, subject: [] } : result;
+    },
     [area, subject, meta.data],
   );
   const bank = usePublicBank({ ...filters, page }, !meta.isPending, undefined, true);
@@ -123,7 +131,7 @@ function PrivateQuestions({ area, subject }: Topic) {
   const [page, setPage] = useState(0);
   const bank = useStore();
   const questions = useMemo(
-    () => bank.questions.filter((q) => sameQuestionTopic({ area, subject }, q)),
+    () => bank.questions.filter(q => sameQuestionTopic({ area, subject }, isAreaOnly({ area, subject }) ? { area: q.area, subject } : q)),
     [bank.questions, area, subject],
   );
   if (bank.bankStatus === "loading")

@@ -145,8 +145,9 @@ function GerarIA() {
           subject={subject.trim() || "Geral"}
           decks={decks}
           defaultDeckName={subject.trim() || fileName.replace(/\.[^.]+$/, "") || "Baralho gerado"}
-          onSave={async (id, name, drafts) => {
-            const deckId = id ?? (await createDeck({ name, area, subject })).id;
+          onSave={async (id, name, drafts, link) => {
+            if (!id && !link) throw new Error("Escolha o vínculo do novo baralho.");
+            const deckId = id ?? (await createDeck({ name, ...link })).id;
             await addCards(deckId, drafts, "ia");
           }}
           onDiscard={() => setCards(null)}
