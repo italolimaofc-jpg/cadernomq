@@ -52,3 +52,11 @@ it("pede imagem ou frente reescrita e confirmada quando a figura é necessária"
   fireEvent.click(save);
   await waitFor(() => expect(mock.addCards).toHaveBeenCalledWith("d1", [expect.objectContaining({ image: null })], "questao"));
 });
+
+vi.mock("@/lib/use-study-material-catalog", () => ({
+  useStudyMaterialCatalog: () => ({ facets: [
+    { kind: "area", parent: null, value: "Pediatria" },
+    { kind: "subject", parent: "Pediatria", value: "Crescimento" },
+    { kind: "subject", parent: "Pediatria", value: "Vacinas" },
+  ], pending: false, partial: false, retry: () => {} }),
+}));

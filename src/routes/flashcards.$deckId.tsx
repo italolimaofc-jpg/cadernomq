@@ -1,3 +1,4 @@
+import { StudyDeckEditor } from "@/components/StudyDeckEditor";
 import { FlashcardsBackLink } from "@/components/FlashcardsBackLink";
 import { parseStudyReturn } from "@/lib/study-navigation";
 import { useSession } from "@/lib/store";
@@ -219,16 +220,13 @@ function DeckDetails({ deckId }: { deckId: string }) {
       </div>
 
       {editingDeck && (
-        <div className="paper-card space-y-3 p-4 sm:p-6">
-          <h2 className="study-section-title">Editar baralho</h2>
-          {(["name", "description", "area", "subject"] as const).map((f) => (
-            <label key={f} className="block">
-              <span className="mb-1 block text-sm text-muted-foreground">{{ name: "Nome", description: "Descrição", area: "Disciplina", subject: "Assunto" }[f]}</span>
-              <input className="field" defaultValue={deck[f] ?? ""} onChange={(e) => updateDeck(deck.id, { [f]: e.target.value })} />
-            </label>
-          ))}
-          <button type="button" className="chip" onClick={() => setEditingDeck(false)}>Concluir</button>
-        </div>
+        <StudyDeckEditor deck={deck} onCancel={() => setEditingDeck(false)}
+          onSave={async values => {
+            await updateDeck(deck.id, values);
+            await queryClient.invalidateQueries({ queryKey: ["study-decks", session?.user.id] });
+            setEditingDeck(false);
+            toast.success("Baralho atualizado");
+          }} />
       )}
 
       <h2 className="study-section-title">Cartões</h2>
@@ -248,13 +246,13 @@ function DeckDetails({ deckId }: { deckId: string }) {
       {showImport && deckOptions.isError && <button type="button" className="chip" onClick={() => void deckOptions.refetch()}>
         Tentar carregar os baralhos novamente
       </button>}
-      {showImport && deckOptions.data && <DeckImporter decks={importDecks} defaultDeckId={deckId} onImport={async (id, parsed) => {
+      {showImport && deckOptions.data && <DeckImporter decks={importDecks} defaultDeckId={deckId} onCreate={async (name, link) => (await createDeck({ name, ...link })).id} onImport={async (id, parsed) => {
         if (parsed.images.length) {
           const importedId = await importDeckImages(id, parsed);
           await navigate({ to: "/flashcards/$deckId", params: { deckId: importedId } });
           setShowImport(false);
         } else {
-          const targetId = id ?? (await createDeck({ name: parsed.deck })).id;
+          const targetId = id;
           await addCards(targetId, parsed.cards, "json");
         }
       }} />}

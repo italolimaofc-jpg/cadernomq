@@ -1,3 +1,6 @@
+import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
+import { resolveMaterialLink, UNLINKED_LABEL } from "@/lib/study-material-link";
+import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -34,8 +37,10 @@ function NovoBaralho() {
   const [imagePreview, setImagePreview] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [area, setArea] = useState(defaults.area ?? "");
-  const [subject, setSubject] = useState(defaults.subject ?? "");
+  const [area, setArea] = useState(defaults.area === UNLINKED_LABEL ? "" : defaults.area ?? "");
+  const [subject, setSubject] = useState(defaults.area === UNLINKED_LABEL ? "" : defaults.subject ?? "");
+  const catalog = useStudyMaterialCatalog();
+  const link = resolveMaterialLink({ area, subject }, catalog.facets);
   const [deckId, setDeckId] = useState<string | null>(null);
   const [count, setCount] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -44,12 +49,15 @@ function NovoBaralho() {
 
   async function saveImage(source: string, cards: CardDraft[]) {
     if (savingImage.current) return;
+    if (!link) { toast.error("Escolha um vínculo ou confirme que deseja continuar sem vínculo."); return; }
     savingImage.current = true;
     setSaving(true);
     try {
-      const id = await createImageDeck({ name, description, area, subject }, source, cards);
+      const id = await createImageDeck({ name, description, ...link }, source, cards);
       toast.success("Baralho salvo");
       await navigate({ to: "/flashcards/$deckId", params: { deckId: id } });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível criar o baralho.");
     } finally {
       savingImage.current = false;
       setSaving(false);
@@ -59,7 +67,8 @@ function NovoBaralho() {
   async function ensureDeck() {
     if (deckId) return deckId;
     if (!name.trim()) { toast.error("Dê um nome ao baralho."); return null; }
-    const d = await createDeck({ name, description, area, subject });
+    if (!link) { toast.error("Escolha um vínculo ou confirme que deseja continuar sem vínculo."); return null; }
+    const d = await createDeck({ name, description, ...link });
     setDeckId(d.id);
     return d.id;
   }
@@ -99,16 +108,8 @@ function NovoBaralho() {
             <span className="mb-1 block text-sm text-muted-foreground">Descrição (opcional)</span>
             <input className="field" value={description} onChange={(e) => setDescription(e.target.value)} disabled={!!deckId} />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1 block text-sm text-muted-foreground">Disciplina</span>
-              <input className="field" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Fisiologia" disabled={!!deckId} />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm text-muted-foreground">Assunto</span>
-              <input className="field" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex.: Sistema cardiovascular" disabled={!!deckId} />
-            </label>
-          </div>
+          <StudyMaterialLinkFields value={{ area, subject }} catalog={catalog} disabled={!!deckId || saving}
+            onChange={value => { setArea(value.area); setSubject(value.subject); }} />
           {deckId && <p className="text-sm text-muted-foreground">Baralho criado — {count} cartão(ões) salvo(s). Continue adicionando ou conclua.</p>}
         </div>
 

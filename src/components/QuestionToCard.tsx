@@ -1,3 +1,6 @@
+import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
+import { MATERIAL_LINK_REQUIRED, resolveMaterialLink, suggestMaterialLink } from "@/lib/study-material-link";
+import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useFlashcards } from "@/lib/flashcards";
@@ -20,6 +23,9 @@ export function QuestionToCard({ src, onClose, sourceKind = "questao" }: { src: 
   const [chosenDeck, setDeck] = useState<string | null>(null);
   const deck = chosenDeck ?? decks.find(d => d.area === src.area && d.subject === src.subject)?.id ?? decks[0]?.id ?? "new";
   const [name, setName] = useState(src.subject || src.area || (fromSummary ? "Resumos" : "Questões revisadas"));
+  const catalog = useStudyMaterialCatalog();
+  const [link, setLink] = useState(() => suggestMaterialLink([src]));
+  const resolvedLink = resolveMaterialLink(link, catalog.facets);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const [image, setImage] = useState<string | null>(sourceImages[0] ?? null);
@@ -34,13 +40,14 @@ export function QuestionToCard({ src, onClose, sourceKind = "questao" }: { src: 
     if (!front.trim() || !back.trim()) { toast.error("Preencha frente e verso."); return; }
     if (!canSaveImage) { toast.error("Adicione uma imagem ou reescreva a frente para funcionar sem ela."); return; }
     if (deck === "new" && !name.trim()) { toast.error("Dê um nome ao novo baralho."); return; }
+    if (deck === "new" && !resolvedLink) { toast.error(MATERIAL_LINK_REQUIRED); return; }
     saving.current = true;
     setBusy(true);
     try {
       const resolved = image ? await resolveImage(image) : null;
       let id = deck;
       if (id === "new") {
-        id = (await createDeck({ name: name.trim(), area: src.area, subject: src.subject })).id;
+        id = (await createDeck({ name: name.trim(), ...resolvedLink })).id;
         setDeck(id); // Retry saving to this deck if persisting the card fails.
       }
       await addCards(id, [{ front: front.trim(), back: back.trim(), area: src.area || "Geral", subject: src.subject || "Geral", tags: [], difficulty: null, image: resolved, image_side: side }], fromSummary ? "manual" : "questao");
@@ -95,6 +102,7 @@ export function QuestionToCard({ src, onClose, sourceKind = "questao" }: { src: 
       {deck === "new" && <label className="grid min-w-0 gap-1 text-sm">Nome do baralho
         <input className={inp} value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
       </label>}
+      {deck === "new" && <StudyMaterialLinkFields value={link} onChange={setLink} catalog={catalog} disabled={busy} />}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary min-h-10" disabled={busy || !canSaveImage} onClick={() => void save()}>{busy ? "Salvando…" : "Salvar flashcard"}</button>
         <button type="button" className="chip min-h-10" disabled={busy} onClick={onClose}>Cancelar</button>

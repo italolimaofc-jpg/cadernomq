@@ -1,4 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type ChangeEvent, type CSSProperties, type Ref } from "react";
+import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
+import { resolveMaterialLink, sameMaterialLink } from "@/lib/study-material-link";
+import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
+import { lazy, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type Ref } from "react";
 import { ClientOnly } from "@tanstack/react-router";
 import { Check, Loader2, Save, Trash2, BookOpen, Pencil, FileInput, PanelsTopLeft } from "lucide-react";
 import { toast } from "sonner";
@@ -21,7 +24,6 @@ export type Summary = {
   content: string; is_public: boolean; created_at: string; updated_at: string;
 };
 type Payload = Pick<Summary, "title" | "area" | "subject" | "content" | "is_public">;
-const inp = "field block min-h-11 text-sm";
 export type SummaryEditorHandle = { requestClose: () => Promise<void> };
 
 export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth, onShowOutline, draftOwner, localDraft, onSaved, onDeleted, onCancel, ref }: {
@@ -35,6 +37,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   onSaved: (id: string) => void; onDeleted?: () => void; onCancel: () => void;
 }) {
   const initial = summary ?? localDraft?.fields;
+  const catalog = useStudyMaterialCatalog();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [area, setArea] = useState(initial?.area ?? defaultArea ?? "");
   const [subject, setSubject] = useState(initial?.subject ?? defaultSubject ?? "");
@@ -63,12 +66,18 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   const raw = JSON.stringify(fields);
   const originalRaw = useRef(raw);
   const lastStoredRaw = useRef(localDraft ? JSON.stringify(localDraft.fields) : null);
-  const payload: Payload = { ...fields, title: title.trim(), area: area.trim(), subject: subject.trim() };
+  const originalLink = { area: area.trim(), subject: subject.trim() };
+  const link = useMemo(() => {
+    const choice = { area: area.trim(), subject: subject.trim() };
+    return summary && sameMaterialLink(summary, choice) ? choice : resolveMaterialLink(choice, catalog.facets);
+  }, [area, subject, summary, catalog.facets]);
+  const linkReady = !!link;
+  const payload: Payload = { ...fields, title: title.trim(), ...(link ?? originalLink) };
   const snapshot = JSON.stringify(payload);
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const persisted = useRef(summary ? savedSnapshot : "");
-  const latest = useRef({ payload, snapshot, fields, raw, uploading });
-  latest.current = { payload, snapshot, fields, raw, uploading };
+  const latest = useRef({ payload, snapshot, fields, raw, uploading, linkReady });
+  latest.current = { payload, snapshot, fields, raw, uploading, linkReady };
   const id = useRef(summary?.id ?? localDraft?.savedId ?? null);
   const restoringDraft = useRef(!!localDraft);
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -110,8 +119,8 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   const save = useCallback((manual = false): Promise<boolean> => {
     const requested = latest.current;
     if (requested.uploading || extracting.current) return Promise.resolve(false);
-    if (!requested.payload.title || !requested.payload.area || !requested.payload.subject) {
-      if (manual) toast.error("Preencha título, área e assunto.");
+    if (!requested.payload.title || !requested.linkReady) {
+      if (manual) toast.error("Preencha o título e selecione um vínculo ou confirme que deseja continuar sem vínculo.");
       return Promise.resolve(false);
     }
     if (draftOwner) flushLocal();
@@ -155,9 +164,9 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   }, [draftId, draftOwner, flushLocal]);
 
   useEffect(() => {
-    if (!id.current || !dirty || uploading || importing || busy || failed || !payload.title || !payload.area || !payload.subject) return;
+    if (!id.current || !dirty || uploading || importing || busy || failed || !payload.title || !linkReady) return;
     return scheduleSummarySave(() => { void save(); });
-  }, [snapshot, dirty, uploading, importing, busy, failed, save, payload.title, payload.area, payload.subject]);
+  }, [snapshot, dirty, uploading, importing, busy, failed, save, payload.title, linkReady]);
 
   useEffect(() => {
     function beforeUnload(event: BeforeUnloadEvent) {
@@ -279,30 +288,8 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
           <p role="alert" className="text-xs text-destructive">Não foi possível guardar o rascunho neste navegador. Use Salvar antes de sair.</p>
         )}
       </div>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className="block space-y-1 text-sm text-muted-foreground">
-          <span>Área do resumo</span>
-          <input
-            className={inp}
-            value={area}
-            onChange={(e) => {
-              setArea(e.target.value);
-              setFailed(false);
-            }}
-          />
-        </label>
-        <label className="block space-y-1 text-sm text-muted-foreground">
-          <span>Assunto do resumo</span>
-          <input
-            className={inp}
-            value={subject}
-            onChange={(e) => {
-              setSubject(e.target.value);
-              setFailed(false);
-            }}
-          />
-        </label>
-      </div>
+      <StudyMaterialLinkFields value={{ area, subject }} catalog={catalog}
+        onChange={value => { setArea(value.area); setSubject(value.subject); setFailed(false); }} />
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"

@@ -2,6 +2,8 @@
 - [ ] Editor rico de resumos: formatação acadêmica, imagens por upload/colar/arrastar, leitura HTML e Markdown segura e salvamento automático serializado; validação essencial.
 - [x] Lote 4: índices, filtros e paginação remotos de 25 questões; sorteio de simulados no banco; revisão paginada e estatísticas agregadas sem carregar o banco inteiro; contadores de questões nos filtros do Banco Público (Área, Assunto por área, Instituição e Ano); testes e validação autenticada.
 - [x] Área de Estudo privada: galeria de áreas → assuntos → resumos, flashcards e questões; rotas próprias e links anteriores preservados. Sem mudanças na Comunidade ou no esquema do banco.
+- [x] Vínculos de resumos e baralhos selecionados pelo catálogo do Banco Público e Meu Banco, com edição e confirmação explícita para materiais sem vínculo.
+- [x] Ícones temáticos para áreas e assuntos, com personalização por conta no navegador.
 - [ ] Lote 5: Área de Estudo e Comunidade (Tríade Resumo + Flashcards + Questões por assunto, editor de resumos, resumos públicos e cópia para a própria conta).
 - [x] Lote 3: chaves próprias na extração, geração e Aprofundar; proteção de créditos para administradores, registro de uso e limite atômico de 300 chamadas por administrador em 24 horas. Geração real como administrador e configurações mobile verificadas; testes de permissões, limite e isolamento de chaves passaram.
 - [ ] Lote 3, validação externa: extração real com chave própria depende de uma chave válida do usuário; não foi solicitada nem substituída por chave compartilhada. Validação da conta comum no navegador não realizada porque a criação da conta de teste foi recusada; regras verificadas em testes PostgreSQL.

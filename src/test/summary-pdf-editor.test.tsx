@@ -39,3 +39,11 @@ describe("texto importado do PDF no editor de resumos", () => {
     expect(editor).toHaveTextContent("Página 1Texto local");
   });
 });
+
+vi.mock("@/lib/use-study-material-catalog", () => ({
+  useStudyMaterialCatalog: () => ({ facets: [
+    { kind: "area", parent: null, value: "Pediatria" },
+    { kind: "subject", parent: "Pediatria", value: "Crescimento" },
+    { kind: "subject", parent: "Pediatria", value: "Vacinas" },
+  ], pending: false, partial: false, retry: () => {} }),
+}));

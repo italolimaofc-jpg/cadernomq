@@ -1,3 +1,4 @@
+import type { MaterialLink } from "@/lib/study-material-link";
 import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { useServerFn } from "@tanstack/react-start";
@@ -99,8 +100,9 @@ function FlashcardsHome() {
       .slice(0, 6);
   }, [store.questions, store.attempts, pub.data]);
 
-  async function saveToDeck(deckId: string | null, deckName: string, drafts: Parameters<typeof addCards>[1], origin = "ia") {
-    const id = deckId ?? (await createDeck({ name: deckName })).id;
+  async function saveToDeck(deckId: string | null, deckName: string, drafts: Parameters<typeof addCards>[1], origin = "ia", link: MaterialLink | null = null) {
+    if (!deckId && !link) throw new Error("Escolha o vínculo do novo baralho.");
+    const id = deckId ?? (await createDeck({ name: deckName, ...link })).id;
     await addCards(id, drafts, origin);
   }
 
@@ -176,7 +178,7 @@ function FlashcardsHome() {
             </button>
           </div>
         </div>
-        {showImport && <DeckImporter decks={decks} onImport={async (id, parsed) => {
+        {showImport && <DeckImporter decks={decks} onCreate={async (name, link) => (await createDeck({ name, ...link })).id} onImport={async (id, parsed) => {
           if (parsed.images.length) await importDeckImages(id, parsed);
           else await saveToDeck(id, parsed.deck, parsed.cards, "json");
         }} />}
@@ -289,7 +291,7 @@ function FlashcardsHome() {
             subject={ranking.find((r) => `${r.area}::${r.subject}` === aiSubject)?.subject ?? "Geral"}
             decks={decks}
             defaultDeckName={`Revisão: ${ranking.find((r) => `${r.area}::${r.subject}` === aiSubject)?.subject ?? "dificuldades"}`}
-            onSave={(id, name, drafts) => saveToDeck(id, name, drafts, "erros")}
+            onSave={(id, name, drafts, link) => saveToDeck(id, name, drafts, "erros", link)}
             onDiscard={() => { setAiSubject(null); setAiCards(null); }}
           />
         )}

@@ -1,3 +1,6 @@
+import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
+import { MATERIAL_LINK_REQUIRED, resolveMaterialLink, suggestMaterialLink } from "@/lib/study-material-link";
+import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -18,6 +21,9 @@ export function SimuladoCards({ exam, res }: { exam: Question[]; res: Record<str
   const { decks, createDeck, addCards } = useFlashcards();
   const [mode, setMode] = useState<"erradas" | "todas">("erradas");
   const [deck, setDeck] = useState("novo");
+  const catalog = useStudyMaterialCatalog();
+  const [link, setLink] = useState(() => suggestMaterialLink(exam));
+  const resolvedLink = resolveMaterialLink(link, catalog.facets);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const list = mode === "erradas" ? exam.filter((q) => res[q.id] === false) : exam;
@@ -26,9 +32,11 @@ export function SimuladoCards({ exam, res }: { exam: Question[]; res: Record<str
 
   const gen = async () => {
     if (!list.length) { toast.info("Nenhuma questão para gerar."); return; }
+    if (deck === "novo" && !resolvedLink) { toast.error(MATERIAL_LINK_REQUIRED); return; }
     setBusy(true);
     try {
-      const id = deck === "novo" ? (await createDeck({ name, area: exam[0]?.area ?? "Geral", subject: exam[0]?.subject ?? "Geral" })).id : deck;
+      const id = deck === "novo" ? (await createDeck({ name, ...resolvedLink })).id : deck;
+      if (deck === "novo") setDeck(id);
       await addCards(id, list.map(toCard), "simulado");
       setDone(id);
       toast.success(`${list.length} flashcards criados.`);
@@ -52,6 +60,7 @@ export function SimuladoCards({ exam, res }: { exam: Question[]; res: Record<str
             <option value="novo">Novo baralho: {name}</option>
             {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
+          {deck === "novo" && <StudyMaterialLinkFields value={link} onChange={setLink} catalog={catalog} disabled={busy} />}
           <button className="btn-primary" disabled={busy || !list.length} onClick={gen}>{busy ? "Gerando…" : `Gerar ${list.length} flashcards`}</button>
         </>
       )}

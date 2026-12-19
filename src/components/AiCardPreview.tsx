@@ -1,3 +1,6 @@
+import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
+import { MATERIAL_LINK_REQUIRED, resolveMaterialLink, suggestMaterialLink, type MaterialLink } from "@/lib/study-material-link";
+import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { GeneratedCard } from "@/lib/flashcards.functions";
@@ -12,22 +15,27 @@ export function AiCardPreview({ cards, area, subject, decks, defaultDeckName, on
   subject: string;
   decks: Deck[];
   defaultDeckName: string;
-  onSave: (deckId: string | null, deckName: string, cards: CardDraft[]) => Promise<void>;
+  onSave: (deckId: string | null, deckName: string, cards: CardDraft[], link: MaterialLink | null) => Promise<void>;
   onDiscard: () => void;
 }) {
   const [items, setItems] = useState<GeneratedCard[]>(cards);
   const [editing, setEditing] = useState<number | null>(null);
   const [target, setTarget] = useState("novo");
   const [saving, setSaving] = useState(false);
+  const catalog = useStudyMaterialCatalog();
+  const [link, setLink] = useState(() => suggestMaterialLink([{ area, subject }]));
+  const resolvedLink = resolveMaterialLink(link, catalog.facets);
 
   async function confirm() {
-    if (!items.length) return;
+    if (!items.length || saving) return;
+    if (target === "novo" && !resolvedLink) { toast.error(MATERIAL_LINK_REQUIRED); return; }
     setSaving(true);
     try {
       await onSave(
         target === "novo" ? null : target,
         defaultDeckName,
         items.map((c) => ({ front: c.front, back: c.back, area, subject, tags: c.tags, difficulty: c.difficulty })),
+        target === "novo" ? resolvedLink : null,
       );
       toast.success(`${items.length} flashcards salvos`);
       onDiscard();
@@ -73,6 +81,7 @@ export function AiCardPreview({ cards, area, subject, decks, defaultDeckName, on
               {decks.map((d) => <option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
             </select>
           </label>
+          {target === "novo" && <StudyMaterialLinkFields value={link} onChange={setLink} catalog={catalog} disabled={saving} />}
           <div className="flex gap-2">
             <button type="button" className="btn-primary" disabled={saving} onClick={confirm}>{saving ? "Salvando…" : "Salvar no baralho"}</button>
             <button type="button" className="chip" disabled={saving} onClick={onDiscard}>Descartar tudo</button>

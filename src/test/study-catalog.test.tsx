@@ -1,5 +1,6 @@
+import { studyIconStorageKey, studyIconTargetKey } from "@/lib/study-icons";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StudyCatalog } from "@/components/StudyCatalog";
 import { studySlug } from "@/lib/study-navigation";
@@ -134,12 +135,14 @@ function renderCatalog(props: Parameters<typeof StudyCatalog>[0] = {}) {
   );
 }
 
+beforeEach(() => {
+  localStorage.clear();
+  fixture.tab = "resumo";
+  fixture.user = "u1";
+  fixture.eq.mockClear();
+});
+
 describe("Área de Estudo privada", () => {
-  beforeEach(() => {
-    fixture.tab = "resumo";
-    fixture.user = "u1";
-    fixture.eq.mockClear();
-  });
 
   it("agrupa usando a classificação do baralho e não mostra área de baralho vazio nem de outra conta", async () => {
     renderCatalog();
@@ -203,4 +206,49 @@ describe("Área de Estudo privada", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Resumo de asma")).not.toBeInTheDocument();
   });
+});
+
+it("personaliza o ícone de uma área sem abrir o card e restaura o padrão após recarregar", async () => {
+  const first = renderCatalog();
+  const button = await screen.findByRole("button", { name: "Alterar ícone da área Pediatria" });
+  const area = { area: "Pediatria" };
+  fireEvent.click(button);
+  const picker = screen.getByRole("dialog");
+  fireEvent.click(within(picker).getByRole("button", { name: "Olhos / visão" }));
+  fireEvent.click(within(picker).getByRole("button", { name: "Salvar ícone" }));
+  const row = screen.getByRole("link", { name: /Pediatria 1 resumo/ });
+  expect(row.querySelector("[data-study-icon]")).toHaveAttribute("data-study-icon", "eye");
+  expect(localStorage.getItem(studyIconStorageKey(fixture.user))).toBe(
+    JSON.stringify({ [studyIconTargetKey(area)]: "eye" }),
+  );
+  first.unmount();
+
+  renderCatalog();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("link", { name: /Pediatria 1 resumo/ }).querySelector("[data-study-icon]"),
+    ).toHaveAttribute("data-study-icon", "eye"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Alterar ícone da área Pediatria" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar padrão" }));
+  fireEvent.click(screen.getByRole("button", { name: "Salvar ícone" }));
+  expect(
+    screen.getByRole("link", { name: /Pediatria 1 resumo/ }).querySelector("[data-study-icon]"),
+  ).toHaveAttribute("data-study-icon", "baby");
+});
+
+it("permite mudar o ícone do assunto sem mudar o ícone da área", async () => {
+  renderCatalog({ areaSlug: pediatria });
+  const button = await screen.findByRole("button", { name: "Alterar ícone do assunto Vacinas" });
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("button", { name: "Prevenção", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Salvar ícone" }));
+  expect(
+    screen.getByRole("link", { name: /Vacinas 0 resumos/ }).querySelector("[data-study-icon]"),
+  ).toHaveAttribute("data-study-icon", "prevention");
+  expect(
+    screen
+      .getByRole("heading", { name: "Pediatria", exact: true })
+      .querySelector("[data-study-icon]"),
+  ).toHaveAttribute("data-study-icon", "baby");
 });

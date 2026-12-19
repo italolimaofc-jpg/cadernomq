@@ -42,8 +42,8 @@ it("guarda o conteúdo mais recente ao recarregar, isolado por conta, sem usar o
   render(<SummaryEditor draftOwner={user} onSaved={vi.fn()} onCancel={vi.fn()} />);
   await screen.findByRole("textbox", { name: "Conteúdo do resumo" });
   change("Título", "  Resumo local  ");
-  change("Área do resumo", "Pediatria");
-  change("Assunto do resumo", "Crescimento");
+  fireEvent.change(screen.getByRole("combobox", { name: "Área" }), { target: { value: "Pediatria" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Assunto (opcional)" }), { target: { value: "Crescimento" } });
   change("Conteúdo do resumo", "<h2>Nota</h2><p>Últimas palavras.</p>");
   const reload = new Event("beforeunload", { cancelable: true });
   act(() => { window.dispatchEvent(reload); });
@@ -125,4 +125,42 @@ it("mantém a edição mais recente se uma primeira gravação terminar enquanto
   await waitFor(() => expect(finish).toHaveBeenCalledWith("s1"));
   expect(db.insert).toHaveBeenCalledOnce();
   expect(readSummaryDraft(user)).toBeNull();
+});
+
+vi.mock("@/lib/use-study-material-catalog", () => ({
+  useStudyMaterialCatalog: () => ({ facets: [
+    { kind: "area", parent: null, value: "Pediatria" },
+    { kind: "subject", parent: "Pediatria", value: "Crescimento" },
+    { kind: "subject", parent: "Pediatria", value: "Vacinas" },
+  ], pending: false, partial: false, retry: () => {} }),
+}));
+
+it("não salva sem decidir o vínculo e exige confirmar o aviso para salvar sem vínculo", async () => {
+  render(<SummaryEditor draftOwner={user} onSaved={vi.fn()} onCancel={vi.fn()} />);
+  change("Título", "Resumo sem vínculo");
+  fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  expect(db.insert).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Não vincular a área ou assunto" }));
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent("nenhuma questão aparecerá na aba Questões");
+  fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+  expect(db.insert).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Não vincular a área ou assunto" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continuar sem vínculo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(db.insert).toHaveBeenCalledWith(expect.objectContaining({
+    area: "Sem vínculo", subject: "Sem vínculo",
+  })));
+});
+
+it("edita um resumo existente escolhendo somente uma área do catálogo", async () => {
+  render(<SummaryEditor summary={{
+    id: "s1", user_id: user, title: "Resumo existente", content: "", is_public: false,
+    area: "Antiga", subject: "Assunto fora do catálogo", created_at: "", updated_at: "",
+  }} onSaved={vi.fn()} onCancel={vi.fn()} />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Área" }), { target: { value: "Pediatria" } });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(db.update).toHaveBeenCalledWith(expect.objectContaining({
+    area: "Pediatria", subject: "Sem assunto",
+  })));
 });
