@@ -129,16 +129,14 @@ export function StudyMaterialLinkFields({ value, onChange, catalog, disabled = f
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent overlayClassName="z-[92]" className="z-[93]">
-              <AlertDialogHeader className="text-left">
-                <AlertDialogTitle className="flex items-center gap-3">
-                  <span
-                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning ring-1 ring-inset ring-warning/25"
-                    aria-hidden="true"
-                  >
-                    <TriangleAlert className="size-5" />
-                  </span>
-                  Atenção: material sem vínculo
-                </AlertDialogTitle>
+              <AlertDialogHeader className="items-center space-y-3 text-center sm:text-center">
+                <span
+                  className="inline-flex size-20 shrink-0 items-center justify-center rounded-2xl bg-warning-soft text-warning ring-1 ring-inset ring-warning/25"
+                  aria-hidden="true"
+                >
+                  <TriangleAlert className="size-12" />
+                </span>
+                <AlertDialogTitle>Atenção: material sem vínculo</AlertDialogTitle>
                 <AlertDialogDescription>
                   Na Área de Estudo, este material ficará em “Sem vínculo”. Ele não ficará associado{" "}
                   <strong className="font-medium text-foreground">
