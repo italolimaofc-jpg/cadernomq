@@ -343,6 +343,15 @@ async function fetchReadyReviewPage(ids: readonly string[], total: number, userI
   return { questions: ids.flatMap((id) => byId.get(id) ?? []), attempts, total };
 }
 
+export function usePublicQuestionMeta() {
+  const uid = useSession().session?.user.id;
+  return useQuery({ queryKey: ['public-meta', uid], enabled: !!uid, queryFn: async () => {
+    const { data, error } = await supabase.rpc('get_public_filter_meta');
+    if (error) throw new Error('Não foi possível carregar os filtros.');
+    return (data ?? []) as unknown as Meta[];
+  }, staleTime: 10 * 60_000 });
+}
+
 export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true, readyIds?: readonly string[], deferComments = false) {
   const { session, accountVersion } = useSession();
   const uid = session?.user.id;
@@ -359,11 +368,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
-  const meta = useQuery({ queryKey: ['public-meta', uid], enabled: !!uid, queryFn: async () => {
-    const { data, error } = await supabase.rpc('get_public_filter_meta');
-    if (error) throw new Error('Não foi possível carregar os filtros.');
-    return (data ?? []) as unknown as Meta[];
-  }, staleTime: 10 * 60_000 });
+  const meta = usePublicQuestionMeta();
   const roles = useAdminRole();
   const stats = usePublicStats();
   const [overrides, setOverrides] = useState<{ version: number; items: Record<string, Attempt | null> }>({

@@ -8,10 +8,18 @@ const fixture = vi.hoisted(() => ({
   privateAnswer: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
+  Link: ({ children, search }: { children: React.ReactNode; search?: unknown }) => (
+    <a href="/" data-search={JSON.stringify(search)}>
+      {children}
+    </a>
+  ),
 }));
 vi.mock("@/lib/public-bank", () => ({
   fetchPublicExplanation: vi.fn(),
+  usePublicQuestionMeta: () => ({
+    isPending: false,
+    data: [{ kind: "subject", parent: "Pediatria", value: "Febre reumática" }],
+  }),
   usePublicBank: (params: unknown) => {
     fixture.publicQuery(params);
     return {
@@ -110,5 +118,22 @@ it("separa os bancos, mantém o filtro do assunto e reutiliza a gravação de ca
     "B",
     30,
     undefined,
+  );
+});
+
+it("usa os nomes do catálogo para listar questões e abrir o Banco Público com o mesmo filtro", () => {
+  render(
+    <StudyTopicQuestions
+      area="Pediatria"
+      subject="Doença Reumática"
+      bank="public"
+      onBankChange={vi.fn()}
+    />,
+  );
+  const filters = { area: ["Pediatria"], subject: ["Febre reumática"] };
+  expect(fixture.publicQuery).toHaveBeenLastCalledWith({ ...filters, page: 0 });
+  expect(screen.getByRole("link", { name: "Abrir no Banco Público" })).toHaveAttribute(
+    "data-search",
+    JSON.stringify(filters),
   );
 });

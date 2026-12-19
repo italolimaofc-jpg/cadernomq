@@ -7,12 +7,16 @@ import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { fetchPublicExplanation, usePublicBank } from "@/lib/public-bank";
+import { fetchPublicExplanation, usePublicBank, usePublicQuestionMeta } from "@/lib/public-bank";
 import { PAGE_SIZE } from "@/lib/public-query";
 import { useSession, useStore } from "@/lib/store";
 import type { StudyBank } from "@/lib/study-navigation";
 
-type Topic = { area: string; subject: string };
+import {
+  publicStudyQuestionFilters,
+  sameQuestionTopic,
+  type QuestionTopic as Topic,
+} from "@/lib/study-question-filters";
 
 export function StudyTopicQuestions({
   area,
@@ -54,7 +58,13 @@ export function StudyTopicQuestions({
 function PublicQuestions({ area, subject }: Topic) {
   const [page, setPage] = useState(0);
   const userId = useSession().session?.user.id;
-  const bank = usePublicBank({ area: [area], subject: [subject], page }, true, undefined, true);
+  const meta = usePublicQuestionMeta();
+  const filters = useMemo(
+    () => publicStudyQuestionFilters({ area, subject }, meta.data ?? []),
+    [area, subject, meta.data],
+  );
+  const bank = usePublicBank({ ...filters, page }, !meta.isPending, undefined, true);
+  if (meta.isPending) return <LoadingQuestions label="Localizando o assunto no Banco Público…" />;
   if (!bank.ready || bank.isPlaceholderData) {
     return bank.error ? (
       <div role="alert" className="status-panel space-y-3">
@@ -101,7 +111,7 @@ function PublicQuestions({ area, subject }: Topic) {
       )}
       <PageButtons page={page} total={bank.total} onChange={setPage} />
       <Button asChild variant="outline">
-        <Link to="/banco-publico" search={{ area: [area], subject: [subject] }}>
+        <Link to="/banco-publico" search={filters}>
           Abrir no Banco Público
         </Link>
       </Button>
@@ -113,7 +123,7 @@ function PrivateQuestions({ area, subject }: Topic) {
   const [page, setPage] = useState(0);
   const bank = useStore();
   const questions = useMemo(
-    () => bank.questions.filter((q) => q.area === area && q.subject === subject),
+    () => bank.questions.filter((q) => sameQuestionTopic({ area, subject }, q)),
     [bank.questions, area, subject],
   );
   if (bank.bankStatus === "loading")
