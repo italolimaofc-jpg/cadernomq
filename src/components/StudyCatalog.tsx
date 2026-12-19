@@ -12,7 +12,6 @@ import {
   FileArchive,
   FileText,
   GraduationCap,
-  Pencil,
   Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -552,13 +551,16 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
       )}
       <header className="border-b border-border pb-4">
         <div className="flex min-w-0 items-center gap-2">
-          <h1 ref={heading} tabIndex={-1} className="study-title flex min-w-0 items-center gap-2">
-            {headingIcon && <StudyIconBadge id={iconPrefs.resolve(headingIcon)} />}
-            <span className="min-w-0 break-words">
-              {activeSubject?.name ?? activeArea?.name ?? "Área de Estudo"}
-            </span>
+          {headingIcon && (
+            <StudyIconControl
+              target={headingIcon}
+              icon={iconPrefs.resolve(headingIcon)}
+              onEdit={userId ? editIcon : undefined}
+            />
+          )}
+          <h1 ref={heading} tabIndex={-1} className="study-title min-w-0 break-words">
+            {activeSubject?.name ?? activeArea?.name ?? "Área de Estudo"}
           </h1>
-          {headingIcon && userId && <IconEditButton target={headingIcon} onEdit={editIcon} />}
         </div>
         {!areaSlug && (
           <p className="mt-2 text-muted-foreground">
@@ -659,15 +661,21 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
                 name={row.name}
                 summaries={row.summaries}
                 flashcards={row.flashcards}
-                icon={iconPrefs.resolve(target)}
               />
             );
+            const linkClass =
+              "min-w-0 rounded-xl after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
             return (
               <li key={row.name} className="min-w-0">
-                <Card className="relative h-full min-w-0 transition-colors hover:border-ring/50 hover:bg-muted">
+                <Card className="relative grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 p-4 transition-colors hover:border-ring/50 hover:bg-muted">
+                  <StudyIconControl
+                    target={target}
+                    icon={iconPrefs.resolve(target)}
+                    onEdit={userId ? editIcon : undefined}
+                  />
                   {areaSlug ? (
                     <Link
-                      className="block h-full rounded-xl"
+                      className={linkClass}
                       to="/area-estudo/$area/$assunto"
                       params={{ area: areaSlug, assunto: studySlug(row.name) }}
                     >
@@ -675,19 +683,12 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
                     </Link>
                   ) : (
                     <Link
-                      className="block h-full rounded-xl"
+                      className={linkClass}
                       to="/area-estudo/$area"
                       params={{ area: studySlug(row.name) }}
                     >
                       {contents}
                     </Link>
-                  )}
-                  {userId && (
-                    <IconEditButton
-                      target={target}
-                      onEdit={editIcon}
-                      className="absolute right-1.5 top-1.5"
-                    />
                   )}
                 </Card>
               </li>
@@ -1092,27 +1093,29 @@ function StudySkeleton() {
   );
 }
 
-function IconEditButton({
+function StudyIconControl({
   target,
+  icon,
   onEdit,
-  className,
 }: {
   target: StudyIconTarget;
-  onEdit: (target: StudyIconTarget, opener: HTMLButtonElement) => void;
-  className?: string;
+  icon: StudyIconId;
+  onEdit?: ((target: StudyIconTarget, opener: HTMLButtonElement) => void) | undefined;
 }) {
+  if (!onEdit) return <StudyIconBadge id={icon} />;
   const label = `Alterar ícone ${target.subject ? "do assunto" : "da área"} ${target.subject ?? target.area}`;
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon"
-      className={`size-11 shrink-0 ${className ?? ""}`}
+      className="relative z-10 size-11 shrink-0 p-0"
       title={label}
       aria-label={label}
+      aria-haspopup="dialog"
       onClick={(event) => onEdit(target, event.currentTarget)}
     >
-      <Pencil aria-hidden="true" />
+      <StudyIconBadge id={icon} />
     </Button>
   );
 }
@@ -1121,22 +1124,17 @@ function MaterialCardContent({
   name,
   summaries,
   flashcards,
-  icon,
 }: {
   name: string;
   summaries: number;
   flashcards: number;
-  icon: StudyIconId;
 }) {
   return (
     <>
-      <CardHeader className="flex-row items-center gap-2 space-y-0 p-4 pb-2 pr-14">
-        <StudyIconBadge id={icon} />
-        <CardTitle className="min-w-0 break-words font-display text-lg leading-snug">
-          {name}
-        </CardTitle>
+      <CardHeader className="min-h-11 justify-center space-y-0 p-0">
+        <CardTitle className="break-words font-display text-lg leading-snug">{name}</CardTitle>
       </CardHeader>
-      <CardContent className="px-4 pb-4 text-sm text-muted-foreground">
+      <CardContent className="p-0 text-sm text-muted-foreground">
         {summaries.toLocaleString("pt-BR")} {summaries === 1 ? "resumo" : "resumos"} ·{" "}
         {flashcards.toLocaleString("pt-BR")} {flashcards === 1 ? "flashcard" : "flashcards"}
       </CardContent>
