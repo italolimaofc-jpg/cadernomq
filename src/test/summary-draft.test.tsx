@@ -142,7 +142,10 @@ it("não salva sem decidir o vínculo e exige confirmar o aviso para salvar sem 
   expect(db.insert).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole("button", { name: "Não vincular a área ou assunto" }));
-  expect(await screen.findByRole("alertdialog")).toHaveTextContent("nenhuma questão aparecerá na aba Questões");
+  const warning = await screen.findByRole("alertdialog");
+  expect(warning).toHaveTextContent("Na Área de Estudo, este material ficará em “Sem vínculo”.");
+  expect(warning).toHaveTextContent("às questões, aos flashcards nem aos resumos");
+  expect(warning.querySelector(".text-warning svg")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
   expect(db.insert).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Não vincular a área ou assunto" }));

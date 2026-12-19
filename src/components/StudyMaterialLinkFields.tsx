@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,10 +42,12 @@ export function StudyMaterialLinkFields({ value, onChange, catalog, disabled = f
     !!value.area && !unlinked && !catalog.pending && !resolveMaterialLink(value, catalog.facets);
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-3">
-      <legend className="text-sm font-medium">Vínculo com questões</legend>
+      <legend className="text-sm font-medium">Vínculo na Área de Estudo</legend>
       {unlinked ? (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-muted-foreground">Sem vínculo. A aba Questões ficará vazia.</p>
+          <p className="text-sm text-muted-foreground">
+            Sem vínculo com questões, flashcards e resumos por tema.
+          </p>
           <Button type="button" variant="outline" onClick={() => onChange(UNDECIDED)}>
             Escolher área ou assunto
           </Button>
@@ -52,7 +55,8 @@ export function StudyMaterialLinkFields({ value, onChange, catalog, disabled = f
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            Selecione uma área do banco. Para restringir as questões, selecione também um assunto.
+            Escolha uma área para reunir questões, flashcards e resumos na Área de Estudo. Se
+            preferir, selecione também um assunto.
           </p>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <label className="block space-y-1 text-sm text-muted-foreground">
@@ -125,11 +129,22 @@ export function StudyMaterialLinkFields({ value, onChange, catalog, disabled = f
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent overlayClassName="z-[92]" className="z-[93]">
-              <AlertDialogHeader>
-                <AlertDialogTitle>Atenção: material sem vínculo</AlertDialogTitle>
+              <AlertDialogHeader className="text-left">
+                <AlertDialogTitle className="flex items-center gap-3">
+                  <span
+                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning ring-1 ring-inset ring-warning/25"
+                    aria-hidden="true"
+                  >
+                    <TriangleAlert className="size-5" />
+                  </span>
+                  Atenção: material sem vínculo
+                </AlertDialogTitle>
                 <AlertDialogDescription>
-                  Sem vínculo com uma área ou assunto, nenhuma questão aparecerá na aba Questões.
-                  Você pode escolher um vínculo depois ao editar o material.
+                  Na Área de Estudo, este material ficará em “Sem vínculo”. Ele não ficará associado{" "}
+                  <strong className="font-medium text-foreground">
+                    às questões, aos flashcards nem aos resumos
+                  </strong>{" "}
+                  de uma área ou assunto. Você pode criar esse vínculo depois, ao editar o material.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
