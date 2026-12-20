@@ -708,6 +708,49 @@ html:not(.native-app) {
   }
 }
 
+/* Painel web · Ritmo de estudo: a mesma paleta e entrada do Android. */
+html:not(.native-app) .dashboard-study-chart {
+  --chart-volume: #ff4c55;
+  --chart-volume-end: #c63047;
+  --chart-accuracy: #f3dfd3;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not(.native-app) .dashboard-study-chart {
+    --chart-volume: #d21d3e;
+    --chart-volume-end: #a91f39;
+    --chart-accuracy: #633040;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-study-chart .recharts-bar-rectangle .recharts-rectangle {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+  }
+  .dashboard-study-chart[data-chart-plot="aguardando"] .recharts-bar-rectangle .recharts-rectangle {
+    transform: scaleY(0);
+  }
+  .dashboard-study-chart[data-chart-plot="aguardando"] .recharts-line {
+    opacity: 0;
+  }
+  .dashboard-study-chart[data-chart-plot="entrou"] .recharts-bar-rectangle .recharts-rectangle {
+    animation: dashboard-chart-rise 500ms cubic-bezier(.19, .72, .25, 1) var(--chart-bar-delay, 0ms) backwards;
+  }
+  .dashboard-study-chart[data-chart-plot="entrou"] .recharts-line {
+    animation: dashboard-chart-trace 430ms 550ms linear backwards;
+  }
+  @keyframes dashboard-chart-rise {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+  }
+  @keyframes dashboard-chart-trace {
+    from { clip-path: inset(-10px 100% -10px -10px) fill-box; opacity: 0; }
+    1% { opacity: 1; }
+    to { clip-path: inset(-10px) fill-box; opacity: 1; }
+  }
+}
+
 /* Web density and reading rhythm. The native presentation keeps its existing rules. */
 html:not(.native-app) {
   --hero-base: #1c1318;
