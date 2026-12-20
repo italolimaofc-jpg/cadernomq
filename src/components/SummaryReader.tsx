@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { Element, Root, RootContent } from "hast";
 import { stringifySummaryTree, toSummaryTree } from "@/lib/summary-content";
 import { ImageViewer, type GalleryImage, type GalleryRequest } from "./ImageViewer";
@@ -60,6 +60,34 @@ export function SummaryReader({ content, fullWidth = false }: { content: string;
   const markup = useMemo(() => ({ __html: html }), [html]);
   const reader = useRef<HTMLDivElement>(null);
   const [request, setRequest] = useState<GalleryRequest | null>(null);
+
+  useEffect(() => {
+    const tables = reader.current?.querySelectorAll("table");
+    if (!tables?.length || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const measure = () => {
+      for (const target of tables) {
+        const wide = target.scrollWidth > target.clientWidth + 1;
+        target.toggleAttribute("data-wide", wide);
+        if (wide) {
+          target.setAttribute("tabindex", "0");
+          target.setAttribute("aria-label", "Tabela com rolagem horizontal");
+        } else {
+          target.removeAttribute("tabindex");
+          target.removeAttribute("aria-label");
+        }
+      }
+    };
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    tables.forEach(table => observer.observe(table));
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [html]);
 
   function viewImage(event: MouseEvent<HTMLDivElement>) {
     if (!(event.target instanceof globalThis.Element)) return;

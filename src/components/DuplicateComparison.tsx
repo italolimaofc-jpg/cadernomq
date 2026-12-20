@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { registerNativeBack } from "@/lib/native-back";
@@ -23,29 +23,43 @@ function QuestionVersion({ label, item }: { label: string; item: Version }) {
     {item.explanation && <details className="mt-2 text-sm"><summary className="cursor-pointer">Ver comentário</summary><p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{item.explanation}</p></details>}
   </article>;
 }
-export function DuplicateComparison({ left, right, labels, choice, onChoose, onClose, busy, summary, children }: {
+export function DuplicateComparison({ left, right, labels, choice, onChoose, onClose, busy, summary, extras, children }: {
   left: Version; right: Version; labels: [string, string]; choice: 0 | 1 | null; onChoose: (choice: 0 | 1) => void;
-  onClose: () => void; busy?: boolean; summary: string; children: ReactNode;
+  onClose: () => void; busy?: boolean; summary: string; extras?: ReactNode; children: ReactNode;
 }) {
   const name = useId();
+  const [visible, setVisible] = useState(0);
+  const short = labels.map(label => label.replace("A versão do banco", "Do banco").replace("A versão ", "Versão ").replace(" do arquivo", ""));
   useEffect(() => registerNativeBack(() => { if (!busy) onClose(); }), [onClose, busy]);
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-    <DialogContent className="max-w-5xl gap-3 p-4 sm:p-6">
-      <DialogHeader>
+    <DialogContent className="flex h-[min(52rem,calc(100dvh-2rem))] max-w-5xl flex-col gap-2 overflow-y-auto p-3 sm:p-5">
+      <DialogHeader className="shrink-0 pr-9 text-left">
         <DialogTitle>Comparar questões repetidas</DialogTitle>
         <DialogDescription>{summary}</DialogDescription>
       </DialogHeader>
-      <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <legend className="sr-only">Qual versão você quer manter?</legend>
-        {([left, right] as const).map((item, index) => <div key={index} className="min-w-0 space-y-1">
+      <div className="grid shrink-0 grid-cols-2 gap-2 sm:hidden">
+        {short.map((label, index) => <Button key={index} type="button" variant={visible === index ? "secondary" : "outline"}
+          className="min-h-11" aria-pressed={visible === index} aria-label={`Mostrar ${labels[index]}`}
+          onClick={() => setVisible(index)}>{label}</Button>)}
+      </div>
+      <div className="grid min-h-32 flex-1 grid-rows-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
+        {[left, right].map((item, index) => <div key={index} tabIndex={0} role="region" aria-label={labels[index]}
+          className={`min-w-0 overflow-y-auto overscroll-contain rounded-xl focus-visible:outline-ring ${visible === index ? "" : "hidden sm:block"}`}>
           <QuestionVersion label={labels[index]!} item={item} />
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium">
-            <input type="radio" name={name} className="size-4 shrink-0 accent-primary" checked={choice === index} onChange={() => onChoose(index as 0 | 1)} />
-            Manter {labels[index]?.toLocaleLowerCase("pt-BR")}
+        </div>)}
+      </div>
+      {extras}
+      <p role="status" className="text-sm font-medium">{choice === null ? "Escolha uma versão" : "Escolha atual · " + labels[choice]}</p>
+      <fieldset disabled={busy} className="grid min-w-0 shrink-0 grid-cols-2 gap-2">
+        <legend className="sr-only">Qual versão você quer manter?</legend>
+        {short.map((label, index) => <div key={index} className="min-w-0">
+          <label className="flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-border px-2 text-sm font-medium has-checked:border-primary-text has-checked:bg-muted">
+            <input type="radio" name={name} aria-label={`Manter ${labels[index]?.toLocaleLowerCase("pt-BR")}`} className="size-4 shrink-0 accent-primary" checked={choice === index} onChange={() => onChoose(index as 0 | 1)} />
+            Manter {label.toLocaleLowerCase("pt-BR")}
           </label>
         </div>)}
       </fieldset>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">{children}</div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1 border-t border-border pt-2 [&>button]:min-h-11 [&>button]:h-auto [&>button]:whitespace-normal">{children}</div>
     </DialogContent>
   </Dialog>;
 }

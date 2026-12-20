@@ -17,6 +17,7 @@ import { PainelHome } from "@/components/PainelHome";
 import { DashboardErrorCards } from "@/components/DashboardErrorCards";
 import { DashboardToday } from "@/components/DashboardToday";
 import {
+  ChartValues,
   DashboardPerformanceView,
   DashboardPriorities,
   type DashboardBank,
@@ -401,10 +402,13 @@ function Painel() {
                     </div>
                   ))}
                 </dl>
-                <div className="min-w-0" aria-hidden="true">
-                  <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando gráfico…</p>}>
-                    <DashboardPerformanceChart chart={compactSeries} formatDate={shortDate} />
-                  </Suspense>
+                <div className="min-w-0">
+                  <div aria-hidden="true">
+                    <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando gráfico…</p>}>
+                      <DashboardPerformanceChart chart={compactSeries} formatDate={shortDate} />
+                    </Suspense>
+                  </div>
+                  <ChartValues chart={compactSeries} />
                 </div>
               </div>
             )}

@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { BookOpen, ListTree, Maximize2, Minimize2, X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { registerNativeBack } from "@/lib/native-back";
 import { cn } from "@/lib/utils";
@@ -23,12 +23,19 @@ export function SummaryWorkspace({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const [showTitle, setShowTitle] = useState(false);
   const initial = useRef<HTMLHeadingElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const outlineId = useId();
   const back = useRef<() => void>(() => {});
   back.current = () => {
+    const expanded = content.current?.querySelector<HTMLButtonElement>('.summary-toolbar button[aria-label="Mais ferramentas"][aria-expanded="true"]');
+    if (expanded && expanded.offsetWidth) {
+      expanded.click();
+      expanded.focus();
+      return;
+    }
     const menu = content.current?.querySelector("[data-summary-slash-menu]");
     if (menu) {
       menu.dispatchEvent(new Event("summary-slash:dismiss", { bubbles: true }));
@@ -40,7 +47,7 @@ export function SummaryWorkspace({
   };
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { setShowTitle(false); return; }
     return registerNativeBack(() => back.current());
   }, [open]);
 
@@ -62,9 +69,12 @@ export function SummaryWorkspace({
           onEscapeKeyDown={event => { if (!event.defaultPrevented) { event.preventDefault(); back.current(); } }}
         >
           <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 sm:px-5" style={fullscreen ? { paddingTop: "max(0.5rem, env(safe-area-inset-top))" } : undefined}>
-            <div className="flex min-w-0 flex-1 items-center gap-2 text-muted-foreground">
-              <BookOpen aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
-              <Dialog.Title ref={initial} tabIndex={-1} className="truncate text-sm font-semibold outline-none">{title}</Dialog.Title>
+            <div className="flex min-w-0 flex-1 items-center gap-1 text-muted-foreground">
+              <BookOpen aria-hidden="true" className="hidden size-4 shrink-0 text-primary-text sm:block" />
+              <Dialog.Title ref={initial} tabIndex={-1} className="min-w-0 text-sm font-semibold outline-none">
+                <button type="button" className="block min-h-11 w-full truncate text-left underline decoration-dotted underline-offset-4"
+                  aria-expanded={showTitle} onClick={() => setShowTitle(!showTitle)}>{title}</button>
+              </Dialog.Title>
             </div>
             <Dialog.Description className="sr-only">{description}</Dialog.Description>
             <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -87,6 +97,7 @@ export function SummaryWorkspace({
               </Button>
             </div>
           </header>
+          {showTitle && <p tabIndex={0} className="max-h-[25dvh] shrink-0 overflow-auto border-b border-border px-4 py-2 text-sm [overflow-wrap:anywhere]">{title}</p>}
           <div ref={viewport} className={cn(
             "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain",
             fullscreen && reading && "lg:[scrollbar-gutter:stable_both-edges]",

@@ -131,5 +131,6 @@ it("atualiza mesmo se uma gravação do lote falhar depois de outras já terem s
   fireEvent.click(screen.getByRole("button", { name: "Confirmar importação" }));
   await waitFor(() => expect(onWritesSettled).toHaveBeenCalledTimes(1));
   expect(onImport).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("Atualizações confirmadas nesta tentativa: 1");
   expect(screen.getByRole("button", { name: "Confirmar importação" })).toBeTruthy();
 });

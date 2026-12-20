@@ -123,17 +123,19 @@ it("pinta alternativas antes e depois da resposta sem responder ao arrastar o te
   select(field("A"), 0, 5);
   fireEvent.click(option, { detail: 1 });
   expect(answer).not.toHaveBeenCalled();
-  choose("Grifar em rosa");
+  choose("Grifar em vermelho");
+  option.focus();
   fireEvent.keyDown(option, { key: " " });
   fireEvent.keyUp(option, { key: " " });
   expect(answer).toHaveBeenCalledExactlyOnceWith("A", undefined, undefined);
   expect(option).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText(/Você acertou!/)).toHaveFocus();
   select(field("B"), 6, 16);
   choose("Grifar em verde");
   fireEvent.click(option);
   expect(answer).toHaveBeenCalledTimes(1);
   expect(marks()).toEqual([
-    ["A", "pink", "Fonte"],
+    ["A", "red", "Fonte"],
     ["B", "green", "secundária"],
   ]);
 });

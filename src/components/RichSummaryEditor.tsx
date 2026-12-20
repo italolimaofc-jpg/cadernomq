@@ -61,11 +61,16 @@ const tools: Tool[] = [
   { label: "Refazer", icon: Redo2, command: (e) => { e.chain().focus().redo().run(); }, disabled: (e) => !e.can().redo() },
 ];
 
+const quickTools = tools.filter(tool => [Undo2, Bold, Highlighter].includes(tool.icon));
+const otherTools = tools.filter(tool => !quickTools.includes(tool));
+
 function sameSlash(a: SummarySlashMatch | null | undefined, b: SummarySlashMatch | null | undefined) {
   return !!a && !!b && a.from === b.from && a.to === b.to && a.text === b.text;
 }
 
 export function RichSummaryEditor({ content, onChange, onUploading, ref, compactToolbar, onShowOutline, area = "", subject = "" }: Props) {
+  const [more, setMore] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const changeRef = useRef(onChange);
@@ -195,7 +200,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
 
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, SummaryCallout, SummaryImage, SummaryImageRow, Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
+    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3] } }), Underline, Highlight, Link.configure({ openOnClick: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), TaskList, TaskItem.configure({ nested: true }), Table.configure({ resizable: true, cellMinWidth: 96 }), TableRow, TableHeader, TableCell, SummaryCallout, SummaryImage, SummaryImageRow, Placeholder.configure({ placeholder: "Escreva seu resumo…" })],
     content: initialContent.current,
     editorProps: {
       attributes: { "aria-label": "Conteúdo do resumo", role: "textbox", "aria-multiline": "true" },
@@ -293,16 +298,75 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
   }, [editor]);
   if (!editor) return <p className="p-4 text-muted-foreground">Carregando editor…</p>;
   const overlayClass = compactToolbar ? "z-[92]" : undefined;
+  const renderTool = (tool: Tool) => {
+    const active = tool.active ? editor.isActive(tool.active) : false;
+    return (
+      <Tooltip key={tool.label}>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant={active ? "secondary" : "ghost"}
+            size="icon"
+            className="size-11 shrink-0"
+            data-quick={quickTools.includes(tool)}
+            aria-label={tool.label}
+            aria-pressed={active}
+            disabled={tool.disabled?.(editor) ?? false}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => tool.command(editor)}
+          >
+            <tool.icon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent className={overlayClass}>{tool.label}</TooltipContent>
+      </Tooltip>
+    );
+  };
   const heading = ([1, 2, 3] as const).find((level) => editor.isActive("heading", { level }));
   return (
     <div ref={wrapper} className="tiptap-editor relative min-w-0 rounded border border-border bg-background">
       <div className={`sticky z-30 min-w-0 ${compactToolbar ? "top-0" : "top-[var(--topbar-h)]"}`}>
         <TooltipProvider delayDuration={300}>
           <div
-            className="summary-toolbar flex max-w-full items-center gap-1 overflow-x-auto border-b border-border bg-card p-1 sm:flex-wrap sm:overflow-visible"
+            className="summary-toolbar flex max-w-full items-center flex-wrap gap-1 border-b border-border bg-card p-1"
+            data-expanded={more}
+            onKeyDownCapture={event => {
+              if (more && event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
+                event.preventDefault();
+                event.stopPropagation();
+                setMore(false);
+                moreButton.current?.focus();
+              }
+            }}
             role="toolbar"
             aria-label="Formatação do resumo"
           >
+            {quickTools.map(renderTool)}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0"
+                  data-quick="true" aria-label="Tabela"
+                >
+                  <Table2 />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className={overlayClass}>
+              <DropdownMenuItem onSelect={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>Inserir tabela 3 × 3</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addRowAfter().run()}>Adicionar linha</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addColumnAfter().run()}>Adicionar coluna</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteRow().run()}>Excluir linha</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteColumn().run()}>Excluir coluna</DropdownMenuItem>
+              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteTable().run()}>Excluir tabela</DropdownMenuItem>
+            </DropdownMenuContent></DropdownMenu>
+            <Button ref={moreButton} type="button" variant="outline" data-quick="true"
+              className="h-11 px-2 sm:hidden" aria-expanded={more} aria-label="Mais ferramentas"
+              onMouseDown={event => event.preventDefault()} onClick={() => setMore(!more)}>
+              {more ? "Menos" : "Mais"}
+            </Button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -339,49 +403,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
               </SelectTrigger>
               <SelectContent className={overlayClass}><SelectItem value="p">Parágrafo</SelectItem><SelectItem value="1">Título 1</SelectItem><SelectItem value="2">Título 2</SelectItem><SelectItem value="3">Título 3</SelectItem></SelectContent>
             </Select>
-            {tools.map((tool) => {
-              const active = tool.active ? editor.isActive(tool.active) : false;
-              return (
-                <Tooltip key={tool.label}>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant={active ? "secondary" : "ghost"}
-                      size="icon"
-                      className="size-11 shrink-0"
-                      aria-label={tool.label}
-                      aria-pressed={active}
-                      disabled={tool.disabled?.(editor) ?? false}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => tool.command(editor)}
-                    >
-                      <tool.icon />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent className={overlayClass}>{tool.label}</TooltipContent>
-                </Tooltip>
-              );
-            })}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 shrink-0"
-                  aria-label="Tabela"
-                >
-                  <Table2 />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className={overlayClass}>
-              <DropdownMenuItem onSelect={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>Inserir tabela 3 × 3</DropdownMenuItem>
-              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addRowAfter().run()}>Adicionar linha</DropdownMenuItem>
-              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().addColumnAfter().run()}>Adicionar coluna</DropdownMenuItem>
-              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteRow().run()}>Excluir linha</DropdownMenuItem>
-              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteColumn().run()}>Excluir coluna</DropdownMenuItem>
-              <DropdownMenuItem disabled={!editor.isActive("table")} onSelect={() => editor.chain().focus().deleteTable().run()}>Excluir tabela</DropdownMenuItem>
-            </DropdownMenuContent></DropdownMenu>
+            {otherTools.map(renderTool)}
           </div>
         </TooltipProvider>
         <input ref={fileRef} className="hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" multiple onChange={(e) => { void insertImages(Array.from(e.target.files ?? [])); e.target.value = ""; }} />

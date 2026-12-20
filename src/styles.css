@@ -711,8 +711,8 @@ html:not(.native-app) {
 /* Web density and reading rhythm. The native presentation keeps its existing rules. */
 html:not(.native-app) {
   --hero-base: #1c1318;
-  --chart-volume: #a33950;
-  --chart-volume-end: #653141;
+  --chart-volume: #ca637a;
+  --chart-volume-end: #b9556b;
 
   .auth-page { max-width: 27rem; padding-block: clamp(1.25rem, 5vh, 3.5rem); }
   .auth-page > :first-child { text-align: center; }

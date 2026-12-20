@@ -20,7 +20,7 @@
 .tiptap .tableWrapper { overflow-x: auto; max-width: 100%; }
 .summary-prose table, .tiptap table { border-collapse: collapse; margin: 1rem 0; }
 .tiptap table { width: 100%; table-layout: fixed; }
-.summary-prose th, .summary-prose td, .tiptap th, .tiptap td { border: 1px solid var(--border); padding: .5rem .75rem; min-width: 80px; vertical-align: top; }
+.summary-prose th, .summary-prose td, .tiptap th, .tiptap td { border: 1px solid var(--border); padding: .5rem .75rem; min-width: 96px; vertical-align: top; }
 .summary-prose th, .tiptap th { background: var(--muted); font-weight: 600; }
 .tiptap td, .tiptap th { position: relative; }
 .tiptap .selectedCell::after { content: ''; position: absolute; inset: 0; background: color-mix(in oklab, var(--primary) 15%, transparent); pointer-events: none; }
@@ -196,3 +196,17 @@
 ::highlight(summary-session-green) { background-color: var(--hl-green-fill); text-decoration: underline 2px var(--hl-green-edge); }
 ::highlight(summary-session-pink) { background-color: var(--hl-pink-fill); text-decoration: underline 2px var(--hl-pink-edge); }
 ::highlight(summary-session-blue) { background-color: var(--hl-blue-fill); text-decoration: underline 2px var(--hl-blue-edge); }
+
+@media (width < 40rem) {
+  .summary-toolbar[data-expanded="false"] > :not([data-quick="true"]) { display: none; }
+  .summary-toolbar[data-expanded="true"] { max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain; }
+}
+.summary-prose table[data-wide]::before {
+  content: "↔ Role para ver mais colunas";
+  display: block;
+  position: sticky;
+  left: 0;
+  font: 500 .8125rem/1.6 var(--font-sans);
+  color: var(--muted-foreground);
+  padding-bottom: .375rem;
+}

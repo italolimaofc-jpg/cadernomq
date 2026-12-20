@@ -1,5 +1,5 @@
 import { isNativeShell } from "@/lib/platform";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -52,6 +52,27 @@ export function AuthForm() {
   const [gErr, setGErr] = useState<string | null>(null);
 
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isNativeShell) return;
+    const viewport = window.visualViewport;
+    function revealField() {
+      const field = document.activeElement;
+      if (!(field instanceof HTMLInputElement) || !field.closest(".auth-page")) return;
+      const { top, bottom } = field.getBoundingClientRect();
+      const offset = viewport?.offsetTop ?? 0;
+      const height = viewport?.height ?? window.innerHeight;
+      if (top < offset || bottom > offset + height - 16) {
+        field.scrollIntoView({ block: "center" });
+      }
+    }
+    viewport?.addEventListener("resize", revealField);
+    window.addEventListener("resize", revealField);
+    return () => {
+      viewport?.removeEventListener("resize", revealField);
+      window.removeEventListener("resize", revealField);
+    };
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

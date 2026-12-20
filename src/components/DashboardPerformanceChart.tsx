@@ -88,9 +88,9 @@ export default function DashboardPerformanceChart({
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-flex items-center" aria-hidden="true">
-            <span className="h-0.5 w-3 bg-primary" />
-            <span className="size-2 rounded-full border border-primary bg-foreground" />
-            <span className="h-0.5 w-3 bg-primary" />
+            <span className="h-0.5 w-3 bg-primary-text" />
+            <span className="size-2 rounded-full border border-primary-text bg-foreground" />
+            <span className="h-0.5 w-3 bg-primary-text" />
           </span>
           Percentual de acerto
         </span>
@@ -100,8 +100,8 @@ export default function DashboardPerformanceChart({
           <ComposedChart data={chart} margin={{ top: 8, right: 4, bottom: 2, left: -6 }}>
             <defs>
               <linearGradient id={volumeGradient} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--chart-volume)" stopOpacity={0.95} />
-                <stop offset="100%" stopColor="var(--chart-volume-end)" stopOpacity={0.55} />
+                <stop offset="0%" stopColor="var(--chart-volume)" />
+                <stop offset="100%" stopColor="var(--chart-volume-end)" />
               </linearGradient>
             </defs>
             <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.65} />
@@ -156,7 +156,7 @@ export default function DashboardPerformanceChart({
               type="monotone"
               dataKey="accuracy"
               name="Percentual de acerto (%)"
-              stroke="var(--primary)"
+              stroke="var(--primary-text)"
               strokeWidth={2}
               dot={{
                 r: 3.5,

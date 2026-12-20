@@ -179,3 +179,15 @@ it("formata a resposta modelo com o mesmo renderizador sem mudar a autoavaliaç�
   fireEvent.click(screen.getByRole("button", { name: "Parcial" }));
   expect(answer).toHaveBeenCalledTimes(1);
 });
+
+it("repete a carga só da figura com falha e conserva o foco", () => {
+  render(<QuestionImages images={images} questionNumber={7} />);
+  const first = screen.getByAltText("Imagem 1 da questão 7");
+  fireEvent.error(screen.getByAltText("Imagem 2 da questão 7"));
+  const retry = screen.getByRole("button", { name: "Tentar novamente a imagem 2" });
+  retry.focus();
+  fireEvent.click(retry);
+  expect(screen.getByAltText("Imagem 1 da questão 7")).toBe(first);
+  expect(screen.getByAltText("Imagem 2 da questão 7")).toHaveAttribute("src", images[1]);
+  expect(screen.getByRole("button", { name: "Abrir imagem 2 em tela cheia" })).toHaveFocus();
+});

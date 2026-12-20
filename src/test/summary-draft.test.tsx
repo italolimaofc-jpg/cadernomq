@@ -145,7 +145,7 @@ it("não salva sem decidir o vínculo e exige confirmar o aviso para salvar sem 
   const warning = await screen.findByRole("alertdialog");
   expect(warning).toHaveTextContent("Na Área de Estudo, este material ficará em “Sem vínculo”.");
   expect(warning).toHaveTextContent("às questões, aos flashcards nem aos resumos");
-  const icon = warning.querySelector(".text-warning svg");
+  const icon = warning.querySelector<SVGElement>(".text-warning svg");
   const title = screen.getByRole("heading", { name: "Atenção: material sem vínculo" });
   expect(icon).toHaveClass("size-12");
   expect(title).not.toContainElement(icon);

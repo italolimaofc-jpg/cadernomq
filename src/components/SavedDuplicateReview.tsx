@@ -63,7 +63,7 @@ export function SavedDuplicateReview({ input, load, remove, close }: {
   }
 
   if (!pair || pair[0].id !== keep || pair[1].id !== other) return <p className="text-xs text-muted-foreground" role="status">Carregando comparação…</p>;
-  return <DuplicateComparison left={pair[0]} right={pair[1]} labels={["Versão 1", "Versão 2"]}
+  return <DuplicateComparison key={JSON.stringify([keep, other])} left={pair[0]} right={pair[1]} labels={["Versão 1", "Versão 2"]}
     choice={choice} onChoose={setChoice} busy={busy} onClose={close}
     summary={`Escolha qual versão manter. ${groups.length} grupo(s) ainda em revisão. Nada é apagado até você confirmar.`}>
     <DuplicateDeleteActions busy={busy} choice={choice} onSkip={() => setGroups((g) => g.slice(1))} onConfirm={() => void confirm()} />

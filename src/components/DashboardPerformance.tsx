@@ -169,14 +169,7 @@ export function DashboardPerformanceView({ stats, tagRows }: { stats: DashboardP
             <DashboardPerformanceChart chart={chart} formatDate={shortDate} />
           </Suspense>
         </div>
-      <details className="text-sm text-muted-foreground">
-        <summary className="min-h-10 cursor-pointer py-2">Ver dados do gráfico</summary>
-        <ul className="space-y-1">
-          {chart.map((r) => (
-            <li key={r.date}>{shortDate(r.date)}: {count(r.total)} respostas · {r.accuracy}% de acerto</li>
-          ))}
-        </ul>
-      </details>
+      <ChartValues chart={chart} />
     </article>
 
     <article className="min-w-0 space-y-2 border-t border-border py-4">
@@ -215,4 +208,15 @@ export function DashboardPerformanceView({ stats, tagRows }: { stats: DashboardP
       )}
     </article>
   </div>;
+}
+
+export function ChartValues({ chart }: { chart: { date: string; total: number; accuracy: number | null }[] }) {
+  return <details className="text-sm text-muted-foreground">
+    <summary className="min-h-11 cursor-pointer py-3">Ver dados do gráfico</summary>
+    <ul className="max-h-60 space-y-1 overflow-auto" tabIndex={0} aria-label="Respostas por período">
+      {chart.map(r => <li key={r.date}>
+        {shortDate(r.date)}{r.date.length === 10 && "/" + r.date.slice(0, 4)} · {count(r.total)} {r.total === 1 ? "resposta" : "respostas"} · {r.accuracy === null ? "—" : r.accuracy + "% de acerto"}
+      </li>)}
+    </ul>
+  </details>;
 }

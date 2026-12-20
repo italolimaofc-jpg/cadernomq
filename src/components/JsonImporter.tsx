@@ -35,9 +35,11 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
   const [batchVersion, setBatchVersion] = useState("");
   const [batchFeedback, setBatchFeedback] = useState<BatchFeedback | null>(null);
   const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function onFile(file: File) {
+    setFailure("");
     setPreview(null);
     setStep(null);
     setWinners({});
@@ -116,7 +118,7 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
         {batchTarget === null
           ? "A escolha substitui as seleções individuais nos grupos em que essa versão existe. Os demais ficam como estão."
           : `Aplica a ${batchChoices.length} de ${duplicateGroups.length} grupos. Grupos sem essa versão ficam como estão.`}
-        {" "}Nada é salvo até confirmar a importação.
+        {" "}As escolhas desta prévia só serão gravadas ao confirmar a importação.
       </p>
     </fieldset>
   );
@@ -132,6 +134,8 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
     if (!preview || running.current) return;
     running.current = true;
     setSaving(true);
+    setFailure("");
+    let phase = "atualização das questões existentes";
     let replaced = 0;
     let writeAttempted = false;
     try {
@@ -149,24 +153,30 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
         } else fresh.push(item);
       }
       // A cancelled or partially completed attempt can be retried without inserting two copies.
+      phase = "conferência das questões novas";
       const currentBank = fresh.length && recheckExisting ? await recheckExisting(fresh) : [];
       const toInsert = currentBank.length
         ? reviewGroups(fresh, currentBank).filter((g) => !g.saved).map((g) => g.incoming[0]!)
         : fresh;
       if (toInsert.length) {
         writeAttempted = true;
+        phase = "gravação das questões novas";
         await onImport(toInsert, preview.name);
       }
       toast.success(`${toInsert.length} nova(s) · ${replaced} versão(ões) atualizada(s)`);
       setPreview(null);
     } catch (err) {
+      setFailure(`Importação interrompida durante a ${phase}. Atualizações confirmadas nesta tentativa: ${replaced}. ` +
+        (writeAttempted ? "Confira o banco antes de tentar novamente. A última gravação pode ter sido parcial." : "Nenhuma gravação iniciada."));
       toast.error((replaced ? `${replaced} atualização(ões) já salvas. ` : "") +
         (err instanceof Error ? err.message : "Erro ao importar"));
     } finally {
       // A failed batch can already have committed previous chunks.
       if (writeAttempted && onWritesSettled) {
         try { await onWritesSettled(); }
-        catch { toast.warning("Não foi possível atualizar a lista. Recarregue o banco para conferir o resultado."); }
+        catch {
+          setFailure(previous => (previous || "Gravação concluída.") + " Falha ao atualizar a lista. Recarregue o banco para conferir.");
+        }
       }
       running.current = false;
       setSaving(false);
@@ -190,10 +200,11 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
       <button type="button" className="btn-primary" disabled={saving || loading} onClick={() => input.current?.click()}>{loading ? "Verificando repetidas…" : "Enviar JSON"}</button>
       <button type="button" className="chip" onClick={downloadTemplate}>Baixar modelo .json</button>
     </div>
+    {failure && <p role="alert" className="rounded-lg border border-destructive p-3 text-sm">{failure}</p>}
     {preview && <div className="space-y-3 border-t border-border pt-3">
-      <p className="text-sm"><strong>{newItems.length}</strong> questões novas em <em>{preview.name}</em> · {replacements} substituições escolhidas</p>
+      <p className="text-sm"><strong>{newItems.length}</strong> {newItems.length === 1 ? "questão nova" : "questões novas"} em <em className="[overflow-wrap:anywhere]">{preview.name}</em> · {replacements} {replacements === 1 ? "substituição escolhida" : "substituições escolhidas"}</p>
       {comparisons.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span>{comparisons.length} comparação(ões) de repetidas. Sem escolha, mantemos a versão já salva ou a primeira do arquivo.</span>
+        <span>{comparisons.length} {comparisons.length === 1 ? "comparação" : "comparações"} de repetidas. Sem escolha, mantemos a versão já salva ou a primeira do arquivo.</span>
         <button type="button" className="chip" disabled={saving} onClick={() => { setChoice(null); setStep(0); }}>Comparar repetidas</button>
       </div>}
       {step === null && batchControls}
@@ -214,12 +225,15 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
         <button type="button" className="chip" disabled={saving} onClick={() => setPreview(null)}>Cancelar</button>
       </div>
     </div>}
-    {left && right && step !== null && <DuplicateComparison left={left} right={right}
+    {left && right && step !== null && <DuplicateComparison key={step} left={left} right={right}
       labels={[current < 0 ? "A versão do banco" : `A versão ${current + 1} do arquivo`, candidate < 0 ? "A versão do banco" : `A versão ${candidate + 1} do arquivo`]}
       choice={choice} onChoose={setChoice} onClose={() => setStep(null)}
-      summary={`${step + 1} de ${comparisons.length}. Nenhuma escolha altera o banco até você confirmar a importação.`}>
-      {batchControls}
-      {group?.saved && <p className="w-full text-xs text-muted-foreground">Se escolher o arquivo, os dados enviados atualizam a questão existente sem perder seu histórico. Campos ausentes não apagam informações já salvas.</p>}
+      summary={`${step + 1} de ${comparisons.length}. A escolha vale só na prévia. “Confirmar importação” grava no banco.`}
+      extras={<details className="max-h-[26dvh] shrink-0 overflow-auto text-sm">
+        <summary className="min-h-11 cursor-pointer py-3">Opções em lote e histórico</summary>
+        {group?.saved && <p className="mb-2 text-xs text-muted-foreground">A versão do arquivo preserva o histórico e os campos ausentes da questão existente.</p>}
+        {batchControls}
+      </details>}>
       <Button variant="outline" type="button" onClick={() => advance(false)}>Pular comparação</Button>
       <Button type="button" disabled={choice === null} onClick={() => advance(true)}>Confirmar escolha</Button>
     </DuplicateComparison>}

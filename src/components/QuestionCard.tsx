@@ -113,7 +113,17 @@ export function QuestionCard({
     seenAt.current = null;
     return ms;
   };
+  const resultRef = useRef<HTMLParagraphElement>(null);
+  const focusResult = useRef(false);
+  useEffect(() => {
+    if (done && focusResult.current) {
+      focusResult.current = false;
+      resultRef.current?.focus();
+      resultRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [done]);
   const submit = (sel: string, response?: string) => {
+    focusResult.current = !!ref.current?.contains(document.activeElement) && !!document.activeElement?.matches(":focus-visible");
     setLocal(sel);
     onAnswer(sel, elapsed(), response);
     const result = grade(q, sel).result;
@@ -249,9 +259,9 @@ export function QuestionCard({
         <div className={cn("mt-5", studyLayout ? "question-study-result" : "border-t border-border pt-4")}>
           {studyLayout && <p className="mb-1 text-xs font-medium text-muted-foreground">Resultado</p>}
           <p
-            role="status"
+            role="status" ref={resultRef} tabIndex={-1}
             className={cn(
-              "flex items-center gap-2 font-semibold",
+              "flex scroll-my-24 items-center gap-2 font-semibold focus-visible:outline-2 focus-visible:outline-ring",
               studyLayout && "flex-wrap",
               g?.result === "acertou"
                 ? "text-success"

@@ -6,6 +6,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import {
+  Pencil,
   ArrowLeft,
   ChevronRight,
   Ellipsis,
@@ -1109,13 +1110,14 @@ function StudyIconControl({
       type="button"
       variant="ghost"
       size="icon"
-      className="relative z-10 size-11 shrink-0 p-0"
+      className="group/icon relative z-10 size-11 shrink-0 p-0 [@media(pointer:coarse)]:ring-1 [@media(pointer:coarse)]:ring-border"
       title={label}
       aria-label={label}
       aria-haspopup="dialog"
       onClick={(event) => onEdit(target, event.currentTarget)}
     >
       <StudyIconBadge id={icon} />
+      <Pencil aria-hidden="true" className="absolute -right-1 -bottom-1 hidden rounded-full bg-card p-0.5 text-primary-text group-hover/icon:block group-focus-visible/icon:block group-active/icon:block" />
     </Button>
   );
 }

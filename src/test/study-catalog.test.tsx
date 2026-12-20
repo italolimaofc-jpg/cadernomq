@@ -246,7 +246,7 @@ it("permite mudar o ícone do assunto sem mudar o ícone da área", async () => 
   renderCatalog({ areaSlug: pediatria });
   const button = await screen.findByRole("button", { name: "Alterar ícone do assunto Vacinas" });
   fireEvent.click(button);
-  fireEvent.click(screen.getByRole("button", { name: "Prevenção", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Prevenção" }));
   fireEvent.click(screen.getByRole("button", { name: "Salvar ícone" }));
   expect(
     screen
