@@ -415,7 +415,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
       </> : <>
       <header className="topbar-shell">
         <nav className="topbar mx-auto max-w-7xl px-4 lg:px-6" aria-label="Navegação do Caderno">
-          <Link reloadDocument={offline} to="/" className="caderno-wordmark">
+          <Link reloadDocument={offline} to="/" className="caderno-wordmark" aria-label="Caderno — Meu Banco">
             <img
               src="/caderno-wordmark-vivo.svg"
               alt="Caderno"
@@ -440,7 +440,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                   <Layers className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <span>Meu Banco</span>
                 </Link>
-                <Link reloadDocument={offline} to="/caderno" className="nav-link">
+                <Link reloadDocument={offline} to="/caderno" aria-label="Caderno — meus cadernos" className="nav-link">
                   <BookOpen className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <span>Caderno</span>
                 </Link>
@@ -457,7 +457,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                       variant="ghost"
                       size="sm"
                       className="min-h-10 rounded-full px-3 text-muted-foreground hover:bg-card hover:text-foreground data-[state=open]:bg-brand-wine data-[state=open]:text-foreground"
-                      aria-label="Mais destinos"
+                      id="web-more-trigger" aria-label="Mais destinos"
                     >
                       <Ellipsis className="size-4" strokeWidth={1.75} aria-hidden="true" />
                       <span>Mais</span>
@@ -541,7 +541,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
             <Layers aria-hidden="true" />
             <span>Meu Banco</span>
           </Link>
-          <Link reloadDocument={offline} to="/caderno" className="bn-item">
+          <Link reloadDocument={offline} to="/caderno" aria-label="Caderno — meus cadernos" className="bn-item">
             <BookOpen aria-hidden="true" />
             <span>Caderno</span>
           </Link>

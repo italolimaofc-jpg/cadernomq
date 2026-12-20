@@ -1,5 +1,6 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 import { isNativeShell } from "@/lib/platform";
-import { BankFilters } from "@/components/BankFilters";
+import { BankFilters, BankListControls } from "@/components/BankFilters";
 import { FilteredQuestionNav, useBankQuestionNavigation } from "@/components/FilteredQuestionNav";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -71,6 +72,8 @@ function Index() {
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const mobile = useIsMobile() && !isNativeShell;
+  const filterTrigger = useRef<HTMLButtonElement>(null);
   const areaInput = useRef<HTMLSelectElement>(null);
 
   const areas = useMemo(() => [...new Set(questions.map((q) => q.area))].sort(), [questions]);
@@ -141,8 +144,7 @@ function Index() {
   const answered = questions.filter((q) => attempts[q.id]).length;
   const right = questions.filter((q) => attempts[q.id]?.correct).length;
 
-  const activeFilters =
-    area !== "Todos" || picked.length > 0 || types.length > 0 || status !== "Todas";
+  const filterCount = Number(area !== "Todos") + picked.length + types.length + Number(status !== "Todas");
   function changeArea(next: string) {
     setArea(next);
     setPicked([]);
@@ -155,7 +157,7 @@ function Index() {
     );
   }
   function clearFilters() {
-    if (!isNativeShell) areaInput.current?.focus();
+    if (!isNativeShell) (filterTrigger.current ?? areaInput.current)?.focus();
     changeArea("Todos");
     setTypes([]);
     setStatus("Todas");
@@ -214,6 +216,24 @@ function Index() {
     return <PrivateBankStatus status={bankStatus} className="py-16 text-center text-muted-foreground" />;
   }
 
+  const compact = mobile && questions.length > 0;
+  const actions = (
+    <div className={isNativeShell ? "contents" : "flex flex-wrap gap-2"}>
+      <button type="button" className="web-only btn-primary min-h-11" disabled={!!busy}
+        onClick={() => {
+          const tools = input.current?.closest("details");
+          if (tools) tools.open = true;
+          if (ai.canUse) input.current?.click();
+          else tools?.querySelector("summary")?.focus();
+        }}>Importar PDF</button>
+      <Button asChild variant="outline" className="min-h-11">
+        <Link to="/adicionar">
+          <Plus aria-hidden="true" /> Adicionar questão
+        </Link>
+      </Button>
+    </div>
+  );
+
   return (
     <div className="mx-auto min-w-0 bank-page max-w-4xl space-y-5 sm:space-y-7">
       <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
@@ -224,20 +244,7 @@ function Index() {
             acertos
           </p>
         </div>
-        <div className={isNativeShell ? "contents" : "flex flex-wrap gap-2"}>
-        <button type="button" className="web-only btn-primary min-h-11" disabled={!!busy}
-          onClick={() => {
-            const tools = input.current?.closest("details");
-            if (tools) tools.open = true;
-            if (ai.canUse) input.current?.click();
-            else tools?.querySelector("summary")?.focus();
-          }}>Importar PDF</button>
-        <Button asChild variant="outline" className="min-h-11">
-          <Link to="/adicionar">
-            <Plus aria-hidden="true" /> Adicionar questão
-          </Link>
-        </Button>
-        </div>
+        {!compact && actions}
       </header>
       <details className="group min-w-0 border-b border-border pb-2">
         <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
@@ -245,6 +252,7 @@ function Index() {
           <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
         </summary>
         <div className="grid min-w-0 gap-3 border-t border-border py-3 sm:justify-items-start">
+          {compact && actions}
           <input
             ref={input}
             type="file"
@@ -340,57 +348,64 @@ function Index() {
             className="bank-filter-panel grid min-w-0 gap-3 rounded-xl border border-border bg-card p-3 sm:p-4"
           >
             <h2 className="font-display text-lg font-semibold leading-tight">Filtros</h2>
-            <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:max-w-xl sm:gap-3">
-              <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
-                Área
-                <select
-                  ref={areaInput}
-                  className="field text-sm"
-                  value={area}
-                  onChange={(event) => changeArea(event.target.value)}
-                >
-                  <option value="Todos">Todas as áreas</option>
-                  {areas
-                    .filter((value) => value !== "Todos")
-                    .map((value) => (
-                      <option key={value}>{value}</option>
-                    ))}
-                </select>
-              </label>
-              <FacetPicker
-                label="Assunto"
-                selected={picked}
-                options={subjects}
-                onChange={toggleSubject}
-                onClear={() => setPicked([])}
-              />
-            </div>
-            {activeFilters && (
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                {area !== "Todos" && <button className="web-only chip chip-active min-h-11" aria-label={`Remover área ${area}`} onClick={() => changeArea("Todos")}>{area} ×</button>}
-                {types.map(type => <button key={type} className="web-only chip chip-active min-h-11" aria-label={`Remover tipo ${type}`} onClick={() => setTypes(current => current.filter(t => t !== type))}>{type} ×</button>)}
-                {status !== "Todas" && <button className="web-only chip chip-active min-h-11" aria-label={`Remover situação ${status}`} onClick={() => setStatus("Todas")}>{status} ×</button>}
-                {picked.map((subject) => (
+            <BankFilters
+              triggerRef={filterTrigger}
+              count={filterCount}
+              primary={
+                <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:max-w-xl sm:gap-3">
+                  <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                    Área
+                    <select
+                      ref={areaInput}
+                      className="field text-sm"
+                      value={area}
+                      onChange={(event) => changeArea(event.target.value)}
+                    >
+                      <option value="Todos">Todas as áreas</option>
+                      {areas
+                        .filter((value) => value !== "Todos")
+                        .map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                    </select>
+                  </label>
+                  <FacetPicker
+                    label="Assunto"
+                    selected={picked}
+                    options={subjects}
+                    onChange={toggleSubject}
+                    onClear={() => setPicked([])}
+                  />
+                </div>
+              }
+              applied={filterCount > 0 && (
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" onClick={(event) => {
+                  if ((event.target as Element).closest("button")) filterTrigger.current?.focus();
+                }}>
+                  {area !== "Todos" && <button className="web-only chip chip-active min-h-11" aria-label={`Remover área ${area}`} onClick={() => changeArea("Todos")}>{area} ×</button>}
+                  {types.map(type => <button key={type} className="web-only chip chip-active min-h-11" aria-label={`Remover tipo ${type}`} onClick={() => setTypes(current => current.filter(t => t !== type))}>{type} ×</button>)}
+                  {status !== "Todas" && <button className="web-only chip chip-active min-h-11" aria-label={`Remover situação ${status}`} onClick={() => setStatus("Todas")}>{status} ×</button>}
+                  {picked.map((subject) => (
+                    <button
+                      type="button"
+                      key={subject}
+                      className="chip chip-active inline-flex min-h-11 max-w-full items-center gap-2 text-start"
+                      aria-label={`Remover assunto: ${subject}`}
+                      onClick={() => toggleSubject(subject)}
+                    >
+                      {subject} <X className="size-4 shrink-0" aria-hidden="true" />
+                    </button>
+                  ))}
                   <button
                     type="button"
-                    key={subject}
-                    className="chip chip-active inline-flex min-h-11 max-w-full items-center gap-2 text-start"
-                    aria-label={`Remover assunto: ${subject}`}
-                    onClick={() => toggleSubject(subject)}
+                    className="quiet-action border border-transparent px-2.5 hover:border-border"
+                    onClick={clearFilters}
                   >
-                    {subject} <X className="size-4 shrink-0" aria-hidden="true" />
+                    Limpar filtros
                   </button>
-                ))}
-                <button
-                  type="button"
-                  className="quiet-action border border-transparent px-2.5 hover:border-border"
-                  onClick={clearFilters}
-                >
-                  Limpar filtros
-                </button>
-              </div>
-            )}
-            <BankFilters trigger={<>
+                </div>
+              )}
+              trigger={<>
                 <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden="true" /> Mais filtros
                 {types.length + Number(status !== "Todas") > 0 &&
                   ` (${types.length + Number(status !== "Todas")})`}
@@ -430,97 +445,102 @@ function Index() {
           )}
           </div>
           <div ref={questionNav.resultsRef} className={isNativeShell ? "contents" : "bank-results min-w-0 space-y-5"}>
-          <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
-              <h2 className="study-section-title">Questões</h2>
-              <p role="status" className="text-sm text-muted-foreground">
-                {list.length} {list.length === 1 ? "resultado" : "resultados"}
-              </p>
-            </div>
-            <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:w-auto">
-              <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
-                Ordenar
-                <select
-                  className="field max-w-44 text-sm"
-                  value={shuffledIds ? "random" : sort}
-                  onChange={(event) => {
-                    if (event.target.value === "random") handleShuffle();
-                    else {
-                      setRandomOrder(null);
-                      setSort(event.target.value as Sort);
-                      setShuffleRound((round) => round + 1);
-                    }
-                  }}
-                >
-                  {Object.entries(SORTS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                  <option value="random">Aleatória</option>
-                </select>
-              </label>
-              <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
-                Agrupar
-                <select
-                  className="field max-w-40 text-sm"
-                  value={groupBy}
-                  onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}
-                >
-                  <option value="nenhum">Sem grupos</option>
-                  <option value="area">Por área</option>
-                  <option value="assunto">Por assunto</option>
-                  <option value="pdf">Por PDF</option>
-                  <option value="etiqueta">Por etiqueta</option>
-                </select>
-              </label>
-              <Button
-                variant="ghost"
-                className="size-11 px-0 sm:w-auto sm:px-3"
-                onClick={handleShuffle}
-                disabled={list.length < 2}
-                aria-label="Embaralhar questões"
-                title="Embaralhar questões"
-              >
-                <Shuffle aria-hidden="true" />
-                <span className="hidden sm:inline">Embaralhar</span>
-              </Button>
-            </div>
-          </div>
-          <details className="group border-b border-border pb-2">
-            <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
-              Seleção e exportação{" "}
-              <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
-            </summary>
-            <div className="flex min-w-0 flex-wrap gap-2 pt-2">
-              {userId && <NotebookBatchDialog
-                key={userId}
-                userId={userId}
-                bank="private"
-                initialFilters={privateNotebookFilters(area, picked, types, status)}
-              />}
-              <Button
-                variant="outline"
-                type="button"
-                disabled={!list.length}
-                onClick={() => setSel(new Set(list.map((q) => q.id)))}
-              >
-                Selecionar todas ({list.length})
-              </Button>
-              {list.length > 0 && (
+          <BankListControls
+            heading={
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
+                <h2 className="study-section-title">Questões</h2>
+                <p role="status" className="text-sm text-muted-foreground">
+                  {list.length} {list.length === 1 ? "resultado" : "resultados"}
+                </p>
+              </div>
+            }
+            order={
+              <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:w-auto">
+                <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                  Ordenar
+                  <select
+                    className="field max-w-44 text-sm"
+                    value={shuffledIds ? "random" : sort}
+                    onChange={(event) => {
+                      if (event.target.value === "random") handleShuffle();
+                      else {
+                        setRandomOrder(null);
+                        setSort(event.target.value as Sort);
+                        setShuffleRound((round) => round + 1);
+                      }
+                    }}
+                  >
+                    {Object.entries(SORTS).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                    <option value="random">Aleatória</option>
+                  </select>
+                </label>
+                <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                  Agrupar
+                  <select
+                    className="field max-w-40 text-sm"
+                    value={groupBy}
+                    onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}
+                  >
+                    <option value="nenhum">Sem grupos</option>
+                    <option value="area">Por área</option>
+                    <option value="assunto">Por assunto</option>
+                    <option value="pdf">Por PDF</option>
+                    <option value="etiqueta">Por etiqueta</option>
+                  </select>
+                </label>
                 <Button
                   variant="ghost"
-                  type="button"
-                  onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}
+                  className="size-11 px-0 sm:w-auto sm:px-3"
+                  onClick={handleShuffle}
+                  disabled={list.length < 2}
+                  aria-label="Embaralhar questões"
+                  title="Embaralhar questões"
                 >
-                  Exportar filtradas
+                  <Shuffle aria-hidden="true" />
+                  <span className="hidden sm:inline">Embaralhar</span>
                 </Button>
-              )}
+              </div>
+            }
+          >
+            <details className="group border-b border-border pb-2">
+              <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
+                Seleção e exportação{" "}
+                <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="flex min-w-0 flex-wrap gap-2 pt-2">
+                {userId && <NotebookBatchDialog
+                  key={userId}
+                  userId={userId}
+                  bank="private"
+                  initialFilters={privateNotebookFilters(area, picked, types, status)}
+                />}
+                <Button
+                  variant="outline"
+                  type="button"
+                  disabled={!list.length}
+                  onClick={() => setSel(new Set(list.map((q) => q.id)))}
+                >
+                  Selecionar todas ({list.length})
+                </Button>
+                {list.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}
+                  >
+                    Exportar filtradas
+                  </Button>
+                )}
               <Button variant="ghost" type="button" onClick={() => downloadTaxonomy(questions)}>
-                Exportar assuntos/áreas
-              </Button>
-            </div>
-          </details>
+                  Exportar assuntos/áreas
+                </Button>
+              </div>
+            </details>
+          </BankListControls>
           {sel.size > 0 && <BulkBar ids={[...sel]} onDone={() => setSel(new Set())} />}
           {editing && <EditQuestionDialog q={editing} onClose={() => setEditing(null)} />}
           <div className="mx-auto max-w-3xl space-y-6">

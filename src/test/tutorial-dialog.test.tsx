@@ -11,19 +11,22 @@ describe("Guia do Usuário", () => {
   beforeEach(() => localStorage.removeItem(TUTORIAL_KEY));
   afterEach(cleanup);
 
-  it("abre na primeira visita, salva o fechamento e pode ser reaberto pelo menu", () => {
+  it("convida sem abrir na primeira visita, salva o fechamento e pode ser reaberto pelo menu", () => {
     const { unmount } = render(<TutorialDialog />);
-    fireEvent.click(screen.getByRole("button", { name: "Fechar guia" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dispensar convite" }));
     expect(localStorage.getItem(TUTORIAL_KEY)).toBe("1");
     unmount();
     render(<TutorialDialog />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Abrir Guia do Usuário")).not.toBeInTheDocument();
     fireEvent(window, new Event(OPEN_TUTORIAL_EVENT));
     expect(screen.getByRole("heading", { name: "Guia do Usuário" })).toBeInTheDocument();
   });
 
   it("mostra captura, instruções e destino; só monta o vídeo sob demanda", () => {
     render(<TutorialDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir Guia do Usuário" }));
     fireEvent.click(screen.getByRole("button", { name: "Como importar questões" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("img")).toHaveAttribute("src", "/tutorial/importar-json.webp?v=2");

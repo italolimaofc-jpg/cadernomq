@@ -1,5 +1,5 @@
 import { isNativeShell } from "@/lib/platform";
-import { BankFilters } from "@/components/BankFilters";
+import { BankFilters, BankListControls } from "@/components/BankFilters";
 import { FilteredQuestionNav, useBankQuestionNavigation } from "@/components/FilteredQuestionNav";
 import { QTYPES, TIPO_DB, questionType, useSession } from "@/lib/store";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
@@ -417,92 +417,96 @@ function BancoPublico() {
         aria-label="Busca e filtros"
       >
         <h2 className="web-only study-section-title">Filtros</h2>
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,auto)] sm:items-end">
-          <div className="min-w-0">
-            <label htmlFor="public-search" className="sr-only">
-              Buscar questões
-            </label>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute start-3 top-3.5 size-4 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <input
-                id="public-search"
-                ref={searchInput}
-                className="field block ps-9 pe-12"
-                placeholder="Buscar no enunciado…"
-                value={search}
-                onChange={(e) => { clearSelection(); setSearch(e.target.value); }}
-              />
-              {search && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute end-0 top-0 size-11"
-                  aria-label="Limpar busca"
-                  onClick={() => {
-                    setSearch("");
-                    update({ search: "" });
-                    searchInput.current?.focus();
-                  }}
-                >
-                  <X aria-hidden="true" />
-                </Button>
-              )}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:contents">
-            <FacetPicker
-              label="Área"
-              options={metaValues("area")}
-              selected={area}
-              counts={metaCounts("area")}
-              onChange={(value) => toggleField("area", value)}
-              onClear={() => setFacet("area", [])}
-            />
-            <FacetPicker
-              label="Assunto"
-              options={metaValues("subject")}
-              selected={subject}
-              counts={metaCounts("subject")}
-              onChange={(value) => toggleField("subject", value)}
-              onClear={() => setFacet("subject", [])}
-            />
-          </div>
-        </div>
-        {(activeFilters.length > 0 || search) && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <ul className="contents" aria-label="Filtros ativos">
-              {activeFilters.map(({ key, label, value, remove }) => (
-                <li key={key} className="max-w-full">
-                  <button
+        <BankFilters
+          count={activeFilters.length}
+          search={
+            <div className="min-w-0">
+              <label htmlFor="public-search" className="sr-only">
+                Buscar questões
+              </label>
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute start-3 top-3.5 size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <input
+                  id="public-search"
+                  ref={searchInput}
+                  className="field block ps-9 pe-12"
+                  placeholder="Buscar no enunciado…"
+                  value={search}
+                  onChange={(e) => { clearSelection(); setSearch(e.target.value); }}
+                />
+                {search && (
+                  <Button
                     type="button"
-                    className="chip chip-active inline-flex min-h-11 max-w-full items-center gap-2 text-start"
-                    onClick={(event) => {
-                      const next = event.currentTarget.parentElement?.nextElementSibling?.querySelector("button");
-                      (next ?? searchInput.current)?.focus();
-                      remove();
+                    variant="ghost"
+                    size="icon"
+                    className="absolute end-0 top-0 size-11"
+                    aria-label="Limpar busca"
+                    onClick={() => {
+                      setSearch("");
+                      update({ search: "" });
+                      searchInput.current?.focus();
                     }}
-                    aria-label={`Remover filtro ${label.toLowerCase()}: ${value}`}
                   >
-                    <span className="min-w-0 break-words">{value}</span>
-                    <X className="size-4 shrink-0" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <button
-              type="button"
-              className="quiet-action underline underline-offset-4"
-              onClick={clearFilters}
-            >
-              Limpar filtros
-            </button>
-          </div>
-        )}
-        <BankFilters trigger={<>
+                    <X aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          }
+          primary={
+            <div className="grid grid-cols-2 gap-2 sm:contents">
+              <FacetPicker
+                label="Área"
+                options={metaValues("area")}
+                selected={area}
+                counts={metaCounts("area")}
+                onChange={(value) => toggleField("area", value)}
+                onClear={() => setFacet("area", [])}
+              />
+              <FacetPicker
+                label="Assunto"
+                options={metaValues("subject")}
+                selected={subject}
+                counts={metaCounts("subject")}
+                onChange={(value) => toggleField("subject", value)}
+                onClear={() => setFacet("subject", [])}
+              />
+            </div>
+          }
+          applied={(activeFilters.length > 0 || search) && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <ul className="contents" aria-label="Filtros ativos">
+                {activeFilters.map(({ key, label, value, remove }) => (
+                  <li key={key} className="max-w-full">
+                    <button
+                      type="button"
+                      className="chip chip-active inline-flex min-h-11 max-w-full items-center gap-2 text-start"
+                      onClick={(event) => {
+                        const next = event.currentTarget.parentElement?.nextElementSibling?.querySelector("button");
+                        (next ?? searchInput.current)?.focus();
+                        remove();
+                      }}
+                      aria-label={`Remover filtro ${label.toLowerCase()}: ${value}`}
+                    >
+                      <span className="min-w-0 break-words">{value}</span>
+                      <X className="size-4 shrink-0" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="quiet-action underline underline-offset-4"
+                onClick={clearFilters}
+              >
+                Limpar filtros
+              </button>
+            </div>
+          )}
+          trigger={<>
             <SlidersHorizontal className="size-4" aria-hidden="true" /> Mais filtros
             {moreFilters > 0 && ` (${moreFilters})`}
             <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
@@ -571,90 +575,94 @@ function BancoPublico() {
       </div>
 
       <section ref={questionNav.resultsRef} className="bank-results min-w-0 space-y-4" aria-labelledby="public-results">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
-            <h2 id="public-results" className="study-section-title">
-              Questões
-            </h2>
-            {bank.ready && !bank.error && (
-              <p className="mt-1 text-sm text-muted-foreground" role="status">
-                {bank.isFetching
-                  ? "Atualizando…"
-                  : `${bank.total.toLocaleString("pt-BR")} ${bank.total === 1 ? "resultado" : "resultados"}`}
-              </p>
-            )}
-          </div>
-          <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:w-auto">
-            <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
-              Ordenar
-              <select
-                className="field max-w-44 text-sm"
-                value={sort}
-                onChange={(e) => {
-                  if (e.target.value === "random") handleShuffle();
-                  else update({ sort: e.target.value as keyof typeof PSORTS });
-                }}
+        <BankListControls
+          heading={
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
+              <h2 id="public-results" className="study-section-title">
+                Questões
+              </h2>
+              {bank.ready && !bank.error && (
+                <p className="mt-1 text-sm text-muted-foreground" role="status">
+                  {bank.isFetching
+                    ? "Atualizando…"
+                    : `${bank.total.toLocaleString("pt-BR")} ${bank.total === 1 ? "resultado" : "resultados"}`}
+                </p>
+              )}
+            </div>
+          }
+          order={
+            <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:w-auto">
+              <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                Ordenar
+                <select
+                  className="field max-w-44 text-sm"
+                  value={sort}
+                  onChange={(e) => {
+                    if (e.target.value === "random") handleShuffle();
+                    else update({ sort: e.target.value as keyof typeof PSORTS });
+                  }}
+                >
+                  {Object.entries(PSORTS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                  <option value="random">Aleatória</option>
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                Agrupar
+                <select
+                  className="field max-w-40 text-sm"
+                  value={groupBy}
+                  onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}
+                >
+                  <option value="nenhum">Sem grupos</option>
+                  <option value="area">Por área</option>
+                  <option value="assunto">Por assunto</option>
+                  <option value="instituicao">Por instituição</option>
+                  <option value="ano">Por ano</option>
+                </select>
+              </label>
+              <Button
+                variant="ghost"
+                className="size-11 px-0 sm:w-auto sm:px-3"
+                onClick={handleShuffle}
+                disabled={list.length < 2}
+                aria-label="Embaralhar questões"
+                title="Embaralhar questões"
               >
-                {Object.entries(PSORTS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-                <option value="random">Aleatória</option>
-              </select>
-            </label>
-            <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
-              Agrupar
-              <select
-                className="field max-w-40 text-sm"
-                value={groupBy}
-                onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}
-              >
-                <option value="nenhum">Sem grupos</option>
-                <option value="area">Por área</option>
-                <option value="assunto">Por assunto</option>
-                <option value="instituicao">Por instituição</option>
-                <option value="ano">Por ano</option>
-              </select>
-            </label>
-            <Button
-              variant="ghost"
-              className="size-11 px-0 sm:w-auto sm:px-3"
-              onClick={handleShuffle}
-              disabled={list.length < 2}
-              aria-label="Embaralhar questões"
-              title="Embaralhar questões"
-            >
-              <Shuffle aria-hidden="true" />
-              <span className="hidden sm:inline">Embaralhar</span>
-            </Button>
-          </div>
-        </div>
-
-        {userId && <NotebookBatchDialog
-          key={userId}
-          userId={userId}
-          bank="public"
-          initialFilters={publicNotebookFilters(sp)}
-        />}
-        {list.length > 0 && !bank.isPlaceholderData && (
-          <div className="flex flex-wrap gap-2">
-            {!isAdmin && userId && (
-              <Button type="button" variant="outline" className="min-h-11"
-                disabled={selectingAll || bank.isFetching || !!bank.error || search !== sp.search}
-                onClick={() => void selectAllResults()}>
-                {selectingAll ? "Selecionando…" : `Selecionar todos (${bank.total.toLocaleString("pt-BR")})`}
+                <Shuffle aria-hidden="true" />
+                <span className="hidden sm:inline">Embaralhar</span>
               </Button>
-            )}
-            {(isAdmin || bank.total > PAGE_SIZE) && (
-              <Button type="button" variant="outline" className="min-h-11"
-                disabled={selectingAll || search !== sp.search}
-                onClick={() => setSel(previous => new Set([...previous, ...list.map(question => question.id)]))}>
-                Selecionar desta página ({list.length})
-              </Button>
-            )}
-          </div>
-        )}
+            </div>
+          }
+        >
+          {userId && <NotebookBatchDialog
+            key={userId}
+            userId={userId}
+            bank="public"
+            initialFilters={publicNotebookFilters(sp)}
+          />}
+          {list.length > 0 && !bank.isPlaceholderData && (
+            <div className="flex flex-wrap gap-2">
+              {!isAdmin && userId && (
+                <Button type="button" variant="outline" className="min-h-11"
+                  disabled={selectingAll || bank.isFetching || !!bank.error || search !== sp.search}
+                  onClick={() => void selectAllResults()}>
+                  {selectingAll ? "Selecionando…" : `Selecionar todos (${bank.total.toLocaleString("pt-BR")})`}
+                </Button>
+              )}
+              {(isAdmin || bank.total > PAGE_SIZE) && (
+                <Button type="button" variant="outline" className="min-h-11"
+                  disabled={selectingAll || search !== sp.search}
+                  onClick={() => setSel(previous => new Set([...previous, ...list.map(question => question.id)]))}>
+                  Selecionar desta página ({list.length})
+                </Button>
+              )}
+            </div>
+          )}
+        </BankListControls>
         {selectingAll && <p role="status" className="text-sm text-muted-foreground">
           Carregando a seleção de todas as páginas…
         </p>}
