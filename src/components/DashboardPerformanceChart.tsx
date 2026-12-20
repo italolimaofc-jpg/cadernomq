@@ -1,8 +1,9 @@
-import { useId } from "react";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { isNativeShell } from "@/lib/platform";
 import {
   Bar,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Line,
   ResponsiveContainer,
@@ -11,16 +12,14 @@ import {
   YAxis,
 } from "recharts";
 
-export default function DashboardPerformanceChart({
-  chart,
-  formatDate,
-}: {
+type Props = {
   chart: { date: string; total: number; accuracy: number | null }[];
   formatDate: (date: string) => string;
-}) {
-  const volumeGradient = useId();
-  if (isNativeShell)
-    return (
+};
+
+export default function DashboardPerformanceChart({ chart, formatDate }: Props) {
+  if (!isNativeShell) return <WebPerformanceChart chart={chart} formatDate={formatDate} />;
+  return (
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={chart} margin={{ top: 6, right: 2, bottom: 2, left: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -76,23 +75,51 @@ export default function DashboardPerformanceChart({
         </ComposedChart>
       </ResponsiveContainer>
     );
+}
+
+function WebPerformanceChart({ chart, formatDate }: Props) {
+  const volumeGradient = useId();
+  const container = useRef<HTMLDivElement>(null);
+  const [fase, setFase] = useState<"aguardando" | "entrou" | "pronto">("aguardando");
+
+  useEffect(() => {
+    const node = container.current;
+    if (!node || fase === "pronto") return;
+    if (fase === "entrou") {
+      const timeout = window.setTimeout(() => setFase("pronto"), 1050);
+      return () => window.clearTimeout(timeout);
+    }
+    if (typeof IntersectionObserver === "undefined") {
+      setFase("entrou");
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      setFase("entrou");
+      observer.disconnect();
+    }, { threshold: 0.16 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [fase]);
+
   return (
-    <div className="space-y-2">
+    <div ref={container} className="dashboard-study-chart space-y-3 rounded-xl border border-border bg-card px-3 py-4 sm:px-5"
+      data-chart-plot={fase}>
       <div className="flex flex-wrap items-center justify-end gap-4 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <span
             className="inline-block h-2.5 w-3.5 rounded-xs bg-[var(--chart-volume)]"
             aria-hidden="true"
           />
-          Questões respondidas
+          Respostas
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-flex items-center" aria-hidden="true">
-            <span className="h-0.5 w-3 bg-primary-text" />
-            <span className="size-2 rounded-full border border-primary-text bg-foreground" />
-            <span className="h-0.5 w-3 bg-primary-text" />
+            <span className="h-0.5 w-3 bg-[var(--chart-accuracy)]" />
+            <span className="size-2 rounded-full bg-[var(--chart-accuracy)]" />
+            <span className="h-0.5 w-3 bg-[var(--chart-accuracy)]" />
           </span>
-          Percentual de acerto
+          Aproveitamento
         </span>
       </div>
       <div className="h-44 min-w-0 sm:h-52">
@@ -104,7 +131,7 @@ export default function DashboardPerformanceChart({
                 <stop offset="100%" stopColor="var(--chart-volume-end)" />
               </linearGradient>
             </defs>
-            <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.65} />
+            <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.85} strokeDasharray="3 5" />
             <XAxis
               dataKey="date"
               tickFormatter={formatDate}
@@ -150,24 +177,27 @@ export default function DashboardPerformanceChart({
               maxBarSize={32}
               radius={[5, 5, 0, 0]}
               isAnimationActive={false}
-            />
+            >
+              {chart.map(({ date }, index) => (
+                <Cell key={date} style={{ "--chart-bar-delay": `${Math.round(220 * index / Math.max(1, chart.length - 1))}ms` } as CSSProperties} />
+              ))}
+            </Bar>
             <Line
               yAxisId="accuracy"
-              type="monotone"
+              type="linear"
               dataKey="accuracy"
               name="Percentual de acerto (%)"
-              stroke="var(--primary-text)"
+              stroke="var(--chart-accuracy)"
               strokeWidth={2}
               dot={{
                 r: 3.5,
-                fill: "var(--foreground)",
-                stroke: "var(--primary)",
-                strokeWidth: 1.5,
+                fill: "var(--chart-accuracy)",
+                stroke: "none",
               }}
               activeDot={{
                 r: 5,
-                fill: "var(--foreground)",
-                stroke: "var(--primary)",
+                fill: "var(--chart-accuracy)",
+                stroke: "var(--card)",
                 strokeWidth: 2,
               }}
               isAnimationActive={false}
