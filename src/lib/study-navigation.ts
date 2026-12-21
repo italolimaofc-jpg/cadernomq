@@ -1,9 +1,8 @@
 export type StudyTab = "resumo" | "flashcards" | "questoes";
-export type StudyContentTab = StudyTab | "arquivos";
 export type StudyBank = "public" | "private";
 export type KitViewSearch = {
   studyKit?: string | undefined;
-  kitView?: StudyContentTab | undefined;
+  kitView?: StudyTab | undefined;
   kitTopic?: string | undefined;
 };
 
@@ -17,10 +16,7 @@ function parseKitView(search: Record<string, unknown>): KitViewSearch {
   return {
     studyKit,
     kitView:
-      kitView === "resumo" ||
-      kitView === "flashcards" ||
-      kitView === "questoes" ||
-      kitView === "arquivos"
+      kitView === "resumo" || kitView === "flashcards" || kitView === "questoes"
         ? kitView
         : undefined,
     kitTopic: typeof kitTopic === "string" && kitTopic.length <= 4096 ? kitTopic : undefined,
@@ -28,24 +24,19 @@ function parseKitView(search: Record<string, unknown>): KitViewSearch {
 }
 
 export type StudySearch = KitViewSearch & {
-  secao?: "arquivos" | undefined;
   area?: string | undefined;
   subject?: string | undefined;
-  tab?: StudyContentTab | undefined;
+  tab?: StudyTab | undefined;
   bank?: StudyBank | undefined;
 };
 
 export function parseStudySearch(search: Record<string, unknown>): StudySearch {
-  const { area, subject, tab, bank, secao } = search;
+  const { area, subject, tab, bank } = search;
   return {
     ...parseKitView(search),
-    ...(secao === "arquivos" ? { secao } : {}),
     area: typeof area === "string" && area ? area : undefined,
     subject: typeof subject === "string" && subject ? subject : undefined,
-    tab:
-      tab === "resumo" || tab === "arquivos" || tab === "flashcards" || tab === "questoes"
-        ? tab
-        : undefined,
+    tab: tab === "resumo" || tab === "flashcards" || tab === "questoes" ? tab : undefined,
     bank: bank === "public" || bank === "private" ? bank : undefined,
   };
 }
@@ -71,7 +62,7 @@ export function countDeckCards(cards: readonly { deck_id: string }[]) {
   for (const { deck_id } of cards) counts.set(deck_id, (counts.get(deck_id) ?? 0) + 1);
   return counts;
 }
-type Counts = { summaries: number; flashcards: number; files?: number };
+type Counts = { summaries: number; flashcards: number };
 type Subject = Counts & { name: string };
 export type StudyArea = Counts & { name: string; subjects: Subject[] };
 
@@ -81,7 +72,6 @@ const compareName = <T extends { name: string }>(a: T, b: T) =>
 export function groupStudyMaterials(
   summaries: readonly Classified[],
   decks: readonly (Classified & { cardCount: number })[],
-  files: readonly Classified[] = [],
 ): StudyArea[] {
   const areas = new Map<string, Counts & { subjects: Map<string, Subject> }>();
   function add(items: readonly (Classified & { cardCount?: number })[], kind: keyof Counts) {
@@ -93,20 +83,19 @@ export function groupStudyMaterials(
         group = { summaries: 0, flashcards: 0, subjects: new Map() };
         areas.set(area, group);
       }
-      group[kind] = (group[kind] ?? 0) + count;
+      group[kind] += count;
       if (!subject.trim()) continue;
       let topic = group.subjects.get(subject);
       if (!topic) {
         topic = { name: subject, summaries: 0, flashcards: 0 };
         group.subjects.set(subject, topic);
       }
-      topic[kind] = (topic[kind] ?? 0) + count;
+      topic[kind] += count;
     }
   }
 
   add(summaries, "summaries");
   add(decks, "flashcards");
-  add(files, "files");
   return Array.from(areas, ([name, { subjects, ...counts }]) => ({
     name,
     ...counts,

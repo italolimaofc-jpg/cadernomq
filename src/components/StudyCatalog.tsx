@@ -1,21 +1,10 @@
-import { isNativeShell } from "@/lib/platform";
-import { listStudyPdfTopics, studyPdfTopicsKey } from "@/lib/study-pdfs";
 import { StudyKitShelf } from "@/components/StudyKits";
 import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconId, StudyCatalogIconTarget } from "@/lib/study-icons";
 import { UNLINKED_LABEL } from "@/lib/study-material-link";
 import { readLastStudyTopic, saveLastStudyTopic } from "@/lib/dashboard-today";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import {
   Pencil,
@@ -48,7 +37,7 @@ import {
   countDeckCards,
   groupStudyMaterials,
   studySlug,
-  type StudyContentTab as Tab,
+  type StudyTab as Tab,
 } from "@/lib/study-navigation";
 import {
   SUMMARY_PAGE_SIZE,
@@ -68,18 +57,6 @@ import {
 } from "@/lib/summary-draft";
 
 const studyRoute = getRouteApi("/area-estudo");
-const StudyPdfLibrary = lazy(() =>
-  import("@/components/StudyPdfLibrary").then(({ StudyPdfLibrary }) => ({
-    default: StudyPdfLibrary,
-  })),
-);
-function PdfLoading() {
-  return (
-    <p role="status" className="text-sm text-muted-foreground">
-      Carregando arquivos…
-    </p>
-  );
-}
 type Deck = { id: string; name: string; description: string | null; area: string; subject: string };
 type Location = { areaSlug?: string; subjectSlug?: string };
 
@@ -146,12 +123,11 @@ export function StudyCatalog(props: Location) {
 }
 
 function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId: string | null }) {
-  const { tab: selectedTab, bank, studyKit, kitView, kitTopic, secao } = studyRoute.useSearch();
+  const { tab: selectedTab, bank, studyKit, kitView, kitTopic } = studyRoute.useSearch();
   const insideKit = !areaSlug && !!userId && !!studyKit;
   const navigate = useNavigate();
   const [previousTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
-  const pdfsAvailable = !!userId && !isNativeShell;
-  const tab = (selectedTab === "arquivos" && !pdfsAvailable ? "resumo" : selectedTab) ?? "resumo";
+  const tab = selectedTab ?? "resumo";
 
   const catalog = useSummaryCatalog(userId, true);
   const invalidateCatalog = useInvalidateSummaryCatalog(userId);
@@ -206,31 +182,14 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     [deckQuery.data, cardCounts],
   );
   const summaries = catalog.data ?? [];
-  const pdfTopics = useQuery({
-    queryKey: studyPdfTopicsKey(userId),
-    enabled: pdfsAvailable && !insideKit,
-    staleTime: 60_000,
-    retry: false,
-    queryFn: ({ signal }) => listStudyPdfTopics(userId!, signal),
-  });
-  const existingLoading = catalog.isPending || deckQuery.isPending || cardsQuery.isPending;
+  const loading = catalog.isPending || deckQuery.isPending || cardsQuery.isPending;
   const resourceError = catalog.isError || deckQuery.isError || cardsQuery.isError;
   const areas = useMemo(
-    () => groupStudyMaterials(catalog.data ?? [], decks, pdfTopics.data),
-    [catalog.data, decks, pdfTopics.data],
+    () => groupStudyMaterials(catalog.data ?? [], decks),
+    [catalog.data, decks],
   );
   const activeArea = areas.find((row) => studySlug(row.name) === areaSlug);
   const activeSubject = activeArea?.subjects.find((row) => studySlug(row.name) === subjectSlug);
-  const showingAreaFiles = Boolean(
-    pdfsAvailable && areaSlug && !subjectSlug && activeArea && secao === "arquivos",
-  );
-  const needsFileTopics = !!(
-    pdfsAvailable &&
-    !insideKit &&
-    pdfTopics.isPending &&
-    (areaSlug ? !activeArea || (!!subjectSlug && !activeSubject) : !areas.length)
-  );
-  const loading = existingLoading || needsFileTopics;
   const iconPrefs = useStudyIcons(userId);
   const [iconTarget, setIconTarget] = useState<StudyCatalogIconTarget | null>(null);
   const iconOpener = useRef<HTMLButtonElement | null>(null);
@@ -443,7 +402,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
   }, [query]);
 
   useEffect(() => {
-    if (userId && search.area && search.subject && tab !== "arquivos") {
+    if (userId && search.area && search.subject) {
       saveLastStudyTopic(userId, { area: search.area, subject: search.subject, tab });
     }
   }, [userId, search.area, search.subject, tab]);
@@ -481,7 +440,6 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
 
   const tabs: { key: Tab; label: string }[] = [
     { key: "resumo", label: "Resumos" },
-    ...(pdfsAvailable ? [{ key: "arquivos" as const, label: "Arquivos" }] : []),
     { key: "flashcards", label: "Flashcards" },
     { key: "questoes", label: "Questões" },
   ];
@@ -609,28 +567,11 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         </div>
         {!areaSlug && (
           <p className="mt-2 text-muted-foreground">
-            Estude o mesmo assunto com resumos, arquivos, flashcards e questões.
+            Estude o mesmo assunto com resumos, flashcards e questões.
           </p>
         )}
       </header>
 
-      {pdfsAvailable && !subjectSlug && activeArea && areaSlug && (
-        <Button asChild variant="outline">
-          {showingAreaFiles ? (
-            <Link to="/area-estudo/$area" params={{ area: areaSlug }} search={{}}>
-              Voltar aos assuntos
-            </Link>
-          ) : (
-            <Link
-              to="/area-estudo/$area"
-              params={{ area: areaSlug }}
-              search={{ secao: "arquivos" }}
-            >
-              <FileArchive aria-hidden="true" /> Arquivos da área
-            </Link>
-          )}
-        </Button>
-      )}
       {!areaSlug && (
         <nav aria-label="Seções da Área de Estudo" className="flex flex-wrap items-center gap-2">
           <span
@@ -639,13 +580,6 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           >
             <GraduationCap aria-hidden="true" className="size-4" /> Estudo privado
           </span>
-          {pdfsAvailable && (
-            <Button asChild variant="ghost" className="min-h-11">
-              <Link to="/area-estudo" search={{ secao: "arquivos" }}>
-                <FileArchive aria-hidden="true" /> Todos os arquivos
-              </Link>
-            </Button>
-          )}
           <Button asChild variant="ghost" className="min-h-11">
             <Link to="/comunidade">
               <Users aria-hidden="true" /> Comunidade
@@ -716,69 +650,62 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           </section>
         )}
       {!areaSlug && <h2 className="study-section-title">Conteúdos por assunto</h2>}
-      {!showingAreaFiles &&
-        !loading &&
-        !resourceError &&
-        !subjectSlug &&
-        (!areaSlug || activeArea) && (
-          <ul
-            aria-label={areaSlug ? "Assuntos" : "Áreas"}
-            className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-          >
-            {(areaSlug ? (activeArea?.subjects ?? []) : areas).map((row) => {
-              const target =
-                activeArea && areaSlug
-                  ? { area: activeArea.name, subject: row.name }
-                  : { area: row.name };
-              const contents = (
-                <MaterialCardContent
-                  name={row.name}
-                  summaries={row.summaries}
-                  flashcards={row.flashcards}
-                  files={row.files ?? 0}
-                />
-              );
-              const linkClass =
-                "min-w-0 rounded-xl after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
-              return (
-                <li key={row.name} className="min-w-0">
-                  <Card className="relative grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 p-4 transition-colors hover:border-ring/50 hover:bg-muted">
-                    <StudyIconControl
-                      target={target}
-                      icon={iconPrefs.resolve(target)}
-                      onEdit={userId ? editIcon : undefined}
-                    />
-                    {areaSlug ? (
-                      <Link
-                        className={linkClass}
-                        to="/area-estudo/$area/$assunto"
-                        params={{ area: areaSlug, assunto: studySlug(row.name) }}
-                      >
-                        {contents}
-                      </Link>
-                    ) : (
-                      <Link
-                        className={linkClass}
-                        to="/area-estudo/$area"
-                        params={{ area: studySlug(row.name) }}
-                      >
-                        {contents}
-                      </Link>
-                    )}
-                  </Card>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      {!showingAreaFiles &&
-        !loading &&
+      {!loading && !resourceError && !subjectSlug && (!areaSlug || activeArea) && (
+        <ul
+          aria-label={areaSlug ? "Assuntos" : "Áreas"}
+          className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        >
+          {(areaSlug ? (activeArea?.subjects ?? []) : areas).map((row) => {
+            const target =
+              activeArea && areaSlug
+                ? { area: activeArea.name, subject: row.name }
+                : { area: row.name };
+            const contents = (
+              <MaterialCardContent
+                name={row.name}
+                summaries={row.summaries}
+                flashcards={row.flashcards}
+              />
+            );
+            const linkClass =
+              "min-w-0 rounded-xl after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
+            return (
+              <li key={row.name} className="min-w-0">
+                <Card className="relative grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 p-4 transition-colors hover:border-ring/50 hover:bg-muted">
+                  <StudyIconControl
+                    target={target}
+                    icon={iconPrefs.resolve(target)}
+                    onEdit={userId ? editIcon : undefined}
+                  />
+                  {areaSlug ? (
+                    <Link
+                      className={linkClass}
+                      to="/area-estudo/$area/$assunto"
+                      params={{ area: areaSlug, assunto: studySlug(row.name) }}
+                    >
+                      {contents}
+                    </Link>
+                  ) : (
+                    <Link
+                      className={linkClass}
+                      to="/area-estudo/$area"
+                      params={{ area: studySlug(row.name) }}
+                    >
+                      {contents}
+                    </Link>
+                  )}
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!loading &&
         !resourceError &&
         !subjectSlug &&
         (!areaSlug && !areas.length ? (
           <div className="status-panel">
-            Você ainda não tem resumos, arquivos ou flashcards. Crie seu primeiro resumo para
-            começar.
+            Você ainda não tem resumos ou flashcards. Crie seu primeiro resumo para começar.
           </div>
         ) : activeArea && !activeArea.subjects.length ? (
           <div className="status-panel">
@@ -786,7 +713,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           </div>
         ) : null)}
 
-      {!showingAreaFiles && !subjectSlug && (!areaSlug || activeArea) && (
+      {!subjectSlug && (!areaSlug || activeArea) && (
         <section aria-label="Ações de estudo" className="space-y-3">
           <h2 className="study-section-title">Seus materiais</h2>
           {summaryActions}
@@ -798,11 +725,6 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
   return (
     <div className="mx-auto min-w-0 max-w-5xl study-catalog space-y-5">
       {!insideKit && gallery}
-      {showingAreaFiles && activeArea && (
-        <Suspense fallback={<PdfLoading />}>
-          <StudyPdfLibrary scope={{ area: activeArea.name }} />
-        </Suspense>
-      )}
       {!areaSlug && userId && (
         <StudyKitShelf
           userId={userId}
@@ -843,14 +765,10 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         >
           <TabsList
             aria-label="Conteúdos de estudo"
-            className="flex w-full min-w-0 justify-start overflow-x-auto sm:justify-center"
+            className="flex w-full min-w-0 overflow-x-auto"
           >
             {tabs.map((item) => (
-              <TabsTrigger
-                key={item.key}
-                value={item.key}
-                className="min-h-11 px-2 text-xs sm:px-4 sm:text-sm"
-              >
+              <TabsTrigger key={item.key} value={item.key} className="min-h-11 px-3 sm:px-4">
                 {item.label}
               </TabsTrigger>
             ))}
@@ -972,13 +890,6 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
             </TabsContent>
           )}
 
-          {tab === "arquivos" && pdfsAvailable && activeArea && activeSubject && (
-            <TabsContent value="arquivos" className="min-w-0 space-y-3">
-              <Suspense fallback={<PdfLoading />}>
-                <StudyPdfLibrary scope={{ area: activeArea.name, subject: activeSubject.name }} />
-              </Suspense>
-            </TabsContent>
-          )}
           {tab === "flashcards" && activeArea && activeSubject && (
             <TabsContent value="flashcards" className="min-w-0 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1249,12 +1160,10 @@ function MaterialCardContent({
   name,
   summaries,
   flashcards,
-  files,
 }: {
   name: string;
   summaries: number;
   flashcards: number;
-  files: number;
 }) {
   return (
     <>
@@ -1264,7 +1173,6 @@ function MaterialCardContent({
       <CardContent className="p-0 text-sm text-muted-foreground">
         {summaries.toLocaleString("pt-BR")} {summaries === 1 ? "resumo" : "resumos"} ·{" "}
         {flashcards.toLocaleString("pt-BR")} {flashcards === 1 ? "flashcard" : "flashcards"}
-        {files > 0 && ` · ${files.toLocaleString("pt-BR")} ${files === 1 ? "arquivo" : "arquivos"}`}
       </CardContent>
     </>
   );
