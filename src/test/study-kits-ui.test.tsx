@@ -5,7 +5,6 @@ import { render, screen, within, waitFor, fireEvent } from "@testing-library/rea
 import { beforeEach, expect, it, vi } from "vitest";
 import { CommunityKits, StudyKitShelf } from "@/components/StudyKits";
 import type { KitItem } from "@/lib/study-kits";
-import type { StudyPdf } from "@/lib/study-pdfs";
 
 function Shelf({
   openSummary,
@@ -16,14 +15,7 @@ function Shelf({
   return <StudyKitShelf userId="autora" view={view} onView={onView} openSummary={openSummary} />;
 }
 
-const { rpc, navigate, kitFiles, linkKitPdf, unlinkKitPdf, listStudyPdfs } = vi.hoisted(() => ({
-  rpc: vi.fn(),
-  navigate: vi.fn(),
-  kitFiles: vi.fn(),
-  linkKitPdf: vi.fn(),
-  unlinkKitPdf: vi.fn(),
-  listStudyPdfs: vi.fn(),
-}));
+const { rpc, navigate } = vi.hoisted(() => ({ rpc: vi.fn(), navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
@@ -37,23 +29,6 @@ vi.mock("@/integrations/supabase/client", () => ({
       return Object.assign(p, { abortSignal: () => p });
     },
   },
-}));
-vi.mock("@/lib/study-kit-pdfs", async (original) => ({
-  ...(await original<typeof import("@/lib/study-kit-pdfs")>()),
-  useKitPdfs: kitFiles,
-  linkKitPdf,
-  unlinkKitPdf,
-}));
-vi.mock("@/lib/study-pdfs", async (original) => ({
-  ...(await original<typeof import("@/lib/study-pdfs")>()),
-  listStudyPdfs,
-}));
-vi.mock("@/components/StudyPdfLibrary", () => ({
-  StudyPdfReader: ({ pdf, page }: { pdf: StudyPdf; page: number }) => (
-    <div role="dialog">
-      Leitor: {pdf.title}, página {page}
-    </div>
-  ),
 }));
 vi.mock("@/lib/public-bank", () => ({ usePublicBank: vi.fn() }));
 vi.mock("@/lib/summary-catalog", () => ({
@@ -86,10 +61,6 @@ function mount(node: React.ReactNode) {
 beforeEach(() => {
   localStorage.clear();
   rpc.mockReset();
-  kitFiles.mockReset().mockReturnValue({ data: [] });
-  linkKitPdf.mockReset().mockResolvedValue(undefined);
-  unlinkKitPdf.mockReset().mockResolvedValue(undefined);
-  listStudyPdfs.mockReset();
 });
 it("monta e salva um kit particular sem acionar publicação", async () => {
   let saved = false;
@@ -237,56 +208,6 @@ it("mantém o assunto nas três abas, sem puxar questões do banco fora do kit",
   expect(rpc.mock.calls.every(([name]) => name === "study_kits_list")).toBe(true);
 });
 
-it("abre, vincula e desvincula PDFs em Arquivos; temas de PDFs entram no seletor", async () => {
-  const pdf: StudyPdf = {
-    id: "pdf1",
-    user_id: "autora",
-    title: "Puericultura",
-    area: "Pediatria",
-    subject: "Crescimento",
-    ready: true,
-    size_bytes: 140,
-    last_page: 6,
-    created_at: "2026-12-21",
-  };
-  const extra: StudyPdf = {
-    ...pdf,
-    id: "pdf2",
-    title: "Avaliação de puberdade",
-    subject: "Puberdade",
-  };
-  kitFiles.mockReturnValue({ data: [pdf] });
-  listStudyPdfs.mockResolvedValue({ rows: [pdf, extra], next: undefined });
-  rpc.mockReturnValue({
-    data: [{ id: key, title: "Meu kit", description: "", imported: false, items: [sample] }],
-  });
-  mount(<Shelf openSummary={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Abrir kit: Meu kit" }));
-  const topic = screen.getByRole("option", { name: "Crescimento" }) as HTMLOptionElement;
-  fireEvent.change(screen.getByLabelText("Assunto"), { target: { value: topic.value } });
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Arquivos" }), { button: 0, ctrlKey: false });
-  expect(await screen.findByText("Puericultura")).toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole("button", { name: "Vincular PDF" }));
-  const picker = await screen.findByRole("dialog");
-  expect(
-    await within(picker).findByRole("button", { name: "Puericultura já vinculado" }),
-  ).toBeDisabled();
-  fireEvent.click(within(picker).getByRole("button", { name: "Vincular Avaliação de puberdade" }));
-  await waitFor(() => expect(linkKitPdf).toHaveBeenCalledWith("autora", key, extra.id));
-  await waitFor(() =>
-    expect(
-      within(picker).getByRole("button", { name: "Vincular Avaliação de puberdade" }),
-    ).toBeEnabled(),
-  );
-  fireEvent.click(within(picker).getByRole("button", { name: "Fechar" }));
-
-  fireEvent.click(screen.getByRole("button", { name: "Desvincular Puericultura deste kit" }));
-  await waitFor(() => expect(unlinkKitPdf).toHaveBeenCalledWith("autora", key, pdf.id));
-  fireEvent.click(screen.getByRole("button", { name: "Abrir PDF: Puericultura" }));
-  expect(await screen.findByRole("dialog")).toHaveTextContent("Leitor: Puericultura, página 6");
-});
-
 it("edita o ícone clicando nele, preserva a navegação e permite restaurar o padrão", async () => {
   rpc.mockImplementation((name: string) => {
     if (name === "study_kits_list")
@@ -316,105 +237,29 @@ it("edita o ícone clicando nele, preserva a navegação e permite restaurar o p
   expect(value()).toBe("kit");
 });
 
-const editorPdf: StudyPdf = {
-  id: "editor-pdf",
-  user_id: "autora",
-  title: "Apostila de asma",
-  area: "Pediatria",
-  subject: "Asma",
-  ready: true,
-  size_bytes: 1200,
-  last_page: 1,
-  created_at: "2026-12-21",
-};
-
-it("cria um kit só com PDFs, conserva o mesmo ID após falha e não publica", async () => {
-  let created: string | undefined;
-  rpc.mockImplementation((name: string, params: { p_id?: string }) => {
-    if (name === "study_kits_list")
+it("não oferece importação quando a edição antiga não tem materiais disponíveis no site", async () => {
+  rpc.mockImplementation((name: string) => {
+    if (name === "study_kit_discover")
       return {
-        data: created
-          ? [{ id: created, title: "Só PDFs", description: "", imported: false, items: [] }]
-          : [],
+        data: [{ id: key, title: "Só PDFs", description: "", author: "Autora", items: [] }],
       };
-    if (name === "study_kit_find" || name === "list_imported_kit_pdfs") return { data: [] };
-    if (name === "study_kit_save") {
-      created = params.p_id;
-      return { data: created };
-    }
+    if (name === "study_kit_preview")
+      return { data: { id: key, title: "Só PDFs", description: "", author: "Autora", items: [] } };
     throw new Error(name);
   });
-  listStudyPdfs.mockResolvedValue({
-    rows: [
-      editorPdf,
-      { ...editorPdf, id: "pending", title: "Envio incompleto", ready: false },
-      { ...editorPdf, id: "forasteiro", user_id: "outra", title: "Outra conta" },
-    ],
-    next: undefined,
-  });
-  linkKitPdf.mockRejectedValueOnce(new Error("Falhou"));
-  mount(<Shelf openSummary={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Criar kit" }));
-  const dialog = await screen.findByRole("dialog");
-  const ui = within(dialog);
-  fireEvent.change(ui.getByLabelText("Nome do kit"), { target: { value: "Só PDFs" } });
-  fireEvent.click(ui.getByRole("button", { name: "Arquivos" }));
-  fireEvent.click(await ui.findByRole("button", { name: "Adicionar PDF: Apostila de asma" }));
-  expect(ui.queryByText("Envio incompleto")).not.toBeInTheDocument();
-  expect(ui.queryByText("Outra conta")).not.toBeInTheDocument();
-  expect(ui.getByRole("button", { name: "Remover PDF: Apostila de asma" })).toBeInTheDocument();
-  expect(linkKitPdf).not.toHaveBeenCalled();
-  fireEvent.click(ui.getByRole("button", { name: "Salvar kit privado" }));
-  expect(await ui.findByRole("alert")).toHaveTextContent("O kit foi salvo");
-  const retryId = created;
-  expect(retryId).toBeTruthy();
-  fireEvent.click(ui.getByRole("button", { name: "Salvar kit privado" }));
-  await screen.findByRole("heading", { name: "Só PDFs" });
-  expect(linkKitPdf.mock.calls).toEqual([
-    ["autora", retryId, editorPdf.id],
-    ["autora", retryId, editorPdf.id],
-  ]);
-  expect(
-    rpc.mock.calls.filter(([name]) => name === "study_kit_save").map(([, params]) => params),
-  ).toEqual([
-    expect.objectContaining({ p_id: retryId, p_items: [] }),
-    expect.objectContaining({ p_id: retryId, p_items: [] }),
-  ]);
-  expect(rpc.mock.calls.some(([name]) => name.includes("share"))).toBe(false);
+  mount(<CommunityKits userId="leitora" edition={key} />);
+  expect(await screen.findByText(/Esta edição não está disponível/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Importar kit" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Só PDFs")).not.toBeInTheDocument();
 });
 
-it("edita os PDFs na mesma janela, sem alterar vínculos ao cancelar", async () => {
-  const nextPdf = { ...editorPdf, id: "novo-pdf", title: "Protocolo de asma" };
-  kitFiles.mockReturnValue({ data: [editorPdf] });
-  listStudyPdfs.mockResolvedValue({ rows: [editorPdf, nextPdf], next: undefined });
-  rpc.mockImplementation((name: string) => {
-    if (name === "study_kits_list")
-      return {
-        data: [{ id: key, title: "Meu kit", description: "", imported: false, items: [sample] }],
-      };
-    if (name === "study_kit_save") return { data: key };
-    if (name === "study_kit_find") return { data: [sample] };
-    if (name === "list_imported_kit_pdfs") return { data: [] };
-    throw new Error(name);
-  });
+it("mantém o editor de kits sem a opção Arquivos", async () => {
+  rpc.mockReturnValue({ data: [] });
   mount(<Shelf openSummary={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Abrir kit: Meu kit" }));
-  async function edit() {
-    fireEvent.click(await screen.findByRole("button", { name: "Editar kit" }));
-    const ui = within(await screen.findByRole("dialog", { name: "Editar kit" }));
-    fireEvent.click(ui.getByRole("button", { name: "Arquivos" }));
-    expect(await ui.findByRole("button", { name: "Apostila de asma incluído" })).toBeDisabled();
-    fireEvent.click(ui.getByRole("button", { name: "Remover PDF: Apostila de asma" }));
-    fireEvent.click(ui.getByRole("button", { name: "Adicionar PDF: Protocolo de asma" }));
-    return ui;
-  }
-  const first = await edit();
-  fireEvent.click(first.getByRole("button", { name: "Cancelar" }));
-  expect(linkKitPdf).not.toHaveBeenCalled();
-  expect(unlinkKitPdf).not.toHaveBeenCalled();
-  const second = await edit();
-  fireEvent.click(second.getByRole("button", { name: "Salvar kit privado" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(linkKitPdf).toHaveBeenCalledExactlyOnceWith("autora", key, nextPdf.id);
-  expect(unlinkKitPdf).toHaveBeenCalledExactlyOnceWith("autora", key, editorPdf.id);
+  fireEvent.click(await screen.findByRole("button", { name: "Criar kit" }));
+  const ui = within(await screen.findByRole("dialog", { name: "Novo kit" }));
+  expect(ui.getByRole("button", { name: "Resumos" })).toBeVisible();
+  expect(ui.getByRole("button", { name: "Flashcards" })).toBeVisible();
+  expect(ui.getByRole("button", { name: "Questões públicas" })).toBeVisible();
+  expect(ui.queryByRole("button", { name: "Arquivos" })).not.toBeInTheDocument();
 });
