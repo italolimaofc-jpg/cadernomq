@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Layers, Link2, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Layers, Link2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { KitViewSearch, StudyTab } from "@/lib/study-navigation";
 import {
   Dialog,
   DialogContent,
@@ -29,6 +31,8 @@ import {
   kitItemKey,
   kitNames,
   kitQuery,
+  kitTopicKey,
+  kitTopics,
   kitRpc,
   type KitItem,
   type KitKind,
@@ -470,12 +474,201 @@ function KitShare({
   );
 }
 
+const kitTabs = [
+  { key: "resumo", label: "Resumos", kind: "summary" },
+  { key: "flashcards", label: "Flashcards", kind: "deck" },
+  { key: "questoes", label: "Questões", kind: "question" },
+] as const;
+
+function KitContents({
+  kit,
+  view,
+  onView,
+  openSummary,
+  openQuestion,
+  edit,
+  share,
+  remove,
+}: {
+  kit: StudyKit;
+  view: KitViewSearch;
+  onView: (search: KitViewSearch, replace?: boolean) => void;
+  openSummary: (item: KitItem, trigger: HTMLButtonElement) => void;
+  openQuestion: (item: KitItem, trigger: HTMLButtonElement) => void;
+  edit: () => void;
+  share: () => void;
+  remove: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [kit.id]);
+  const topics = useMemo(() => kitTopics(kit.items), [kit.items]);
+  const topic = topics.some((candidate) => candidate.key === view.kitTopic)
+    ? view.kitTopic
+    : undefined;
+  const tab = view.kitView ?? "resumo";
+  const changeTopic = (kitTopic?: string) =>
+    onView({ studyKit: kit.id, kitView: tab, kitTopic }, true);
+  const items = kit.items.filter((item) => !topic || kitTopicKey(item) === topic);
+  return (
+    <article className="min-w-0 space-y-5">
+      <nav aria-label="Localização" className="text-sm text-muted-foreground">
+        <button className="study-back-link min-h-11" type="button" onClick={() => onView({})}>
+          <ArrowLeft aria-hidden="true" /> Área de Estudo / Meus kits
+        </button>
+      </nav>
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+        <div className="min-w-0">
+          <h1 ref={heading} tabIndex={-1} className="study-title break-words">
+            {kit.title}
+          </h1>
+          {kit.description && (
+            <p className="mt-2 break-words text-muted-foreground">{kit.description}</p>
+          )}
+          <p className="mt-1 text-sm text-muted-foreground">{kitCounts(kit.items)}</p>
+        </div>
+        <div className="flex flex-wrap gap-2" aria-label="Ações do kit">
+          <Button variant="outline" onClick={edit}>
+            Editar kit
+          </Button>
+          <Button variant="outline" onClick={share}>
+            <Link2 /> Compartilhar
+          </Button>
+          <Button variant="ghost" onClick={remove}>
+            Remover kit
+          </Button>
+        </div>
+      </header>
+      <label className="block w-full space-y-1 text-sm sm:max-w-sm">
+        <span>Assunto</span>
+        <select
+          className="field min-h-11 w-full"
+          value={topic ?? ""}
+          onChange={(e) => changeTopic(e.target.value || undefined)}
+        >
+          <option value="">Todos os assuntos</option>
+          {topics.map(({ key, label }) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Tabs
+        value={tab}
+        onValueChange={(kitView) => {
+          if (kitTabs.some((entry) => entry.key === kitView))
+            onView({ studyKit: kit.id, kitView: kitView as StudyTab, kitTopic: topic }, true);
+        }}
+        className="min-w-0 space-y-4"
+      >
+        <TabsList
+          aria-label="Conteúdos deste kit"
+          className="flex w-full min-w-0 items-stretch gap-0 overflow-x-auto border-b border-border"
+        >
+          {kitTabs.map(({ key, label }) => (
+            <TabsTrigger
+              key={key}
+              value={key}
+              className="min-h-11 rounded-none border-x-0 border-t-0 border-b-2 px-2 data-[state=active]:border-primary-text data-[state=active]:bg-transparent data-[state=active]:text-primary-text sm:px-4"
+            >
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {kitTabs.map(({ key, kind, label }) => {
+          const visible = items.filter((item) => item.kind === kind);
+          return (
+            <TabsContent key={key} value={key} className="min-w-0 space-y-3">
+              {visible.length ? (
+                <ul aria-label={label} className="space-y-2">
+                  {visible.map((item) => (
+                    <li
+                      className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-2 p-3"
+                      key={kitItemKey(item)}
+                    >
+                      <ItemLabel item={item} />
+                      {item.available &&
+                        (item.kind === "deck" ? (
+                          <div className="flex flex-wrap gap-2">
+                            <Button asChild variant="outline">
+                              <Link
+                                to="/flashcards/estudar/$deckId"
+                                params={{ deckId: item.id }}
+                                search={{
+                                  studyKit: kit.id,
+                                  kitView: "flashcards",
+                                  kitTopic: topic,
+                                }}
+                              >
+                                Estudar
+                              </Link>
+                            </Button>
+                            <Button asChild variant="ghost">
+                              <Link
+                                to="/flashcards/$deckId"
+                                params={{ deckId: item.id }}
+                                search={{
+                                  studyKit: kit.id,
+                                  kitView: "flashcards",
+                                  kitTopic: topic,
+                                }}
+                              >
+                                Abrir baralho
+                              </Link>
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            onClick={(event) =>
+                              item.kind === "summary"
+                                ? openSummary(item, event.currentTarget)
+                                : openQuestion(item, event.currentTarget)
+                            }
+                          >
+                            {item.kind === "summary" ? "Abrir resumo" : "Resolver questão"}
+                          </Button>
+                        ))}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="status-panel space-y-2">
+                  <p>
+                    Não há {label.toLowerCase()} {topic ? "deste assunto neste kit" : "neste kit"}.
+                  </p>
+                  {topic && (
+                    <Button variant="outline" onClick={() => changeTopic()}>
+                      Ver todos os assuntos
+                    </Button>
+                  )}
+                </div>
+              )}
+              {kind === "question" && (
+                <p className="text-sm text-muted-foreground">
+                  Apenas questões do Banco Público adicionadas a este kit.
+                </p>
+              )}
+            </TabsContent>
+          );
+        })}
+      </Tabs>
+    </article>
+  );
+}
+
 export function StudyKitShelf({
   userId,
+  view,
+  onView,
   openSummary,
 }: {
   userId: string;
-  openSummary: (item: KitItem) => void;
+  view: KitViewSearch;
+  onView: (search: KitViewSearch, replace?: boolean) => void;
+  openSummary: (item: KitItem, trigger: HTMLButtonElement) => void;
 }) {
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -483,11 +676,12 @@ export function StudyKitShelf({
     queryFn: ({ signal }) => kitRpc("study_kits_list", {}, signal),
   });
   const [edit, setEdit] = useState<StudyKit | null | undefined>(undefined);
-  const [selected, setSelected] = useState<string | null>(null);
+  const selected = view.studyKit;
   const [share, setShare] = useState(false);
   const [remove, setRemove] = useState(false);
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState<KitItem | null>(null);
+  const questionTrigger = useRef<HTMLButtonElement>(null);
   const kit = query.data?.find((k) => k.id === selected);
   const refresh = async () => {
     await Promise.all([
@@ -498,28 +692,30 @@ export function StudyKitShelf({
   return (
     <section
       id="kits-de-estudo"
-      aria-labelledby="kits-heading"
-      className="min-w-0 space-y-3 border-t border-border pt-5"
+      aria-label="Kits de estudo"
+      className={selected ? "min-w-0 space-y-3" : "min-w-0 space-y-3 border-t border-border pt-5"}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 id="kits-heading" className="study-section-title">
-            Kits de estudo
-          </h2>
-          <p className="text-sm text-muted-foreground">Coleções que você montou ou importou.</p>
+      {!selected && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="kits-heading" className="study-section-title">
+              Kits de estudo
+            </h2>
+            <p className="text-sm text-muted-foreground">Coleções que você montou ou importou.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link to="/comunidade" search={{ kitTab: true }}>
+                Explorar kits
+              </Link>
+            </Button>
+            <Button disabled={query.isError} onClick={() => setEdit(null)}>
+              <Plus />
+              Criar kit
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link to="/comunidade" search={{ kitTab: true }}>
-              Explorar kits
-            </Link>
-          </Button>
-          <Button disabled={query.isError} onClick={() => setEdit(null)}>
-            <Plus />
-            Criar kit
-          </Button>
-        </div>
-      </div>
+      )}
       {query.isPending ? (
         <p role="status">Carregando kits…</p>
       ) : query.isError ? (
@@ -529,11 +725,37 @@ export function StudyKitShelf({
             Tentar novamente
           </Button>
         </div>
+      ) : selected ? (
+        kit ? (
+          <KitContents
+            kit={kit}
+            view={view}
+            onView={onView}
+            openSummary={openSummary}
+            openQuestion={(item, trigger) => {
+              questionTrigger.current = trigger;
+              setQuestion(item);
+            }}
+            edit={() => setEdit(kit)}
+            share={() => setShare(true)}
+            remove={() => setRemove(true)}
+          />
+        ) : (
+          <div className="status-panel space-y-2">
+            <p>Kit não encontrado no seu acervo.</p>
+            <Button variant="outline" onClick={() => onView({})}>
+              Voltar aos kits
+            </Button>
+          </div>
+        )
       ) : query.data.length ? (
         <ul className="grid min-w-0 gap-3 sm:grid-cols-2">
           {query.data.map((row) => (
             <li key={row.id} className="paper-card min-w-0 p-4">
-              <button className="w-full space-y-1 text-left" onClick={() => setSelected(row.id)}>
+              <button
+                className="w-full space-y-1 text-left"
+                onClick={() => onView({ studyKit: row.id })}
+              >
                 <Layers className="size-5 text-primary-text" />
                 <span className="block break-words font-display text-xl">{row.title}</span>
                 <span className="tag">{row.imported ? "Importado" : "Criado por você"}</span>
@@ -555,64 +777,11 @@ export function StudyKitShelf({
           close={() => setEdit(undefined)}
           saved={async (id) => {
             await refresh();
-            setSelected(id);
+            if (id !== selected) onView({ studyKit: id });
             setEdit(undefined);
             toast.success("Kit salvo.");
           }}
         />
-      )}
-      {kit && edit === undefined && !question && !share && !remove && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setSelected(null);
-          }}
-        >
-          <DialogContent className={pane}>
-            <DialogHeader>
-              <DialogTitle>{kit.title}</DialogTitle>
-              <DialogDescription>{kit.description || kitCounts(kit.items)}</DialogDescription>
-            </DialogHeader>
-            <ol>
-              {kit.items.map((item) => (
-                <li className={materialLine} key={kitItemKey(item)}>
-                  <ItemLabel item={item} />
-                  {!item.available ? null : item.kind === "deck" ? (
-                    <Button asChild variant="outline">
-                      <Link to="/flashcards/$deckId" params={{ deckId: item.id }}>
-                        Abrir baralho
-                      </Link>
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        if (item.kind === "summary") {
-                          setSelected(null);
-                          openSummary(item);
-                        } else setQuestion(item);
-                      }}
-                    >
-                      {item.kind === "summary" ? "Abrir resumo" : "Abrir questão"}
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ol>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setEdit(kit)}>
-                Editar kit
-              </Button>
-              <Button variant="outline" onClick={() => setShare(true)}>
-                <Link2 />
-                Compartilhar
-              </Button>
-              <Button variant="ghost" onClick={() => setRemove(true)}>
-                Remover kit
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
       )}
       {kit && share && <KitShare kit={kit} close={() => setShare(false)} done={refresh} />}
       {kit && remove && (
@@ -642,7 +811,7 @@ export function StudyKitShelf({
                   try {
                     await kitRpc("study_kit_withdraw", { p_id: kit.id, p_remove: true });
                     await refresh();
-                    setSelected(null);
+                    onView({}, true);
                     setRemove(false);
                   } catch (e) {
                     toast.error(errorText(e));
@@ -657,7 +826,15 @@ export function StudyKitShelf({
           </DialogContent>
         </Dialog>
       )}
-      {question && <KitQuestion item={question} close={() => setQuestion(null)} />}
+      {question && kit && (
+        <KitQuestion
+          item={question}
+          close={() => {
+            setQuestion(null);
+            requestAnimationFrame(() => questionTrigger.current?.focus());
+          }}
+        />
+      )}
     </section>
   );
 }

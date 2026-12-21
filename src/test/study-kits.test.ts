@@ -3,6 +3,8 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import {
   kitCounts,
   kitItemKey,
+  kitTopicKey,
+  kitTopics,
   parseKitSearch,
   rememberKitAfterLogin,
   takeKitAfterLogin,
@@ -38,4 +40,23 @@ it("retoma somente um link validado do próprio site após OAuth, uma vez", () =
   expect(takeKitAfterLogin()).toBeUndefined();
   rememberKitAfterLogin(`https://externo.example/comunidade?kit=${edition}`);
   expect(takeKitAfterLogin()).toBeUndefined();
+});
+
+it("separa assuntos de mesmo nome em áreas diferentes e inclui material sem vínculo", () => {
+  const item: KitItem = {
+    id: "s",
+    kind: "summary",
+    title: "Vacinas",
+    area: "Pediatria",
+    subject: "Vacinas",
+    available: true,
+  };
+  const neo = { ...item, area: "Neonatologia" };
+  const unlinked = { ...item, subject: "", area: "" };
+  expect(kitTopicKey(item)).not.toBe(kitTopicKey(neo));
+  expect(kitTopics([item, neo, unlinked, item]).map(({ label }) => label)).toEqual([
+    "Vacinas · Neonatologia",
+    "Vacinas · Pediatria",
+    "Sem vínculo",
+  ]);
 });
