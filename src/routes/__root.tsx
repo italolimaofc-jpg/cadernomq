@@ -1,4 +1,5 @@
 import { takeKitAfterLogin } from "@/lib/study-kits";
+import { destinoInicialWeb } from "@/lib/entrada-web";
 import { isNativeShell } from "@/lib/platform";
 import { accountQueryKey, useAccountProfile, useAdminRole } from "@/lib/account";
 import {
@@ -53,7 +54,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -212,19 +213,27 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   }, [accountVersion, queryClient]);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isCallback = pathname === "/auth/callback";
-  const navigateAfterKitLogin = useNavigate();
+  const navigateAfterLogin = useNavigate();
+  const entradaVerificada = useRef<string | undefined>(undefined);
+  const conta = session?.user.id;
   useEffect(() => {
-    if (isNativeShell || !ready || !session || isCallback) return;
-    const kit = takeKitAfterLogin();
-    if (kit && (pathname === "/" || pathname === "/painel")) {
-      void navigateAfterKitLogin({ to: "/comunidade", search: { kit, kitTab: true }, replace: true });
+    if (!conta || !ready || offline || isNativeShell || isCallback) {
+      entradaVerificada.current = undefined;
+      return;
     }
-  }, [ready, session, isCallback, pathname, navigateAfterKitLogin]);
+    // Login OAuth e navegação inicial dividem a mesma decisão, sem disputar dois redirects.
+    const visita = conta + ":" + pathname;
+    if (entradaVerificada.current === visita) return;
+    entradaVerificada.current = visita;
+    const destino = destinoInicialWeb(pathname, takeKitAfterLogin);
+    if (destino) void navigateAfterLogin(destino);
+  }, [conta, ready, offline, isCallback, pathname, navigateAfterLogin]);
   const flashcardsTab = pathname === "/flashcards" || pathname.startsWith("/flashcards/");
   const isOwner = session?.user.email?.toLowerCase() === OWNER_EMAIL;
   const wide = [
     "/",
     "/banco-publico",
+    "/meu-banco",
     "/erros",
     "/area-estudo",
     "/comunidade",
@@ -425,7 +434,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
       </> : <>
       <header className="topbar-shell">
         <nav className="topbar mx-auto max-w-7xl px-4 lg:px-6" aria-label="Navegação do Caderno">
-          <Link reloadDocument={offline} to="/" className="caderno-wordmark" aria-label="Caderno — Meu Banco">
+          <Link reloadDocument={offline} to="/painel" className="caderno-wordmark" aria-label="Caderno — Painel">
             <img
               src="/caderno-wordmark-vivo.svg"
               alt="Caderno"
@@ -446,7 +455,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                   <Users className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <span>Público</span>
                 </Link>
-                <Link reloadDocument={offline} to="/" className="nav-link" activeOptions={{ exact: true }}>
+                <Link reloadDocument={offline} to="/meu-banco" className="nav-link" activeOptions={{ exact: true }}>
                   <Layers className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <span>Meu Banco</span>
                 </Link>
@@ -547,7 +556,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
             <Users aria-hidden="true" />
             <span>Público</span>
           </Link>
-          <Link reloadDocument={offline} to="/" className="bn-item" activeOptions={{ exact: true }}>
+          <Link reloadDocument={offline} to="/meu-banco" className="bn-item" activeOptions={{ exact: true }}>
             <Layers aria-hidden="true" />
             <span>Meu Banco</span>
           </Link>

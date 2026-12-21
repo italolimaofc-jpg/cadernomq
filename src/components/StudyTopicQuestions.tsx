@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { isAreaOnly, isUnlinked } from "@/lib/study-material-link";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -167,7 +168,7 @@ function PrivateQuestions({ area, subject }: Topic) {
       )}
       <PageButtons page={currentPage} total={questions.length} onChange={setPage} />
       <Button asChild variant="outline">
-        <Link to="/">
+        <Link to={isNativeShell ? "/" : "/meu-banco"}>
           {questions.length ? "Abrir Meu Banco" : "Adicionar questões no Meu Banco"}
         </Link>
       </Button>
