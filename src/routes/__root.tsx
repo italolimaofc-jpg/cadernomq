@@ -1,3 +1,4 @@
+import { takeKitAfterLogin } from "@/lib/study-kits";
 import { isNativeShell } from "@/lib/platform";
 import { accountQueryKey, useAccountProfile, useAdminRole } from "@/lib/account";
 import {
@@ -47,6 +48,7 @@ import {
   createRootRouteWithContext,
   useRouter,
   useRouterState,
+  useNavigate,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -210,6 +212,14 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   }, [accountVersion, queryClient]);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const isCallback = pathname === "/auth/callback";
+  const navigateAfterKitLogin = useNavigate();
+  useEffect(() => {
+    if (isNativeShell || !ready || !session || isCallback) return;
+    const kit = takeKitAfterLogin();
+    if (kit && (pathname === "/" || pathname === "/painel")) {
+      void navigateAfterKitLogin({ to: "/comunidade", search: { kit, kitTab: true }, replace: true });
+    }
+  }, [ready, session, isCallback, pathname, navigateAfterKitLogin]);
   const flashcardsTab = pathname === "/flashcards" || pathname.startsWith("/flashcards/");
   const isOwner = session?.user.email?.toLowerCase() === OWNER_EMAIL;
   const wide = [

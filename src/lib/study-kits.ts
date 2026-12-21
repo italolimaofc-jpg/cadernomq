@@ -106,3 +106,32 @@ export async function kitRpc<K extends keyof KitRpc>(
   }
   return data;
 }
+
+const kitAfterLoginKey = "caderno:kit-de-estudo:depois-do-login";
+
+/** Keep the existing OAuth redirect origin; defer just the validated kit ID in this tab. */
+export function rememberKitAfterLogin(href = window.location.href) {
+  try {
+    const url = new URL(href);
+    const { kit } = parseKitSearch({ kit: url.searchParams.get("kit") });
+    if (url.origin === window.location.origin && url.pathname === "/comunidade" && kit) {
+      window.sessionStorage.setItem(kitAfterLoginKey, JSON.stringify({ kit, at: Date.now() }));
+    }
+  } catch {
+    // Login still works when session storage is blocked.
+  }
+}
+
+export function takeKitAfterLogin(now = Date.now()): string | undefined {
+  try {
+    const raw = window.sessionStorage.getItem(kitAfterLoginKey);
+    if (!raw) return undefined;
+    window.sessionStorage.removeItem(kitAfterLoginKey);
+    const saved = JSON.parse(raw) as { kit?: unknown; at?: unknown } | null;
+    if (typeof saved?.at !== "number" || saved.at > now || now - saved.at > 20 * 60_000)
+      return undefined;
+    return parseKitSearch({ kit: saved.kit }).kit;
+  } catch {
+    return undefined;
+  }
+}
