@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, type Question, type Result } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, ChevronDown, Layers, MessageSquareText, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
+import { Check, Layers, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 import { TextWithTables } from "./RichText";
+import { QuestionComment } from "./QuestionComment";
 import { QuestionCommentContent } from "./QuestionCommentContent";
 import { ReportButton } from "./ReportButton";
 import { QuestionImages } from "./QuestionImages";
@@ -347,36 +348,6 @@ export function QuestionCard({
         </footer>
       )}
     </article>
-  );
-}
-
-function QuestionComment({ children }: { children: () => ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const contentId = useId();
-
-  return (
-    <div className="mt-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className={cn(
-          "min-h-11 border-[#844b5b] bg-[#321e27] text-[#e7bec8]",
-          "hover:border-[#a26777] hover:bg-[#492b36] hover:text-[#f0d2d9] focus-visible:ring-[#bb778b]",
-          open && "border-[#96596a] bg-[#3d242e]",
-        )}
-        aria-expanded={open}
-        aria-controls={contentId}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <MessageSquareText aria-hidden="true" />
-        {open ? "Ocultar comentários" : "Mostrar comentários"}
-        <ChevronDown aria-hidden="true" className={cn("opacity-80", open && "rotate-180")} />
-      </Button>
-      <div id={contentId} hidden={!open} className="study-comment-enter mt-1 min-w-0 text-muted-foreground">
-        {open && children()}
-      </div>
-    </div>
   );
 }
 

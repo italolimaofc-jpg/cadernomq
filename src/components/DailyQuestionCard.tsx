@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Check, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { QuestionComment } from "@/components/QuestionComment";
 import { QuestionCommentContent } from "@/components/QuestionCommentContent";
 import { RichMessage } from "@/components/RichMessage";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,7 @@ function DailyQuestionForm({ challenge, onSave }: {
   const savingRef = useRef(false);
   const group = useId();
   const { question, response } = challenge;
+  const explanation = response?.explanation?.trim() ? response.explanation : null;
   if (!question) return null;
 
   async function submit(e: FormEvent) {
@@ -139,10 +141,9 @@ function DailyQuestionForm({ challenge, onSave }: {
           {response.is_correct ? <><Check className="size-4" aria-hidden="true" /> Você acertou</>
             : <><X className="size-4" aria-hidden="true" /> Resposta incorreta · Gabarito: {response.correct}</>}
         </p>
-        {response.explanation && <div className="min-w-0 space-y-2">
-          <h3 className="text-sm font-semibold">Comentário</h3>
-          <QuestionCommentContent text={response.explanation} embedded />
-        </div>}
+        {explanation && <QuestionComment>{() => (
+          <QuestionCommentContent text={explanation} embedded />
+        )}</QuestionComment>}
         <p className="text-xs text-muted-foreground">Resposta registrada no seu histórico.</p>
       </div> : <div className="space-y-2">
         <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={!selected || saving}>

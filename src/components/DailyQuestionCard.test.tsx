@@ -42,12 +42,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); client.clear(); });
 
 describe("Questão do dia no Painel", () => {
-  it("esconde a correção até confirmar, salva uma vez e mostra comentário sem trocar de tela", async () => {
+  it("salva uma vez e permite abrir e fechar o comentário só depois da confirmação", async () => {
     let finish!: (value: DailyChallenge) => void;
     mocks.submit.mockReturnValue(new Promise<DailyChallenge>((resolve) => { finish = resolve; }));
     render(screenFor());
     expect(await screen.findByText(open.question!.statement)).toBeInTheDocument();
     expect(screen.queryByText(answered.response!.explanation!)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mostrar comentários" })).not.toBeInTheDocument();
     const send = screen.getByRole("button", { name: "Enviar resposta" });
     expect(send).toBeDisabled();
     fireEvent.click(screen.getByRole("radio", { name: /Abducente/ }));
@@ -59,16 +60,32 @@ describe("Questão do dia no Painel", () => {
     expect(screen.queryByText("Você acertou")).not.toBeInTheDocument();
     finish(answered);
     expect(await screen.findByText("Você acertou")).toBeInTheDocument();
-    expect(screen.getByText(answered.response!.explanation!)).toBeInTheDocument();
+    expect(screen.queryByText(answered.response!.explanation!)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enviar resposta" })).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Mostrar comentários" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const controlled = document.getElementById(toggle.getAttribute("aria-controls")!);
+    expect(controlled).toHaveAttribute("hidden");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Ocultar comentários" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(answered.response!.explanation!)).toBeInTheDocument();
+    expect(controlled).not.toHaveAttribute("hidden");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Mostrar comentários" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(answered.response!.explanation!)).not.toBeInTheDocument();
+    expect(screen.getByText("Você acertou")).toBeInTheDocument();
   });
 
   it("reaproveita a resposta registrada em outro cliente e não a exibe ao trocar de conta", async () => {
     mocks.read.mockResolvedValueOnce(answered).mockResolvedValueOnce(open);
     const { rerender } = render(screenFor());
     expect(await screen.findByText("Você acertou")).toBeInTheDocument();
+    expect(screen.queryByText(answered.response!.explanation!)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar comentários" }));
+    expect(screen.getByText(answered.response!.explanation!)).toBeInTheDocument();
     rerender(screenFor("owner-b"));
     expect(screen.queryByText("Você acertou")).not.toBeInTheDocument();
+    expect(screen.queryByText(answered.response!.explanation!)).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Enviar resposta" })).toBeDisabled();
     expect(mocks.read).toHaveBeenLastCalledWith("owner-b", expect.any(AbortSignal));
   });
