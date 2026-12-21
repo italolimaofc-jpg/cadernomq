@@ -84,6 +84,7 @@ function mount(node: React.ReactNode) {
   return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
 }
 beforeEach(() => {
+  localStorage.clear();
   rpc.mockReset();
   kitFiles.mockReset().mockReturnValue({ data: [] });
   linkKitPdf.mockReset().mockResolvedValue(undefined);
@@ -204,7 +205,7 @@ it("mantém o assunto nas três abas, sem puxar questões do banco fora do kit",
     ],
   });
   mount(<Shelf openSummary={openSummary} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Pediatria respiratória/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir kit: Pediatria respiratória" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Pediatria respiratória" })).toBeInTheDocument();
   const subject = screen.getByLabelText("Assunto") as HTMLSelectElement;
@@ -260,7 +261,7 @@ it("abre, vincula e desvincula PDFs em Arquivos; temas de PDFs entram no seletor
     data: [{ id: key, title: "Meu kit", description: "", imported: false, items: [sample] }],
   });
   mount(<Shelf openSummary={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Meu kit/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir kit: Meu kit" }));
   const topic = screen.getByRole("option", { name: "Crescimento" }) as HTMLOptionElement;
   fireEvent.change(screen.getByLabelText("Assunto"), { target: { value: topic.value } });
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Arquivos" }), { button: 0, ctrlKey: false });
@@ -284,4 +285,33 @@ it("abre, vincula e desvincula PDFs em Arquivos; temas de PDFs entram no seletor
   await waitFor(() => expect(unlinkKitPdf).toHaveBeenCalledWith("autora", key, pdf.id));
   fireEvent.click(screen.getByRole("button", { name: "Abrir PDF: Puericultura" }));
   expect(await screen.findByRole("dialog")).toHaveTextContent("Leitor: Puericultura, página 6");
+});
+
+it("edita o ícone clicando nele, preserva a navegação e permite restaurar o padrão", async () => {
+  rpc.mockImplementation((name: string) => {
+    if (name === "study_kits_list")
+      return {
+        data: [{ id: key, title: "Meu kit", description: "", imported: false, items: [sample] }],
+      };
+    if (name === "list_imported_kit_pdfs") return { data: [] };
+    throw new Error(name);
+  });
+  const start = mount(<Shelf openSummary={vi.fn()} />);
+  const badge = () => screen.getByRole("button", { name: "Alterar ícone do kit: Meu kit" });
+  const value = () => badge().querySelector("[data-study-icon]")?.getAttribute("data-study-icon");
+  fireEvent.click(await screen.findByRole("button", { name: "Alterar ícone do kit: Meu kit" }));
+  const picker = await screen.findByRole("dialog", { name: "Ícone do kit" });
+  expect(screen.getByText("Kits de estudo", { selector: "h2" })).toBeInTheDocument();
+  fireEvent.click(within(picker).getByRole("button", { name: "Coração" }));
+  fireEvent.click(within(picker).getByRole("button", { name: "Salvar ícone" }));
+  expect(value()).toBe("heart");
+  start.unmount();
+  mount(<Shelf openSummary={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir kit: Meu kit" }));
+  expect(await screen.findByRole("heading", { name: "Meu kit" })).toBeInTheDocument();
+  expect(value()).toBe("heart");
+  fireEvent.click(badge());
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar padrão" }));
+  fireEvent.click(screen.getByRole("button", { name: "Salvar ícone" }));
+  expect(value()).toBe("kit");
 });

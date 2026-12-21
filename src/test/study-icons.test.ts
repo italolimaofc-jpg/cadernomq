@@ -28,3 +28,11 @@ describe("ícones da Área de Estudo", () => {
     expect(decodeStudyIcons('{"um":"eye","dois":"toString","tres":2}')).toEqual({ um: "eye" });
   });
 });
+
+it("isola os ícones dos kits das áreas e usa identificadores estáveis", () => {
+  const target = { kitId: "abc", title: "Pediatria" };
+  expect(defaultStudyIcon(target)).toBe("kit");
+  expect(studyIconTargetKey(target)).not.toBe(studyIconTargetKey({ area: "Pediatria" }));
+  expect(studyIconTargetKey(target)).not.toBe(studyIconTargetKey({ ...target, kitId: "def" }));
+  expect(studyIconTargetKey(target)).toBe(studyIconTargetKey({ ...target, title: "Novo título" }));
+});

@@ -174,7 +174,7 @@ it("só compartilha os PDFs selecionados e pede confirmação de novo após alte
 });
 it("os cards de kits usam a mesma transição de fundo e borda das áreas", async () => {
   renderReact(<Shelf opened={false} />);
-  const card = (await screen.findByRole("button", { name: /Meu kit/ })).closest("li");
+  const card = (await screen.findByRole("button", { name: "Abrir kit: Meu kit" })).closest("li");
   expect(card).toHaveClass("transition-colors", "hover:border-ring/50", "hover:bg-muted");
 });
 

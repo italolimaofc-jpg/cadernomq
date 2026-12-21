@@ -2,7 +2,7 @@ import { isNativeShell } from "@/lib/platform";
 import { listStudyPdfTopics, studyPdfTopicsKey } from "@/lib/study-pdfs";
 import { StudyKitShelf } from "@/components/StudyKits";
 import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
-import type { StudyIconId, StudyIconTarget } from "@/lib/study-icons";
+import type { StudyIconId, StudyCatalogIconTarget } from "@/lib/study-icons";
 import { UNLINKED_LABEL } from "@/lib/study-material-link";
 import { readLastStudyTopic, saveLastStudyTopic } from "@/lib/dashboard-today";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
@@ -232,16 +232,16 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
   );
   const loading = existingLoading || needsFileTopics;
   const iconPrefs = useStudyIcons(userId);
-  const [iconTarget, setIconTarget] = useState<StudyIconTarget | null>(null);
+  const [iconTarget, setIconTarget] = useState<StudyCatalogIconTarget | null>(null);
   const iconOpener = useRef<HTMLButtonElement | null>(null);
-  const headingIcon: StudyIconTarget | null = activeArea
+  const headingIcon: StudyCatalogIconTarget | null = activeArea
     ? {
         area: activeArea.name,
         ...(activeSubject ? { subject: activeSubject.name } : {}),
       }
     : null;
 
-  function editIcon(target: StudyIconTarget, opener: HTMLButtonElement) {
+  function editIcon(target: StudyCatalogIconTarget, opener: HTMLButtonElement) {
     iconOpener.current = opener;
     setIconTarget(target);
   }
@@ -1219,9 +1219,9 @@ function StudyIconControl({
   icon,
   onEdit,
 }: {
-  target: StudyIconTarget;
+  target: StudyCatalogIconTarget;
   icon: StudyIconId;
-  onEdit?: ((target: StudyIconTarget, opener: HTMLButtonElement) => void) | undefined;
+  onEdit?: ((target: StudyCatalogIconTarget, opener: HTMLButtonElement) => void) | undefined;
 }) {
   if (!onEdit) return <StudyIconBadge id={icon} />;
   const label = `Alterar ícone ${target.subject ? "do assunto" : "da área"} ${target.subject ?? target.area}`;
