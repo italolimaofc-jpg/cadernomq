@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import { rememberKitAfterLogin } from "@/lib/study-kits";
 import { startNativeGoogle } from "@/lib/native-auth";
 import { Button } from "@/components/ui/button";
 
@@ -115,6 +116,7 @@ export function AuthForm() {
         setGBusy(false);
         return;
       }
+      rememberKitAfterLogin();
       const r = await lovable.auth.signInWithOAuth("google", {
         redirect_uri: window.location.origin,
         extraParams: { prompt: "select_account" },

@@ -14,3 +14,10 @@
 - [x] Verificar navegação web autenticada e Flashcards no celular: sem erros de execução nem rolagem horizontal; conta de teste sem baralhos, gravação e sincronização nativas ainda não verificadas.
 - [ ] Gerar instaladores assinados e testar em aparelhos: exige Android SDK/JDK, macOS/Xcode e credenciais de assinatura.
 - [ ] Validar login Google no aparelho: o provedor pode rejeitar WebView; liberar distribuição apenas após validação ou integração dedicada com navegador do sistema.
+
+## Kits de estudo na Web
+
+- Vínculos privados abaixo da galeria da Área de Estudo: criação, ordem, leitura e remoção sem duplicar acervo.
+- Publicação por edição na Comunidade ou por link, com prévia, importação idempotente e vínculo por material (recibos e isolamento de conta).
+- Para homologar: executar a migração SQL 0029 no ambiente de teste, validar importação com duas contas e conferir navegação em 360 px. Não publicar sem essa etapa.
+- Fora da primeira versão: Android, anexos e Meu Banco, edição coletiva e atualização automática de cópias. Resumos podem manter referências HTTPS públicas e estáveis. Links de mídia protegidos e formatos incompatíveis bloqueiam a publicação; nenhuma URL privada é copiada. A edição congela o conteúdo e os vínculos, mas não os bytes de uma URL pública remota.

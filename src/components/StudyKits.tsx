@@ -1,0 +1,967 @@
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowDown, ArrowUp, Layers, Link2, Plus, X } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
+import { QuestionCard } from "@/components/QuestionCard";
+import { usePublicBank } from "@/lib/public-bank";
+import {
+  isUnlinked,
+  materialLinkCatalog,
+  resolveMaterialLink,
+  UNDECIDED,
+  type MaterialLink,
+} from "@/lib/study-material-link";
+import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
+import { useInvalidateSummaryCatalog } from "@/lib/summary-catalog";
+import {
+  KIT_PAGE,
+  kitCounts,
+  kitItemKey,
+  kitNames,
+  kitQuery,
+  kitRpc,
+  type KitItem,
+  type KitKind,
+  type SharedKit,
+  type StudyKit,
+} from "@/lib/study-kits";
+
+const errorText = (e: unknown) =>
+  e instanceof Error ? e.message : "Não foi possível concluir a operação.";
+const kinds = ["summary", "deck", "question"] as const;
+const sectionNames: Record<KitKind, string> = {
+  summary: "Resumos",
+  deck: "Flashcards",
+  question: "Questões públicas",
+};
+const pane = "max-h-[90dvh] overflow-y-auto sm:max-w-3xl";
+const materialLine =
+  "flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border py-2 last:border-b-0";
+const itemTopic = (item: KitItem) =>
+  [item.area, item.subject].filter((name, i, all) => !!name && all.indexOf(name) === i).join(" › ");
+
+function useSearchTerm(value: string) {
+  const [term, setTerm] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(value.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return term;
+}
+
+function ItemLabel({ item }: { item: KitItem }) {
+  return (
+    <span className="min-w-0 break-words">
+      <span className="block font-medium">{item.title}</span>
+      <span className="block text-sm text-muted-foreground">
+        {kitNames[item.kind]}
+        {itemTopic(item) && ` · ${itemTopic(item)}`}
+        {!item.available && " · Indisponível"}
+      </span>
+    </span>
+  );
+}
+
+function KitEditor({
+  userId,
+  kit,
+  close,
+  saved,
+}: {
+  userId: string;
+  kit: StudyKit | null;
+  close: () => void;
+  saved: (id: string) => Promise<void>;
+}) {
+  const [id] = useState(() => kit?.id ?? crypto.randomUUID());
+  const [title, setTitle] = useState(kit?.title ?? "");
+  const [description, setDescription] = useState(kit?.description ?? "");
+  const [items, setItems] = useState(kit?.items ?? []);
+  const [kind, setKind] = useState<KitKind>("summary");
+  const [query, setQuery] = useState("");
+  const term = useSearchTerm(query);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const results = useQuery({
+    queryKey: ["study-kit-selector", userId, kind, term],
+    enabled: kind !== "question" || term.length >= 3,
+    queryFn: ({ signal }) => kitRpc("study_kit_find", { p_kind: kind, p_search: term }, signal),
+  });
+  const reorder = (at: number, step: number) =>
+    setItems((rows) => {
+      const target = at + step;
+      if (target < 0 || target >= rows.length) return rows;
+      const next = [...rows];
+      [next[target], next[at]] = [rows[at]!, rows[target]!];
+      return next;
+    });
+  async function save() {
+    if (!title.trim() || busy) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      const key = await kitRpc("study_kit_save", {
+        p_id: id,
+        p_title: title.trim(),
+        p_description: description,
+        p_items: items.map(({ id, kind }) => ({ id, kind })),
+      });
+      await saved(key);
+    } catch (e) {
+      setFailure(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) close();
+      }}
+    >
+      <DialogContent className={pane}>
+        <DialogHeader>
+          <DialogTitle>{kit ? "Editar kit" : "Novo kit"}</DialogTitle>
+          <DialogDescription>
+            Monte a coleção com materiais do seu acervo e do Banco Público. Salvar não publica.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="min-w-0 space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-sm">
+              Nome do kit
+              <input
+                className="field w-full"
+                required
+                maxLength={100}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            <label className="space-y-1 text-sm">
+              Descrição curta
+              <input
+                className="field w-full"
+                maxLength={600}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className="grid min-w-0 gap-4 md:grid-cols-2">
+            <section className="paper-card min-w-0 p-3" aria-label="Adicionar materiais">
+              <h3 className="study-section-title">Adicionar materiais</h3>
+              <div className="my-2 flex flex-wrap gap-1">
+                {kinds.map((k) => (
+                  <Button
+                    key={k}
+                    type="button"
+                    size="sm"
+                    variant={kind === k ? "default" : "outline"}
+                    aria-pressed={kind === k}
+                    onClick={() => {
+                      setKind(k);
+                      setQuery("");
+                    }}
+                  >
+                    {sectionNames[k]}
+                  </Button>
+                ))}
+              </div>
+              <input
+                aria-label="Buscar material"
+                placeholder="Título, área ou assunto"
+                className="field w-full"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <div className="max-h-64 overflow-y-auto">
+                {kind === "question" && term.length < 3 ? (
+                  <p className="my-3 text-sm text-muted-foreground">
+                    Digite pelo menos 3 caracteres.
+                  </p>
+                ) : results.isPending ? (
+                  <p role="status">Buscando…</p>
+                ) : results.isError ? (
+                  <p role="alert">{errorText(results.error)}</p>
+                ) : results.data?.length ? (
+                  results.data.map((item) => {
+                    const picked = items.some((x) => kitItemKey(x) === kitItemKey(item));
+                    return (
+                      <div className={materialLine} key={kitItemKey(item)}>
+                        <ItemLabel item={item} />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={picked || items.length >= 200}
+                          aria-label={`Adicionar ${item.title}`}
+                          onClick={() =>
+                            setItems((x) =>
+                              x.some((y) => kitItemKey(y) === kitItemKey(item)) ? x : [...x, item],
+                            )
+                          }
+                        >
+                          {picked ? "Adicionado" : "Adicionar"}
+                        </Button>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p className="my-3 text-sm text-muted-foreground">Nenhum material encontrado.</p>
+                )}
+              </div>
+            </section>
+            <section className="paper-card min-w-0 p-3" aria-label="Materiais do kit">
+              <h3 className="study-section-title">Seu kit</h3>
+              <p className="my-2 text-sm text-muted-foreground">{kitCounts(items)}</p>
+              <ol className="max-h-64 overflow-y-auto">
+                {items.map((item, i) => (
+                  <li className={materialLine} key={kitItemKey(item)}>
+                    <ItemLabel item={item} />
+                    <div className="flex flex-wrap">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        disabled={!i}
+                        aria-label={`Subir ${item.title}`}
+                        onClick={() => reorder(i, -1)}
+                      >
+                        <ArrowUp />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        disabled={i === items.length - 1}
+                        aria-label={`Descer ${item.title}`}
+                        onClick={() => reorder(i, 1)}
+                      >
+                        <ArrowDown />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Remover ${item.title}`}
+                        onClick={() =>
+                          setItems((x) => x.filter((y) => kitItemKey(y) !== kitItemKey(item)))
+                        }
+                      >
+                        <X />
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </div>
+          {failure && (
+            <p role="alert" className="text-destructive">
+              {failure}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" onClick={close} disabled={busy}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={busy || !title.trim()}>
+              {busy ? "Salvando…" : "Salvar kit privado"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function KitQuestion({ item, close }: { item: KitItem; close: () => void }) {
+  const ids = useMemo(() => [item.id], [item.id]);
+  const bank = usePublicBank({}, true, ids);
+  const question = bank.questions[0];
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent className={pane}>
+        <DialogHeader>
+          <DialogTitle>Questão do Banco Público</DialogTitle>
+          <DialogDescription>
+            Uma referência do kit. A tentativa desta conta é gravada no Banco Público.
+          </DialogDescription>
+        </DialogHeader>
+        {bank.error ? (
+          <p role="alert">Não foi possível carregar a questão.</p>
+        ) : !bank.ready ? (
+          <p role="status">Carregando questão…</p>
+        ) : question ? (
+          <QuestionCard
+            q={question}
+            index={0}
+            attempt={bank.attempts[question.id]}
+            onAnswer={(selected, ms, response) => {
+              void bank
+                .answer(question, selected, response, ms)
+                .catch((e) => toast.error(errorText(e)));
+            }}
+            layout="study"
+          />
+        ) : (
+          <p>Esta questão não está mais disponível.</p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function KitShare({
+  kit,
+  done,
+  close,
+}: {
+  kit: StudyKit;
+  done: () => Promise<void>;
+  close: () => void;
+}) {
+  const [mode, setMode] = useState<"link" | "community">(kit.visibility ?? "link");
+  const [edition, setEdition] = useState(kit.edition);
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  async function action(revoke: boolean) {
+    if (busy || (!revoke && !checked)) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      if (revoke) {
+        await kitRpc("study_kit_withdraw", { p_id: kit.id, p_remove: false });
+        setEdition(null);
+      } else {
+        setEdition(await kitRpc("study_kit_share", { p_id: kit.id, p_visibility: mode }));
+        setChecked(false);
+      }
+      await done();
+    } catch (e) {
+      setFailure(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const link = edition ? new URL(`/comunidade?kit=${edition}`, window.location.origin).href : "";
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) close();
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Compartilhar kit</DialogTitle>
+          <DialogDescription>
+            {kit.title}. A edição publicada não muda enquanto você edita seu kit privado.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            {kitCounts(kit.items)}. Histórico, anotações pessoais e notas de revisão não serão
+            incluídos.
+          </p>
+          <label className="block space-y-1 text-sm">
+            Quem pode encontrar o kit?
+            <select
+              className="field w-full"
+              value={mode}
+              onChange={(e) => setMode(e.target.value === "community" ? "community" : "link")}
+            >
+              <option value="link">Somente quem tiver o link (não listado)</option>
+              <option value="community">Publicar na Comunidade</option>
+            </select>
+          </label>
+          {edition && (
+            <div className="space-y-2">
+              <label className="block text-sm">
+                Link da edição ativa
+                <input readOnly value={link} className="field w-full" />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(link);
+                      toast.success("Link copiado.");
+                    } catch {
+                      toast.error("Selecione e copie o link acima.");
+                    }
+                  }}
+                >
+                  Copiar link
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void action(true)}
+                >
+                  Retirar publicação
+                </Button>
+              </div>
+            </div>
+          )}
+          <ul className="max-h-32 space-y-1 overflow-y-auto text-sm">
+            {kit.items.map((i) => (
+              <li key={kitItemKey(i)}>
+                <ItemLabel item={i} />
+              </li>
+            ))}
+          </ul>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={checked}
+              onChange={(e) => setChecked(e.target.checked)}
+            />
+            Autorizo compartilhar estes materiais e suas mídias.{" "}
+            {edition ? "A nova edição substitui o link publicado." : ""}
+          </label>
+          {failure && (
+            <p role="alert" className="text-destructive">
+              {failure}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={busy} onClick={close}>
+              Fechar
+            </Button>
+            <Button
+              disabled={busy || !checked || !kit.items.length}
+              onClick={() => void action(false)}
+            >
+              {edition ? "Publicar nova edição" : "Compartilhar edição"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function StudyKitShelf({
+  userId,
+  openSummary,
+}: {
+  userId: string;
+  openSummary: (item: KitItem) => void;
+}) {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: kitQuery(userId),
+    queryFn: ({ signal }) => kitRpc("study_kits_list", {}, signal),
+  });
+  const [edit, setEdit] = useState<StudyKit | null | undefined>(undefined);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [share, setShare] = useState(false);
+  const [remove, setRemove] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [question, setQuestion] = useState<KitItem | null>(null);
+  const kit = query.data?.find((k) => k.id === selected);
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: kitQuery(userId) }),
+      queryClient.invalidateQueries({ queryKey: ["study-kit-discover", userId] }),
+    ]);
+  };
+  return (
+    <section
+      id="kits-de-estudo"
+      aria-labelledby="kits-heading"
+      className="min-w-0 space-y-3 border-t border-border pt-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="kits-heading" className="study-section-title">
+            Kits de estudo
+          </h2>
+          <p className="text-sm text-muted-foreground">Coleções que você montou ou importou.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to="/comunidade" search={{ kitTab: true }}>
+              Explorar kits
+            </Link>
+          </Button>
+          <Button disabled={query.isError} onClick={() => setEdit(null)}>
+            <Plus />
+            Criar kit
+          </Button>
+        </div>
+      </div>
+      {query.isPending ? (
+        <p role="status">Carregando kits…</p>
+      ) : query.isError ? (
+        <div role="alert" className="status-panel space-y-2">
+          <p>{errorText(query.error)}</p>
+          <Button variant="outline" onClick={() => void query.refetch()}>
+            Tentar novamente
+          </Button>
+        </div>
+      ) : query.data.length ? (
+        <ul className="grid min-w-0 gap-3 sm:grid-cols-2">
+          {query.data.map((row) => (
+            <li key={row.id} className="paper-card min-w-0 p-4">
+              <button className="w-full space-y-1 text-left" onClick={() => setSelected(row.id)}>
+                <Layers className="size-5 text-primary-text" />
+                <span className="block break-words font-display text-xl">{row.title}</span>
+                <span className="tag">{row.imported ? "Importado" : "Criado por você"}</span>
+                <span className="block text-sm text-muted-foreground">{kitCounts(row.items)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="status-panel">
+          Você ainda não tem kits. Monte o primeiro ou importe pela Comunidade.
+        </p>
+      )}
+      {edit !== undefined && (
+        <KitEditor
+          key={edit?.id ?? "novo"}
+          userId={userId}
+          kit={edit}
+          close={() => setEdit(undefined)}
+          saved={async (id) => {
+            await refresh();
+            setSelected(id);
+            setEdit(undefined);
+            toast.success("Kit salvo.");
+          }}
+        />
+      )}
+      {kit && edit === undefined && !question && !share && !remove && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setSelected(null);
+          }}
+        >
+          <DialogContent className={pane}>
+            <DialogHeader>
+              <DialogTitle>{kit.title}</DialogTitle>
+              <DialogDescription>{kit.description || kitCounts(kit.items)}</DialogDescription>
+            </DialogHeader>
+            <ol>
+              {kit.items.map((item) => (
+                <li className={materialLine} key={kitItemKey(item)}>
+                  <ItemLabel item={item} />
+                  {!item.available ? null : item.kind === "deck" ? (
+                    <Button asChild variant="outline">
+                      <Link to="/flashcards/$deckId" params={{ deckId: item.id }}>
+                        Abrir baralho
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        if (item.kind === "summary") {
+                          setSelected(null);
+                          openSummary(item);
+                        } else setQuestion(item);
+                      }}
+                    >
+                      {item.kind === "summary" ? "Abrir resumo" : "Abrir questão"}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setEdit(kit)}>
+                Editar kit
+              </Button>
+              <Button variant="outline" onClick={() => setShare(true)}>
+                <Link2 />
+                Compartilhar
+              </Button>
+              <Button variant="ghost" onClick={() => setRemove(true)}>
+                Remover kit
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {kit && share && <KitShare kit={kit} close={() => setShare(false)} done={refresh} />}
+      {kit && remove && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !busy) setRemove(false);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Remover kit?</DialogTitle>
+              <DialogDescription>
+                Os materiais continuam no seu acervo. A edição compartilhada, se existir, será
+                retirada.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => setRemove(false)} disabled={busy}>
+                Cancelar
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await kitRpc("study_kit_withdraw", { p_id: kit.id, p_remove: true });
+                    await refresh();
+                    setSelected(null);
+                    setRemove(false);
+                  } catch (e) {
+                    toast.error(errorText(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Remover kit
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {question && <KitQuestion item={question} close={() => setQuestion(null)} />}
+    </section>
+  );
+}
+
+function KitImport({ kit, userId, close }: { kit: SharedKit; userId: string; close: () => void }) {
+  const [request, setRequest] = useState(() => crypto.randomUUID());
+  const [copyKit, setCopyKit] = useState(false);
+  const [copyItems, setCopyItems] = useState(false);
+  const [review, setReview] = useState(false);
+  const [links, setLinks] = useState<Record<string, MaterialLink>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [imported, setImported] = useState<{ id: string; skipped: number } | null>(null);
+  const catalog = useStudyMaterialCatalog();
+  const cache = useQueryClient();
+  const invalidateSummaries = useInvalidateSummaryCatalog(userId);
+  const eligible = kit.items.filter((i) => i.available && i.kind !== "question");
+  const linkOf = (item: KitItem) =>
+    links[kitItemKey(item)] ??
+    (!isUnlinked(item) ? resolveMaterialLink(item, catalog.facets) : null) ??
+    UNDECIDED;
+  const existing = !!kit.existing_kit && !copyKit;
+  const done = eligible.every((i) => resolveMaterialLink(linkOf(i), catalog.facets));
+  async function importar() {
+    if (busy || (!existing && !done)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const resolved = Object.fromEntries(
+        eligible.flatMap((i) => {
+          const v = resolveMaterialLink(linkOf(i), catalog.facets);
+          return v ? [[kitItemKey(i), { area: v.area, subject: v.subject }]] : [];
+        }),
+      );
+      const result = await kitRpc("study_kit_import", {
+        p_edition: kit.id,
+        p_request: request,
+        p_links: resolved,
+        p_copy_kit: copyKit,
+        p_copy_items: copyItems,
+      });
+      setImported(result);
+      void Promise.all([
+        invalidateSummaries(),
+        cache.invalidateQueries({ queryKey: kitQuery(userId) }),
+        cache.invalidateQueries({ queryKey: ["study-decks", userId] }),
+        cache.invalidateQueries({ queryKey: ["study-card-metadata", userId] }),
+      ]);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) close();
+      }}
+    >
+      <DialogContent className={pane}>
+        <DialogHeader>
+          <DialogTitle>
+            {imported ? "Kit no seu acervo" : review ? "Importar kit" : kit.title}
+          </DialogTitle>
+          <DialogDescription>
+            {imported
+              ? "Abra a seção Kits de estudo na sua Área de Estudo."
+              : `Por ${kit.author} · ${kitCounts(kit.items)}`}
+          </DialogDescription>
+        </DialogHeader>
+        {imported ? (
+          <div className="space-y-3" role="status">
+            <p>
+              Resumos e baralhos importados também aparecem no vínculo escolhido. Seu progresso não
+              foi alterado.
+            </p>
+            {imported.skipped > 0 && (
+              <p>{imported.skipped} questões estavam indisponíveis e não foram incluídas.</p>
+            )}
+            <Button asChild>
+              <Link to="/area-estudo" hash="kits-de-estudo">
+                Ir para meus kits
+              </Link>
+            </Button>
+          </div>
+        ) : (
+          <div className="min-w-0 space-y-3">
+            {!review && kit.description && <p className="break-words">{kit.description}</p>}
+            {review && kit.existing_kit && (
+              <div className="paper-card space-y-2 p-3">
+                <p>Você já importou esta edição. Não vamos sobrescrever suas alterações.</p>
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={copyKit}
+                    onChange={(e) => {
+                      setCopyKit(e.target.checked);
+                      setRequest(crypto.randomUUID());
+                    }}
+                  />
+                  Criar outro kit a partir desta edição
+                </label>
+                {copyKit && (
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={copyItems}
+                      onChange={(e) => {
+                        setCopyItems(e.target.checked);
+                        setRequest(crypto.randomUUID());
+                      }}
+                    />
+                    Criar cópias novas dos materiais (em vez de reutilizar)
+                  </label>
+                )}
+              </div>
+            )}
+            {review && (
+              <p className="text-sm text-muted-foreground">
+                Questões públicas entram como referências. Respostas e revisões do autor não são
+                copiadas.
+              </p>
+            )}
+            <ul className="max-h-96 space-y-2 overflow-y-auto">
+              {kit.items.map((item) => (
+                <li key={kitItemKey(item)} className="paper-card p-3">
+                  <ItemLabel item={item} />
+                  {review && !existing && item.available && item.kind !== "question" && (
+                    <div className="mt-2">
+                      <StudyMaterialLinkFields
+                        value={linkOf(item)}
+                        disabled={busy}
+                        catalog={catalog}
+                        onChange={(value) =>
+                          setLinks((old) => ({ ...old, [kitItemKey(item)]: value }))
+                        }
+                      />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {error && (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" disabled={busy} onClick={close}>
+                Cancelar
+              </Button>
+              {review ? (
+                <Button disabled={busy || (!existing && !done)} onClick={() => void importar()}>
+                  {busy
+                    ? "Importando…"
+                    : existing
+                      ? "Usar kit já importado"
+                      : "Confirmar importação"}
+                </Button>
+              ) : (
+                <Button onClick={() => setReview(true)}>Importar kit</Button>
+              )}
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function CommunityKits({
+  userId,
+  edition,
+}: {
+  userId: string;
+  edition?: string | undefined;
+}) {
+  const navigate = useNavigate({ from: "/comunidade" });
+  const [search, setSearch] = useState("");
+  const [area, setArea] = useState("");
+  const [page, setPage] = useState(0);
+  const term = useSearchTerm(search);
+  const catalog = useStudyMaterialCatalog();
+  const areas = [...materialLinkCatalog(catalog.facets).keys()].sort((a, b) =>
+    a.localeCompare(b, "pt-BR"),
+  );
+  const list = useQuery({
+    queryKey: ["study-kit-discover", userId, term, area, page],
+    queryFn: ({ signal }) =>
+      kitRpc(
+        "study_kit_discover",
+        { p_query: term, p_area: area, p_offset: page * KIT_PAGE },
+        signal,
+      ),
+  });
+  const detail = useQuery({
+    queryKey: ["study-kit-preview", userId, edition],
+    enabled: !!edition,
+    queryFn: ({ signal }) => kitRpc("study_kit_preview", { p_edition: edition! }, signal),
+  });
+  const open = (id?: string) =>
+    void navigate({
+      search: id ? { kit: id, kitTab: true } : { kitTab: true },
+      replace: false,
+      resetScroll: false,
+    });
+  return (
+    <section aria-label="Kits de estudo da Comunidade" className="space-y-3">
+      <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
+        <input
+          className="field w-full"
+          aria-label="Buscar kits"
+          placeholder="Nome, autor, área ou assunto"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+        />
+        <select
+          className="field w-full"
+          aria-label="Área do kit"
+          value={area}
+          onChange={(e) => {
+            setArea(e.target.value);
+            setPage(0);
+          }}
+        >
+          <option value="">Todas as áreas</option>
+          {areas.map((a) => (
+            <option key={a}>{a}</option>
+          ))}
+        </select>
+      </div>
+      {list.isPending ? (
+        <p role="status">Buscando kits…</p>
+      ) : list.isError ? (
+        <div role="alert" className="status-panel">
+          <p>{errorText(list.error)}</p>
+          <Button variant="outline" onClick={() => void list.refetch()}>
+            Tentar novamente
+          </Button>
+        </div>
+      ) : list.data.length ? (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {list.data.map((k) => (
+            <li className="paper-card min-w-0 space-y-2 p-4" key={k.id}>
+              <h3 className="break-words font-display text-xl">{k.title}</h3>
+              <p className="text-sm text-muted-foreground">
+                Por {k.author} · {kitCounts(k.items)}
+              </p>
+              <p className="line-clamp-2 break-words text-sm">{k.description}</p>
+              <Button variant="outline" onClick={() => open(k.id)}>
+                Ver prévia
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="status-panel">Nenhum kit encontrado.</p>
+      )}
+      {(page > 0 || (list.data?.length ?? 0) === KIT_PAGE) && (
+        <div className="flex gap-2">
+          <Button variant="outline" disabled={!page} onClick={() => setPage((p) => p - 1)}>
+            Anterior
+          </Button>
+          <Button
+            variant="outline"
+            disabled={(list.data?.length ?? 0) < KIT_PAGE}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Próxima
+          </Button>
+        </div>
+      )}
+      {edition &&
+        (detail.data ? (
+          <KitImport key={edition} kit={detail.data} userId={userId} close={() => open()} />
+        ) : (
+          <Dialog
+            open
+            onOpenChange={(v) => {
+              if (!v) open();
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Prévia do kit</DialogTitle>
+                <DialogDescription>
+                  {detail.isPending
+                    ? "Carregando…"
+                    : detail.isError
+                      ? errorText(detail.error)
+                      : "Esta edição não está disponível. O link pode ter sido retirado."}
+                </DialogDescription>
+              </DialogHeader>
+              <Button variant="outline" onClick={() => open()}>
+                Voltar
+              </Button>
+            </DialogContent>
+          </Dialog>
+        ))}
+    </section>
+  );
+}

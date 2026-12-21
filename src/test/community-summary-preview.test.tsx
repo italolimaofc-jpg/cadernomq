@@ -19,7 +19,7 @@ vi.mock("@tanstack/react-start", async original => ({
   ...(await original<typeof import("@tanstack/react-start")>()), useServerFn: (fn: unknown) => fn,
 }));
 vi.mock("@tanstack/react-router", async original => ({
-  ...(await original<typeof import("@tanstack/react-router")>()), useNavigate: () => navigate,
+  ...(await original<typeof import("@tanstack/react-router")>()), useNavigate: () => navigate, useSearch: () => ({}),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: errorToast } }));
 

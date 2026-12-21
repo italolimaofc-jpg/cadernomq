@@ -1,9 +1,11 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Download, Eye, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { CommunityKits } from "@/components/StudyKits";
+import { parseKitSearch } from "@/lib/study-kits";
 import { CommunityNotebooks } from "@/components/CommunityNotebooks";
 import { SummaryReader } from "@/components/SummaryReader";
 import { SummaryWorkspace } from "@/components/SummaryWorkspace";
@@ -17,12 +19,13 @@ import {
 } from "@/lib/summary-catalog";
 
 export const Route = createFileRoute("/comunidade")({
+  validateSearch: parseKitSearch,
   head: () => ({
     meta: [
       { title: "Comunidade — Caderno" },
-      { name: "description", content: "Resumos, baralhos e cadernos compartilhados pela comunidade." },
+      { name: "description", content: "Resumos, baralhos, cadernos e kits de estudo compartilhados pela comunidade." },
       { property: "og:title", content: "Comunidade — Caderno" },
-      { property: "og:description", content: "Resumos, baralhos e cadernos compartilhados pela comunidade." },
+      { property: "og:description", content: "Resumos, baralhos, cadernos e kits de estudo compartilhados pela comunidade." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -42,7 +45,10 @@ function CommunityPage() {
 
 function CommunityCatalog({ userId }: { userId: string | null }) {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<"summary" | "deck" | "notebook">("summary");
+  const { kit, kitTab } = useSearch({ from: "/comunidade" });
+  const [materialTab, setTab] = useState<"summary" | "deck" | "notebook">("summary");
+  const tab = kitTab || kit ? "kit" : materialTab;
+  const materials = tab === "summary" || tab === "deck";
   const catalog = useSummaryCatalog(userId);
   const invalidateCatalog = useInvalidateSummaryCatalog(userId);
   const decks = useQuery({
@@ -118,7 +124,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
   const authorIds = [...new Set(shown.map(i => i.user_id))].sort();
   const { data: authors = {} } = useQuery({
     queryKey: ["community-authors", userId, authorIds],
-    enabled: !!userId && tab !== "notebook" && !loading && !error && authorIds.length > 0,
+    enabled: !!userId && materials && !loading && !error && authorIds.length > 0,
     staleTime: 5 * 60_000,
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase.rpc("community_authors", { p_ids: authorIds }).abortSignal(signal);
@@ -166,8 +172,14 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
   const sel = "field text-sm";
   const filtered = !!(term || area || subject);
   function selectTab(value: string) {
-    if (value === tab || (value !== "summary" && value !== "deck" && value !== "notebook")) return;
+    if (value === tab) return;
+    if (value === "kit") {
+      void navigate({ to: "/comunidade", search: { kitTab: true } });
+      return;
+    }
+    if (value !== "summary" && value !== "deck" && value !== "notebook") return;
     setTab(value);
+    if (tab === "kit") void navigate({ to: "/comunidade", search: {} });
     setArea("");
     setSubject("");
   }
@@ -176,12 +188,12 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
     <div className="mx-auto min-w-0 community-catalog max-w-5xl space-y-5">
       <header className="border-b border-border pb-4">
         <h1 className="study-title">Comunidade</h1>
-        <p className="mt-2 text-muted-foreground">Resumos, baralhos e cadernos compartilhados por outros estudantes.</p>
+        <p className="mt-2 text-muted-foreground">Resumos, baralhos, cadernos e kits de estudo compartilhados por outros estudantes.</p>
       </header>
 
       <Tabs value={tab} onValueChange={selectTab} className="space-y-4">
-        <TabsList className="grid w-full grid-cols-3 overflow-visible sm:flex" aria-label="Materiais da comunidade">
-          {([["summary", "Resumos da Comunidade"], ["deck", "Baralhos da Comunidade"], ["notebook", "Cadernos"]] as const).map(([kind, label]) => (
+        <TabsList className="grid w-full grid-cols-2 overflow-visible sm:flex" aria-label="Materiais da comunidade">
+          {([["summary", "Resumos da Comunidade"], ["deck", "Baralhos da Comunidade"], ["notebook", "Cadernos"], ["kit", "Kits de estudo"]] as const).map(([kind, label]) => (
             <TabsTrigger key={kind} value={kind} onClick={() => selectTab(kind)}
               className="min-w-0 whitespace-normal px-2 sm:px-4">
               {label}
@@ -191,7 +203,11 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
         {tab === "notebook" && userId && (
           <TabsContent value="notebook"><CommunityNotebooks userId={userId} /></TabsContent>
         )}
-        {tab !== "notebook" && <div role="group" aria-label="Filtrar materiais" className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        {tab === "kit" && (
+          <TabsContent value="kit">{userId ? <CommunityKits userId={userId} edition={kit} /> :
+            <div className="status-panel">Entre na sua conta para abrir ou importar um kit de estudo.</div>}</TabsContent>
+        )}
+        {materials && <div role="group" aria-label="Filtrar materiais" className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="relative col-span-2 min-w-0 sm:col-span-1">
             <Search className="pointer-events-none absolute start-3 top-3.5 size-4 text-muted-foreground" aria-hidden="true" />
             <input ref={searchInput} className={`${sel} ps-9`} aria-label="Buscar na comunidade"
@@ -208,7 +224,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
             <option value="">Todos os assuntos</option>{subjects.map((value) => <option key={value}>{value}</option>)}
           </select>
         </div>}
-        {tab !== "notebook" && <TabsContent value={tab} className="min-w-0 space-y-3">
+        {materials && <TabsContent value={tab} className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-x-3">
             <p role="status" className="text-sm text-muted-foreground">
               {loading ? "Carregando materiais…" : error ? "" : `${total} ${total === 1 ? "resultado" : "resultados"}`}
