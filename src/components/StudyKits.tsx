@@ -11,7 +11,7 @@ import {
   sharedKitPdfsKey,
 } from "@/lib/kit-pdf-sharing";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, ArrowLeft, ArrowUp, Link2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +19,14 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { KitViewSearch, StudyContentTab } from "@/lib/study-navigation";
 import { StudyKitFiles } from "@/components/StudyKitFiles";
-import { kitPdfTopic, useKitPdfs } from "@/lib/study-kit-pdfs";
+import {
+  kitPdfTopic,
+  kitPdfsKey,
+  linkKitPdf,
+  unlinkKitPdf,
+  useKitPdfs,
+} from "@/lib/study-kit-pdfs";
+import { listStudyPdfs, type StudyPdf } from "@/lib/study-pdfs";
 import {
   Dialog,
   DialogContent,
@@ -49,7 +56,6 @@ import {
   kitTopics,
   kitRpc,
   type KitItem,
-  type KitKind,
   type SharedKit,
   type StudyKit,
 } from "@/lib/study-kits";
@@ -81,8 +87,10 @@ function KitIconButton({
 
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "Não foi possível concluir a operação.";
-const kinds = ["summary", "deck", "question"] as const;
-const sectionNames: Record<KitKind, string> = {
+const kinds = ["summary", "pdf", "deck", "question"] as const;
+type EditorKind = (typeof kinds)[number];
+const sectionNames: Record<EditorKind, string> = {
+  pdf: "Arquivos",
   summary: "Resumos",
   deck: "Flashcards",
   question: "Questões públicas",
@@ -130,16 +138,66 @@ function KitEditor({
   const [title, setTitle] = useState(kit?.title ?? "");
   const [description, setDescription] = useState(kit?.description ?? "");
   const [items, setItems] = useState(kit?.items ?? []);
-  const [kind, setKind] = useState<KitKind>("summary");
+  const [kind, setKind] = useState<EditorKind>("summary");
   const [query, setQuery] = useState("");
   const term = useSearchTerm(query);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const locked = useRef(false);
+  const queryClient = useQueryClient();
+  const [persistedId, setPersistedId] = useState(kit?.id ?? "");
+  const kitPdfs = useKitPdfs(userId, persistedId);
+  const [appliedPdfs, setAppliedPdfs] = useState<Record<string, { pdf: StudyPdf; add: boolean }>>(
+    {},
+  );
+  const [pdfChanges, setPdfChanges] = useState<Record<string, { pdf: StudyPdf; add: boolean }>>({});
+  const existing = new Map((persistedId ? (kitPdfs.data ?? []) : []).map((pdf) => [pdf.id, pdf]));
+  for (const { pdf, add } of Object.values(appliedPdfs)) {
+    if (add) existing.set(pdf.id, pdf);
+    else existing.delete(pdf.id);
+  }
+  const selected = new Map(existing);
+  for (const { pdf, add } of Object.values(pdfChanges)) {
+    if (add) selected.set(pdf.id, pdf);
+    else selected.delete(pdf.id);
+  }
+  const pdfs = useInfiniteQuery({
+    queryKey: ["study-pdfs", userId, null, null],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => listStudyPdfs(userId, pageParam, signal),
+    getNextPageParam: (last) => last.next,
+    enabled: kind === "pdf",
+    retry: false,
+  });
+  const searchable = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const visiblePdfs = [
+    ...new Map(
+      pdfs.data?.pages.flatMap(({ rows }) =>
+        rows
+          .filter((pdf) => pdf.ready && pdf.user_id === userId)
+          .filter((pdf) =>
+            searchable([pdf.title, pdf.area, pdf.subject].join(" ")).includes(searchable(term)),
+          )
+          .map((pdf) => [pdf.id, pdf] as const),
+      ),
+    ).values(),
+  ];
   const results = useQuery({
     queryKey: ["study-kit-selector", userId, kind, term],
-    enabled: kind !== "question" || term.length >= 3,
-    queryFn: ({ signal }) => kitRpc("study_kit_find", { p_kind: kind, p_search: term }, signal),
+    enabled: kind !== "pdf" && (kind !== "question" || term.length >= 3),
+    queryFn: ({ signal }) => {
+      if (kind === "pdf") throw new Error("Use a biblioteca de PDFs.");
+      return kitRpc("study_kit_find", { p_kind: kind, p_search: term }, signal);
+    },
   });
+  function stagePdf(pdf: StudyPdf, add: boolean) {
+    setPdfChanges((changes) => {
+      const next = { ...changes };
+      if (existing.has(pdf.id) === add) delete next[pdf.id];
+      else next[pdf.id] = { pdf, add };
+      return next;
+    });
+  }
   const reorder = (at: number, step: number) =>
     setItems((rows) => {
       const target = at + step;
@@ -149,9 +207,12 @@ function KitEditor({
       return next;
     });
   async function save() {
-    if (!title.trim() || busy) return;
+    if (!title.trim() || locked.current) return;
+    locked.current = true;
     setBusy(true);
     setFailure("");
+    let persisted: string | undefined;
+    let failedPdf: string | undefined;
     try {
       const key = await kitRpc("study_kit_save", {
         p_id: id,
@@ -159,10 +220,39 @@ function KitEditor({
         p_description: description,
         p_items: items.map(({ id, kind }) => ({ id, kind })),
       });
+      persisted = key;
+      setPersistedId(key);
+      const changes = Object.values(pdfChanges);
+      for (const { pdf, add } of [
+        ...changes.filter((x) => x.add),
+        ...changes.filter((x) => !x.add),
+      ]) {
+        failedPdf = pdf.title;
+        if (add) await linkKitPdf(userId, key, pdf.id);
+        else await unlinkKitPdf(userId, key, pdf.id);
+        setAppliedPdfs((prev) => ({ ...prev, [pdf.id]: { pdf, add } }));
+        setPdfChanges((prev) => {
+          const pending = { ...prev };
+          delete pending[pdf.id];
+          return pending;
+        });
+      }
+      failedPdf = undefined;
+      if (changes.length)
+        await queryClient.invalidateQueries({ queryKey: kitPdfsKey(userId, key) });
       await saved(key);
     } catch (e) {
-      setFailure(errorText(e));
+      if (persisted && failedPdf) {
+        setFailure(
+          `O kit foi salvo, mas não foi possível concluir a alteração de “${failedPdf}”. Revise os arquivos ou tente salvar novamente para completar os vínculos.`,
+        );
+        void queryClient.invalidateQueries({ queryKey: kitPdfsKey(userId, persisted) });
+        void queryClient.invalidateQueries({ queryKey: kitQuery(userId) });
+      } else {
+        setFailure(errorText(e));
+      }
     } finally {
+      locked.current = false;
       setBusy(false);
     }
   }
@@ -187,136 +277,246 @@ function KitEditor({
             void save();
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-sm">
-              Nome do kit
-              <input
-                className="field w-full"
-                required
-                maxLength={100}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </label>
-            <label className="space-y-1 text-sm">
-              Descrição curta
-              <input
-                className="field w-full"
-                maxLength={600}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-          </div>
-          <div className="grid min-w-0 gap-4 md:grid-cols-2">
-            <section className="paper-card min-w-0 p-3" aria-label="Adicionar materiais">
-              <h3 className="study-section-title">Adicionar materiais</h3>
-              <div className="my-2 flex flex-wrap gap-1">
-                {kinds.map((k) => (
-                  <Button
-                    key={k}
-                    type="button"
-                    size="sm"
-                    variant={kind === k ? "default" : "outline"}
-                    aria-pressed={kind === k}
-                    onClick={() => {
-                      setKind(k);
-                      setQuery("");
-                    }}
-                  >
-                    {sectionNames[k]}
-                  </Button>
-                ))}
-              </div>
-              <input
-                aria-label="Buscar material"
-                placeholder="Título, área ou assunto"
-                className="field w-full"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <div className="max-h-64 overflow-y-auto">
-                {kind === "question" && term.length < 3 ? (
-                  <p className="my-3 text-sm text-muted-foreground">
-                    Digite pelo menos 3 caracteres.
-                  </p>
-                ) : results.isPending ? (
-                  <p role="status">Buscando…</p>
-                ) : results.isError ? (
-                  <p role="alert">{errorText(results.error)}</p>
-                ) : results.data?.length ? (
-                  results.data.map((item) => {
-                    const picked = items.some((x) => kitItemKey(x) === kitItemKey(item));
-                    return (
-                      <div className={materialLine} key={kitItemKey(item)}>
-                        <ItemLabel item={item} />
+          <fieldset disabled={busy} className="min-w-0 space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-sm">
+                Nome do kit
+                <input
+                  className="field w-full"
+                  required
+                  maxLength={100}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
+              <label className="space-y-1 text-sm">
+                Descrição curta
+                <input
+                  className="field w-full"
+                  maxLength={600}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="grid min-w-0 gap-4 md:grid-cols-2">
+              <section className="paper-card min-w-0 p-3" aria-label="Adicionar materiais">
+                <h3 className="study-section-title">Adicionar materiais</h3>
+                <div className="my-2 flex flex-wrap gap-1">
+                  {kinds.map((k) => (
+                    <Button
+                      key={k}
+                      type="button"
+                      size="sm"
+                      variant={kind === k ? "default" : "outline"}
+                      aria-pressed={kind === k}
+                      onClick={() => {
+                        setKind(k);
+                        setQuery("");
+                      }}
+                    >
+                      {sectionNames[k]}
+                    </Button>
+                  ))}
+                </div>
+                <input
+                  aria-label="Buscar material"
+                  placeholder="Título, área ou assunto"
+                  className="field w-full"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                <div className="max-h-64 overflow-y-auto">
+                  {kind === "pdf" ? (
+                    <div className="space-y-2 py-2">
+                      <p className="text-sm text-muted-foreground">
+                        Selecione PDFs da sua biblioteca. O vínculo é privado.
+                      </p>
+                      {persistedId && kitPdfs.isPending ? (
+                        <p role="status">Carregando os PDFs do kit…</p>
+                      ) : persistedId && kitPdfs.isError ? (
+                        <>
+                          <p role="alert">Não foi possível carregar os vínculos do kit.</p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void kitPdfs.refetch()}
+                          >
+                            Recarregar vínculos
+                          </Button>
+                        </>
+                      ) : pdfs.isPending ? (
+                        <p role="status">Carregando PDFs da biblioteca…</p>
+                      ) : pdfs.isError && !pdfs.data ? (
+                        <>
+                          <p role="alert">Não foi possível abrir a biblioteca.</p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void pdfs.refetch()}
+                          >
+                            Tentar novamente
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          {visiblePdfs.length ? (
+                            visiblePdfs.map((pdf) => (
+                              <div className={materialLine} key={pdf.id}>
+                                <span className="min-w-0 break-words">
+                                  <span className="block font-medium">{pdf.title}</span>
+                                  <span className="block text-sm text-muted-foreground">
+                                    {["PDF", pdf.area, pdf.subject].filter(Boolean).join(" · ")}
+                                  </span>
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={selected.has(pdf.id)}
+                                  aria-label={
+                                    selected.has(pdf.id)
+                                      ? `${pdf.title} incluído`
+                                      : `Adicionar PDF: ${pdf.title}`
+                                  }
+                                  onClick={() => stagePdf(pdf, true)}
+                                >
+                                  {selected.has(pdf.id) ? "Adicionado" : "Adicionar"}
+                                </Button>
+                              </div>
+                            ))
+                          ) : (
+                            <p className="text-sm text-muted-foreground">
+                              {pdfs.hasNextPage
+                                ? "Nenhum PDF correspondente nas páginas carregadas."
+                                : term
+                                  ? "Nenhum PDF corresponde à busca."
+                                  : "Envie um PDF em Área de Estudo → Arquivos para vinculá-lo aqui."}
+                            </p>
+                          )}
+                          {pdfs.hasNextPage && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={pdfs.isFetchingNextPage}
+                              onClick={() => void pdfs.fetchNextPage()}
+                            >
+                              {pdfs.isFetchingNextPage ? "Carregando…" : "Mostrar mais PDFs"}
+                            </Button>
+                          )}
+                          {pdfs.isFetchNextPageError && (
+                            <p role="alert">Não foi possível carregar mais PDFs.</p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ) : kind === "question" && term.length < 3 ? (
+                    <p className="my-3 text-sm text-muted-foreground">
+                      Digite pelo menos 3 caracteres.
+                    </p>
+                  ) : results.isPending ? (
+                    <p role="status">Buscando…</p>
+                  ) : results.isError ? (
+                    <p role="alert">{errorText(results.error)}</p>
+                  ) : results.data?.length ? (
+                    results.data.map((item) => {
+                      const picked = items.some((x) => kitItemKey(x) === kitItemKey(item));
+                      return (
+                        <div className={materialLine} key={kitItemKey(item)}>
+                          <ItemLabel item={item} />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={picked || items.length >= 200}
+                            aria-label={`Adicionar ${item.title}`}
+                            onClick={() =>
+                              setItems((x) =>
+                                x.some((y) => kitItemKey(y) === kitItemKey(item))
+                                  ? x
+                                  : [...x, item],
+                              )
+                            }
+                          >
+                            {picked ? "Adicionado" : "Adicionar"}
+                          </Button>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <p className="my-3 text-sm text-muted-foreground">
+                      Nenhum material encontrado.
+                    </p>
+                  )}
+                </div>
+              </section>
+              <section className="paper-card min-w-0 p-3" aria-label="Materiais do kit">
+                <h3 className="study-section-title">Seu kit</h3>
+                <p className="my-2 text-sm text-muted-foreground">
+                  {kitCounts(items)} · {selected.size} {selected.size === 1 ? "PDF" : "PDFs"}
+                </p>
+                <ol className="max-h-64 overflow-y-auto">
+                  {items.map((item, i) => (
+                    <li className={materialLine} key={kitItemKey(item)}>
+                      <ItemLabel item={item} />
+                      <div className="flex flex-wrap">
                         <Button
                           type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={picked || items.length >= 200}
-                          aria-label={`Adicionar ${item.title}`}
+                          size="icon"
+                          variant="ghost"
+                          disabled={!i}
+                          aria-label={`Subir ${item.title}`}
+                          onClick={() => reorder(i, -1)}
+                        >
+                          <ArrowUp />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          disabled={i === items.length - 1}
+                          aria-label={`Descer ${item.title}`}
+                          onClick={() => reorder(i, 1)}
+                        >
+                          <ArrowDown />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Remover ${item.title}`}
                           onClick={() =>
-                            setItems((x) =>
-                              x.some((y) => kitItemKey(y) === kitItemKey(item)) ? x : [...x, item],
-                            )
+                            setItems((x) => x.filter((y) => kitItemKey(y) !== kitItemKey(item)))
                           }
                         >
-                          {picked ? "Adicionado" : "Adicionar"}
+                          <X />
                         </Button>
                       </div>
-                    );
-                  })
-                ) : (
-                  <p className="my-3 text-sm text-muted-foreground">Nenhum material encontrado.</p>
-                )}
-              </div>
-            </section>
-            <section className="paper-card min-w-0 p-3" aria-label="Materiais do kit">
-              <h3 className="study-section-title">Seu kit</h3>
-              <p className="my-2 text-sm text-muted-foreground">{kitCounts(items)}</p>
-              <ol className="max-h-64 overflow-y-auto">
-                {items.map((item, i) => (
-                  <li className={materialLine} key={kitItemKey(item)}>
-                    <ItemLabel item={item} />
-                    <div className="flex flex-wrap">
+                    </li>
+                  ))}
+                  {[...selected.values()].map((pdf) => (
+                    <li className={materialLine} key={`pdf:${pdf.id}`}>
+                      <span className="min-w-0 break-words">
+                        <span className="block font-medium">{pdf.title}</span>
+                        <span className="block text-sm text-muted-foreground">
+                          {["PDF", pdf.area, pdf.subject].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
                       <Button
                         type="button"
                         size="icon"
                         variant="ghost"
-                        disabled={!i}
-                        aria-label={`Subir ${item.title}`}
-                        onClick={() => reorder(i, -1)}
-                      >
-                        <ArrowUp />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        disabled={i === items.length - 1}
-                        aria-label={`Descer ${item.title}`}
-                        onClick={() => reorder(i, 1)}
-                      >
-                        <ArrowDown />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`Remover ${item.title}`}
-                        onClick={() =>
-                          setItems((x) => x.filter((y) => kitItemKey(y) !== kitItemKey(item)))
-                        }
+                        aria-label={`Remover PDF: ${pdf.title}`}
+                        onClick={() => stagePdf(pdf, false)}
                       >
                         <X />
                       </Button>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            </div>
+          </fieldset>
           {failure && (
             <p role="alert" className="text-destructive">
               {failure}
@@ -991,7 +1191,7 @@ export function StudyKitShelf({
       )}
       {edit !== undefined && (
         <KitEditor
-          key={edit?.id ?? "novo"}
+          key={`kit-editor:${userId}:${edit?.id ?? "novo"}`}
           userId={userId}
           kit={edit}
           close={() => setEdit(undefined)}

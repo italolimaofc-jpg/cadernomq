@@ -315,3 +315,106 @@ it("edita o ícone clicando nele, preserva a navegação e permite restaurar o p
   fireEvent.click(screen.getByRole("button", { name: "Salvar ícone" }));
   expect(value()).toBe("kit");
 });
+
+const editorPdf: StudyPdf = {
+  id: "editor-pdf",
+  user_id: "autora",
+  title: "Apostila de asma",
+  area: "Pediatria",
+  subject: "Asma",
+  ready: true,
+  size_bytes: 1200,
+  last_page: 1,
+  created_at: "2026-12-21",
+};
+
+it("cria um kit só com PDFs, conserva o mesmo ID após falha e não publica", async () => {
+  let created: string | undefined;
+  rpc.mockImplementation((name: string, params: { p_id?: string }) => {
+    if (name === "study_kits_list")
+      return {
+        data: created
+          ? [{ id: created, title: "Só PDFs", description: "", imported: false, items: [] }]
+          : [],
+      };
+    if (name === "study_kit_find" || name === "list_imported_kit_pdfs") return { data: [] };
+    if (name === "study_kit_save") {
+      created = params.p_id;
+      return { data: created };
+    }
+    throw new Error(name);
+  });
+  listStudyPdfs.mockResolvedValue({
+    rows: [
+      editorPdf,
+      { ...editorPdf, id: "pending", title: "Envio incompleto", ready: false },
+      { ...editorPdf, id: "forasteiro", user_id: "outra", title: "Outra conta" },
+    ],
+    next: undefined,
+  });
+  linkKitPdf.mockRejectedValueOnce(new Error("Falhou"));
+  mount(<Shelf openSummary={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Criar kit" }));
+  const dialog = await screen.findByRole("dialog");
+  const ui = within(dialog);
+  fireEvent.change(ui.getByLabelText("Nome do kit"), { target: { value: "Só PDFs" } });
+  fireEvent.click(ui.getByRole("button", { name: "Arquivos" }));
+  fireEvent.click(await ui.findByRole("button", { name: "Adicionar PDF: Apostila de asma" }));
+  expect(ui.queryByText("Envio incompleto")).not.toBeInTheDocument();
+  expect(ui.queryByText("Outra conta")).not.toBeInTheDocument();
+  expect(ui.getByRole("button", { name: "Remover PDF: Apostila de asma" })).toBeInTheDocument();
+  expect(linkKitPdf).not.toHaveBeenCalled();
+  fireEvent.click(ui.getByRole("button", { name: "Salvar kit privado" }));
+  expect(await ui.findByRole("alert")).toHaveTextContent("O kit foi salvo");
+  const retryId = created;
+  expect(retryId).toBeTruthy();
+  fireEvent.click(ui.getByRole("button", { name: "Salvar kit privado" }));
+  await screen.findByRole("heading", { name: "Só PDFs" });
+  expect(linkKitPdf.mock.calls).toEqual([
+    ["autora", retryId, editorPdf.id],
+    ["autora", retryId, editorPdf.id],
+  ]);
+  expect(
+    rpc.mock.calls.filter(([name]) => name === "study_kit_save").map(([, params]) => params),
+  ).toEqual([
+    expect.objectContaining({ p_id: retryId, p_items: [] }),
+    expect.objectContaining({ p_id: retryId, p_items: [] }),
+  ]);
+  expect(rpc.mock.calls.some(([name]) => name.includes("share"))).toBe(false);
+});
+
+it("edita os PDFs na mesma janela, sem alterar vínculos ao cancelar", async () => {
+  const nextPdf = { ...editorPdf, id: "novo-pdf", title: "Protocolo de asma" };
+  kitFiles.mockReturnValue({ data: [editorPdf] });
+  listStudyPdfs.mockResolvedValue({ rows: [editorPdf, nextPdf], next: undefined });
+  rpc.mockImplementation((name: string) => {
+    if (name === "study_kits_list")
+      return {
+        data: [{ id: key, title: "Meu kit", description: "", imported: false, items: [sample] }],
+      };
+    if (name === "study_kit_save") return { data: key };
+    if (name === "study_kit_find") return { data: [sample] };
+    if (name === "list_imported_kit_pdfs") return { data: [] };
+    throw new Error(name);
+  });
+  mount(<Shelf openSummary={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir kit: Meu kit" }));
+  async function edit() {
+    fireEvent.click(await screen.findByRole("button", { name: "Editar kit" }));
+    const ui = within(await screen.findByRole("dialog", { name: "Editar kit" }));
+    fireEvent.click(ui.getByRole("button", { name: "Arquivos" }));
+    expect(await ui.findByRole("button", { name: "Apostila de asma incluído" })).toBeDisabled();
+    fireEvent.click(ui.getByRole("button", { name: "Remover PDF: Apostila de asma" }));
+    fireEvent.click(ui.getByRole("button", { name: "Adicionar PDF: Protocolo de asma" }));
+    return ui;
+  }
+  const first = await edit();
+  fireEvent.click(first.getByRole("button", { name: "Cancelar" }));
+  expect(linkKitPdf).not.toHaveBeenCalled();
+  expect(unlinkKitPdf).not.toHaveBeenCalled();
+  const second = await edit();
+  fireEvent.click(second.getByRole("button", { name: "Salvar kit privado" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(linkKitPdf).toHaveBeenCalledExactlyOnceWith("autora", key, nextPdf.id);
+  expect(unlinkKitPdf).toHaveBeenCalledExactlyOnceWith("autora", key, editorPdf.id);
+});
