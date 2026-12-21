@@ -5,6 +5,7 @@ import { render, screen, within, waitFor, fireEvent } from "@testing-library/rea
 import { beforeEach, expect, it, vi } from "vitest";
 import { CommunityKits, StudyKitShelf } from "@/components/StudyKits";
 import type { KitItem } from "@/lib/study-kits";
+import type { StudyPdf } from "@/lib/study-pdfs";
 
 function Shelf({
   openSummary,
@@ -15,7 +16,14 @@ function Shelf({
   return <StudyKitShelf userId="autora" view={view} onView={onView} openSummary={openSummary} />;
 }
 
-const { rpc, navigate } = vi.hoisted(() => ({ rpc: vi.fn(), navigate: vi.fn() }));
+const { rpc, navigate, kitFiles, linkKitPdf, unlinkKitPdf, listStudyPdfs } = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  navigate: vi.fn(),
+  kitFiles: vi.fn(),
+  linkKitPdf: vi.fn(),
+  unlinkKitPdf: vi.fn(),
+  listStudyPdfs: vi.fn(),
+}));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
@@ -29,6 +37,23 @@ vi.mock("@/integrations/supabase/client", () => ({
       return Object.assign(p, { abortSignal: () => p });
     },
   },
+}));
+vi.mock("@/lib/study-kit-pdfs", async (original) => ({
+  ...(await original<typeof import("@/lib/study-kit-pdfs")>()),
+  useKitPdfs: kitFiles,
+  linkKitPdf,
+  unlinkKitPdf,
+}));
+vi.mock("@/lib/study-pdfs", async (original) => ({
+  ...(await original<typeof import("@/lib/study-pdfs")>()),
+  listStudyPdfs,
+}));
+vi.mock("@/components/StudyPdfLibrary", () => ({
+  StudyPdfReader: ({ pdf, page }: { pdf: StudyPdf; page: number }) => (
+    <div role="dialog">
+      Leitor: {pdf.title}, página {page}
+    </div>
+  ),
 }));
 vi.mock("@/lib/public-bank", () => ({ usePublicBank: vi.fn() }));
 vi.mock("@/lib/summary-catalog", () => ({
@@ -60,6 +85,10 @@ function mount(node: React.ReactNode) {
 }
 beforeEach(() => {
   rpc.mockReset();
+  kitFiles.mockReset().mockReturnValue({ data: [] });
+  linkKitPdf.mockReset().mockResolvedValue(undefined);
+  unlinkKitPdf.mockReset().mockResolvedValue(undefined);
+  listStudyPdfs.mockReset();
 });
 it("monta e salva um kit particular sem acionar publicação", async () => {
   let saved = false;
@@ -205,4 +234,54 @@ it("mantém o assunto nas três abas, sem puxar questões do banco fora do kit",
   expect(screen.getByText("Resumo avulso")).toBeInTheDocument();
   expect(screen.queryByText("Resumo de asma")).not.toBeInTheDocument();
   expect(rpc.mock.calls.every(([name]) => name === "study_kits_list")).toBe(true);
+});
+
+it("abre, vincula e desvincula PDFs em Arquivos; temas de PDFs entram no seletor", async () => {
+  const pdf: StudyPdf = {
+    id: "pdf1",
+    user_id: "autora",
+    title: "Puericultura",
+    area: "Pediatria",
+    subject: "Crescimento",
+    ready: true,
+    size_bytes: 140,
+    last_page: 6,
+    created_at: "2026-12-21",
+  };
+  const extra: StudyPdf = {
+    ...pdf,
+    id: "pdf2",
+    title: "Avaliação de puberdade",
+    subject: "Puberdade",
+  };
+  kitFiles.mockReturnValue({ data: [pdf] });
+  listStudyPdfs.mockResolvedValue({ rows: [pdf, extra], next: undefined });
+  rpc.mockReturnValue({
+    data: [{ id: key, title: "Meu kit", description: "", imported: false, items: [sample] }],
+  });
+  mount(<Shelf openSummary={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Meu kit/ }));
+  const topic = screen.getByRole("option", { name: "Crescimento" }) as HTMLOptionElement;
+  fireEvent.change(screen.getByLabelText("Assunto"), { target: { value: topic.value } });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Arquivos" }), { button: 0, ctrlKey: false });
+  expect(await screen.findByText("Puericultura")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Vincular PDF" }));
+  const picker = await screen.findByRole("dialog");
+  expect(
+    await within(picker).findByRole("button", { name: "Puericultura já vinculado" }),
+  ).toBeDisabled();
+  fireEvent.click(within(picker).getByRole("button", { name: "Vincular Avaliação de puberdade" }));
+  await waitFor(() => expect(linkKitPdf).toHaveBeenCalledWith("autora", key, extra.id));
+  await waitFor(() =>
+    expect(
+      within(picker).getByRole("button", { name: "Vincular Avaliação de puberdade" }),
+    ).toBeEnabled(),
+  );
+  fireEvent.click(within(picker).getByRole("button", { name: "Fechar" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Desvincular Puericultura deste kit" }));
+  await waitFor(() => expect(unlinkKitPdf).toHaveBeenCalledWith("autora", key, pdf.id));
+  fireEvent.click(screen.getByRole("button", { name: "Abrir PDF: Puericultura" }));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Leitor: Puericultura, página 6");
 });

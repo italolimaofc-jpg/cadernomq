@@ -34,7 +34,7 @@ export function kitTopicKey({ area, subject }: MaterialLink): string {
   return JSON.stringify([a, s === AREA_ONLY_SUBJECT ? "" : s]);
 }
 
-export function kitTopics(items: readonly KitItem[]) {
+export function kitTopics(items: readonly MaterialLink[]) {
   const topics = new Map<string, { key: string; name: string; area: string }>();
   for (const item of items) {
     const key = kitTopicKey(item);

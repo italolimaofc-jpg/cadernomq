@@ -1,3 +1,13 @@
+import { SharedKitPdfs } from "@/components/SharedKitPdfs";
+import {
+  KIT_PDF_SHARE_LIMIT,
+  importedKitPdfsKey,
+  listImportedKitPdfs,
+  listSharedKitPdfs,
+  shareKitWithPdfs,
+  sharedKitPdfTopic,
+  sharedKitPdfsKey,
+} from "@/lib/kit-pdf-sharing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -5,7 +15,9 @@ import { ArrowDown, ArrowLeft, ArrowUp, Layers, Link2, Plus, X } from "lucide-re
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { KitViewSearch, StudyTab } from "@/lib/study-navigation";
+import type { KitViewSearch, StudyContentTab } from "@/lib/study-navigation";
+import { StudyKitFiles } from "@/components/StudyKitFiles";
+import { kitPdfTopic, useKitPdfs } from "@/lib/study-kit-pdfs";
 import {
   Dialog,
   DialogContent,
@@ -341,10 +353,12 @@ function KitQuestion({ item, close }: { item: KitItem; close: () => void }) {
 
 function KitShare({
   kit,
+  userId,
   done,
   close,
 }: {
   kit: StudyKit;
+  userId: string;
   done: () => Promise<void>;
   close: () => void;
 }) {
@@ -353,8 +367,31 @@ function KitShare({
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const [pdfIds, setPdfIds] = useState<string[]>([]);
+  const pdfList = useKitPdfs(userId, kit.id);
+  const requestId = useRef<string>(undefined);
+  const operation = useRef(false);
+  const pdfs = (pdfList.data ?? []).filter((pdf) => pdf.ready);
+  const selectedPdfs = pdfs.filter((pdf) => pdfIds.includes(pdf.id));
+  const pdfSelectionValid = pdfIds.length === selectedPdfs.length;
+  function choosePdf(id: string, include: boolean) {
+    setChecked(false);
+    requestId.current = undefined;
+    setPdfIds((current) =>
+      include
+        ? current.length < KIT_PDF_SHARE_LIMIT && !current.includes(id)
+          ? [...current, id]
+          : current
+        : current.filter((value) => value !== id),
+    );
+  }
   async function action(revoke: boolean) {
-    if (busy || (!revoke && !checked)) return;
+    if (
+      operation.current ||
+      (!revoke && (!checked || !pdfSelectionValid || (!kit.items.length && !pdfIds.length)))
+    )
+      return;
+    operation.current = true;
     setBusy(true);
     setFailure("");
     try {
@@ -362,13 +399,21 @@ function KitShare({
         await kitRpc("study_kit_withdraw", { p_id: kit.id, p_remove: false });
         setEdition(null);
       } else {
-        setEdition(await kitRpc("study_kit_share", { p_id: kit.id, p_visibility: mode }));
+        if (selectedPdfs.length) {
+          requestId.current ??= crypto.randomUUID();
+          setEdition(await shareKitWithPdfs(userId, kit.id, mode, selectedPdfs, requestId.current));
+          requestId.current = undefined;
+          setPdfIds([]);
+        } else {
+          setEdition(await kitRpc("study_kit_share", { p_id: kit.id, p_visibility: mode }));
+        }
         setChecked(false);
       }
       await done();
     } catch (e) {
       setFailure(errorText(e));
     } finally {
+      operation.current = false;
       setBusy(false);
     }
   }
@@ -397,7 +442,12 @@ function KitShare({
             <select
               className="field w-full"
               value={mode}
-              onChange={(e) => setMode(e.target.value === "community" ? "community" : "link")}
+              disabled={busy}
+              onChange={(e) => {
+                setMode(e.target.value === "community" ? "community" : "link");
+                setChecked(false);
+                requestId.current = undefined;
+              }}
             >
               <option value="link">Somente quem tiver o link (não listado)</option>
               <option value="community">Publicar na Comunidade</option>
@@ -442,14 +492,53 @@ function KitShare({
               </li>
             ))}
           </ul>
+          <fieldset disabled={busy} className="min-w-0 space-y-2">
+            <legend className="text-sm font-semibold">PDFs desta edição (opcional)</legend>
+            <p className="text-xs text-muted-foreground">
+              Somente os PDFs marcados acompanham a edição. O original e sua página de leitura
+              continuam privados.
+            </p>
+            {pdfList.isPending ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                Verificando PDFs do kit…
+              </p>
+            ) : pdfList.isError ? (
+              <p className="text-xs text-muted-foreground">
+                Não foi possível listar os PDFs do kit. Você ainda pode compartilhar sem arquivos.
+              </p>
+            ) : !pdfs.length ? (
+              <p className="text-xs text-muted-foreground">
+                Nenhum PDF disponível na aba Arquivos.
+              </p>
+            ) : (
+              <div className="max-h-36 space-y-2 overflow-y-auto">
+                {pdfs.map((pdf) => (
+                  <label key={pdf.id} className="flex min-w-0 items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={pdfIds.includes(pdf.id)}
+                      disabled={!pdfIds.includes(pdf.id) && pdfIds.length >= KIT_PDF_SHARE_LIMIT}
+                      onChange={(event) => choosePdf(pdf.id, event.target.checked)}
+                    />
+                    <span className="min-w-0 break-words">{pdf.title}</span>
+                  </label>
+                ))}
+                <p className="text-xs text-muted-foreground">
+                  {pdfIds.length} de até {KIT_PDF_SHARE_LIMIT} PDFs selecionados.
+                </p>
+              </div>
+            )}
+          </fieldset>
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"
               className="mt-1"
               checked={checked}
+              disabled={busy}
               onChange={(e) => setChecked(e.target.checked)}
             />
-            Autorizo compartilhar estes materiais e suas mídias.{" "}
+            Tenho permissão para compartilhar os materiais e arquivos selecionados.{" "}
             {edition ? "A nova edição substitui o link publicado." : ""}
           </label>
           {failure && (
@@ -462,7 +551,9 @@ function KitShare({
               Fechar
             </Button>
             <Button
-              disabled={busy || !checked || !kit.items.length}
+              disabled={
+                busy || !checked || !pdfSelectionValid || (!kit.items.length && !pdfIds.length)
+              }
               onClick={() => void action(false)}
             >
               {edition ? "Publicar nova edição" : "Compartilhar edição"}
@@ -476,11 +567,13 @@ function KitShare({
 
 const kitTabs = [
   { key: "resumo", label: "Resumos", kind: "summary" },
+  { key: "arquivos", label: "Arquivos", kind: null },
   { key: "flashcards", label: "Flashcards", kind: "deck" },
   { key: "questoes", label: "Questões", kind: "question" },
 ] as const;
 
 function KitContents({
+  owner,
   kit,
   view,
   onView,
@@ -490,6 +583,7 @@ function KitContents({
   share,
   remove,
 }: {
+  owner: string;
   kit: StudyKit;
   view: KitViewSearch;
   onView: (search: KitViewSearch, replace?: boolean) => void;
@@ -503,7 +597,22 @@ function KitContents({
   useEffect(() => {
     heading.current?.focus();
   }, [kit.id]);
-  const topics = useMemo(() => kitTopics(kit.items), [kit.items]);
+  const files = useKitPdfs(owner, kit.id);
+  const importedFiles = useQuery({
+    queryKey: importedKitPdfsKey(owner, kit.id),
+    queryFn: ({ signal }) => listImportedKitPdfs(owner, kit.id, signal),
+    enabled: kit.imported,
+    retry: false,
+  });
+  const topics = useMemo(
+    () =>
+      kitTopics([
+        ...kit.items,
+        ...(files.data ?? []).map(kitPdfTopic),
+        ...(importedFiles.data ?? []).map(sharedKitPdfTopic),
+      ]),
+    [kit.items, files.data, importedFiles.data],
+  );
   const topic = topics.some((candidate) => candidate.key === view.kitTopic)
     ? view.kitTopic
     : undefined;
@@ -511,6 +620,16 @@ function KitContents({
   const changeTopic = (kitTopic?: string) =>
     onView({ studyKit: kit.id, kitView: tab, kitTopic }, true);
   const items = kit.items.filter((item) => !topic || kitTopicKey(item) === topic);
+  const pdfCount = (files.data?.length ?? 0) + (importedFiles.data?.length ?? 0);
+  const counts = [
+    kit.items.length || !pdfCount ? kitCounts(kit.items) : null,
+    pdfCount ? `${pdfCount} ${pdfCount === 1 ? "PDF" : "PDFs"}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const visibleSharedPdfs = (importedFiles.data ?? []).filter(
+    (pdf) => !topic || kitTopicKey(sharedKitPdfTopic(pdf)) === topic,
+  );
   return (
     <article className="min-w-0 space-y-5">
       <nav aria-label="Localização" className="text-sm text-muted-foreground">
@@ -526,7 +645,7 @@ function KitContents({
           {kit.description && (
             <p className="mt-2 break-words text-muted-foreground">{kit.description}</p>
           )}
-          <p className="mt-1 text-sm text-muted-foreground">{kitCounts(kit.items)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{counts}</p>
         </div>
         <div className="flex flex-wrap gap-2" aria-label="Ações do kit">
           <Button variant="outline" onClick={edit}>
@@ -559,7 +678,10 @@ function KitContents({
         value={tab}
         onValueChange={(kitView) => {
           if (kitTabs.some((entry) => entry.key === kitView))
-            onView({ studyKit: kit.id, kitView: kitView as StudyTab, kitTopic: topic }, true);
+            onView(
+              { studyKit: kit.id, kitView: kitView as StudyContentTab, kitTopic: topic },
+              true,
+            );
         }}
         className="min-w-0 space-y-4"
       >
@@ -578,6 +700,38 @@ function KitContents({
           ))}
         </TabsList>
         {kitTabs.map(({ key, kind, label }) => {
+          if (!kind)
+            return (
+              <TabsContent key={key} value={key} className="min-w-0 space-y-3">
+                <StudyKitFiles
+                  owner={owner}
+                  kitId={kit.id}
+                  files={files}
+                  topic={topic}
+                  onShowAll={() => changeTopic()}
+                  sharedFiles={
+                    visibleSharedPdfs.length ? (
+                      <SharedKitPdfs owner={owner} files={visibleSharedPdfs} />
+                    ) : undefined
+                  }
+                />
+                {kit.imported && importedFiles.isPending && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Consultando PDFs da edição…
+                  </p>
+                )}
+                {kit.imported && importedFiles.isError && (
+                  <div className="space-y-1">
+                    <p role="alert" className="text-sm text-muted-foreground">
+                      Não foi possível consultar os PDFs da edição.
+                    </p>
+                    <Button variant="link" onClick={() => void importedFiles.refetch()}>
+                      Tentar novamente
+                    </Button>
+                  </div>
+                )}
+              </TabsContent>
+            );
           const visible = items.filter((item) => item.kind === kind);
           return (
             <TabsContent key={key} value={key} className="min-w-0 space-y-3">
@@ -728,6 +882,8 @@ export function StudyKitShelf({
       ) : selected ? (
         kit ? (
           <KitContents
+            key={`${userId}:${kit.id}`}
+            owner={userId}
             kit={kit}
             view={view}
             onView={onView}
@@ -751,7 +907,10 @@ export function StudyKitShelf({
       ) : query.data.length ? (
         <ul className="grid min-w-0 gap-3 sm:grid-cols-2">
           {query.data.map((row) => (
-            <li key={row.id} className="paper-card min-w-0 p-4">
+            <li
+              key={row.id}
+              className="paper-card min-w-0 p-4 transition-colors hover:border-ring/50 hover:bg-muted focus-within:border-ring/50 focus-within:bg-muted"
+            >
               <button
                 className="w-full space-y-1 text-left"
                 onClick={() => onView({ studyKit: row.id })}
@@ -783,7 +942,9 @@ export function StudyKitShelf({
           }}
         />
       )}
-      {kit && share && <KitShare kit={kit} close={() => setShare(false)} done={refresh} />}
+      {kit && share && (
+        <KitShare kit={kit} userId={userId} close={() => setShare(false)} done={refresh} />
+      )}
       {kit && remove && (
         <Dialog
           open
@@ -849,6 +1010,11 @@ function KitImport({ kit, userId, close }: { kit: SharedKit; userId: string; clo
   const [error, setError] = useState("");
   const [imported, setImported] = useState<{ id: string; skipped: number } | null>(null);
   const catalog = useStudyMaterialCatalog();
+  const sharedFiles = useQuery({
+    queryKey: sharedKitPdfsKey(userId, kit.id),
+    queryFn: ({ signal }) => listSharedKitPdfs(userId, kit.id, signal),
+    retry: false,
+  });
   const cache = useQueryClient();
   const invalidateSummaries = useInvalidateSummaryCatalog(userId);
   const eligible = kit.items.filter((i) => i.available && i.kind !== "question");
@@ -913,11 +1079,23 @@ function KitImport({ kit, userId, close }: { kit: SharedKit; userId: string; clo
               Resumos e baralhos importados também aparecem no vínculo escolhido. Seu progresso não
               foi alterado.
             </p>
+            {!!sharedFiles.data?.length && (
+              <p>
+                Os PDFs fornecidos acompanham o kit na aba Arquivos enquanto a edição estiver
+                publicada.
+              </p>
+            )}
             {imported.skipped > 0 && (
               <p>{imported.skipped} questões estavam indisponíveis e não foram incluídas.</p>
             )}
             <Button asChild>
-              <Link to="/area-estudo" hash="kits-de-estudo">
+              <Link
+                to="/area-estudo"
+                hash="kits-de-estudo"
+                search={
+                  sharedFiles.data?.length ? { studyKit: imported.id, kitView: "arquivos" } : {}
+                }
+              >
                 Ir para meus kits
               </Link>
             </Button>
@@ -979,6 +1157,17 @@ function KitImport({ kit, userId, close }: { kit: SharedKit; userId: string; clo
                 </li>
               ))}
             </ul>
+            {sharedFiles.isError && (
+              <p className="text-sm text-muted-foreground">
+                Não foi possível carregar os PDFs da edição.{" "}
+                <Button variant="link" onClick={() => void sharedFiles.refetch()}>
+                  Tentar novamente
+                </Button>
+              </p>
+            )}
+            {sharedFiles.data?.length ? (
+              <SharedKitPdfs owner={userId} files={sharedFiles.data} />
+            ) : null}
             {error && (
               <p role="alert" className="text-destructive">
                 {error}

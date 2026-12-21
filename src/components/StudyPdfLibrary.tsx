@@ -21,6 +21,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PdfSplitViewer } from "@/components/PdfSplitViewer";
+import { useStudyPdfPageMemory } from "@/lib/use-study-pdf-page-memory";
 import { useSession } from "@/lib/store";
 import { materialLinkCatalog } from "@/lib/study-material-link";
 import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
@@ -30,7 +31,6 @@ import {
   listStudyPdfs,
   readStudyPdf,
   reserveStudyPdf,
-  saveStudyPdfPage,
   suggestPdfTitle,
   uploadStudyPdf,
   validateStudyPdf,
@@ -244,7 +244,7 @@ function UploadPdf({
   );
 }
 
-function Reader({
+export function StudyPdfReader({
   owner,
   pdf,
   page,
@@ -344,8 +344,7 @@ function PdfLibraryForUser({ owner, scope }: { owner: string; scope?: StudyPdfSc
   const [remove, setRemove] = useState<StudyPdf>();
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState("");
-  const pages = useRef(new Map<string, number>());
-  const queues = useRef(new Map<string, Promise<void>>());
+  const pageMemory = useStudyPdfPageMemory(owner);
   const key = libraryKey(owner, scope);
   const list = useInfiniteQuery({
     queryKey: key,
@@ -363,25 +362,14 @@ function PdfLibraryForUser({ owner, scope }: { owner: string; scope?: StudyPdfSc
     void client.invalidateQueries({ queryKey: pdfLibraryPrefix(owner) });
     void client.invalidateQueries({ queryKey: studyPdfTopicsKey(owner) });
   };
-  function remember(id: string, page: number) {
-    pages.current.set(id, page);
-    const prev = queues.current.get(id) ?? Promise.resolve();
-    const op = prev.catch(() => {}).then(() => saveStudyPdfPage(owner, id, page));
-    queues.current.set(id, op);
-    void op
-      .finally(() => {
-        if (queues.current.get(id) === op) queues.current.delete(id);
-      })
-      .catch(() => {});
-    return op;
-  }
   async function confirmDelete(pdf: StudyPdf) {
     if (removing) return;
     setRemoving(true);
     setError("");
     try {
       await deleteStudyPdf(owner, pdf);
-      pages.current.delete(pdf.id);
+      pageMemory.forget(pdf.id);
+      void client.invalidateQueries({ queryKey: ["study-kit-pdfs", owner] });
       setRemove(undefined);
       refresh();
     } catch (e) {
@@ -514,12 +502,12 @@ function PdfLibraryForUser({ owner, scope }: { owner: string; scope?: StudyPdfSc
         />
       )}
       {open && (
-        <Reader
+        <StudyPdfReader
           key={open.id}
           owner={owner}
           pdf={open}
-          page={pages.current.get(open.id) ?? open.last_page}
-          remember={(page) => remember(open.id, page)}
+          page={pageMemory.lastPage(open)}
+          remember={(page) => pageMemory.remember(open.id, page)}
           close={() => {
             setOpen(undefined);
             refresh();
