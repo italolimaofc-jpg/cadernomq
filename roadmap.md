@@ -22,3 +22,8 @@
 - Publicação por edição na Comunidade ou por link, com prévia, importação idempotente e vínculo por material (recibos e isolamento de conta).
 - Para homologar: executar a migração SQL 0029 no ambiente de teste, validar importação com duas contas e conferir navegação em 360 px. Não publicar sem essa etapa.
 - Fora da primeira versão: Android, anexos e Meu Banco, edição coletiva e atualização automática de cópias. Resumos podem manter referências HTTPS públicas e estáveis. Links de mídia protegidos e formatos incompatíveis bloqueiam a publicação; nenhuma URL privada é copiada. A edição congela o conteúdo e os vínculos, mas não os bytes de uma URL pública remota.
+
+## Arquivos privados na Área de Estudo (site)
+
+- **Primeira etapa:** enviar PDFs privados com vínculo opcional, abrir no leitor e retomar na última página. Roteiro em `docs/arquivos-pdf.md`.
+- **Depois:** destaques, notas e atalhos para resumos e flashcards; recortes e integração com o app em uma etapa separada.

@@ -269,7 +269,7 @@
   :where(html:not(.native-app)) .study-section-title { font: 600 clamp(1.25rem, 1.1rem + .65vw, 1.6rem)/1.2 var(--font-display); }
   :where(html:not(.native-app)) .study-toggle { display: inline-flex; align-items: center; gap: .45rem; min-height: 38px; padding: .375rem .95rem; border-radius: 999px; border: 1px solid transparent; color: var(--muted-foreground); font-size: .875rem; font-weight: 500; transition: color .15s, background-color .15s, border-color .15s; }
   :where(html:not(.native-app)) .study-toggle:hover { color: var(--foreground); background: color-mix(in oklab, var(--muted) 70%, transparent); }
-  :where(html:not(.native-app)) .study-toggle[aria-pressed="true"] { color: var(--foreground); background: var(--brand-wine); border-color: color-mix(in oklab, var(--primary-text) 28%, var(--brand-wine)); }
+  :where(html:not(.native-app)) .study-toggle:is([aria-pressed="true"], [aria-current="page"]) { color: var(--foreground); background: var(--brand-wine); border-color: color-mix(in oklab, var(--primary-text) 28%, var(--brand-wine)); }
   :where(html:not(.native-app)) .public-filters :is(input, select) { background-color: color-mix(in oklab, var(--background) 65%, var(--card)); }
   .public-question .question-header { border-bottom: 1px solid var(--border); padding-bottom: .875rem; margin-bottom: 1rem; }
   .public-question .question-header .tag { background: transparent; padding: 0; font-size: .8125rem; }

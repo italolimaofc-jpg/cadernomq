@@ -11,9 +11,17 @@ const MAX_ZOOM = 250;
 const ZOOM_STEP = 25;
 const MAX_CANVAS_PIXELS = 6_000_000;
 
-export function PdfSplitViewer({ file }: { file: File }) {
+export function PdfSplitViewer({
+  file,
+  initialPage = 1,
+  onPageChange,
+}: {
+  file: File;
+  initialPage?: number;
+  onPageChange?: (page: number) => void;
+}) {
   const [doc, setDoc] = useState<PdfDocument | null>(null);
-  const [pageNumber, setPageNumber] = useState(1);
+  const [pageNumber, setPageNumber] = useState(() => Math.max(1, initialPage));
   const [zoom, setZoom] = useState(100);
   const [openError, setOpenError] = useState(false);
   const [renderState, setRenderState] = useState<"loading" | "ready" | "error">("loading");
@@ -24,16 +32,19 @@ export function PdfSplitViewer({ file }: { file: File }) {
   useEffect(() => {
     let active = true;
     let opened: OpenPdf | undefined;
-    void openPdf(file).then((document) => {
-      if (!active) {
-        void document.destroy().catch(() => {});
-        return;
-      }
-      opened = document;
-      setDoc(document.doc);
-    }).catch(() => {
-      if (active) setOpenError(true);
-    });
+    void openPdf(file)
+      .then((document) => {
+        if (!active) {
+          void document.destroy().catch(() => {});
+          return;
+        }
+        opened = document;
+        setPageNumber((current) => Math.min(current, document.doc.numPages));
+        setDoc(document.doc);
+      })
+      .catch(() => {
+        if (active) setOpenError(true);
+      });
     return () => {
       active = false;
       if (opened) void opened.destroy().catch(() => {});
@@ -107,11 +118,24 @@ export function PdfSplitViewer({ file }: { file: File }) {
   }, [doc, pageNumber, zoom, availableWidth]);
 
   const pages = doc?.numPages ?? 0;
+  const [requestedPage, setRequestedPage] = useState("");
+  function go(next: number) {
+    if (!pages || !Number.isInteger(next)) return;
+    const page = Math.max(1, Math.min(pages, next));
+    if (page === pageNumber) return;
+    setPageNumber(page);
+    onPageChange?.(page);
+  }
 
   return (
-    <section aria-label="Leitor de PDF" className="min-w-0 overflow-hidden rounded-md border border-border bg-card">
+    <section
+      aria-label="Leitor de PDF"
+      className="min-w-0 overflow-hidden rounded-md border border-border bg-card"
+    >
       <header className="space-y-2 border-b border-border p-2">
-        <h3 className="break-all text-sm font-semibold" title={file.name}>{file.name}</h3>
+        <h3 className="break-all text-sm font-semibold" title={file.name}>
+          {file.name}
+        </h3>
         <div className="flex flex-wrap items-center gap-1">
           <Button
             type="button"
@@ -119,21 +143,56 @@ export function PdfSplitViewer({ file }: { file: File }) {
             className="size-11 p-0"
             aria-label="Página anterior"
             disabled={!pages || pageNumber <= 1}
-            onClick={() => setPageNumber((value) => Math.max(1, value - 1))}
+            onClick={() => go(pageNumber - 1)}
           >
             <ChevronLeft />
           </Button>
-          <span className="px-1 text-sm tabular-nums" aria-live="polite">{pages ? `Página ${pageNumber} de ${pages}` : "Páginas"}</span>
+          <span className="px-1 text-sm tabular-nums" aria-live="polite">
+            {pages ? `Página ${pageNumber} de ${pages}` : "Páginas"}
+          </span>
           <Button
             type="button"
             variant="outline"
             className="size-11 p-0"
             aria-label="Próxima página"
             disabled={!pages || pageNumber >= pages}
-            onClick={() => setPageNumber((value) => Math.min(pages, value + 1))}
+            onClick={() => go(pageNumber + 1)}
           >
             <ChevronRight />
           </Button>
+          {onPageChange && pages > 1 && (
+            <>
+              <input
+                aria-label="Número da página"
+                inputMode="numeric"
+                placeholder="Página"
+                value={requestedPage}
+                className="field h-11 !w-20 text-sm"
+                onChange={(event) =>
+                  setRequestedPage(event.target.value.replace(/[^0-9]/g, "").slice(0, 6))
+                }
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && requestedPage) {
+                    event.preventDefault();
+                    go(Number(requestedPage));
+                    setRequestedPage("");
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11"
+                disabled={!requestedPage}
+                onClick={() => {
+                  go(Number(requestedPage));
+                  setRequestedPage("");
+                }}
+              >
+                Ir
+              </Button>
+            </>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <Button
@@ -146,7 +205,9 @@ export function PdfSplitViewer({ file }: { file: File }) {
           >
             <Minus />
           </Button>
-          <span aria-live="polite" className="min-w-11 text-center text-xs tabular-nums">{zoom}%</span>
+          <span aria-live="polite" className="min-w-11 text-center text-xs tabular-nums">
+            {zoom}%
+          </span>
           <Button
             type="button"
             variant="outline"
@@ -157,14 +218,35 @@ export function PdfSplitViewer({ file }: { file: File }) {
           >
             <Plus />
           </Button>
-          <Button type="button" variant="ghost" className="min-h-10" disabled={!pages} onClick={() => setZoom(100)}><Scan />Ajustar à largura</Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-10"
+            disabled={!pages}
+            onClick={() => setZoom(100)}
+          >
+            <Scan />
+            Ajustar à largura
+          </Button>
         </div>
       </header>
-      <div ref={viewportRef} className="max-h-[65dvh] min-w-0 overflow-auto overscroll-contain bg-muted [scrollbar-gutter:stable]">
-        {openError ? <p role="alert" className="p-3 text-sm text-destructive">Não foi possível abrir o PDF. Confira se o arquivo está protegido ou danificado.</p>
-          : !doc || renderState === "loading" ? <p role="status" className="p-3 text-sm text-muted-foreground">Carregando página do PDF…</p>
-          : renderState === "error" ? <p role="alert" className="p-3 text-sm text-destructive">Não foi possível exibir esta página.</p>
-          : null}
+      <div
+        ref={viewportRef}
+        className="max-h-[65dvh] min-w-0 overflow-auto overscroll-contain bg-muted [scrollbar-gutter:stable]"
+      >
+        {openError ? (
+          <p role="alert" className="p-3 text-sm text-destructive">
+            Não foi possível abrir o PDF. Confira se o arquivo está protegido ou danificado.
+          </p>
+        ) : !doc || renderState === "loading" ? (
+          <p role="status" className="p-3 text-sm text-muted-foreground">
+            Carregando página do PDF…
+          </p>
+        ) : renderState === "error" ? (
+          <p role="alert" className="p-3 text-sm text-destructive">
+            Não foi possível exibir esta página.
+          </p>
+        ) : null}
         <div
           ref={outputRef}
           role={renderState === "ready" ? "img" : undefined}
