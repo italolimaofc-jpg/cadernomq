@@ -103,3 +103,13 @@ it("reabre o assunto do kit ao voltar do estudo de um baralho", () => {
     kitTopic: undefined,
   });
 });
+
+it("preserva a aba Arquivos e o assunto ao reabrir um kit", () => {
+  const search = {
+    studyKit: "10000000-0000-4000-8000-000000000001",
+    kitView: "arquivos",
+    kitTopic: JSON.stringify(["Pediatria", "Crescimento"]),
+  };
+  expect(parseStudySearch(search)).toMatchObject(search);
+  expect(parseStudyReturn(search)).toEqual(search);
+});

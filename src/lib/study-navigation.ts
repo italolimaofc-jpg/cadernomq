@@ -3,7 +3,7 @@ export type StudyContentTab = StudyTab | "arquivos";
 export type StudyBank = "public" | "private";
 export type KitViewSearch = {
   studyKit?: string | undefined;
-  kitView?: StudyTab | undefined;
+  kitView?: StudyContentTab | undefined;
   kitTopic?: string | undefined;
 };
 
@@ -17,7 +17,10 @@ function parseKitView(search: Record<string, unknown>): KitViewSearch {
   return {
     studyKit,
     kitView:
-      kitView === "resumo" || kitView === "flashcards" || kitView === "questoes"
+      kitView === "resumo" ||
+      kitView === "flashcards" ||
+      kitView === "questoes" ||
+      kitView === "arquivos"
         ? kitView
         : undefined,
     kitTopic: typeof kitTopic === "string" && kitTopic.length <= 4096 ? kitTopic : undefined,

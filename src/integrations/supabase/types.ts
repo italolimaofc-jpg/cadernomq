@@ -14,6 +14,18 @@ export type Database = {
   }
   public: {
     Tables: {
+      study_kit_pdfs: {
+        Row: { kit_id: string; pdf_id: string; owner_id: string; created_at: string }
+        Insert: { kit_id: string; pdf_id: string; owner_id: string; created_at?: string }
+        Update: never
+        Relationships: [{
+          foreignKeyName: "study_kit_pdfs_pdf_id_fkey"
+          columns: ["pdf_id"]
+          isOneToOne: false
+          referencedRelation: "study_pdfs"
+          referencedColumns: ["id"]
+        }]
+      }
       study_pdfs: {
         Row: { id: string; user_id: string; title: string; area: string | null; subject: string | null; size_bytes: number; ready: boolean; last_page: number; created_at: string }
         Insert: { id?: string; user_id?: string; title: string; area?: string | null; subject?: string | null; size_bytes: number }
@@ -542,6 +554,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      link_study_kit_pdf: { Args: { p_kit_id: string; p_pdf_id: string }; Returns: boolean }
       finalize_study_pdf: { Args: { p_id: string }; Returns: boolean }
       get_daily_question: { Args: Record<PropertyKey, never>; Returns: Json }
       submit_daily_question: {
