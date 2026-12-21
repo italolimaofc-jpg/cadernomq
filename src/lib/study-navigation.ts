@@ -1,6 +1,29 @@
 export type StudyTab = "resumo" | "flashcards" | "questoes";
 export type StudyBank = "public" | "private";
-export type StudySearch = {
+export type KitViewSearch = {
+  studyKit?: string | undefined;
+  kitView?: StudyTab | undefined;
+  kitTopic?: string | undefined;
+};
+
+function parseKitView(search: Record<string, unknown>): KitViewSearch {
+  const { studyKit, kitView, kitTopic } = search;
+  if (
+    typeof studyKit !== "string" ||
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(studyKit)
+  )
+    return {};
+  return {
+    studyKit,
+    kitView:
+      kitView === "resumo" || kitView === "flashcards" || kitView === "questoes"
+        ? kitView
+        : undefined,
+    kitTopic: typeof kitTopic === "string" && kitTopic.length <= 4096 ? kitTopic : undefined,
+  };
+}
+
+export type StudySearch = KitViewSearch & {
   area?: string | undefined;
   subject?: string | undefined;
   tab?: StudyTab | undefined;
@@ -10,6 +33,7 @@ export type StudySearch = {
 export function parseStudySearch(search: Record<string, unknown>): StudySearch {
   const { area, subject, tab, bank } = search;
   return {
+    ...parseKitView(search),
     area: typeof area === "string" && area ? area : undefined,
     subject: typeof subject === "string" && subject ? subject : undefined,
     tab: tab === "resumo" || tab === "flashcards" || tab === "questoes" ? tab : undefined,
@@ -79,12 +103,12 @@ export function groupStudyMaterials(
   })).sort(compareName);
 }
 
-export type StudyReturnSearch = { studyArea?: string; studySubject?: string };
+export type StudyReturnSearch = KitViewSearch & { studyArea?: string; studySubject?: string };
 
-export function parseStudyReturn({
-  studyArea,
-  studySubject,
-}: Record<string, unknown>): StudyReturnSearch {
+export function parseStudyReturn(search: Record<string, unknown>): StudyReturnSearch {
+  const kit = parseKitView(search);
+  if (kit.studyKit) return kit;
+  const { studyArea, studySubject } = search;
   const isSlug = (value: unknown): value is string =>
     typeof value === "string" &&
     value.length <= 2048 &&

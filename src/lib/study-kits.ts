@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { MaterialLink } from "@/lib/study-material-link";
+import { AREA_ONLY_SUBJECT, UNLINKED_LABEL, type MaterialLink } from "@/lib/study-material-link";
 
 export type KitKind = "summary" | "deck" | "question";
 export type KitItem = MaterialLink & {
@@ -25,6 +25,45 @@ export type SharedKit = {
   items: KitItem[];
   existing_kit?: string | null;
 };
+export const KIT_UNLINKED_TOPIC = "unlinked";
+
+export function kitTopicKey({ area, subject }: MaterialLink): string {
+  const a = area.trim();
+  const s = subject.trim();
+  if (a === UNLINKED_LABEL || s === UNLINKED_LABEL || (!a && !s)) return KIT_UNLINKED_TOPIC;
+  return JSON.stringify([a, s === AREA_ONLY_SUBJECT ? "" : s]);
+}
+
+export function kitTopics(items: readonly KitItem[]) {
+  const topics = new Map<string, { key: string; name: string; area: string }>();
+  for (const item of items) {
+    const key = kitTopicKey(item);
+    if (topics.has(key)) continue;
+    const area = item.area.trim();
+    const subject = item.subject.trim();
+    const name =
+      key === KIT_UNLINKED_TOPIC
+        ? UNLINKED_LABEL
+        : subject && subject !== AREA_ONLY_SUBJECT
+          ? subject
+          : area + " (sem assunto)";
+    topics.set(key, { key, name, area });
+  }
+  const values = [...topics.values()];
+  const counts = new Map<string, number>();
+  for (const { name } of values) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return values
+    .sort((a, b) => {
+      if (a.key === KIT_UNLINKED_TOPIC) return 1;
+      if (b.key === KIT_UNLINKED_TOPIC) return -1;
+      return a.name.localeCompare(b.name, "pt-BR") || a.area.localeCompare(b.area, "pt-BR");
+    })
+    .map(({ key, name, area }) => ({
+      key,
+      label: (counts.get(name) ?? 0) > 1 && area ? name + " · " + area : name,
+    }));
+}
+
 export const KIT_PAGE = 24;
 export const kitNames: Record<KitKind, string> = {
   summary: "Resumo",

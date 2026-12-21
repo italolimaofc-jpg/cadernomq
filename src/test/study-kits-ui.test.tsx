@@ -1,8 +1,19 @@
+import { useState } from "react";
+import type { KitViewSearch } from "@/lib/study-navigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within, waitFor, fireEvent } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { CommunityKits, StudyKitShelf } from "@/components/StudyKits";
 import type { KitItem } from "@/lib/study-kits";
+
+function Shelf({
+  openSummary,
+}: {
+  openSummary: (item: KitItem, trigger: HTMLButtonElement) => void;
+}) {
+  const [view, onView] = useState<KitViewSearch>({});
+  return <StudyKitShelf userId="autora" view={view} onView={onView} openSummary={openSummary} />;
+}
 
 const { rpc, navigate } = vi.hoisted(() => ({ rpc: vi.fn(), navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
@@ -66,7 +77,7 @@ it("monta e salva um kit particular sem acionar publicação", async () => {
     }
     throw new Error(name);
   });
-  mount(<StudyKitShelf userId="autora" openSummary={vi.fn()} />);
+  mount(<Shelf openSummary={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "Criar kit" }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("Nome do kit"), { target: { value: "Meu kit" } });
@@ -129,4 +140,69 @@ it("pede vínculo para o baralho desconhecido antes de importar pela prévia da 
     ),
   );
   await screen.findByRole("heading", { name: "Kit no seu acervo" });
+});
+
+it("mantém o assunto nas três abas, sem puxar questões do banco fora do kit", async () => {
+  const openSummary = vi.fn();
+  rpc.mockReturnValue({
+    data: [
+      {
+        id: key,
+        title: "Pediatria respiratória",
+        description: "",
+        imported: true,
+        items: [
+          sample,
+          { ...sample, kind: "deck", id: "d1", title: "Baralho de asma" },
+          {
+            ...sample,
+            kind: "deck",
+            id: "d2",
+            title: "Baralho de pneumonia",
+            subject: "Pneumonias",
+          },
+          { ...sample, kind: "question", id: "q1", title: "Questão de asma" },
+          {
+            ...sample,
+            kind: "question",
+            id: "q2",
+            title: "Questão de pneumonia",
+            subject: "Pneumonias",
+          },
+          { ...sample, id: "s2", title: "Resumo avulso", area: "", subject: "" },
+        ],
+      },
+    ],
+  });
+  mount(<Shelf openSummary={openSummary} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Pediatria respiratória/ }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Pediatria respiratória" })).toBeInTheDocument();
+  const subject = screen.getByLabelText("Assunto") as HTMLSelectElement;
+  const choose = (label: string) =>
+    fireEvent.change(subject, {
+      target: { value: (screen.getByRole("option", { name: label }) as HTMLOptionElement).value },
+    });
+  const tab = (label: string) =>
+    fireEvent.mouseDown(screen.getByRole("tab", { name: label }), { button: 0, ctrlKey: false });
+  choose("Asma");
+  expect(screen.queryByText("Resumo avulso")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Abrir resumo" }));
+  expect(openSummary).toHaveBeenCalledWith(sample, expect.any(HTMLButtonElement));
+  tab("Flashcards");
+  expect(screen.getByText("Baralho de asma")).toBeInTheDocument();
+  expect(screen.queryByText("Baralho de pneumonia")).not.toBeInTheDocument();
+  tab("Questões");
+  expect(subject.selectedOptions[0]?.textContent).toBe("Asma");
+  expect(screen.getByText("Questão de asma")).toBeInTheDocument();
+  expect(screen.queryByText("Questão de pneumonia")).not.toBeInTheDocument();
+  choose("Pneumonias");
+  tab("Resumos");
+  expect(screen.getByText("Não há resumos deste assunto neste kit.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Ver todos os assuntos" }));
+  expect(screen.getByText("Resumo de asma")).toBeInTheDocument();
+  choose("Sem vínculo");
+  expect(screen.getByText("Resumo avulso")).toBeInTheDocument();
+  expect(screen.queryByText("Resumo de asma")).not.toBeInTheDocument();
+  expect(rpc.mock.calls.every(([name]) => name === "study_kits_list")).toBe(true);
 });

@@ -11,6 +11,16 @@ export function FlashcardsBackLink({
   className: string;
   children: ReactNode;
 }) {
+  if (origin.studyKit)
+    return (
+      <Link
+        to="/area-estudo"
+        search={{ studyKit: origin.studyKit, kitView: "flashcards", kitTopic: origin.kitTopic }}
+        className={className}
+      >
+        {children}
+      </Link>
+    );
   return origin.studyArea && origin.studySubject ? (
     <Link
       to="/area-estudo/$area/$assunto"

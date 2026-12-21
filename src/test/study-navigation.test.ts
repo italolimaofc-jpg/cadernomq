@@ -3,6 +3,7 @@ import {
   countDeckCards,
   groupStudyMaterials,
   parseStudySearch,
+  parseStudyReturn,
   studySlug,
 } from "@/lib/study-navigation";
 
@@ -84,5 +85,21 @@ describe("navegação da Área de Estudo", () => {
       tab: undefined,
       bank: undefined,
     });
+  });
+});
+
+it("reabre o assunto do kit ao voltar do estudo de um baralho", () => {
+  const search = {
+    studyKit: "10000000-0000-4000-8000-000000000001",
+    kitView: "flashcards",
+    kitTopic: JSON.stringify(["Pediatria", "Asma"]),
+  };
+  expect(parseStudySearch(search)).toMatchObject(search);
+  expect(parseStudyReturn(search)).toEqual(search);
+  expect(parseStudyReturn({ ...search, studyKit: "não é UUID" })).toEqual({});
+  expect(parseStudyReturn({ ...search, kitView: "outra", kitTopic: "x".repeat(4100) })).toEqual({
+    studyKit: search.studyKit,
+    kitView: undefined,
+    kitTopic: undefined,
   });
 });

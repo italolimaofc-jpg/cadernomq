@@ -123,7 +123,8 @@ export function StudyCatalog(props: Location) {
 }
 
 function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId: string | null }) {
-  const { tab: selectedTab, bank } = studyRoute.useSearch();
+  const { tab: selectedTab, bank, studyKit, kitView, kitTopic } = studyRoute.useSearch();
+  const insideKit = !areaSlug && !!userId && !!studyKit;
   const navigate = useNavigate();
   const [previousTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
   const tab = selectedTab ?? "resumo";
@@ -508,8 +509,8 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     </>
   );
 
-  return (
-    <div className="mx-auto min-w-0 max-w-5xl study-catalog space-y-5">
+  const gallery = (
+    <>
       {areaSlug && (
         <>
           <StudyBack areaSlug={activeArea && subjectSlug ? areaSlug : undefined} />
@@ -719,16 +720,33 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         </section>
       )}
 
+    </>
+  );
+
+  return (
+    <div className="mx-auto min-w-0 max-w-5xl study-catalog space-y-5">
+      {!insideKit && gallery}
       {!areaSlug && userId && (
-        <StudyKitShelf userId={userId} openSummary={(item) => {
-          const summary = summaries.find((row) => row.id === item.id);
-          if (summary) { openSummary(summary); return; }
-          opener.current = document.getElementById("kits-de-estudo");
-          setSelectedSummary({ id: item.id, title: item.title });
-          setEditing(null);
-          setFullscreen(false);
-          setOutlineOpen(false);
-        }} />
+        <StudyKitShelf
+          userId={userId}
+          view={{ studyKit, kitView, kitTopic }}
+          onView={(search, replace = false) => {
+            void navigate({
+              to: "/area-estudo",
+              search,
+              replace,
+              ...(!search.studyKit ? { hash: "kits-de-estudo" } : {}),
+              resetScroll: !replace,
+            });
+          }}
+          openSummary={(item, trigger) => {
+            opener.current = trigger;
+            setSelectedSummary({ id: item.id, title: item.title });
+            setEditing(null);
+            setFullscreen(false);
+            setOutlineOpen(false);
+          }}
+        />
       )}
 
       {!loading && !resourceError && validTopic && (
@@ -981,7 +999,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         />
       )}
       <SummaryWorkspace
-        open={tab === "resumo" && !!(editing || selectedSummary)}
+        open={(insideKit || tab === "resumo") && !!(editing || selectedSummary)}
         title={
           editing === "new"
             ? restoreDraft

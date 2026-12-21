@@ -18,6 +18,7 @@
 ## Kits de estudo na Web
 
 - Vínculos privados abaixo da galeria da Área de Estudo: criação, ordem, leitura e remoção sem duplicar acervo.
+- Dentro do kit: abas Resumos, Flashcards e Questões; um seletor de assunto filtra só seus materiais e preserva a seleção no retorno do baralho.
 - Publicação por edição na Comunidade ou por link, com prévia, importação idempotente e vínculo por material (recibos e isolamento de conta).
 - Para homologar: executar a migração SQL 0029 no ambiente de teste, validar importação com duas contas e conferir navegação em 360 px. Não publicar sem essa etapa.
 - Fora da primeira versão: Android, anexos e Meu Banco, edição coletiva e atualização automática de cópias. Resumos podem manter referências HTTPS públicas e estáveis. Links de mídia protegidos e formatos incompatíveis bloqueiam a publicação; nenhuma URL privada é copiada. A edição congela o conteúdo e os vínculos, mas não os bytes de uma URL pública remota.
