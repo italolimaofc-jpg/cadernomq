@@ -1,3 +1,4 @@
+import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { shareStudyKit } from "@/lib/shared-kit-images";
 import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconId, StudyIconTarget } from "@/lib/study-icons";
@@ -582,6 +583,7 @@ function KitContents({
           <Button variant="outline" onClick={share}>
             <Link2 /> Compartilhar
           </Button>
+          <ShareToGroupButton kind="kit" id={kit.id} title={kit.title} />
           <Button variant="ghost" onClick={remove}>
             Remover kit
           </Button>

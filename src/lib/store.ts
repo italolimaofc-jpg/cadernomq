@@ -83,6 +83,16 @@ export async function fetchPrivateQuestionPage(userId: string, ids: string[], si
   }));
 }
 
+/** Refresh only the new private copy; never replace attempts in the existing in-memory bank. */
+export async function incorporateGroupQuestion(owner: string, id: string) {
+  if (auth.session?.user.id !== owner || state.bankStatus !== "ready") return;
+  try {
+    const { data, error } = await supabase.from("questions").select("*").eq("user_id",owner).eq("id",id).maybeSingle();
+    if(error || !data || auth.session?.user.id!==owner || state.bankStatus!=="ready")return;
+    if(!state.questions.some(q=>q.id===id))set({questions:[...state.questions,mapPrivateQuestion(data as Row)]});
+  }catch{/* The next bank load will read the committed copy. */}
+}
+
 export async function retryPrivateBank() {
   const userId = auth.session?.user.id;
   if (!userId || pendingBank || state.bankStatus === "ready") return;

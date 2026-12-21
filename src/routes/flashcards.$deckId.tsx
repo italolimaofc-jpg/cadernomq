@@ -1,3 +1,4 @@
+import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { StudyDeckEditor } from "@/components/StudyDeckEditor";
 import { FlashcardsBackLink } from "@/components/FlashcardsBackLink";
 import { parseStudyReturn } from "@/lib/study-navigation";
@@ -184,6 +185,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
           {deck.description && <p className="mt-1 text-sm text-muted-foreground">{deck.description}</p>}
           <p className="mt-1 text-xs text-muted-foreground">{deck.area} · {deck.subject} · criado em {new Date(deck.created_at).toLocaleDateString("pt-BR")}</p>
         </div>
+        <ShareToGroupButton kind="deck" id={deck.id} title={deck.name}/>
         <DeckActions
           study={<Link to="/flashcards/estudar/$deckId" params={{ deckId }} search={origin} className="btn-primary min-h-11 whitespace-nowrap">Estudar{dueN ? ` (${dueN})` : ""}</Link>}
           downloading={savingOffline}

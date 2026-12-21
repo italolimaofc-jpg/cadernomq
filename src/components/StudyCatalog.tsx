@@ -1,3 +1,4 @@
+import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { StudyKitShelf } from "@/components/StudyKits";
 import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconId, StudyCatalogIconTarget } from "@/lib/study-icons";
@@ -1019,14 +1020,17 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         actions={
           !editing &&
           current && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="min-h-11"
-              onClick={() => setEditing("edit")}
-            >
-              Editar
-            </Button>
+            <>
+              <ShareToGroupButton kind="summary" id={current.id} title={current.title} />
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11"
+                onClick={() => setEditing("edit")}
+              >
+                Editar
+              </Button>
+            </>
           )
         }
       >
