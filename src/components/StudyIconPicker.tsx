@@ -96,6 +96,8 @@ export function StudyIconPicker({
     current === defaultStudyIcon(target) ? null : current,
   );
   const chosen = selected ?? defaultStudyIcon(target);
+  const label = "kitId" in target ? target.title : (target.subject ?? target.area);
+  const kind = "kitId" in target ? "do kit" : target.subject ? "do assunto" : "da área";
 
   return (
     <Dialog
@@ -106,10 +108,9 @@ export function StudyIconPicker({
     >
       <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Ícone {target.subject ? "do assunto" : "da área"}</DialogTitle>
+          <DialogTitle>Ícone {kind}</DialogTitle>
           <DialogDescription className="break-words">
-            Escolha um ícone para {target.subject ?? target.area}. A preferência fica salva neste
-            navegador.
+            Escolha um ícone para {label}. A preferência fica salva neste navegador.
           </DialogDescription>
         </DialogHeader>
         <div
@@ -117,9 +118,7 @@ export function StudyIconPicker({
           aria-live="polite"
         >
           <StudyIconBadge id={chosen} />
-          <span className="min-w-0 break-words font-display text-lg font-semibold">
-            {target.subject ?? target.area}
-          </span>
+          <span className="min-w-0 break-words font-display text-lg font-semibold">{label}</span>
           <span className="sr-only">{STUDY_ICONS[chosen].label}</span>
         </div>
         <div

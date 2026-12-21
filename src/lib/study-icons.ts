@@ -12,6 +12,7 @@ import {
   FlaskConical,
   FolderOpen,
   HeartPulse,
+  Layers,
   Microscope,
   PersonStanding,
   Pill,
@@ -48,20 +49,24 @@ export const STUDY_ICONS = {
   emergency: { label: "Emergências", Icon: Activity },
   protocol: { label: "Checklist / protocolo", Icon: ClipboardList },
   folder: { label: "Materiais diversos", Icon: FolderOpen },
+  kit: { label: "Kit de estudo", Icon: Layers },
 } as const;
 
 export type StudyIconId = keyof typeof STUDY_ICONS;
-export type StudyIconTarget = { area: string; subject?: string };
+export type StudyCatalogIconTarget = { area: string; subject?: string };
+export type StudyIconTarget = StudyCatalogIconTarget | { kitId: string; title: string };
 type IconPrefs = Record<string, StudyIconId>;
 
 export const studyIconStorageKey = (account: string) => `caderno:study-icons:v1:${account}`;
-export const studyIconTargetKey = ({ area, subject }: StudyIconTarget) =>
-  JSON.stringify([area, subject ?? null]);
+export const studyIconTargetKey = (target: StudyIconTarget) =>
+  "kitId" in target ? `kit:${target.kitId}` : JSON.stringify([target.area, target.subject ?? null]);
 
 const normalize = (value: string) =>
   value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
-export function defaultStudyIcon({ area, subject }: StudyIconTarget): StudyIconId {
+export function defaultStudyIcon(target: StudyIconTarget): StudyIconId {
+  if ("kitId" in target) return "kit";
+  const { area, subject } = target;
   if (subject && !["Sem assunto", "Sem vínculo"].includes(subject)) {
     const name = normalize(subject);
     if (/imuniza|vacin/.test(name)) return "vaccine";

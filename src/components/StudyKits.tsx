@@ -1,3 +1,5 @@
+import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
+import type { StudyIconId, StudyIconTarget } from "@/lib/study-icons";
 import { SharedKitPdfs } from "@/components/SharedKitPdfs";
 import {
   KIT_PDF_SHARE_LIMIT,
@@ -11,7 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowLeft, ArrowUp, Layers, Link2, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Link2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -51,6 +53,31 @@ import {
   type SharedKit,
   type StudyKit,
 } from "@/lib/study-kits";
+
+type KitIconTarget = Extract<StudyIconTarget, { kitId: string }>;
+
+function KitIconButton({
+  title,
+  icon,
+  onEdit,
+}: {
+  title: string;
+  icon: StudyIconId;
+  onEdit: (trigger: HTMLButtonElement) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="relative z-10 inline-flex size-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      title="Alterar ícone"
+      aria-label={`Alterar ícone do kit: ${title}`}
+      aria-haspopup="dialog"
+      onClick={(event) => onEdit(event.currentTarget)}
+    >
+      <StudyIconBadge id={icon} />
+    </button>
+  );
+}
 
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "Não foi possível concluir a operação.";
@@ -579,6 +606,8 @@ function KitContents({
   onView,
   openSummary,
   openQuestion,
+  icon,
+  editIcon,
   edit,
   share,
   remove,
@@ -589,6 +618,8 @@ function KitContents({
   onView: (search: KitViewSearch, replace?: boolean) => void;
   openSummary: (item: KitItem, trigger: HTMLButtonElement) => void;
   openQuestion: (item: KitItem, trigger: HTMLButtonElement) => void;
+  icon: StudyIconId;
+  editIcon: (trigger: HTMLButtonElement) => void;
   edit: () => void;
   share: () => void;
   remove: () => void;
@@ -639,9 +670,12 @@ function KitContents({
       </nav>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
         <div className="min-w-0">
-          <h1 ref={heading} tabIndex={-1} className="study-title break-words">
-            {kit.title}
-          </h1>
+          <div className="flex min-w-0 items-center gap-2">
+            <KitIconButton title={kit.title} icon={icon} onEdit={editIcon} />
+            <h1 ref={heading} tabIndex={-1} className="study-title min-w-0 break-words">
+              {kit.title}
+            </h1>
+          </div>
           {kit.description && (
             <p className="mt-2 break-words text-muted-foreground">{kit.description}</p>
           )}
@@ -836,6 +870,13 @@ export function StudyKitShelf({
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState<KitItem | null>(null);
   const questionTrigger = useRef<HTMLButtonElement>(null);
+  const icons = useStudyIcons(userId);
+  const [iconEdit, setIconEdit] = useState<{ owner: string; target: KitIconTarget } | null>(null);
+  const iconTrigger = useRef<HTMLButtonElement>(null);
+  const editKitIcon = (row: StudyKit, trigger: HTMLButtonElement) => {
+    iconTrigger.current = trigger;
+    setIconEdit({ owner: userId, target: { kitId: row.id, title: row.title } });
+  };
   const kit = query.data?.find((k) => k.id === selected);
   const refresh = async () => {
     await Promise.all([
@@ -892,6 +933,8 @@ export function StudyKitShelf({
               questionTrigger.current = trigger;
               setQuestion(item);
             }}
+            icon={icons.resolve({ kitId: kit.id, title: kit.title })}
+            editIcon={(trigger) => editKitIcon(kit, trigger)}
             edit={() => setEdit(kit)}
             share={() => setShare(true)}
             remove={() => setRemove(true)}
@@ -909,13 +952,19 @@ export function StudyKitShelf({
           {query.data.map((row) => (
             <li
               key={row.id}
-              className="paper-card min-w-0 p-4 transition-colors hover:border-ring/50 hover:bg-muted focus-within:border-ring/50 focus-within:bg-muted"
+              className="paper-card relative flex min-w-0 items-start gap-2 p-4 transition-colors hover:border-ring/50 hover:bg-muted focus-within:border-ring/50 focus-within:bg-muted"
             >
+              <KitIconButton
+                title={row.title}
+                icon={icons.resolve({ kitId: row.id, title: row.title })}
+                onEdit={(trigger) => editKitIcon(row, trigger)}
+              />
               <button
-                className="w-full space-y-1 text-left"
+                type="button"
+                className="min-w-0 flex-1 space-y-1 text-left after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                aria-label={`Abrir kit: ${row.title}`}
                 onClick={() => onView({ studyKit: row.id })}
               >
-                <Layers className="size-5 text-primary-text" />
                 <span className="block break-words font-display text-xl">{row.title}</span>
                 <span className="tag">{row.imported ? "Importado" : "Criado por você"}</span>
                 <span className="block text-sm text-muted-foreground">{kitCounts(row.items)}</span>
@@ -927,6 +976,18 @@ export function StudyKitShelf({
         <p className="status-panel">
           Você ainda não tem kits. Monte o primeiro ou importe pela Comunidade.
         </p>
+      )}
+      {iconEdit?.owner === userId && (
+        <StudyIconPicker
+          key={iconEdit.target.kitId}
+          target={iconEdit.target}
+          current={icons.resolve(iconEdit.target)}
+          onSave={(id) => icons.update(iconEdit.target, id)}
+          onClose={() => {
+            setIconEdit(null);
+            requestAnimationFrame(() => iconTrigger.current?.focus({ preventScroll: true }));
+          }}
+        />
       )}
       {edit !== undefined && (
         <KitEditor
