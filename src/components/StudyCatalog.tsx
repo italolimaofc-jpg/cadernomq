@@ -1,3 +1,4 @@
+import { StudyKitShelf } from "@/components/StudyKits";
 import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconId, StudyIconTarget } from "@/lib/study-icons";
 import { UNLINKED_LABEL } from "@/lib/study-material-link";
@@ -647,6 +648,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
             </p>
           </section>
         )}
+      {!areaSlug && <h2 className="study-section-title">Conteúdos por assunto</h2>}
       {!loading && !resourceError && !subjectSlug && (!areaSlug || activeArea) && (
         <ul
           aria-label={areaSlug ? "Assuntos" : "Áreas"}
@@ -715,6 +717,18 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           <h2 className="study-section-title">Seus materiais</h2>
           {summaryActions}
         </section>
+      )}
+
+      {!areaSlug && userId && (
+        <StudyKitShelf userId={userId} openSummary={(item) => {
+          const summary = summaries.find((row) => row.id === item.id);
+          if (summary) { openSummary(summary); return; }
+          opener.current = document.getElementById("kits-de-estudo");
+          setSelectedSummary({ id: item.id, title: item.title });
+          setEditing(null);
+          setFullscreen(false);
+          setOutlineOpen(false);
+        }} />
       )}
 
       {!loading && !resourceError && validTopic && (

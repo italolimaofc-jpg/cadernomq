@@ -1,0 +1,108 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { MaterialLink } from "@/lib/study-material-link";
+
+export type KitKind = "summary" | "deck" | "question";
+export type KitItem = MaterialLink & {
+  id: string;
+  kind: KitKind;
+  title: string;
+  available: boolean;
+};
+export type StudyKit = {
+  id: string;
+  title: string;
+  description: string;
+  items: KitItem[];
+  imported: boolean;
+  edition: string | null;
+  visibility: "link" | "community" | null;
+};
+export type SharedKit = {
+  id: string;
+  title: string;
+  description: string;
+  author: string;
+  items: KitItem[];
+  existing_kit?: string | null;
+};
+export const KIT_PAGE = 24;
+export const kitNames: Record<KitKind, string> = {
+  summary: "Resumo",
+  deck: "Baralho",
+  question: "Questão",
+};
+export const kitItemKey = (item: Pick<KitItem, "kind" | "id">) => item.kind + ":" + item.id;
+export const kitQuery = (userId: string) => ["study-kits", userId] as const;
+
+export function parseKitSearch(input: Record<string, unknown>): { kit?: string; kitTab?: boolean } {
+  const kit =
+    typeof input["kit"] === "string" &&
+    /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input["kit"])
+      ? input["kit"]
+      : undefined;
+  return kit ? { kit, kitTab: true } : input["kitTab"] === true ? { kitTab: true } : {};
+}
+
+export function kitCounts(items: readonly KitItem[]) {
+  const counts = { summary: 0, deck: 0, question: 0 };
+  for (const item of items) counts[item.kind]++;
+  const label = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return [
+    label(counts.summary, "resumo", "resumos"),
+    label(counts.deck, "baralho", "baralhos"),
+    label(counts.question, "questão", "questões"),
+  ].join(" · ");
+}
+
+// Isolate the new RPC contract until schema types are generated from the deployed migration.
+type KitRpc = {
+  study_kits_list: { args: Record<string, never>; result: StudyKit[] };
+  study_kit_find: { args: { p_kind: KitKind; p_search: string }; result: KitItem[] };
+  study_kit_save: {
+    args: {
+      p_id: string;
+      p_title: string;
+      p_description: string;
+      p_items: { id: string; kind: KitKind }[];
+    };
+    result: string;
+  };
+  study_kit_withdraw: { args: { p_id: string; p_remove: boolean }; result: null };
+  study_kit_share: { args: { p_id: string; p_visibility: "link" | "community" }; result: string };
+  study_kit_discover: {
+    args: { p_query: string; p_area: string; p_offset: number };
+    result: SharedKit[];
+  };
+  study_kit_preview: { args: { p_edition: string }; result: SharedKit | null };
+  study_kit_import: {
+    args: {
+      p_edition: string;
+      p_request: string;
+      p_links: Record<string, MaterialLink>;
+      p_copy_kit: boolean;
+      p_copy_items: boolean;
+    };
+    result: { id: string; skipped: number };
+  };
+};
+export async function kitRpc<K extends keyof KitRpc>(
+  name: K,
+  args: KitRpc[K]["args"],
+  signal?: AbortSignal,
+): Promise<KitRpc[K]["result"]> {
+  type Response = { data: KitRpc[K]["result"]; error: { message: string; code?: string } | null };
+  const client = supabase as unknown as {
+    rpc(
+      name: K,
+      args: KitRpc[K]["args"],
+    ): PromiseLike<Response> & { abortSignal(signal: AbortSignal): PromiseLike<Response> };
+  };
+  const request = client.rpc(name, args);
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (error) {
+    if (["PGRST202", "42883"].includes(error.code ?? ""))
+      throw new Error("Kits de estudo ainda não estão habilitados neste ambiente.");
+    throw new Error(error.message);
+  }
+  return data;
+}
