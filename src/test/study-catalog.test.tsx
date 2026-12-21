@@ -8,6 +8,8 @@ import { studySlug } from "@/lib/study-navigation";
 const fixture = vi.hoisted(() => ({
   user: "u1",
   tab: "resumo",
+  secao: undefined as string | undefined,
+  files: [] as { user_id: string; area: string; subject: string }[],
   summaries: [
     {
       id: "s1",
@@ -47,7 +49,7 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({ useSearch: () => ({ tab: fixture.tab }) }),
+  getRouteApi: () => ({ useSearch: () => ({ tab: fixture.tab, secao: fixture.secao }) }),
   useNavigate: () => vi.fn(),
   Link: ({
     to,
@@ -122,6 +124,19 @@ vi.mock("@/components/StudyTopicQuestions", () => ({
   ),
 }));
 
+vi.mock("@/lib/study-pdfs", () => ({
+  studyPdfTopicsKey: (id: string) => ["study-pdf-topics", id],
+  listStudyPdfTopics: async (id: string) => fixture.files.filter((row) => row.user_id === id),
+}));
+vi.mock("@/components/StudyPdfLibrary", () => ({
+  StudyPdfLibrary: ({ scope }: { scope: { area: string; subject?: string } }) => (
+    <p>
+      PDFs de {scope.area}
+      {scope.subject ? " / " + scope.subject : ""}
+    </p>
+  ),
+}));
+
 const pediatria = studySlug("Pediatria");
 const topic = (name: string) => ({ areaSlug: pediatria, subjectSlug: studySlug(name) });
 
@@ -138,6 +153,8 @@ function renderCatalog(props: Parameters<typeof StudyCatalog>[0] = {}) {
 beforeEach(() => {
   localStorage.clear();
   fixture.tab = "resumo";
+  fixture.secao = undefined;
+  fixture.files = [];
   fixture.user = "u1";
   fixture.eq.mockClear();
 });
@@ -258,4 +275,41 @@ it("permite mudar o ícone do assunto sem mudar o ícone da área", async () => 
       .getByRole("button", { name: "Alterar ícone da área Pediatria" })
       .querySelector("[data-study-icon]"),
   ).toHaveAttribute("data-study-icon", "baby");
+});
+
+it("mostra quatro abas na ordem pedida e abre os PDFs de um assunto que só tem arquivos", async () => {
+  fixture.tab = "arquivos";
+  fixture.files = [
+    { user_id: "u1", area: "Pediatria", subject: "Bronquiolite" },
+    { user_id: "u2", area: "Pediatria", subject: "Otite" },
+  ];
+  renderCatalog(topic("Bronquiolite"));
+  expect(await screen.findByText("PDFs de Pediatria / Bronquiolite")).toBeVisible();
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "Resumos",
+    "Arquivos",
+    "Flashcards",
+    "Questões",
+  ]);
+  expect(screen.getByRole("tab", { name: "Arquivos" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("permite abrir os arquivos vinculados apenas à área", async () => {
+  fixture.secao = "arquivos";
+  fixture.files = [{ user_id: "u1", area: "Radiologia", subject: "" }];
+  renderCatalog({ areaSlug: studySlug("Radiologia") });
+  expect(await screen.findByText("PDFs de Radiologia")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Voltar aos assuntos" })).toBeVisible();
+});
+
+it("inclui área e assunto com apenas PDF e não inclui o PDF de outra conta", async () => {
+  fixture.files = [
+    { user_id: "u1", area: "Radiologia", subject: "Tomografia" },
+    { user_id: "u2", area: "Pneumologia", subject: "Câncer de pulmão" },
+  ];
+  renderCatalog();
+  const areas = await screen.findByRole("list", { name: "Áreas" });
+  expect(await within(areas).findByRole("link", { name: /Radiologia.*1 arquivo/ })).toBeVisible();
+  expect(within(areas).queryByRole("link", { name: /Pneumologia/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Todos os arquivos" })).toBeVisible();
 });

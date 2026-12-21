@@ -37,9 +37,13 @@ import {
   type PdfDetails,
   type PdfUpload,
   type StudyPdf,
+  type StudyPdfScope,
+  studyPdfTopicsKey,
 } from "@/lib/study-pdfs";
 
-const libraryKey = (owner: string) => ["study-pdfs", owner] as const;
+const pdfLibraryPrefix = (owner: string) => ["study-pdfs", owner] as const;
+const libraryKey = (owner: string, scope?: StudyPdfScope) =>
+  [...pdfLibraryPrefix(owner), scope?.area ?? null, scope?.subject ?? null] as const;
 const sortPt = (a: string, b: string) => a.localeCompare(b, "pt-BR");
 const noDetail: PdfDetails = { title: "", area: null, subject: null };
 type Uploader = { pending?: StudyPdf };
@@ -103,16 +107,24 @@ function PdfTopicFields({
 function UploadPdf({
   owner,
   pending,
+  scope,
   onClose,
   onChange,
 }: {
   owner: string;
   pending?: StudyPdf | undefined;
+  scope?: StudyPdfScope | undefined;
   onClose: () => void;
   onChange: () => void;
 }) {
   const [file, setFile] = useState<File>();
-  const [detail, setDetail] = useState<PdfDetails>(pending ?? noDetail);
+  const [detail, setDetail] = useState<PdfDetails>(
+    pending ?? {
+      ...noDetail,
+      area: scope?.area ?? null,
+      subject: scope?.subject ?? null,
+    },
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const reserved = useRef<PdfUpload | undefined>(pending);
@@ -199,7 +211,14 @@ function UploadPdf({
                 onChange={(event) => setDetail({ ...detail, title: event.target.value })}
               />
             </label>
-            {!reservationMade && <PdfTopicFields value={detail} setValue={setDetail} />}
+            {!reservationMade &&
+              (scope ? (
+                <p className="text-sm text-muted-foreground">
+                  Vínculo: {[scope.area, scope.subject].filter(Boolean).join(" · ")}
+                </p>
+              ) : (
+                <PdfTopicFields value={detail} setValue={setDetail} />
+              ))}
           </fieldset>
           {error && (
             <p role="alert" className="text-sm text-destructive">
@@ -304,10 +323,10 @@ function Reader({
   );
 }
 
-export function StudyPdfLibrary() {
+export function StudyPdfLibrary({ scope }: { scope?: StudyPdfScope | undefined } = {}) {
   const owner = useSession().session?.user.id;
   return owner ? (
-    <PdfLibraryForUser owner={owner} key={owner} />
+    <PdfLibraryForUser owner={owner} scope={scope} key={JSON.stringify(libraryKey(owner, scope))} />
   ) : (
     <section className="mx-auto max-w-5xl space-y-3">
       <h1 className="study-title">Arquivos</h1>
@@ -318,7 +337,7 @@ export function StudyPdfLibrary() {
   );
 }
 
-function PdfLibraryForUser({ owner }: { owner: string }) {
+function PdfLibraryForUser({ owner, scope }: { owner: string; scope?: StudyPdfScope | undefined }) {
   const client = useQueryClient();
   const [upload, setUpload] = useState<Uploader>();
   const [open, setOpen] = useState<StudyPdf>();
@@ -327,13 +346,13 @@ function PdfLibraryForUser({ owner }: { owner: string }) {
   const [error, setError] = useState("");
   const pages = useRef(new Map<string, number>());
   const queues = useRef(new Map<string, Promise<void>>());
-  const key = libraryKey(owner);
+  const key = libraryKey(owner, scope);
   const list = useInfiniteQuery({
     queryKey: key,
     initialPageParam: 0,
     getNextPageParam: (last: Awaited<ReturnType<typeof listStudyPdfs>>) => last.next,
     retry: false,
-    queryFn: ({ pageParam, signal }) => listStudyPdfs(owner, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => listStudyPdfs(owner, pageParam, signal, scope),
   });
   const docs = [
     ...new Map(
@@ -341,7 +360,8 @@ function PdfLibraryForUser({ owner }: { owner: string }) {
     ).values(),
   ];
   const refresh = () => {
-    void client.invalidateQueries({ queryKey: key });
+    void client.invalidateQueries({ queryKey: pdfLibraryPrefix(owner) });
+    void client.invalidateQueries({ queryKey: studyPdfTopicsKey(owner) });
   };
   function remember(id: string, page: number) {
     pages.current.set(id, page);
@@ -375,10 +395,14 @@ function PdfLibraryForUser({ owner }: { owner: string }) {
     <section className="mx-auto min-w-0 max-w-5xl space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="study-title">Arquivos</h1>
+          {scope ? (
+            <h2 className="study-section-title">Arquivos</h2>
+          ) : (
+            <h1 className="study-title">Todos os arquivos</h1>
+          )}
           <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
             <LockKeyhole className="size-4 shrink-0" aria-hidden="true" /> Sua biblioteca privada de
-            PDFs
+            PDFs{scope ? ` · ${[scope.area, scope.subject].filter(Boolean).join(" · ")}` : ""}
           </p>
         </div>
         {list.isSuccess && (
@@ -405,7 +429,9 @@ function PdfLibraryForUser({ owner }: { owner: string }) {
       ) : !docs.length ? (
         <div className="paper-card space-y-2 p-5">
           <FileText className="size-6 text-primary-text" aria-hidden="true" />
-          <p className="font-medium">Nenhum PDF na biblioteca</p>
+          <p className="font-medium">
+            {scope ? "Nenhum PDF neste tema" : "Nenhum PDF na biblioteca"}
+          </p>
           <p className="text-sm text-muted-foreground">
             Adicione um PDF para ler aqui e voltar à última página.
           </p>
@@ -482,6 +508,7 @@ function PdfLibraryForUser({ owner }: { owner: string }) {
           key={upload.pending?.id ?? "novo"}
           owner={owner}
           pending={upload.pending}
+          scope={scope}
           onClose={() => setUpload(undefined)}
           onChange={refresh}
         />

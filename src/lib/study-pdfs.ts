@@ -4,6 +4,8 @@ import type { Database } from "@/integrations/supabase/types";
 export const STUDY_PDF_LIMIT = 20 * 1024 * 1024;
 export const STUDY_PDF_BATCH = 40;
 const BUCKET = "caderno-study-pdfs";
+export type StudyPdfScope = { area: string; subject?: string | undefined };
+export const studyPdfTopicsKey = (owner?: string | null) => ["study-pdf-topics", owner] as const;
 export type StudyPdf = Database["public"]["Tables"]["study_pdfs"]["Row"];
 export type PdfDetails = { title: string; area: string | null; subject: string | null };
 export type PdfUpload = { id: string; size_bytes: number } & Partial<StudyPdf>;
@@ -40,13 +42,14 @@ export async function listStudyPdfs(
   owner: string,
   page: number,
   signal: AbortSignal,
+  scope?: StudyPdfScope,
 ): Promise<{ rows: StudyPdf[]; next: number | undefined }> {
   await assertOwner(owner);
   const first = page * STUDY_PDF_BATCH;
-  const { data, error } = await supabase
-    .from("study_pdfs")
-    .select("*")
-    .eq("user_id", owner)
+  let query = supabase.from("study_pdfs").select("*").eq("user_id", owner);
+  if (scope?.area) query = query.eq("area", scope.area);
+  if (scope?.subject) query = query.eq("subject", scope.subject);
+  const { data, error } = await query
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .range(first, first + STUDY_PDF_BATCH)
@@ -57,6 +60,32 @@ export async function listStudyPdfs(
     rows: data.slice(0, STUDY_PDF_BATCH),
     next: data.length > STUDY_PDF_BATCH ? page + 1 : undefined,
   };
+}
+
+/** A galeria carrega só os vínculos; nenhum PDF ou título de arquivo. */
+export async function listStudyPdfTopics(owner: string, signal: AbortSignal) {
+  await assertOwner(owner);
+  const topics: { area: string; subject: string }[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabase
+      .from("study_pdfs")
+      .select("area,subject")
+      .eq("user_id", owner)
+      .not("area", "is", null)
+      .order("id")
+      .range(offset, offset + 499)
+      .abortSignal(signal);
+    if (error) {
+      if (isStudyPdfNotInstalled(error)) return [];
+      throw error;
+    }
+    for (const row of data)
+      if (row.area) topics.push({ area: row.area, subject: row.subject ?? "" });
+    if (data.length < 500) {
+      await assertOwner(owner);
+      return topics;
+    }
+  }
 }
 
 export async function reserveStudyPdf(owner: string, upload: PdfUpload, detail: PdfDetails) {
