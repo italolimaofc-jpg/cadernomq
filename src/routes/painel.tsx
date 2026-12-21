@@ -16,6 +16,7 @@ import { useDashboardPublicEvents } from "@/lib/use-dashboard-public-events";
 import { PainelHome } from "@/components/PainelHome";
 import { DashboardErrorCards } from "@/components/DashboardErrorCards";
 import { DashboardToday } from "@/components/DashboardToday";
+import { DailyQuestionCard } from "@/components/DailyQuestionCard";
 import {
   ChartValues,
   DashboardPerformanceView,
@@ -178,6 +179,7 @@ function Painel() {
         </div>
       </header>
 
+      {uid && <DailyQuestionCard key={uid} owner={uid} />}
       <DashboardToday bank={bank} />
 
       {uid && (
@@ -337,6 +339,7 @@ function Painel() {
 
       {section === "hoje" && (
         <div className="space-y-8">
+          {uid && <DailyQuestionCard key={uid} owner={uid} />}
           <DashboardToday bank={bank} onOpenChecklist={() => setSection("planejamento")} />
 
           <section className="min-w-0 space-y-4 border-t border-border pt-6" aria-labelledby="dashboard-today-perf">
@@ -515,3 +518,4 @@ function Painel() {
     </div>
   );
 }
+

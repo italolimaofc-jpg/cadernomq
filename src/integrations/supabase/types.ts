@@ -536,6 +536,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_daily_question: { Args: Record<PropertyKey, never>; Returns: Json }
+      submit_daily_question: {
+        Args: { p_day: string; p_question_id: string; p_answer: string; p_streak_cutoff?: number }
+        Returns: Json
+      }
       public_json_import_candidates_v1: {
         Args: { p_keys: string[]; p_after?: string }
         Returns: { id: string; statement: string; options: Json; answer: string | null }[]
@@ -771,3 +776,4 @@ export const Constants = {
     },
   },
 } as const
+
