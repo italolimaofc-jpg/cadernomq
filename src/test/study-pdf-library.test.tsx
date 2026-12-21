@@ -40,6 +40,7 @@ vi.mock("@/components/PdfSplitViewer", () => ({
 }));
 vi.mock("@/lib/study-pdfs", () => ({
   listStudyPdfs: mocks.list,
+  studyPdfTopicsKey: (owner: string) => ["study-pdf-topics", owner],
   reserveStudyPdf: mocks.reserve,
   uploadStudyPdf: mocks.upload,
   readStudyPdf: mocks.read,
@@ -62,12 +63,12 @@ const doc = {
 };
 const file = new File(["%PDF-1.7"], "Aula.pdf", { type: "application/pdf" });
 
-function setup() {
+function setup(scope?: { area: string; subject?: string }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return render(<StudyPdfLibrary />, { wrapper });
+  return render(<StudyPdfLibrary scope={scope} />, { wrapper });
 }
 beforeEach(() => {
   vi.resetAllMocks();
@@ -125,4 +126,22 @@ it("não habilita uploads quando falta a migração", async () => {
   setup();
   expect(await screen.findByRole("alert")).toHaveTextContent("ainda não está ativa");
   expect(screen.queryByRole("button", { name: "Adicionar PDF" })).not.toBeInTheDocument();
+});
+
+it("filtra a aba e vincula automaticamente o envio ao assunto aberto", async () => {
+  const scope = { area: "Pediatria", subject: "Pneumologia" };
+  setup(scope);
+  fireEvent.click(await screen.findByRole("button", { name: "Adicionar PDF" }));
+  expect(mocks.list).toHaveBeenCalledWith("owner-a", 0, expect.any(AbortSignal), scope);
+  const form = screen.getByRole("dialog");
+  expect(within(form).getByText("Vínculo: Pediatria · Pneumologia")).toBeVisible();
+  expect(within(form).queryByRole("combobox")).not.toBeInTheDocument();
+  fireEvent.change(within(form).getByLabelText("Arquivo PDF"), { target: { files: [file] } });
+  fireEvent.click(within(form).getByRole("button", { name: "Enviar PDF" }));
+  await waitFor(() =>
+    expect(mocks.reserve).toHaveBeenCalledWith("owner-a", expect.anything(), {
+      title: "Aula",
+      ...scope,
+    }),
+  );
 });

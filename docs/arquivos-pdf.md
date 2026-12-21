@@ -1,6 +1,6 @@
 # PDFs privados no Caderno Web
 
-No site: **Área de Estudo → Arquivos → Adicionar PDF**. Um arquivo de até 20 MiB por envio, com título e vínculo opcional ao catálogo de área e assunto. O leitor usa o visualizador PDF já existente, renderiza uma página por vez, permite ir a uma página ou ajustar o zoom e salva a última página. PDFs protegidos por senha ou danificados podem não abrir. Não inclui marcações, OCR, compartilhamento ou app Android.
+No site: **Área de Estudo → Área → Assunto → Arquivos → Adicionar PDF**. Um arquivo de até 20 MiB por envio. No assunto aberto, o vínculo é automático; **Arquivos da área** reúne os PDFs daquela área. **Todos os arquivos** na galeria continua acessível e permite enviar sem vínculo ou escolher um assunto. O leitor usa o visualizador PDF já existente, renderiza uma página por vez, permite ir a uma página ou ajustar o zoom e salva a última página. PDFs protegidos por senha ou danificados podem não abrir. Não inclui marcações, OCR, compartilhamento ou app Android.
 
 ## Implantação e verificação
 

@@ -34,44 +34,23 @@ const StudyPdfLibrary = lazy(() =>
 
 function StudyIndex() {
   const search = Route.useSearch();
-  if (isNativeShell || (search.studyKit && search.secao !== "arquivos")) return <StudyCatalog />;
-  const files = search.secao === "arquivos";
+  if (isNativeShell || search.secao !== "arquivos") return <StudyCatalog />;
   return (
     <>
-      <nav
-        aria-label="Seções da Área de Estudo"
-        className="mx-auto mb-4 flex w-full max-w-5xl flex-wrap gap-2"
-      >
-        <Link
-          to="/area-estudo"
-          search={{}}
-          className="study-toggle inline-flex min-h-11 items-center"
-          aria-current={files ? undefined : "page"}
-        >
-          Estudo
-        </Link>
-        <Link
-          to="/area-estudo"
-          search={{ secao: "arquivos" }}
-          className="study-toggle inline-flex min-h-11 items-center"
-          aria-current={files ? "page" : undefined}
-        >
-          Arquivos
+      <nav aria-label="Localização" className="mx-auto mb-4 w-full max-w-5xl">
+        <Link to="/area-estudo" search={{}} className="study-back-link">
+          Voltar à Área de Estudo
         </Link>
       </nav>
-      {files ? (
-        <Suspense
-          fallback={
-            <p role="status" className="mx-auto max-w-5xl text-sm text-muted-foreground">
-              Carregando arquivos…
-            </p>
-          }
-        >
-          <StudyPdfLibrary />
-        </Suspense>
-      ) : (
-        <StudyCatalog />
-      )}
+      <Suspense
+        fallback={
+          <p role="status" className="mx-auto max-w-5xl text-sm text-muted-foreground">
+            Carregando arquivos…
+          </p>
+        }
+      >
+        <StudyPdfLibrary />
+      </Suspense>
     </>
   );
 }
