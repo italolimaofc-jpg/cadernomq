@@ -730,7 +730,15 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         <StudyKitShelf
           userId={userId}
           view={{ studyKit, kitView, kitTopic }}
-          onView={(search, replace) => { void navigate({ to: "/area-estudo", search, replace, hash: search.studyKit ? undefined : "kits-de-estudo", resetScroll: !replace }); }}
+          onView={(search, replace = false) => {
+            void navigate({
+              to: "/area-estudo",
+              search,
+              replace,
+              ...(!search.studyKit ? { hash: "kits-de-estudo" } : {}),
+              resetScroll: !replace,
+            });
+          }}
           openSummary={(item, trigger) => {
             opener.current = trigger;
             setSelectedSummary({ id: item.id, title: item.title });
