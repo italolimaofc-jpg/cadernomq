@@ -179,8 +179,7 @@ function Painel() {
         </div>
       </header>
 
-      <DashboardToday bank={bank} />
-      {uid && <DailyQuestionCard key={uid} owner={uid} />}
+      <DashboardToday bank={bank} dailyQuestion={uid ? <DailyQuestionCard key={uid} owner={uid} /> : null} />
 
       {uid && (
         <section className="paper-card overflow-hidden" aria-label="Checklist de provas">
@@ -339,8 +338,11 @@ function Painel() {
 
       {section === "hoje" && (
         <div className="space-y-8">
-          <DashboardToday bank={bank} onOpenChecklist={() => setSection("planejamento")} />
-          {uid && <DailyQuestionCard key={uid} owner={uid} />}
+          <DashboardToday
+            bank={bank}
+            onOpenChecklist={() => setSection("planejamento")}
+            dailyQuestion={uid ? <DailyQuestionCard key={uid} owner={uid} /> : null}
+          />
 
           <section className="min-w-0 space-y-4 border-t border-border pt-6" aria-labelledby="dashboard-today-perf">
             <div className="flex flex-wrap items-center justify-between gap-3">
