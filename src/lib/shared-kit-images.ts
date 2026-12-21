@@ -61,17 +61,15 @@ async function webpCopy(file: Blob, budget: number): Promise<string> {
   }
 }
 
-export async function shareStudyKit(
-  kit: StudyKit,
+export async function prepareStudyKitImages(
+  kit: Pick<StudyKit, "items">,
   owner: string,
-  visibility: "link" | "community",
   onProgress: (value: { done: number; total: number }) => void,
 ) {
   const summaryIds = kit.items
     .filter((item) => item.kind === "summary" && item.available)
     .map((item) => item.id);
-  if (!summaryIds.length)
-    return kitRpc("study_kit_share", { p_id: kit.id, p_visibility: visibility });
+  if (!summaryIds.length) return null;
 
   const { data: rows, error } = await supabase
     .from("summaries")
@@ -92,8 +90,7 @@ export async function shareStudyKit(
       if (path) paths.set(path, summary.title);
     }
   }
-  if (!paths.size && !inline)
-    return kitRpc("study_kit_share", { p_id: kit.id, p_visibility: visibility });
+  if (!paths.size && !inline) return null;
   if (paths.size > 250)
     throw new Error("Divida este kit: a publicação suporta até 250 imagens privadas por edição.");
 
@@ -126,9 +123,20 @@ export async function shareStudyKit(
     }),
   );
   if (failure) throw failure;
-  return kitRpc("study_kit_share_with_images", {
-    p_id: kit.id,
-    p_visibility: visibility,
-    p_images: images,
-  });
+  return images;
+}
+export async function shareStudyKit(
+  kit: StudyKit,
+  owner: string,
+  visibility: "link" | "community",
+  onProgress: (value: { done: number; total: number }) => void,
+) {
+  const images = await prepareStudyKitImages(kit, owner, onProgress);
+  return images === null
+    ? kitRpc("study_kit_share", { p_id: kit.id, p_visibility: visibility })
+    : kitRpc("study_kit_share_with_images", {
+        p_id: kit.id,
+        p_visibility: visibility,
+        p_images: images,
+      });
 }

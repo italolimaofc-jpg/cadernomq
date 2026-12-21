@@ -1,3 +1,4 @@
+import { takeGroupInviteAfterLogin } from "@/lib/study-groups";
 import { takeKitAfterLogin } from "@/lib/study-kits";
 import { destinoInicialWeb } from "@/lib/entrada-web";
 import { isNativeShell } from "@/lib/platform";
@@ -225,7 +226,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
     const visita = conta + ":" + pathname;
     if (entradaVerificada.current === visita) return;
     entradaVerificada.current = visita;
-    const destino = destinoInicialWeb(pathname, takeKitAfterLogin);
+    const destino = destinoInicialWeb(pathname, takeKitAfterLogin, takeGroupInviteAfterLogin);
     if (destino) void navigateAfterLogin(destino);
   }, [conta, ready, offline, isCallback, pathname, navigateAfterLogin]);
   const flashcardsTab = pathname === "/flashcards" || pathname.startsWith("/flashcards/");

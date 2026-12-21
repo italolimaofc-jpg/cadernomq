@@ -1,3 +1,4 @@
+import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { grade, isCorrect, MAX_MS, questionType, RESULT_LABEL, type Attempt, type Question, type Result } from "@/lib/store";
@@ -65,6 +66,7 @@ export function QuestionCard({
   layout = "default",
   bankNavigation,
   onPendingEvaluation,
+  restrictedStudy = false,
 }: {
   q: Question;
   index: number;
@@ -81,6 +83,7 @@ export function QuestionCard({
   highlights?: string[];
   onHighlights?: (h: string[]) => void;
   reportable?: boolean;
+  restrictedStudy?: boolean;
   publicMetadata?: ReactNode;
   publicActions?: ReactNode;
   notebookAction?: ReactNode;
@@ -302,7 +305,7 @@ export function QuestionCard({
       {onTags && <TagEditor tags={tags ?? []} onTags={onTags} />}
       {onNote && <NoteBox note={note ?? ""} onNote={onNote} />}
       {publicActions}
-      <div className={cn("mt-4 flex flex-wrap items-center gap-1 border-t border-border pt-2", studyLayout && "question-study-tools")}>
+      {!restrictedStudy && <div className={cn("mt-4 flex flex-wrap items-center gap-1 border-t border-border pt-2", studyLayout && "question-study-tools")}>
         {!card && (
           <button className="quiet-action" onClick={() => setCard(true)}>
             <Layers className="size-[18px]" aria-hidden="true" />
@@ -314,7 +317,8 @@ export function QuestionCard({
           Aprofundar
         </button>
         {reportable && <ReportButton questionId={q.id} />}
-      </div>
+        <ShareToGroupButton kind={reportable?"question":"private_question"} id={q.id} title={q.statement}/>
+      </div>}
       {card && (
         <div className="mt-4">
           {withExplanation((explanation) => <Suspense fallback={detailLoading}><QuestionToCard
