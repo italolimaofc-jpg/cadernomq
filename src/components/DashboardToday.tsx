@@ -95,9 +95,11 @@ const primaryActionClass = isNativeShell ? "btn-primary min-h-11 gap-2 text-sm" 
 export function DashboardToday({
   bank,
   onOpenChecklist,
+  dailyQuestion,
 }: {
   bank: "privado" | "publico";
   onOpenChecklist?: () => void;
+  dailyQuestion?: ReactNode;
 }) {
   const { questions, attempts, session, bankStatus } = useStore();
   const userId = session?.user.id;
@@ -179,6 +181,14 @@ export function DashboardToday({
     </StudyAction>
   );
 
+  const primaryAction = hasReady ? review : study;
+  const primaryColumn = dailyQuestion ? (
+    <div className="min-w-0 space-y-4">
+      {primaryAction}
+      {dailyQuestion}
+    </div>
+  ) : primaryAction;
+
   if (isNativeShell) {
   return (
     <section aria-labelledby="dashboard-today-title" className="space-y-3">
@@ -186,7 +196,7 @@ export function DashboardToday({
         Estudar hoje
       </h2>
       <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] md:gap-8">
-        {hasReady ? review : study}
+        {primaryColumn}
         <div className="divide-y divide-border border-b border-border">
           {hasReady ? study : review}
           <StudyAction
@@ -230,7 +240,7 @@ export function DashboardToday({
         Estudar hoje
       </h2>
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-8">
-        {hasReady ? review : study}
+        {primaryColumn}
         <div className="min-w-0 space-y-2">
           <h3 className="study-section-title">Para revisar</h3>
           <div className="divide-y divide-border border-y border-border">
