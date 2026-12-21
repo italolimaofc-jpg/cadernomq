@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      study_pdfs: {
+        Row: { id: string; user_id: string; title: string; area: string | null; subject: string | null; size_bytes: number; ready: boolean; last_page: number; created_at: string }
+        Insert: { id?: string; user_id?: string; title: string; area?: string | null; subject?: string | null; size_bytes: number }
+        Update: { last_page?: number }
+        Relationships: []
+      }
       ai_usage: {
         Row: {
           created_at: string
@@ -536,6 +542,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      finalize_study_pdf: { Args: { p_id: string }; Returns: boolean }
       get_daily_question: { Args: Record<PropertyKey, never>; Returns: Json }
       submit_daily_question: {
         Args: { p_day: string; p_question_id: string; p_answer: string; p_streak_cutoff?: number }
