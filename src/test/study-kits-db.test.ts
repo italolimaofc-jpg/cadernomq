@@ -35,6 +35,8 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 create table public.profiles(id uuid primary key, display_name text);
 create table public.public_questions(id uuid primary key,area text,subject text,statement text);
 create table public.questions(id uuid primary key,user_id uuid,area text,subject text,statement text);
+create schema storage;
+create table storage.objects(bucket_id text, name text, primary key(bucket_id,name));
 `);
   for (const tag of [
     "0008_create_flashcards_module",
@@ -44,6 +46,7 @@ create table public.questions(id uuid primary key,user_id uuid,area text,subject
     "0024_image_flashcard_decks",
     "0025_multiple_flashcard_deck_images",
     "0029_study_kits",
+    "0034_study_kit_shared_images",
   ])
     await db.exec(
       await readFile(new URL(`../../drizzle/migrations/${tag}.sql`, import.meta.url), "utf8"),
@@ -218,6 +221,72 @@ create table public.questions(id uuid primary key,user_id uuid,area text,subject
     j([{ kind: "summary", id: S }]),
   ]);
   await assert.rejects(read("select study_kit_share($1,'community')", [unsafe]), /mídia protegida/);
+
+  // A raster copy makes an expired storage URL portable without sharing credentials.
+  const path = A + "/figura.png";
+  const foreignPath = C + "/figura.png";
+  const privateImage =
+    "https://media.lovable.cloud/storage/v1/object/sign/question-images/" +
+    path +
+    "?token=expirado";
+  const html =
+    '<figure data-summary-image="true"><img src="' +
+    privateImage +
+    '"><figcaption>Legenda</figcaption></figure>';
+  const encoded = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+  await db.exec("reset role");
+  await db.query(
+    "insert into storage.objects values ('question-images',$1),('question-images',$2)",
+    [path, foreignPath],
+  );
+  await db.query("update summaries set content=$1 where id=$2", [html, S]);
+  await as(A);
+  await assert.rejects(
+    read("select study_kit_share_with_images($1,'community',$2::jsonb)", [unsafe, j({})]),
+    /preparar a imagem/,
+  );
+  const withImages = await read<string>(
+    "select study_kit_share_with_images($1,'community',$2::jsonb)",
+    [unsafe, j({ [path]: encoded })],
+  );
+  await as(B);
+  assert.ok(await read("select study_kit_preview($1)", [withImages]));
+  await assert.rejects(
+    read("select study_kit_share_with_images($1,'community',$2::jsonb)", [
+      unsafe,
+      j({ [path]: encoded }),
+    ]),
+    /indisponível/,
+  );
+  const shareCopy = await read<{ id: string }>(
+    "select study_kit_import($1,$2,$3::jsonb,true,true)",
+    [withImages, id(26), j(links)],
+  );
+  assert.ok(shareCopy.id);
+  await db.exec("reset role");
+  assert.equal(await read("select content from summaries where id=$1", [S]), html);
+  const snapshot = await read<Array<{ content: string }>>(
+    "select snapshot from study_kit_editions where id=$1",
+    [withImages],
+  );
+  assert.ok(snapshot[0]!.content.includes(encoded));
+  assert.ok(snapshot[0]!.content.includes("Legenda"));
+  assert.ok(!snapshot[0]!.content.includes("token="));
+  assert.ok(!snapshot[0]!.content.includes(path));
+  await db.query("update summaries set content=replace(content,$1,$2) where id=$3", [
+    path,
+    foreignPath,
+    S,
+  ]);
+  await as(A);
+  await assert.rejects(
+    read("select study_kit_share_with_images($1,'community',$2::jsonb)", [
+      unsafe,
+      j({ [foreignPath]: encoded }),
+    ]),
+    /não está no seu acervo/,
+  );
+  assert.ok(await read("select study_kit_preview($1)", [withImages]));
 
   await db.close();
 }, 30000);
