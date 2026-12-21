@@ -59,6 +59,11 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
+  // O shell Android antigo continua abrindo diretamente no seu banco.
+  return isNativeShell ? <MeuBanco /> : <p className="py-16 text-center text-muted-foreground" role="status">Abrindo Painel…</p>;
+}
+
+export function MeuBanco() {
   const userId = useSession().session?.user.id;
   const { bankStatus, questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, deleteReviewedDuplicate, answer, clearAll } = useStore();
   const [withImages, setWithImages] = useState(true);

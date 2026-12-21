@@ -17,6 +17,7 @@ import { Route as BancoPublicoRouteImport } from './routes/banco-publico'
 import { Route as CadernoRouteImport } from './routes/caderno'
 import { Route as ComunidadeRouteImport } from './routes/comunidade'
 import { Route as ErrosRouteImport } from './routes/erros'
+import { Route as MeuBancoRouteImport } from './routes/meu-banco'
 import { Route as PainelRouteImport } from './routes/painel'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RelatosRouteImport } from './routes/relatos'
@@ -71,6 +72,11 @@ const ComunidadeRoute = ComunidadeRouteImport.update({
 const ErrosRoute = ErrosRouteImport.update({
   id: '/erros',
   path: '/erros',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MeuBancoRoute = MeuBancoRouteImport.update({
+  id: '/meu-banco',
+  path: '/meu-banco',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PainelRoute = PainelRouteImport.update({
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/caderno': typeof CadernoRoute
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
+  '/meu-banco': typeof MeuBancoRoute
   '/painel': typeof PainelRoute
   '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/caderno': typeof CadernoRoute
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
+  '/meu-banco': typeof MeuBancoRoute
   '/painel': typeof PainelRoute
   '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/caderno': typeof CadernoRoute
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
+  '/meu-banco': typeof MeuBancoRoute
   '/painel': typeof PainelRoute
   '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/caderno'
     | '/comunidade'
     | '/erros'
+    | '/meu-banco'
     | '/painel'
     | '/privacidade'
     | '/relatos'
@@ -258,6 +268,7 @@ export interface FileRouteTypes {
     | '/caderno'
     | '/comunidade'
     | '/erros'
+    | '/meu-banco'
     | '/painel'
     | '/privacidade'
     | '/relatos'
@@ -282,6 +293,7 @@ export interface FileRouteTypes {
     | '/caderno'
     | '/comunidade'
     | '/erros'
+    | '/meu-banco'
     | '/painel'
     | '/privacidade'
     | '/relatos'
@@ -308,6 +320,7 @@ export interface RootRouteChildren {
   CadernoRoute: typeof CadernoRoute
   ComunidadeRoute: typeof ComunidadeRoute
   ErrosRoute: typeof ErrosRoute
+  MeuBancoRoute: typeof MeuBancoRoute
   PainelRoute: typeof PainelRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   RelatosRoute: typeof RelatosRoute
@@ -377,6 +390,13 @@ declare module '@tanstack/react-router' {
       path: '/erros'
       fullPath: '/erros'
       preLoaderRoute: typeof ErrosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/meu-banco': {
+      id: '/meu-banco'
+      path: '/meu-banco'
+      fullPath: '/meu-banco'
+      preLoaderRoute: typeof MeuBancoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/painel': {
@@ -524,6 +544,7 @@ const rootRouteChildren: RootRouteChildren = {
   CadernoRoute: CadernoRoute,
   ComunidadeRoute: ComunidadeRoute,
   ErrosRoute: ErrosRoute,
+  MeuBancoRoute: MeuBancoRoute,
   PainelRoute: PainelRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   RelatosRoute: RelatosRoute,

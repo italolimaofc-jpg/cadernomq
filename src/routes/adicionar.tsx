@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -99,7 +100,7 @@ function Adicionar() {
   return (
     <div className="question-creation mx-auto min-w-0 max-w-2xl space-y-4">
       <header className="border-b border-border pb-4">
-        <Link to="/" className="study-back-link mb-2">
+        <Link to={isNativeShell ? "/" : "/meu-banco"} className="study-back-link mb-2">
           <ArrowLeft aria-hidden="true" /> Meu Banco
         </Link>
         <h1 className="study-title">Adicionar questão</h1>
