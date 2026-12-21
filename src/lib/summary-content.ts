@@ -1,3 +1,4 @@
+import { isSharedKitWebp } from "./shared-kit-image-format";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
@@ -11,17 +12,36 @@ import { summaryCalloutColor, summaryCalloutTitle } from "./summary-callout";
 
 const schema: typeof defaultSchema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), "u", "s", "mark", "label", "input", "aside", "figure", "figcaption"],
+  protocols: {
+    ...defaultSchema.protocols,
+    src: [...(defaultSchema.protocols?.["src"] ?? []), "data"],
+  },
+  tagNames: [
+    ...(defaultSchema.tagNames ?? []),
+    "u",
+    "s",
+    "mark",
+    "label",
+    "input",
+    "aside",
+    "figure",
+    "figcaption",
+  ],
   attributes: {
     ...defaultSchema.attributes,
-    p: ["style", ["dataSummaryImageCaption", "true"]], h1: ["style"], h2: ["style"], h3: ["style"],
-    ul: ["dataType"], li: ["dataType", "dataChecked"],
+    p: ["style", ["dataSummaryImageCaption", "true"]],
+    h1: ["style"],
+    h2: ["style"],
+    h3: ["style"],
+    ul: ["dataType"],
+    li: ["dataType", "dataChecked"],
     input: [["type", "checkbox"], "checked", "disabled"],
     aside: [["dataSummaryCallout", "true"], "dataCalloutTitle", "dataCalloutColor"],
     figure: [["dataSummaryImage", "true"], "dataSummaryImageWidth"],
     img: [...(defaultSchema.attributes?.["img"] ?? []), "width", "height"],
     div: [...(defaultSchema.attributes?.["div"] ?? []), ["dataSummaryImageRow", "true"]],
-    th: ["colSpan", "rowSpan"], td: ["colSpan", "rowSpan"],
+    th: ["colSpan", "rowSpan"],
+    td: ["colSpan", "rowSpan"],
   },
 };
 
@@ -32,22 +52,28 @@ function normalizeFormatting() {
       for (const child of node.children) {
         if (child.type !== "element") continue;
         if (typeof child.properties["style"] === "string") {
-          const alignment = /^\s*text-align:\s*(left|center|right);?\s*$/.exec(child.properties["style"]);
+          const alignment = /^\s*text-align:\s*(left|center|right);?\s*$/.exec(
+            child.properties["style"],
+          );
           if (alignment?.[1]) child.properties["style"] = `text-align: ${alignment[1]}`;
           else delete child.properties["style"];
         }
         if (child.tagName === "aside") {
           const isCallout = child.properties["dataSummaryCallout"] === "true";
           const title = isCallout ? summaryCalloutTitle(child.properties["dataCalloutTitle"]) : "";
-          const color = isCallout ? summaryCalloutColor(child.properties["dataCalloutColor"]) : "padrao";
+          const color = isCallout
+            ? summaryCalloutColor(child.properties["dataCalloutColor"])
+            : "padrao";
           if (title) child.properties["dataCalloutTitle"] = title;
           else delete child.properties["dataCalloutTitle"];
           if (color !== "padrao") child.properties["dataCalloutColor"] = color;
           else delete child.properties["dataCalloutColor"];
         }
         if (child.tagName === "figure") {
-          const width = child.properties["dataSummaryImage"] === "true"
-            ? summaryImageWidth(child.properties["dataSummaryImageWidth"]) : null;
+          const width =
+            child.properties["dataSummaryImage"] === "true"
+              ? summaryImageWidth(child.properties["dataSummaryImageWidth"])
+              : null;
           if (width === null) delete child.properties["dataSummaryImageWidth"];
           else child.properties["style"] = `width: ${width}%`;
         }
@@ -65,16 +91,28 @@ function normalizeFormatting() {
           child.properties["rel"] = ["noopener", "noreferrer"];
         }
         if (child.tagName === "ul") {
-          const items = child.children.filter((item): item is Element => item.type === "element" && item.tagName === "li");
+          const items = child.children.filter(
+            (item): item is Element => item.type === "element" && item.tagName === "li",
+          );
           for (const item of items) {
-            const checkbox = item.children.find((c): c is Element => c.type === "element" && c.tagName === "input" && c.properties["type"] === "checkbox");
+            const checkbox = item.children.find(
+              (c): c is Element =>
+                c.type === "element" &&
+                c.tagName === "input" &&
+                c.properties["type"] === "checkbox",
+            );
             if (!checkbox) continue;
             child.properties["dataType"] = "taskList";
             item.properties["dataType"] = "taskItem";
             item.properties["dataChecked"] = checkbox.properties["checked"] ? "true" : "false";
             item.children = [
               { type: "element", tagName: "label", properties: {}, children: [checkbox] },
-              { type: "element", tagName: "div", properties: {}, children: item.children.filter((c) => c !== checkbox) },
+              {
+                type: "element",
+                tagName: "div",
+                properties: {},
+                children: item.children.filter((c) => c !== checkbox),
+              },
             ];
           }
         }
@@ -85,11 +123,44 @@ function normalizeFormatting() {
   };
 }
 
-const htmlProcessor = unified().use(rehypeParse, { fragment: true }).use(rehypeSanitize, schema).use(normalizeFormatting).use(rehypeStringify);
-const markdownProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkRehype).use(rehypeSanitize, schema).use(normalizeFormatting).use(rehypeStringify);
+function safeInlineImages() {
+  return (tree: Root) => {
+    const visit = (node: Root | Element) => {
+      for (const child of node.children) {
+        if (child.type !== "element") continue;
+        const src = child.properties["src"];
+        if (
+          typeof src === "string" &&
+          /^\s*data:/i.test(src) &&
+          (child.tagName !== "img" || !isSharedKitWebp(src))
+        )
+          delete child.properties["src"];
+        visit(child);
+      }
+    };
+    visit(tree);
+  };
+}
+
+const htmlProcessor = unified()
+  .use(rehypeParse, { fragment: true })
+  .use(safeInlineImages)
+  .use(rehypeSanitize, schema)
+  .use(normalizeFormatting)
+  .use(rehypeStringify);
+const markdownProcessor = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkRehype)
+  .use(safeInlineImages)
+  .use(rehypeSanitize, schema)
+  .use(normalizeFormatting)
+  .use(rehypeStringify);
 
 export function toSummaryTree(content: string): Root {
-  const isHtml = /^\s*<(?:p|h[1-6]|ul|ol|blockquote|pre|table|div|img|hr|aside|figure)\b/i.test(content);
+  const isHtml = /^\s*<(?:p|h[1-6]|ul|ol|blockquote|pre|table|div|img|hr|aside|figure)\b/i.test(
+    content,
+  );
   return isHtml
     ? htmlProcessor.runSync(htmlProcessor.parse(content))
     : markdownProcessor.runSync(markdownProcessor.parse(content));
@@ -106,7 +177,11 @@ export function toSummaryHtml(content: string): string {
 export function summaryExcerpt(content: string): string {
   const tree = toSummaryTree(content);
   function text(node: Root | Element): string {
-    return node.children.map((child) => child.type === "text" ? child.value : child.type === "element" ? text(child) : "").join(" ");
+    return node.children
+      .map((child) =>
+        child.type === "text" ? child.value : child.type === "element" ? text(child) : "",
+      )
+      .join(" ");
   }
   return text(tree).replace(/\s+/g, " ").trim().slice(0, 160);
 }
@@ -124,9 +199,16 @@ export function summaryImageUrl(value: string): string | null {
   try {
     const url = new URL(input);
     const host = url.hostname.toLowerCase().replace(/\.$/, "");
-    if (!host.includes(".") || /^\d+(?:\.\d+){3}$/.test(host)
-      || /(?:^|\.)(localhost|local|internal)$/.test(host)
-      || url.protocol !== "https:" || url.username || url.password || url.port) return null;
+    if (
+      !host.includes(".") ||
+      /^\d+(?:\.\d+){3}$/.test(host) ||
+      /(?:^|\.)(localhost|local|internal)$/.test(host) ||
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.port
+    )
+      return null;
     return url.href;
   } catch {
     return null;

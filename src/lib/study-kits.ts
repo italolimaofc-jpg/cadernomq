@@ -108,6 +108,10 @@ type KitRpc = {
   };
   study_kit_withdraw: { args: { p_id: string; p_remove: boolean }; result: null };
   study_kit_share: { args: { p_id: string; p_visibility: "link" | "community" }; result: string };
+  study_kit_share_with_images: {
+    args: { p_id: string; p_visibility: "link" | "community"; p_images: Record<string, string> };
+    result: string;
+  };
   study_kit_discover: {
     args: { p_query: string; p_area: string; p_offset: number };
     result: SharedKit[];

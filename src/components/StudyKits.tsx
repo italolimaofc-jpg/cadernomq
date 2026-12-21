@@ -1,3 +1,4 @@
+import { shareStudyKit } from "@/lib/shared-kit-images";
 import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconId, StudyIconTarget } from "@/lib/study-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -368,10 +369,12 @@ function KitQuestion({ item, close }: { item: KitItem; close: () => void }) {
 
 function KitShare({
   kit,
+  userId,
   done,
   close,
 }: {
   kit: StudyKit;
+  userId: string;
   done: () => Promise<void>;
   close: () => void;
 }) {
@@ -380,8 +383,11 @@ function KitShare({
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const [progress, setProgress] = useState<{ done: number; total: number }>();
+  const sharingLock = useRef(false);
   async function action(revoke: boolean) {
-    if (busy || (!revoke && !checked)) return;
+    if (sharingLock.current || (!revoke && !checked)) return;
+    sharingLock.current = true;
     setBusy(true);
     setFailure("");
     try {
@@ -389,13 +395,15 @@ function KitShare({
         await kitRpc("study_kit_withdraw", { p_id: kit.id, p_remove: false });
         setEdition(null);
       } else {
-        setEdition(await kitRpc("study_kit_share", { p_id: kit.id, p_visibility: mode }));
+        setEdition(await shareStudyKit(kit, userId, mode, setProgress));
         setChecked(false);
       }
       await done();
     } catch (e) {
       setFailure(errorText(e));
     } finally {
+      setProgress(undefined);
+      sharingLock.current = false;
       setBusy(false);
     }
   }
@@ -479,6 +487,11 @@ function KitShare({
             Autorizo compartilhar estes materiais e suas mídias.{" "}
             {edition ? "A nova edição substitui o link publicado." : ""}
           </label>
+          {progress && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Preparando imagens: {progress.done} de {progress.total}
+            </p>
+          )}
           {failure && (
             <p role="alert" className="text-destructive">
               {failure}
@@ -848,7 +861,9 @@ export function StudyKitShelf({
           }}
         />
       )}
-      {kit && share && <KitShare kit={kit} close={() => setShare(false)} done={refresh} />}
+      {kit && share && (
+        <KitShare kit={kit} userId={userId} close={() => setShare(false)} done={refresh} />
+      )}
       {kit && remove && (
         <Dialog
           open
