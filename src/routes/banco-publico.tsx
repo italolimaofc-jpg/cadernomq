@@ -386,6 +386,37 @@ function BancoPublico() {
     });
   };
 
+  const studyControls = mode.controls((i) => {
+    const item = sessionGrid.data?.[i];
+    if (item) pickQuestion(item.id, i);
+    else {
+      mode.pick(i);
+      go(Math.floor(i / PAGE_SIZE));
+    }
+  }, bank.isFetching || bank.isPlaceholderData);
+  const simulate = (
+    <Link
+      className={isNativeShell ? "quiet-action" : "public-bank-sim quiet-action"}
+      to="/simulado"
+      title="Criar simulado com área, assuntos, instituição, ano e tags"
+      onClick={() =>
+        prepareExam(userId, {
+          source: "publico",
+          areas: area,
+          subjects: subject,
+          institutions: banca,
+          years: ano,
+          tags,
+          unanswered: status === "Não respondidas",
+        })
+      }
+    >
+      {isNativeShell
+        ? "Criar simulado com área, assuntos, instituição, ano e tags"
+        : "Criar simulado"}
+    </Link>
+  );
+
   return (
     <div className="mx-auto w-full bank-page max-w-4xl space-y-5 pb-4 sm:space-y-7">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
@@ -664,35 +695,12 @@ function BancoPublico() {
           className="bank-results min-w-0 space-y-4"
           aria-labelledby="public-results"
         >
-          {!mode.single && (
-            <Link
-              className="quiet-action"
-              to="/simulado"
-              onClick={() =>
-                prepareExam(userId, {
-                  source: "publico",
-                  areas: area,
-                  subjects: subject,
-                  institutions: banca,
-                  years: ano,
-                  tags,
-                  unanswered: status === "Não respondidas",
-                })
-              }
-            >
-              Criar simulado com área, assuntos, instituição, ano e tags
-            </Link>
-          )}
-          {mode.controls((i) => {
-            const item = sessionGrid.data?.[i];
-            if (item) pickQuestion(item.id, i);
-            else {
-              mode.pick(i);
-              go(Math.floor(i / PAGE_SIZE));
-            }
-          }, bank.isFetching || bank.isPlaceholderData)}
+          {isNativeShell && !mode.single && simulate}
+          {(mode.single || isNativeShell) && studyControls}
           {!mode.single && (
             <BankListControls
+              studyControls={studyControls}
+              simulation={simulate}
               heading={
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
                   <h2 id="public-results" className="study-section-title">
@@ -760,6 +768,7 @@ function BancoPublico() {
                   key={userId}
                   userId={userId}
                   bank="public"
+                  compactTrigger={!isNativeShell}
                   initialFilters={publicNotebookFilters(sp)}
                 />
               )}
@@ -786,6 +795,7 @@ function BancoPublico() {
                       variant="outline"
                       className="min-h-11"
                       disabled={selectingAll || search !== sp.search}
+                      aria-label={`Selecionar desta página (${list.length})`}
                       onClick={() =>
                         setSel(
                           (previous) =>
@@ -793,7 +803,8 @@ function BancoPublico() {
                         )
                       }
                     >
-                      Selecionar desta página ({list.length})
+                      {isNativeShell ? "Selecionar desta página" : "Selecionar página"} (
+                      {list.length})
                     </Button>
                   )}
                 </div>

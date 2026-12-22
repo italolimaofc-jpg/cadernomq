@@ -87,12 +87,49 @@ export function BankListControls({
   heading,
   order,
   children,
+  studyControls,
+  simulation,
 }: {
   heading: ReactNode;
   order: ReactNode;
   children: ReactNode;
+  studyControls?: ReactNode;
+  simulation?: ReactNode;
 }) {
   const mobile = useIsMobile();
+  if (!isNativeShell && studyControls) {
+    const listOptions = (
+      <>
+        <div className="public-bank-order-row">
+          {order}
+          {simulation}
+        </div>
+        <div role="group" aria-label="Organizar questões" className="public-bank-management">
+          <span className="public-bank-management-label">Organizar</span>
+          {children}
+        </div>
+      </>
+    );
+    return (
+      <div className="public-bank-toolbar">
+        <div className="public-bank-header-row">
+          {heading}
+          <div className="public-bank-study-controls">{studyControls}</div>
+        </div>
+        {mobile ? (
+          <details className="bank-actions group/actions min-w-0">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+              Opções da lista
+              <ChevronDown className="size-4 group-open/actions:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="grid min-w-0 gap-3">{listOptions}</div>
+          </details>
+        ) : (
+          listOptions
+        )}
+      </div>
+    );
+  }
   if (!mobile || isNativeShell) {
     return (
       <>

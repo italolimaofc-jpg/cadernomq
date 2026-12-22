@@ -1322,3 +1322,57 @@ html[data-motion="Reduzido"] *,html[data-motion="Reduzido"] *::before,html[data-
   object-fit: contain;
   filter: drop-shadow(0 8px 14px #0004);
 }
+
+/* Banco Público: separar resolução, ordenação e organização. */
+.public-bank-toolbar { display: grid; gap: 12px; min-width: 0; padding-bottom: 8px; }
+.public-bank-header-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-width: 0; }
+.public-bank-header-row h2 { font-size: 1.7rem; }
+.public-bank-study-controls { min-width: 0; }
+.public-bank-study-controls > div { justify-content: flex-end; gap: 8px; }
+.public-bank-study-controls [aria-label="Exibição de pistas"] {
+  display: inline-flex; flex-wrap: nowrap; gap: 3px; background: var(--muted);
+  border: 1px solid var(--border); border-radius: 12px; padding: 3px;
+}
+.public-bank-study-controls .study-toggle { font-size: .82rem; border-radius: 8px; min-height: 36px; padding: 0 .7rem; white-space: nowrap; }
+.public-bank-study-controls .study-toggle[aria-pressed="true"] {
+  background: var(--brand-wine); color: var(--foreground);
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+}
+.public-bank-study-controls .btn-primary { border-radius: 10px; min-height: 42px; padding-inline: 1rem; font-size: .875rem; }
+.public-bank-order-row {
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap;
+  border-top: 1px solid var(--border); padding-top: 10px;
+}
+.public-bank-order-row > div { gap: 8px; }
+.public-bank-order-row label { font-size: .75rem; }
+.public-bank-order-row select { min-height: 36px; height: 36px; width: 145px; max-width: 100%; border-radius: 9px; font-size: .8125rem; }
+.public-bank-order-row button { min-height: 36px; height: 36px; border-radius: 9px; font-size: .8125rem; color: var(--muted-foreground); }
+.public-bank-order-row .public-bank-sim {
+  min-height: 36px; padding-inline: 12px; border: 1px solid var(--border); border-radius: 9px;
+  color: var(--foreground); font-weight: 600; font-size: .8125rem;
+}
+.public-bank-management {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 7px 10px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+}
+.public-bank-management-label { font-size: .75rem; color: var(--muted-foreground); margin-right: 3px; }
+.public-bank-management button { min-height: 32px; height: auto; border-radius: 7px; font-size: .8125rem; background: transparent; border: 0; color: var(--foreground); padding-inline: 9px; }
+.public-bank-management button:hover:not(:disabled) { background: var(--muted); }
+.bank-first-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.bank-first-actions:empty { display: none; }
+.bank-first-actions .bank-first-action {
+  min-width: 0; min-height: 44px; justify-content: center; padding: .45rem .25rem;
+  text-align: center; white-space: normal; font-size: .75rem; line-height: 1.25;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--card);
+}
+.bank-first-actions .bank-first-action:hover { background: var(--muted); color: var(--foreground); }
+.bank-first-actions .bank-first-action:only-child { grid-column: 1 / -1; }
+@media (max-width: 767px) {
+  .public-bank-header-row { align-items: flex-start; }
+  .public-bank-study-controls { width: 100%; }
+  .public-bank-study-controls > div { justify-content: flex-start; }
+  .public-bank-study-controls .btn-primary { min-height: 44px; }
+  .public-bank-study-controls .study-toggle { min-height: 44px; }
+  .public-bank-order-row select { width: 100%; min-height: 44px; height: auto; }
+  .public-bank-order-row .public-bank-sim, .public-bank-management button { min-height: 44px; }
+}
