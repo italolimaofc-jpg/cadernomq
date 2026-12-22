@@ -26,7 +26,11 @@ const DAY = 24 * 60 * 60_000;
  * - "dificil": short interval (at least 1 day, grows slowly).
  * - "sei": SM-2 growth — 1 day, 3 days, then interval × ease.
  */
-export function schedule(state: SrsState, rating: Rating, now = Date.now()): SrsState & { nextDue: number } {
+export function schedule(
+  state: SrsState,
+  rating: Rating,
+  now = Date.now(),
+): SrsState & { nextDue: number } {
   let { intervalDays, ease, reps } = state;
   let nextDue: number;
   if (rating === "nao_sei") {
@@ -46,7 +50,11 @@ export function schedule(state: SrsState, rating: Rating, now = Date.now()): Srs
     nextDue = now + intervalDays * DAY;
   }
   const mastery: Mastery =
-    rating === "nao_sei" ? "dificil" : reps >= 3 && rating === "sei" && intervalDays >= 7 ? "dominado" : "aprendendo";
+    rating === "nao_sei"
+      ? "dificil"
+      : reps >= 3 && rating === "sei" && intervalDays >= 7
+        ? "dominado"
+        : "aprendendo";
   return { intervalDays, ease, reps, mastery, nextDue };
 }
 

@@ -20,7 +20,11 @@ describe("schedule (repetição espaçada)", () => {
   });
 
   it("'nao_sei' zera o progresso e revisa em 10 minutos", () => {
-    const s = schedule({ intervalDays: 10, ease: 2.5, reps: 4, mastery: "dominado" }, "nao_sei", NOW);
+    const s = schedule(
+      { intervalDays: 10, ease: 2.5, reps: 4, mastery: "dominado" },
+      "nao_sei",
+      NOW,
+    );
     expect(s.reps).toBe(0);
     expect(s.intervalDays).toBe(0);
     expect(s.nextDue).toBe(NOW + 10 * 60_000);
@@ -64,6 +68,8 @@ describe("intervalo exibido na revisão", () => {
     expect(state).toEqual({ intervalDays: 10, ease: 2.5, reps: 3, mastery: "dominado" });
   });
   it("respeita o estado inicial quando o cartão ainda é novo", () => {
-    expect(reviewIntervalLabel({ intervalDays: 15, ease: 3, reps: 4, mastery: "novo" }, "sei")).toBe("1 dia");
+    expect(
+      reviewIntervalLabel({ intervalDays: 15, ease: 3, reps: 4, mastery: "novo" }, "sei"),
+    ).toBe("1 dia");
   });
 });
