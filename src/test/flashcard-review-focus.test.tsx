@@ -75,7 +75,9 @@ vi.mock("@/components/ImageViewer", () => ({
     request ? <button onClick={onClose}>Fechar visor</button> : null,
 }));
 vi.mock("@/components/ImageFlashcardPreview", () => ({
-  ImageFlashcardStudy: () => <p>Revisão por máscaras</p>,
+  ImageFlashcardStudy: ({ focusMode }: { focusMode: boolean }) => (
+    <p data-focus={String(focusMode)}>Revisão por máscaras</p>
+  ),
 }));
 
 function mountReview() {
@@ -132,6 +134,11 @@ describe("revisão web em modo foco", () => {
   it("não substitui o componente de cartões com máscaras", () => {
     mock.masks = true;
     mountReview();
+    expect(screen.getByText("Revisão por máscaras")).toHaveAttribute("data-focus", "true");
+    expect(screen.getByText("0 / 1 avaliadas")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Concluir sessão" }));
+    expect(screen.getByRole("heading", { name: "Sessão concluída" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Estudar novamente" }));
     expect(screen.getByText("Revisão por máscaras")).toBeInTheDocument();
   });
 
