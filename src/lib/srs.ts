@@ -54,3 +54,12 @@ export function schedule(state: SrsState, rating: Rating, now = Date.now()): Srs
 export function isDue(nextDue: number | null, now = Date.now()) {
   return nextDue === null || nextDue <= now;
 }
+
+/** Display the interval that the existing scheduler would actually assign.
+ * Keep this derived from schedule(), never duplicate its rules in the UI.
+ */
+export function reviewIntervalLabel(state: SrsState, rating: Rating): string {
+  const next = schedule(state.mastery === "novo" ? NEW_SRS : state, rating, 0);
+  if (next.intervalDays === 0) return `${Math.round(next.nextDue / 60_000)} min`;
+  return `${next.intervalDays} ${next.intervalDays === 1 ? "dia" : "dias"}`;
+}
