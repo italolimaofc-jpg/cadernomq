@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Eraser, Highlighter, Trash2 } from "lucide-react";
 import { highlightPalette, type HighlightColor } from "@/lib/text-highlights";
 
 type Placement = { x: number; y: number; below: boolean; host: HTMLElement; width: number };
 
-function placeToolbar(root: HTMLElement, range: Range, touch: boolean): Placement | null {
+function placeToolbar(root: HTMLElement, range: Range, touch: boolean, preferredWidth: number): Placement | null {
   const view = root.ownerDocument.defaultView;
   if (!view) return null;
   const viewport = view.visualViewport;
@@ -46,7 +46,7 @@ function placeToolbar(root: HTMLElement, range: Range, touch: boolean): Placemen
   const below = touch
     ? roomBelow >= 84 || roomBelow > roomAbove - 58
     : roomAbove < 70 && roomBelow > roomAbove;
-  const margin = Math.min(148, width / 2);
+  const margin = Math.min(preferredWidth / 2, width / 2);
   const x = Math.max(left + margin, Math.min(line.left + line.width / 2, right - margin));
   const edge = below ? Math.min(last.bottom, clipBottom) : Math.max(line.top, clipTop);
   const gap = touch ? (below ? 12 : -58) : 0;
@@ -68,6 +68,7 @@ export function useHighlightSelection<T>(
   read: (root: HTMLElement, range: Range) => T | null,
   enabled: boolean,
   layoutKey?: unknown,
+  preferredWidth = 296,
 ) {
   const toolbar = useRef<HTMLDivElement>(null);
   const interacting = useRef(false);
@@ -98,7 +99,7 @@ export function useHighlightSelection<T>(
         return;
       }
       const value = read(root, range);
-      const placement = value && placeToolbar(root, range, touchSelection.current);
+      const placement = value && placeToolbar(root, range, touchSelection.current, preferredWidth);
       if (!value || !placement) {
         setActive(null);
         return;
@@ -146,7 +147,7 @@ export function useHighlightSelection<T>(
       viewport?.removeEventListener("resize", track);
       viewport?.removeEventListener("scroll", track);
     };
-  }, [rootRef, read, enabled, layoutKey]);
+  }, [rootRef, read, enabled, layoutKey, preferredWidth]);
 
   function dismiss() {
     const root = rootRef.current;
@@ -168,6 +169,7 @@ export function HighlightToolbar({
   onErase,
   onClear,
   palette = highlightPalette,
+  extraActions,
 }: {
   toolbar: RefObject<HTMLDivElement | null>;
   placement: Placement;
@@ -177,7 +179,8 @@ export function HighlightToolbar({
   onApply: (color: HighlightColor) => void;
   onErase: () => void;
   onClear: () => void;
-  palette?: ReadonlyArray<{ color: HighlightColor; label: string }>;
+  palette?: ReadonlyArray<{ color: HighlightColor; label: string }> | undefined;
+  extraActions?: ReactNode;
 }) {
   const action =
     "highlight-action rounded-full hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
@@ -187,7 +190,7 @@ export function HighlightToolbar({
       ref={toolbar}
       role="group"
       aria-label={label}
-      className="hl-menu"
+      className={extraActions ? "hl-menu hl-menu-summary-actions" : "hl-menu"}
       data-below={placement.below}
       style={{
         left: placement.x,
@@ -200,7 +203,7 @@ export function HighlightToolbar({
         if (event.pointerType !== "mouse") event.preventDefault();
       }}
     >
-      <Highlighter size={14} aria-hidden="true" className="shrink-0" />
+      {palette.length > 0 && <Highlighter size={14} aria-hidden="true" className="shrink-0" />}
       {palette.map(({ color, label }) => (
         <button
           type="button"
@@ -217,6 +220,7 @@ export function HighlightToolbar({
           />
         </button>
       ))}
+      {extraActions}
       {canErase && (
         <button
           type="button"
@@ -243,3 +247,4 @@ export function HighlightToolbar({
     placement.host,
   );
 }
+

@@ -890,3 +890,28 @@ html:not(.native-app) {
     }
   }
 }
+
+
+/* Summary annotations live outside the document; they never change its HTML. */
+.hl-menu-summary-actions { flex-wrap: wrap; justify-content: center; border-radius: var(--radius-md); }
+.summary-selection-action { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .5rem; min-height: 36px; border-radius: var(--radius-sm); white-space: nowrap; font-size: .8rem; }
+.summary-selection-action:hover, .summary-selection-action:focus-visible { background: var(--accent); color: var(--primary-text); }
+.summary-comment-reader { padding-inline-end: 1.85rem; }
+.summary-comment-marks { position: absolute; pointer-events: none; inset: 0; overflow: visible; }
+.summary-comment-underline { position: absolute; height: 2px; background: var(--primary-text); opacity: .8; border-radius: 2px; pointer-events: none; }
+.summary-comment-marker { position: absolute; pointer-events: auto; inset-inline-end: 0; width: 28px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--primary-text); background: var(--accent); }
+.summary-comment-marker:hover, .summary-comment-marker:focus-visible { background: var(--primary); color: var(--primary-foreground); }
+.summary-comment-panel { position: absolute; z-index: 6; inset-inline: 0; bottom: 0; height: min(70%, 36rem); min-height: 0; border: 1px solid var(--border); background: var(--popover); border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: 0 -8px 30px #0006; }
+.summary-note-handle { flex: none; width: 2rem; height: .25rem; border-radius: 999px; background: var(--muted-foreground); margin-inline: auto; }
+.summary-note-quote { border-inline-start: 2px solid var(--primary-text); padding-inline-start: .75rem; color: var(--muted-foreground); font-size: .8125rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8rem; overflow-y: auto; }
+.summary-note-composer { inset-inline: .5rem; bottom: 0; max-height: calc(100dvh - 1rem); overflow-y: auto; border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom)); display: grid; gap: .75rem; }
+@media (min-width: 1024px) {
+  .summary-comment-panel { position: relative; flex: 0 0 min(22rem, 34%); height: auto; border: 0; border-inline-start: 1px solid var(--border); background: var(--background); border-radius: 0; box-shadow: none; }
+  .summary-note-handle { display: none; }
+  .summary-note-composer { inset-inline: auto 2rem; bottom: auto; top: 50%; transform: translateY(-50%); width: min(25rem, calc(100vw - 4rem)); border-radius: var(--radius-xl); }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .summary-selection-action { min-height: 44px; }
+  .summary-comment-reader { padding-inline-end: 2.65rem; }
+  .summary-comment-marker { width: 40px; height: 44px; }
+}

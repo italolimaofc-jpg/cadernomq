@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { SummaryOutline } from "./SummaryOutline";
 
 export function SummaryWorkspace({
-  open, fullscreen, title, description = "Resumo aberto dentro da Área de Estudo.", wide, reading = false, outlineOpen = false, onOutlineChange, onFullscreenChange, onClose, onRestoreFocus, actions, children,
+  open, fullscreen, title, description = "Resumo aberto dentro da Área de Estudo.", wide, reading = false, outlineOpen = false, onOutlineChange, onFullscreenChange, onClose, onRestoreFocus, actions, children, commentsPanel, onCloseComments,
 }: {
   open: boolean;
   fullscreen: boolean;
@@ -21,6 +21,8 @@ export function SummaryWorkspace({
   onClose: () => void;
   onRestoreFocus: () => void;
   actions?: ReactNode;
+  commentsPanel?: ReactNode;
+  onCloseComments?: (() => void) | undefined;
   children: ReactNode;
 }) {
   const [showTitle, setShowTitle] = useState(false);
@@ -39,6 +41,8 @@ export function SummaryWorkspace({
     const menu = content.current?.querySelector("[data-summary-slash-menu]");
     if (menu) {
       menu.dispatchEvent(new Event("summary-slash:dismiss", { bubbles: true }));
+    } else if (commentsPanel && onCloseComments) {
+      onCloseComments();
     } else if (fullscreen) {
       onFullscreenChange(false);
     } else {
@@ -98,6 +102,7 @@ export function SummaryWorkspace({
             </div>
           </header>
           {showTitle && <p tabIndex={0} className="max-h-[25dvh] shrink-0 overflow-auto border-b border-border px-4 py-2 text-sm [overflow-wrap:anywhere]">{title}</p>}
+          <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
           <div ref={viewport} className={cn(
             "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain",
             fullscreen && reading && "lg:[scrollbar-gutter:stable_both-edges]",
@@ -107,7 +112,8 @@ export function SummaryWorkspace({
               fullscreen
                 ? cn(
                     "px-[clamp(1rem,5vw,6rem)]",
-                    reading && "lg:w-[clamp(60rem,70%,84rem)] lg:max-w-[calc(100%_-_4rem)] lg:px-0",
+                    reading && !commentsPanel && "lg:w-[clamp(60rem,70%,84rem)] lg:max-w-[calc(100%_-_4rem)] lg:px-0",
+                    reading && !!commentsPanel && "max-w-4xl",
                   )
                 : cn("px-4 sm:px-8", wide || outlineOpen ? "max-w-[96rem]" : "max-w-4xl"),
               outlineOpen && "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-6",
@@ -120,8 +126,11 @@ export function SummaryWorkspace({
               <div ref={content} className="min-w-0">{children}</div>
             </div>
           </div>
+          {commentsPanel && <aside className="summary-comment-panel">{commentsPanel}</aside>}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
+

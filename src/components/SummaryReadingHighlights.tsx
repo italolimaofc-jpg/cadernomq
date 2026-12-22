@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import { Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { Layers, MessageSquare, Trash2 } from "lucide-react";
 import {
   intersects,
   textOffset,
@@ -7,6 +7,7 @@ import {
   type HighlightColor,
   type TextHighlight,
 } from "@/lib/text-highlights";
+import { anchorFromRange, type SummaryCommentAnchor } from "@/lib/summary-comment-anchor";
 import { HighlightToolbar, useHighlightSelection } from "./HighlightToolbar";
 
 const nameFor = (color: HighlightColor) => `summary-session-${color}`;
@@ -66,18 +67,25 @@ export function SummaryReadingHighlights({
   reader,
   fullWidth,
   children,
+  onComment,
+  onFlashcard,
 }: {
   reader: RefObject<HTMLDivElement | null>;
   fullWidth: boolean;
   children: ReactNode;
+  onComment?: ((anchor: SummaryCommentAnchor) => void) | undefined;
+  onFlashcard?: ((quote: string) => void) | undefined;
 }) {
   const [available, setAvailable] = useState(false);
   const [marks, setMarks] = useState<TextHighlight[]>([]);
+  const hasActions = !!onComment || !!onFlashcard;
+  const read = useCallback((root: HTMLElement, range: Range) => {
+    const span = readSelection(root, range);
+    if (!span) return null;
+    return { ...span, anchor: hasActions ? anchorFromRange(root, range) : null };
+  }, [hasActions]);
   const { active, toolbar, dismiss } = useHighlightSelection(
-    reader,
-    readSelection,
-    available,
-    fullWidth,
+    reader, read, available || hasActions, fullWidth, hasActions ? 490 : 296,
   );
 
   useEffect(() => {
@@ -116,6 +124,11 @@ export function SummaryReadingHighlights({
           toolbar={toolbar}
           placement={active.placement}
           label="Grifos temporários"
+          palette={available ? undefined : []}
+          extraActions={hasActions && active.value.anchor ? <>
+            {onComment && <button type="button" className="summary-selection-action" onClick={() => { if (active.value.anchor) onComment(active.value.anchor); dismiss(); }}><MessageSquare size={16} aria-hidden="true" /> Comentar</button>}
+            {onFlashcard && <button type="button" className="summary-selection-action" onClick={() => { if (active.value.anchor) onFlashcard(active.value.anchor.quote); dismiss(); }}><Layers size={16} aria-hidden="true" /> Flashcard</button>}
+          </> : undefined}
           canErase={marks.some((mark) => intersects(mark, active.value))}
           canClear={marks.length > 0}
           onApply={apply}
@@ -131,3 +144,4 @@ export function SummaryReadingHighlights({
     </div>
   );
 }
+

@@ -14,11 +14,14 @@ import {
   Ellipsis,
   FileArchive,
   FileText,
+  MessageSquare,
   GraduationCap,
   Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/store";
+import { SummaryCommentsPanel, type CommentJump } from "@/components/SummaryComments";
+import { useSummaryComments, type SummaryComment } from "@/lib/summary-comments";
 import { SummaryReader } from "@/components/SummaryReader";
 import { Button } from "@/components/ui/button";
 import { SummaryEditor, type SummaryEditorHandle } from "@/components/SummaryEditor";
@@ -62,6 +65,7 @@ type Deck = { id: string; name: string; description: string | null; area: string
 type Location = { areaSlug?: string; subjectSlug?: string };
 
 const sel = "field text-sm";
+const NO_COMMENTS: SummaryComment[] = [];
 const dateInPtBr = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
 
 function SummaryBadges({ summary }: { summary: SummaryMetadata }) {
@@ -429,6 +433,23 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     tab === "resumo" && validTopic,
   );
   const current = detail.data;
+  const canAnnotate = !editing && current?.user_id === userId && !!current?.id && !!userId && (insideKit || tab === "resumo");
+  const commentsId = canAnnotate ? current.id : null;
+  const { query: commentsQuery, create: createComment, edit: editComment, remove: removeComment } = useSummaryComments(userId, commentsId);
+  const notes = commentsId ? commentsQuery.data ?? NO_COMMENTS : NO_COMMENTS;
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [activeComment, setActiveComment] = useState<string | null>(null);
+  const [jumpComment, setJumpComment] = useState<CommentJump | null>(null);
+  const [resolvedComments, setResolvedComments] = useState<string[] | null>(null);
+  useEffect(() => { setCommentsOpen(false); setActiveComment(null); setJumpComment(null); setResolvedComments(null); }, [commentsId]);
+  const onResolvedComments = useCallback((ids: string[]) => setResolvedComments(old =>
+    old?.length === ids.length && old.every((id, i) => id === ids[i]) ? old : ids), []);
+  const openComment = (id: string) => { setOutlineOpen(false); setActiveComment(id); setCommentsOpen(true); };
+  const jumpToComment = (id: string) => {
+    setActiveComment(id);
+    if (window.matchMedia("(max-width: 1023px)").matches) setCommentsOpen(false);
+    setJumpComment(old => ({ id, request: (old?.request ?? 0) + 1 }));
+  };
 
   async function refreshSelected(id: string) {
     if (id === selectedSummary?.id) {
@@ -1011,16 +1032,29 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         }
         fullscreen={fullscreen}
         outlineOpen={outlineOpen}
-        onOutlineChange={setOutlineOpen}
+        onOutlineChange={open => { if (open) setCommentsOpen(false); setOutlineOpen(open); }}
         wide={!!editing}
         reading={!editing}
         onFullscreenChange={setFullscreen}
         onClose={closeWorkspace}
         onRestoreFocus={restoreFocus}
+        onCloseComments={() => setCommentsOpen(false)}
+        commentsPanel={canAnnotate && commentsOpen ? <SummaryCommentsPanel key={commentsId}
+          notes={notes} active={activeComment} resolved={resolvedComments}
+          loading={commentsQuery.isPending} failed={commentsQuery.isError}
+          retry={() => void commentsQuery.refetch()} close={() => setCommentsOpen(false)}
+          jump={jumpToComment} edit={editComment} remove={removeComment} /> : undefined}
         actions={
           !editing &&
           current && (
             <>
+              {canAnnotate && <Button type="button" variant={commentsOpen ? "secondary" : "ghost"} size="icon" className="relative size-11"
+                aria-label="Comentários" title="Comentários" aria-expanded={commentsOpen} onClick={() => {
+                  if (!commentsOpen) setOutlineOpen(false);
+                  setCommentsOpen(!commentsOpen);
+                }}><MessageSquare aria-hidden="true" className={commentsOpen ? "text-primary-text" : ""} />
+                {notes.length > 0 && <span className="absolute right-0 top-0 rounded-full bg-primary px-1 text-[10px] leading-4 text-primary-foreground">{notes.length}</span>}
+              </Button>}
               <ShareToGroupButton kind="summary" id={current.id} title={current.title} />
               <Button
                 type="button"
@@ -1087,7 +1121,10 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
                 </h2>
                 <SummaryBadges summary={current} />
               </header>
-              <SummaryReader content={current.content} fullWidth={fullscreen} />
+              <SummaryReader key={current.id} content={current.content} fullWidth={fullscreen} comments={canAnnotate ? {
+                notes, create: createComment, open: openComment, onResolved: onResolvedComments, jump: jumpComment,
+                area: current.area, subject: current.subject,
+              } : undefined} />
             </article>
           )
         )}
@@ -1181,3 +1218,4 @@ function MaterialCardContent({
     </>
   );
 }
+
