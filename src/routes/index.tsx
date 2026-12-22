@@ -1,5 +1,8 @@
+import { prepareExam } from "@/lib/exam-filters";
+import { ConfirmAction } from "@/components/ConfirmAction";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isNativeShell } from "@/lib/platform";
+import { useStudyMode } from "@/hooks/use-study-mode";
 import { BankFilters, BankListControls } from "@/components/BankFilters";
 import { FilteredQuestionNav, useBankQuestionNavigation } from "@/components/FilteredQuestionNav";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
@@ -60,16 +63,42 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   // O shell Android antigo continua abrindo diretamente no seu banco.
-  return isNativeShell ? <MeuBanco /> : <p className="py-16 text-center text-muted-foreground" role="status">Abrindo Painel…</p>;
+  return isNativeShell ? (
+    <MeuBanco />
+  ) : (
+    <p className="py-16 text-center text-muted-foreground" role="status">
+      Abrindo Painel…
+    </p>
+  );
 }
 
 export function MeuBanco() {
   const userId = useSession().session?.user.id;
-  const { bankStatus, questions, attempts, notes, setNote, highlights, setHighlights, tags, setTags, addQuestions, deleteReviewedDuplicate, answer, clearAll } = useStore();
+  const {
+    bankStatus,
+    questions,
+    attempts,
+    notes,
+    setNote,
+    highlights,
+    setHighlights,
+    tags,
+    setTags,
+    addQuestions,
+    deleteReviewedDuplicate,
+    answer,
+    clearAll,
+  } = useStore();
   const [withImages, setWithImages] = useState(true);
   const [editing, setEditing] = useState<Question | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const toggle = (id: string, v: boolean) => setSel((p) => { const n = new Set(p); if (v) n.add(id); else n.delete(id); return n; });
+  const toggle = (id: string, v: boolean) =>
+    setSel((p) => {
+      const n = new Set(p);
+      if (v) n.add(id);
+      else n.delete(id);
+      return n;
+    });
   const extract = useServerFn(extractQuestions);
   const ai = useAiSettings();
   const [picked, setPicked] = useState<string[]>([]);
@@ -92,22 +121,42 @@ export function MeuBanco() {
   const filtersKey = JSON.stringify([area, types, picked, status]);
   const shuffledIds = randomOrder?.key === filtersKey ? randomOrder.ids : null;
   const baseSorted = useMemo(
-    () => sortQuestions(filterQuestions(questions, attempts, { area, types, subjects: picked, status }), attempts, sort),
+    () =>
+      sortQuestions(
+        filterQuestions(questions, attempts, { area, types, subjects: picked, status }),
+        attempts,
+        sort,
+      ),
     [questions, attempts, area, types, picked, status, sort],
   );
-  const list = useMemo(() => shuffledIds ? orderByIds(baseSorted, shuffledIds) : baseSorted, [baseSorted, shuffledIds]);
-  const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "pdf" | "etiqueta">("area");
+  const list = useMemo(
+    () => (shuffledIds ? orderByIds(baseSorted, shuffledIds) : baseSorted),
+    [baseSorted, shuffledIds],
+  );
+  const [groupBy, setGroupBy] = useState<"nenhum" | "area" | "assunto" | "pdf" | "etiqueta">(
+    "area",
+  );
   const handleShuffle = () => {
     setRandomOrder({ key: filtersKey, ids: shuffle(baseSorted.map((q) => q.id)) });
     setGroupBy("nenhum");
     setShuffleRound((r) => r + 1);
   };
+  const mode = useStudyMode(JSON.stringify([userId, filtersKey, sort, shuffleRound]), list.length);
   const groups = useMemo(() => {
-    if (groupBy === "nenhum") return [["Todas", list]] as [string, typeof list][];
+    if (mode.exam || mode.single || groupBy === "nenhum")
+      return [["Todas", list]] as [string, typeof list][];
     const m = new Map<string, typeof list>();
     list.forEach((q) => {
       const keys =
-        groupBy === "pdf" ? [q.source] : groupBy === "etiqueta" ? (tags[q.id]?.length ? tags[q.id] ?? [] : ["Sem etiqueta"]) : groupBy === "area" ? [q.area] : [q.subject];
+        groupBy === "pdf"
+          ? [q.source]
+          : groupBy === "etiqueta"
+            ? tags[q.id]?.length
+              ? (tags[q.id] ?? [])
+              : ["Sem etiqueta"]
+            : groupBy === "area"
+              ? [q.area]
+              : [q.subject];
       for (const k of keys) {
         const group = m.get(k);
         if (group) group.push(q);
@@ -115,23 +164,50 @@ export function MeuBanco() {
       }
     });
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [list, groupBy, tags]);
+  }, [list, groupBy, tags, mode.exam, mode.single]);
   const viewKey = JSON.stringify([filtersKey, sort, shuffleRound, groupBy]);
-  const questionNav = useBankQuestionNavigation<HTMLDivElement>(JSON.stringify([userId, viewKey]), bankStatus === "ready");
-  const entries = useMemo(() => isNativeShell ? [] : list.map(({ id }) => ({ id, correct: attempts[id]?.correct })), [list, attempts]);
-  const questionNumbers = useMemo(() => new Map(entries.map(({ id }, index) => [id, index + 1])), [entries]);
-  const [visibleWindow, setVisibleWindow] = useState({ key: viewKey, start: 0, limit: QUESTIONS_PER_BATCH });
-  const groupSize = useMemo(() => groups.reduce((size, [, items]) => size + items.length, 0), [groups]);
+  const questionNav = useBankQuestionNavigation<HTMLDivElement>(
+    JSON.stringify([userId, viewKey]),
+    bankStatus === "ready",
+  );
+  const entries = useMemo(
+    () => (isNativeShell ? [] : list.map(({ id }) => ({ id, correct: attempts[id]?.correct }))),
+    [list, attempts],
+  );
+  const questionNumbers = useMemo(
+    () => new Map(entries.map(({ id }, index) => [id, index + 1])),
+    [entries],
+  );
+  const [visibleWindow, setVisibleWindow] = useState({
+    key: viewKey,
+    start: 0,
+    limit: QUESTIONS_PER_BATCH,
+  });
+  const groupSize = useMemo(
+    () => groups.reduce((size, [, items]) => size + items.length, 0),
+    [groups],
+  );
   const sameWindow = visibleWindow.key === viewKey && visibleWindow.start < groupSize;
   const visibleStart = sameWindow ? visibleWindow.start : 0;
   const visibleLimit = sameWindow ? visibleWindow.limit : QUESTIONS_PER_BATCH;
-  const { groups: shownGroups, total: groupedTotal, visible: shownTotal } = useMemo(
-    () => visibleQuestionGroups(groups, visibleLimit, visibleStart), [groups, visibleLimit, visibleStart],
+  const {
+    groups: shownGroups,
+    total: groupedTotal,
+    visible: shownTotal,
+  } = useMemo(
+    () => visibleQuestionGroups(groups, visibleLimit, visibleStart),
+    [groups, visibleLimit, visibleStart],
   );
   const showMore = () => {
-    if (visibleLimit < groupedTotal) setVisibleWindow({ key: viewKey, start: visibleStart, limit: visibleLimit + QUESTIONS_PER_BATCH });
+    if (visibleLimit < groupedTotal)
+      setVisibleWindow({
+        key: viewKey,
+        start: visibleStart,
+        limit: visibleLimit + QUESTIONS_PER_BATCH,
+      });
   };
   const pickQuestion = (id: string) => {
+    if (mode.single) mode.pick((questionNumbers.get(id) ?? 1) - 1);
     if (!shownGroups.some(({ shown }) => shown.some((question) => question.id === id))) {
       let offset = 0;
       for (const [, items] of groups) {
@@ -149,10 +225,15 @@ export function MeuBanco() {
   const answered = questions.filter((q) => attempts[q.id]).length;
   const right = questions.filter((q) => attempts[q.id]?.correct).length;
 
-  const filterCount = Number(area !== "Todos") + picked.length + types.length + Number(status !== "Todas");
+  const filterCount =
+    Number(area !== "Todos") + picked.length + types.length + Number(status !== "Todas");
   function changeArea(next: string) {
     setArea(next);
-    setPicked([]);
+    setPicked((current) =>
+      current.filter((subject) =>
+        questions.some((q) => (next === "Todos" || q.area === next) && q.subject === subject),
+      ),
+    );
   }
   function toggleSubject(subject: string) {
     setPicked((current) =>
@@ -164,6 +245,7 @@ export function MeuBanco() {
   function clearFilters() {
     if (!isNativeShell) (filterTrigger.current ?? areaInput.current)?.focus();
     changeArea("Todos");
+    setPicked([]);
     setTypes([]);
     setStatus("Todas");
   }
@@ -189,6 +271,20 @@ export function MeuBanco() {
       }
       setProgress(100);
       if (!qs.length) throw new Error("Nenhuma questão encontrada no PDF.");
+      if (
+        !window.confirm(
+          "Importar " +
+            qs.length +
+            " questões para Meu Banco? Duplicatas serão ignoradas. Imagens pendentes: " +
+            qs.filter((q) => q.hasImage).length +
+            "\n\nPrévia: " +
+            qs
+              .slice(0, 3)
+              .map((q) => q.statement.slice(0, 120))
+              .join("\n"),
+        )
+      )
+        return;
       const pageUrls = new Map<number, string>();
       if (withImages) {
         const pages = [...new Set(qs.flatMap((q) => (q.hasImage && q.page ? [q.page] : [])))];
@@ -218,19 +314,27 @@ export function MeuBanco() {
   }
 
   if (bankStatus !== "ready") {
-    return <PrivateBankStatus status={bankStatus} className="py-16 text-center text-muted-foreground" />;
+    return (
+      <PrivateBankStatus status={bankStatus} className="py-16 text-center text-muted-foreground" />
+    );
   }
 
   const compact = mobile && questions.length > 0;
   const actions = (
     <div className={isNativeShell ? "contents" : "flex flex-wrap gap-2"}>
-      <button type="button" className="web-only btn-primary min-h-11" disabled={!!busy}
+      <button
+        type="button"
+        className="web-only btn-primary min-h-11"
+        disabled={!!busy}
         onClick={() => {
           const tools = input.current?.closest("details");
           if (tools) tools.open = true;
           if (ai.canUse) input.current?.click();
           else tools?.querySelector("summary")?.focus();
-        }}>Importar PDF</button>
+        }}
+      >
+        Importar PDF
+      </button>
       <Button asChild variant="outline" className="min-h-11">
         <Link to="/adicionar">
           <Plus aria-hidden="true" /> Adicionar questão
@@ -251,7 +355,11 @@ export function MeuBanco() {
         </div>
         {!compact && actions}
       </header>
-      <details className="group min-w-0 border-b border-border pb-2">
+      <details
+        id="pdf"
+        open={(typeof window !== "undefined" && window.location.hash === "#pdf") || undefined}
+        className="group min-w-0 border-b border-border pb-2"
+      >
         <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
           Importar e gerenciar questões{" "}
           <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
@@ -333,13 +441,15 @@ export function MeuBanco() {
             />
           )}
           {questions.length > 0 && !busy && (
-            <button
-              type="button"
-              className="quiet-action ps-0 underline underline-offset-4"
-              onClick={() => confirm("Apagar todas as questões?") && clearAll()}
-            >
-              Apagar tudo
-            </button>
+            <ConfirmAction
+              label="Apagar tudo"
+              scope={
+                "Excluir todas as " +
+                questions.length +
+                " questões do Meu Banco, inclusive as que estão fora dos filtros, e o progresso associado."
+              }
+              action={clearAll}
+            />
           )}
         </div>
       </details>
@@ -347,303 +457,433 @@ export function MeuBanco() {
       {questions.length > 0 ? (
         <>
           <div className={isNativeShell ? "contents" : "bank-layout"}>
-          <div className={isNativeShell ? "contents" : "bank-sidebar"}>
-          <section
-            aria-label="Filtrar questões"
-            className="bank-filter-panel grid min-w-0 gap-3 rounded-xl border border-border bg-card p-3 sm:p-4"
-          >
-            <h2 className="font-display text-lg font-semibold leading-tight">Filtros</h2>
-            <BankFilters
-              triggerRef={filterTrigger}
-              count={filterCount}
-              primary={
-                <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:max-w-xl sm:gap-3">
-                  <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
-                    Área
-                    <select
-                      ref={areaInput}
-                      className="field text-sm"
-                      value={area}
-                      onChange={(event) => changeArea(event.target.value)}
-                    >
-                      <option value="Todos">Todas as áreas</option>
-                      {areas
-                        .filter((value) => value !== "Todos")
-                        .map((value) => (
-                          <option key={value}>{value}</option>
+            <div className={isNativeShell ? "contents" : "bank-sidebar"}>
+              <section
+                aria-label="Filtrar questões"
+                className="bank-filter-panel grid min-w-0 gap-3 rounded-xl border border-border bg-card p-3 sm:p-4"
+              >
+                <h2 className="font-display text-lg font-semibold leading-tight">Filtros</h2>
+                <BankFilters
+                  total={list.length}
+                  triggerRef={filterTrigger}
+                  count={filterCount}
+                  primary={
+                    <div className="grid min-w-0 grid-cols-2 items-end gap-2 sm:max-w-xl sm:gap-3">
+                      <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                        Área
+                        <select
+                          ref={areaInput}
+                          className="field text-sm"
+                          value={area}
+                          onChange={(event) => changeArea(event.target.value)}
+                        >
+                          <option value="Todos">Todas as áreas</option>
+                          {areas
+                            .filter((value) => value !== "Todos")
+                            .map((value) => (
+                              <option key={value}>{value}</option>
+                            ))}
+                        </select>
+                      </label>
+                      <FacetPicker
+                        label="Assunto"
+                        selected={picked}
+                        options={subjects}
+                        onChange={toggleSubject}
+                        onClear={() => setPicked([])}
+                      />
+                    </div>
+                  }
+                  applied={
+                    filterCount > 0 && (
+                      <div
+                        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
+                        onClick={(event) => {
+                          if ((event.target as Element).closest("button"))
+                            filterTrigger.current?.focus();
+                        }}
+                      >
+                        {area !== "Todos" && (
+                          <button
+                            className="web-only chip chip-active min-h-11"
+                            aria-label={`Remover área ${area}`}
+                            onClick={() => changeArea("Todos")}
+                          >
+                            {area} ×
+                          </button>
+                        )}
+                        {types.map((type) => (
+                          <button
+                            key={type}
+                            className="web-only chip chip-active min-h-11"
+                            aria-label={`Remover tipo ${type}`}
+                            onClick={() => setTypes((current) => current.filter((t) => t !== type))}
+                          >
+                            {type} ×
+                          </button>
                         ))}
-                    </select>
-                  </label>
-                  <FacetPicker
-                    label="Assunto"
-                    selected={picked}
-                    options={subjects}
-                    onChange={toggleSubject}
-                    onClear={() => setPicked([])}
-                  />
-                </div>
-              }
-              applied={filterCount > 0 && (
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" onClick={(event) => {
-                  if ((event.target as Element).closest("button")) filterTrigger.current?.focus();
-                }}>
-                  {area !== "Todos" && <button className="web-only chip chip-active min-h-11" aria-label={`Remover área ${area}`} onClick={() => changeArea("Todos")}>{area} ×</button>}
-                  {types.map(type => <button key={type} className="web-only chip chip-active min-h-11" aria-label={`Remover tipo ${type}`} onClick={() => setTypes(current => current.filter(t => t !== type))}>{type} ×</button>)}
-                  {status !== "Todas" && <button className="web-only chip chip-active min-h-11" aria-label={`Remover situação ${status}`} onClick={() => setStatus("Todas")}>{status} ×</button>}
-                  {picked.map((subject) => (
-                    <button
-                      type="button"
-                      key={subject}
-                      className="chip chip-active inline-flex min-h-11 max-w-full items-center gap-2 text-start"
-                      aria-label={`Remover assunto: ${subject}`}
-                      onClick={() => toggleSubject(subject)}
-                    >
-                      {subject} <X className="size-4 shrink-0" aria-hidden="true" />
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="quiet-action border border-transparent px-2.5 hover:border-border"
-                    onClick={clearFilters}
-                  >
-                    Limpar filtros
-                  </button>
-                </div>
-              )}
-              trigger={<>
-                <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden="true" /> Mais filtros
-                {types.length + Number(status !== "Todas") > 0 &&
-                  ` (${types.length + Number(status !== "Todas")})`}
-                <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
-              </>}>
-              <div className="mt-3 grid min-w-0 grid-cols-2 items-end gap-2 border-t border-border pt-3 sm:max-w-xl sm:gap-3">
-                <FacetPicker
-                  label="Tipo"
-                  options={QTYPES}
-                  selected={types}
-                  onChange={(type) =>
-                    setTypes((current) =>
-                      current.includes(type)
-                        ? current.filter((value) => value !== type)
-                        : [...current, type],
+                        {status !== "Todas" && (
+                          <button
+                            className="web-only chip chip-active min-h-11"
+                            aria-label={`Remover situação ${status}`}
+                            onClick={() => setStatus("Todas")}
+                          >
+                            {status} ×
+                          </button>
+                        )}
+                        {picked.map((subject) => (
+                          <button
+                            type="button"
+                            key={subject}
+                            className="chip chip-active inline-flex min-h-11 max-w-full items-center gap-2 text-start"
+                            aria-label={`Remover assunto: ${subject}`}
+                            onClick={() => toggleSubject(subject)}
+                          >
+                            {subject} <X className="size-4 shrink-0" aria-hidden="true" />
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="quiet-action border border-transparent px-2.5 hover:border-border"
+                          onClick={clearFilters}
+                        >
+                          Limpar filtros
+                        </button>
+                      </div>
                     )
                   }
-                  onClear={() => setTypes([])}
-                />
-                <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
-                  Situação da resposta
-                  <select
-                    className="field text-sm"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as Status)}
-                  >
-                    {STATUSES.map((value) => (
-                      <option key={value}>{value}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </BankFilters>
-          </section>
-          {!isNativeShell && (
-            <FilteredQuestionNav entries={entries} current={questionNav.current} pending={questionNav.pending} onPick={pickQuestion} />
-          )}
-          </div>
-          <div ref={questionNav.resultsRef} className={isNativeShell ? "contents" : "bank-results min-w-0 space-y-5"}>
-          <BankListControls
-            heading={
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
-                <h2 className="study-section-title">Questões</h2>
-                <p role="status" className="text-sm text-muted-foreground">
-                  {list.length} {list.length === 1 ? "resultado" : "resultados"}
-                </p>
-              </div>
-            }
-            order={
-              <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:w-auto">
-                <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
-                  Ordenar
-                  <select
-                    className="field max-w-44 text-sm"
-                    value={shuffledIds ? "random" : sort}
-                    onChange={(event) => {
-                      if (event.target.value === "random") handleShuffle();
-                      else {
-                        setRandomOrder(null);
-                        setSort(event.target.value as Sort);
-                        setShuffleRound((round) => round + 1);
+                  trigger={
+                    <>
+                      <SlidersHorizontal
+                        className="size-4 text-muted-foreground"
+                        aria-hidden="true"
+                      />{" "}
+                      Mais filtros
+                      {types.length + Number(status !== "Todas") > 0 &&
+                        ` (${types.length + Number(status !== "Todas")})`}
+                      <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+                    </>
+                  }
+                >
+                  <div className="mt-3 grid min-w-0 grid-cols-2 items-end gap-2 border-t border-border pt-3 sm:max-w-xl sm:gap-3">
+                    <FacetPicker
+                      label="Tipo"
+                      options={QTYPES}
+                      selected={types}
+                      onChange={(type) =>
+                        setTypes((current) =>
+                          current.includes(type)
+                            ? current.filter((value) => value !== type)
+                            : [...current, type],
+                        )
                       }
-                    }}
-                  >
-                    {Object.entries(SORTS).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                    <option value="random">Aleatória</option>
-                  </select>
-                </label>
-                <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
-                  Agrupar
-                  <select
-                    className="field max-w-40 text-sm"
-                    value={groupBy}
-                    onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}
-                  >
-                    <option value="nenhum">Sem grupos</option>
-                    <option value="area">Por área</option>
-                    <option value="assunto">Por assunto</option>
-                    <option value="pdf">Por PDF</option>
-                    <option value="etiqueta">Por etiqueta</option>
-                  </select>
-                </label>
-                <Button
-                  variant="ghost"
-                  className="size-11 px-0 sm:w-auto sm:px-3"
-                  onClick={handleShuffle}
-                  disabled={list.length < 2}
-                  aria-label="Embaralhar questões"
-                  title="Embaralhar questões"
+                      onClear={() => setTypes([])}
+                    />
+                    <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                      Situação da resposta
+                      <select
+                        className="field text-sm"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value as Status)}
+                      >
+                        {STATUSES.map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </BankFilters>
+              </section>
+              {!isNativeShell && (
+                <FilteredQuestionNav
+                  entries={entries}
+                  current={questionNav.current}
+                  pending={questionNav.pending}
+                  onPick={pickQuestion}
+                />
+              )}
+            </div>
+            <div
+              ref={questionNav.resultsRef}
+              className={isNativeShell ? "contents" : "bank-results min-w-0 space-y-5"}
+            >
+              {!mode.single && (
+                <Link
+                  className="quiet-action"
+                  to="/simulado"
+                  onClick={() =>
+                    prepareExam(userId, {
+                      source: "privado",
+                      areas: area === "Todos" ? [] : [area],
+                      subjects: picked,
+                      institutions: [],
+                      years: [],
+                      tags: [],
+                      unanswered: false,
+                    })
+                  }
                 >
-                  <Shuffle aria-hidden="true" />
-                  <span className="hidden sm:inline">Embaralhar</span>
-                </Button>
-              </div>
-            }
-          >
-            <details className="group border-b border-border pb-2">
-              <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
-                Seleção e exportação{" "}
-                <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
-              </summary>
-              <div className="flex min-w-0 flex-wrap gap-2 pt-2">
-                {userId && <NotebookBatchDialog
-                  key={userId}
-                  userId={userId}
-                  bank="private"
-                  initialFilters={privateNotebookFilters(area, picked, types, status)}
-                />}
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={!list.length}
-                  onClick={() => setSel(new Set(list.map((q) => q.id)))}
+                  Criar simulado com área e assuntos
+                </Link>
+              )}
+              {mode.controls((i) => {
+                const q = list[i];
+                if (q) pickQuestion(q.id);
+              })}
+              {!mode.single && (
+                <BankListControls
+                  heading={
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
+                      <h2 className="study-section-title">Questões</h2>
+                      <p role="status" className="text-sm text-muted-foreground">
+                        {list.length} {list.length === 1 ? "resultado" : "resultados"}
+                      </p>
+                    </div>
+                  }
+                  order={
+                    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 sm:w-auto">
+                      <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                        Ordenar
+                        <select
+                          className="field max-w-44 text-sm"
+                          value={shuffledIds ? "random" : sort}
+                          onChange={(event) => {
+                            if (event.target.value === "random") handleShuffle();
+                            else {
+                              setRandomOrder(null);
+                              setSort(event.target.value as Sort);
+                              setShuffleRound((round) => round + 1);
+                            }
+                          }}
+                        >
+                          {Object.entries(SORTS).map(([key, label]) => (
+                            <option key={key} value={key}>
+                              {label}
+                            </option>
+                          ))}
+                          <option value="random">Aleatória</option>
+                        </select>
+                      </label>
+                      <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                        Agrupar
+                        <select
+                          className="field max-w-40 text-sm"
+                          value={groupBy}
+                          onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}
+                        >
+                          <option value="nenhum">Sem grupos</option>
+                          <option value="area">Por área</option>
+                          <option value="assunto">Por assunto</option>
+                          <option value="pdf">Por PDF</option>
+                          <option value="etiqueta">Por etiqueta</option>
+                        </select>
+                      </label>
+                      <Button
+                        variant="ghost"
+                        className="size-11 px-0 sm:w-auto sm:px-3"
+                        onClick={handleShuffle}
+                        disabled={list.length < 2}
+                        aria-label="Embaralhar questões"
+                        title="Embaralhar questões"
+                      >
+                        <Shuffle aria-hidden="true" />
+                        <span className="hidden sm:inline">Embaralhar</span>
+                      </Button>
+                    </div>
+                  }
                 >
-                  Selecionar todas ({list.length})
-                </Button>
-                {list.length > 0 && (
+                  <details className="group border-b border-border pb-2">
+                    <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
+                      Seleção e exportação{" "}
+                      <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+                    </summary>
+                    <div className="flex min-w-0 flex-wrap gap-2 pt-2">
+                      {userId && (
+                        <NotebookBatchDialog
+                          key={userId}
+                          userId={userId}
+                          bank="private"
+                          initialFilters={privateNotebookFilters(area, picked, types, status)}
+                        />
+                      )}
+                      <Button
+                        variant="outline"
+                        type="button"
+                        disabled={!list.length}
+                        onClick={() => setSel(new Set(list.map((q) => q.id)))}
+                      >
+                        Selecionar todas as filtradas ({list.length})
+                      </Button>
+                      {list.length > 0 && (
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}
+                        >
+                          Exportar filtradas
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        onClick={() => downloadTaxonomy(questions)}
+                      >
+                        Exportar assuntos/áreas
+                      </Button>
+                    </div>
+                  </details>
+                </BankListControls>
+              )}
+              {!mode.single && sel.size > 0 && (
+                <BulkBar ids={[...sel]} onDone={() => setSel(new Set())} />
+              )}
+              {editing && <EditQuestionDialog q={editing} onClose={() => setEditing(null)} />}
+              <div className="mx-auto max-w-3xl space-y-6">
+                {visibleStart > 0 && (
                   <Button
-                    variant="ghost"
                     type="button"
-                    onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}
+                    variant="outline"
+                    onClick={() =>
+                      setVisibleWindow({
+                        key: viewKey,
+                        start: Math.max(0, visibleStart - QUESTIONS_PER_BATCH),
+                        limit: visibleLimit,
+                      })
+                    }
                   >
-                    Exportar filtradas
+                    Mostrar questões anteriores
                   </Button>
                 )}
-              <Button variant="ghost" type="button" onClick={() => downloadTaxonomy(questions)}>
-                  Exportar assuntos/áreas
-                </Button>
-              </div>
-            </details>
-          </BankListControls>
-          {sel.size > 0 && <BulkBar ids={[...sel]} onDone={() => setSel(new Set())} />}
-          {editing && <EditQuestionDialog q={editing} onClose={() => setEditing(null)} />}
-          <div className="mx-auto max-w-3xl space-y-6">
-            {visibleStart > 0 && (
-              <Button type="button" variant="outline" onClick={() => setVisibleWindow({
-                key: viewKey, start: Math.max(0, visibleStart - QUESTIONS_PER_BATCH), limit: visibleLimit,
-              })}>Mostrar questões anteriores</Button>
-            )}
-            {!list.length && (
-              <p className="status-panel">Nenhuma questão encontrada com estes filtros.</p>
-            )}
-            {shownGroups.map(({ name, all: qs, shown }, groupIndex) => {
-              const groupId = `private-bank-group-${groupIndex}`;
-              const atBatchEnd = groupIndex === shownGroups.length - 1 && visibleLimit < groupedTotal;
-              const advanceBatch = atBatchEnd ? () => {
-                showMore();
-                if (shown.length === qs.length) requestAnimationFrame(() => {
-                  document.getElementById(`private-bank-group-${groupIndex + 1}`)?.scrollIntoView({ block: "start" });
-                });
-              } : undefined;
-              const questionList = (
-                <SwipeList
-                  className="space-y-5"
-                  onLoadMore={advanceBatch}
-                  grandTotal={qs.length}
-                  resetKey={`${filtersKey}-${sort}-${shuffleRound}-${groupBy}`}
-                >
-                  {shown.map((q, i) => (
-                    <QuestionCard
-                      key={q.id}
-                      q={q}
-                      index={questionNumbers.get(q.id) ?? i + 1}
-                      {...(!isNativeShell && { bankNavigation: true, onPendingEvaluation: questionNav.setPendingEvaluation })}
-                      notebookAction={<SaveQuestionToNotebook bank="private" questionId={q.id} />}
-                      attempt={attempts[q.id]}
-                      onAnswer={(l, ms, resp) => answer(q, l, ms, resp)}
-                      note={notes[q.id]}
-                      onNote={(t) => setNote(q.id, t)}
-                      tags={tags[q.id] ?? []}
-                      onTags={(t) => setTags(q.id, t)}
-                      selected={sel.has(q.id)}
-                      onSelect={(v) => toggle(q.id, v)}
-                      onEdit={() => setEditing(q)}
-                      highlights={highlights[q.id] ?? []}
-                      onHighlights={(h) => setHighlights(q.id, h)}
-                    />
-                  ))}
-                </SwipeList>
-              );
-              return groupBy === "nenhum" ? (
-                <div key={name} id={groupId}>{questionList}</div>
-              ) : (
-                <div key={name} id={groupId} className="relative scroll-mt-24">
-                  <label className="absolute start-0 top-0 grid size-11 cursor-pointer place-items-center">
-                    <GroupCheck
-                      ids={qs.map((q) => q.id)}
-                      sel={sel}
-                      onChange={(ids, checked) =>
-                        setSel((previous) => {
-                          const next = new Set(previous);
-                          ids.forEach((id) => (checked ? next.add(id) : next.delete(id)));
-                          return next;
-                        })
+                {!list.length && (
+                  <p className="status-panel">Nenhuma questão encontrada com estes filtros.</p>
+                )}
+                {(mode.single
+                  ? [
+                      {
+                        name: "Atual",
+                        all: list,
+                        shown: list.slice(mode.position, mode.position + 1),
+                      },
+                    ]
+                  : shownGroups
+                ).map(({ name, all: qs, shown }, groupIndex) => {
+                  const groupId = `private-bank-group-${groupIndex}`;
+                  const atBatchEnd =
+                    groupIndex === shownGroups.length - 1 && visibleLimit < groupedTotal;
+                  const advanceBatch = atBatchEnd
+                    ? () => {
+                        showMore();
+                        if (shown.length === qs.length)
+                          requestAnimationFrame(() => {
+                            document
+                              .getElementById(`private-bank-group-${groupIndex + 1}`)
+                              ?.scrollIntoView({ block: "start" });
+                          });
                       }
-                    />
-                  </label>
-                  <details open className="group-section space-y-3">
-                    <summary className="group-summary min-h-11 ps-12">
-                      <span className="font-display text-xl">
-                        {groupBy === "etiqueta" && name !== "Sem etiqueta" ? `#${name}` : name}
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        {qs.length} {qs.length === 1 ? "questão" : "questões"} ·{" "}
-                        {qs.filter((q) => attempts[q.id]?.correct).length} acertos
-                      </span>
-                    </summary>
-                    {questionList}
-                  </details>
-                </div>
-              );
-            })}
-            {groupedTotal > QUESTIONS_PER_BATCH && <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" variant="outline" aria-disabled={visibleLimit >= groupedTotal} onClick={showMore}>
-                {visibleLimit < groupedTotal ? "Mostrar mais questões" : visibleStart > 0 ? "Fim das questões" : "Todas as questões visíveis"}
-              </Button>
-              <span className="text-sm text-muted-foreground" role="status">
-                Mostrando {visibleStart > 0 ? `${visibleStart + 1}–${visibleStart + shownTotal}` : shownTotal} de {groupedTotal} {groupBy === "etiqueta" ? "itens nos grupos" : "questões"}
-              </span>
-            </div>}
-          </div>
-          </div>
+                    : undefined;
+                  const questionList = (
+                    <SwipeList
+                      className="space-y-5"
+                      onLoadMore={advanceBatch}
+                      grandTotal={qs.length}
+                      resetKey={`${filtersKey}-${sort}-${shuffleRound}-${groupBy}`}
+                    >
+                      {shown.map((q, i) => (
+                        <QuestionCard
+                          key={q.id}
+                          q={q}
+                          index={questionNumbers.get(q.id) ?? i + 1}
+                          {...(!isNativeShell && {
+                            bankNavigation: true,
+                            onPendingEvaluation: questionNav.setPendingEvaluation,
+                          })}
+                          notebookAction={
+                            <SaveQuestionToNotebook bank="private" questionId={q.id} />
+                          }
+                          attempt={attempts[q.id]}
+                          onAnswer={(l, ms, resp) => answer(q, l, ms, resp)}
+                          note={notes[q.id]}
+                          onNote={(t) => setNote(q.id, t)}
+                          tags={tags[q.id] ?? []}
+                          onTags={(t) => setTags(q.id, t)}
+                          selected={sel.has(q.id)}
+                          {...(!mode.single && { onSelect: (v: boolean) => toggle(q.id, v) })}
+                          onEdit={() => setEditing(q)}
+                          highlights={highlights[q.id] ?? []}
+                          onHighlights={(h) => setHighlights(q.id, h)}
+                        />
+                      ))}
+                    </SwipeList>
+                  );
+                  return mode.single || mode.exam || groupBy === "nenhum" ? (
+                    <div key={name} id={groupId}>
+                      {questionList}
+                    </div>
+                  ) : (
+                    <div key={name} id={groupId} className="relative scroll-mt-24">
+                      <label className="absolute start-0 top-0 grid size-11 cursor-pointer place-items-center">
+                        <GroupCheck
+                          ids={qs.map((q) => q.id)}
+                          sel={sel}
+                          onChange={(ids, checked) =>
+                            setSel((previous) => {
+                              const next = new Set(previous);
+                              ids.forEach((id) => (checked ? next.add(id) : next.delete(id)));
+                              return next;
+                            })
+                          }
+                        />
+                      </label>
+                      <details open className="group-section space-y-3">
+                        <summary className="group-summary min-h-11 ps-12">
+                          <span className="font-display text-xl">
+                            {groupBy === "etiqueta" && name !== "Sem etiqueta" ? `#${name}` : name}
+                          </span>
+                          <span className="text-sm text-muted-foreground">
+                            {qs.length} {qs.length === 1 ? "questão" : "questões"} ·{" "}
+                            {qs.filter((q) => attempts[q.id]?.correct).length} acertos
+                          </span>
+                        </summary>
+                        {questionList}
+                      </details>
+                    </div>
+                  );
+                })}
+                {!mode.single && groupedTotal > QUESTIONS_PER_BATCH && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-disabled={visibleLimit >= groupedTotal}
+                      onClick={showMore}
+                    >
+                      {visibleLimit < groupedTotal
+                        ? "Mostrar mais questões"
+                        : visibleStart > 0
+                          ? "Fim das questões"
+                          : "Todas as questões visíveis"}
+                    </Button>
+                    <span className="text-sm text-muted-foreground" role="status">
+                      Mostrando{" "}
+                      {visibleStart > 0
+                        ? `${visibleStart + 1}–${visibleStart + shownTotal}`
+                        : shownTotal}{" "}
+                      de {groupedTotal} {groupBy === "etiqueta" ? "itens nos grupos" : "questões"}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </>
       ) : (
         <div className="space-y-2 border-b border-border pb-5">
           <h2 className="study-section-title">Seu banco ainda está vazio</h2>
           <p className="text-muted-foreground">
-            Cadastre uma questão ou importe de um PDF ou JSON.
+            Cadastre uma questão ou importe de um PDF ou JSON.{" "}
+            <Link className="underline" to="/banco-publico">
+              Resolver no Banco Público
+            </Link>
           </p>
           <Link
             to="/adicionar"

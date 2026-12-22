@@ -62,16 +62,26 @@ export function countDeckCards(cards: readonly { deck_id: string }[]) {
   for (const { deck_id } of cards) counts.set(deck_id, (counts.get(deck_id) ?? 0) + 1);
   return counts;
 }
-type Counts = { summaries: number; flashcards: number };
+type Counts = {
+  summaries: number;
+  flashcards: number;
+  publicCount?: number;
+  privateCount?: number;
+};
 type Subject = Counts & { name: string };
 export type StudyArea = Counts & { name: string; subjects: Subject[] };
 
 const compareName = <T extends { name: string }>(a: T, b: T) =>
   a.name.localeCompare(b.name, "pt-BR");
 
+type TopicCount = { kind: string; parent: string | null; value: string; n: number };
 export function groupStudyMaterials(
   summaries: readonly Classified[],
   decks: readonly (Classified & { cardCount: number })[],
+  questions?: {
+    publicTopics?: readonly TopicCount[] | undefined;
+    privateTopics?: readonly TopicCount[] | undefined;
+  },
 ): StudyArea[] {
   const areas = new Map<string, Counts & { subjects: Map<string, Subject> }>();
   function add(items: readonly (Classified & { cardCount?: number })[], kind: keyof Counts) {
@@ -83,19 +93,34 @@ export function groupStudyMaterials(
         group = { summaries: 0, flashcards: 0, subjects: new Map() };
         areas.set(area, group);
       }
-      group[kind] += count;
+      group[kind] = (group[kind] ?? 0) + count;
       if (!subject.trim()) continue;
       let topic = group.subjects.get(subject);
       if (!topic) {
         topic = { name: subject, summaries: 0, flashcards: 0 };
         group.subjects.set(subject, topic);
       }
-      topic[kind] += count;
+      topic[kind] = (topic[kind] ?? 0) + count;
     }
   }
 
   add(summaries, "summaries");
   add(decks, "flashcards");
+  function include(rows: readonly TopicCount[] | undefined, key: "publicCount" | "privateCount") {
+    if (!rows) return;
+    for (const facet of rows) {
+      if (
+        facet.kind !== "subject" ||
+        !facet.parent ||
+        !facet.value ||
+        !Number.isFinite(Number(facet.n))
+      )
+        continue;
+      add([{ area: facet.parent, subject: facet.value, cardCount: Number(facet.n) }], key);
+    }
+  }
+  include(questions?.publicTopics, "publicCount");
+  include(questions?.privateTopics, "privateCount");
   return Array.from(areas, ([name, { subjects, ...counts }]) => ({
     name,
     ...counts,

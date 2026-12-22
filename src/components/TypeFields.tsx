@@ -14,9 +14,9 @@ const LABEL: Record<DraftType, string> = {
 /** Default editable state when switching type. */
 export function blankFor(t: DraftType): { texts: string[]; answer: string } {
   if (t === "V/F") return { texts: ["", "", "", ""], answer: "" };
-  if (t === "Certo ou Errado") return { texts: [], answer: "C" };
+  if (t === "Certo ou Errado") return { texts: [], answer: "" };
   if (t === "Discursivas") return { texts: [], answer: "" };
-  return { texts: ["", "", "", ""], answer: "A" };
+  return { texts: ["", "", "", ""], answer: "" };
 }
 
 /** Turns form state into stored options/answer. V/F stores numbered statements and a V/F sequence. */
@@ -62,10 +62,11 @@ export function TypeFields({
             aria-pressed={tipo === t}
             className={cn("chip min-h-11", tipo === t && "chip-active")}
             onClick={() => {
+              if (tipo === t) return;
               const b = blankFor(t);
               onTipo(t);
               onTexts(b.texts);
-              onAnswer(b.answer);
+              onAnswer("");
             }}
           >
             {LABEL[t]}

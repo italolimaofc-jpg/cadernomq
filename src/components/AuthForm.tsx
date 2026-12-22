@@ -48,6 +48,8 @@ export function AuthForm() {
   const [mode, setMode] = useState<"entrar" | "criar">("entrar");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [visible, setVisible] = useState(false);
+  const [notice, setNotice] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [gBusy, setGBusy] = useState(false);
@@ -179,6 +181,7 @@ export function AuthForm() {
             <input
               className="auth-input"
               type="email"
+              aria-describedby={formError ? "auth-error" : undefined}
               autoComplete="email"
               aria-label="E-mail"
               placeholder="E-mail"
@@ -191,7 +194,8 @@ export function AuthForm() {
             <span className="web-only">Senha</span>
             <input
               className="auth-input"
-              type="password"
+              type={visible ? "text" : "password"}
+              aria-describedby={formError ? "auth-error" : undefined}
               aria-label="Senha (mín. 6 caracteres)"
               autoComplete={mode === "entrar" ? "current-password" : "new-password"}
               placeholder="Senha (mín. 6 caracteres)"
@@ -201,8 +205,50 @@ export function AuthForm() {
               required
             />
           </label>
+          <div className="flex flex-wrap justify-between gap-2 text-sm">
+            <button
+              type="button"
+              className="min-h-11 underline"
+              aria-pressed={visible}
+              onClick={() => setVisible(!visible)}
+            >
+              {visible ? "Ocultar senha" : "Mostrar senha"}
+            </button>
+            {mode === "entrar" && (
+              <button
+                className="min-h-11 underline"
+                disabled={busy || gBusy}
+                type="button"
+                onClick={async (e) => {
+                  const input =
+                    e.currentTarget.form?.querySelector<HTMLInputElement>("input[type=email]");
+                  if (!input?.reportValidity() || busy) return;
+                  setBusy(true);
+                  setFormError(null);
+                  setNotice("");
+                  try {
+                    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+                      redirectTo: window.location.origin + "/",
+                    });
+                    if (error && (!error.status || error.status >= 500 || error.status === 429))
+                      throw error;
+                    setNotice(
+                      "Se houver uma conta para este e-mail, você receberá um link. Confira também o spam.",
+                    );
+                  } catch {
+                    setFormError("Serviço indisponível. Aguarde e tente reenviar o link.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {notice ? "Reenviar link" : "Esqueci minha senha"}
+              </button>
+            )}
+          </div>
+          {notice && <p role="status">{notice}</p>}
           {formError && (
-            <p role="alert" className="status-panel text-sm">
+            <p id="auth-error" role="alert" className="status-panel text-sm">
               {formError}
             </p>
           )}

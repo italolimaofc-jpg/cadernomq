@@ -1,6 +1,14 @@
 import { isNativeShell } from "@/lib/platform";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, CalendarDays, ChevronRight, FileText, Layers3, RotateCcw } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  ChevronRight,
+  FileText,
+  Layers3,
+  RotateCcw,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   isScheduledCardDue,
@@ -11,7 +19,8 @@ import {
 import { useFlashcards } from "@/lib/flashcards";
 import { FlashcardLoadStatus } from "./FlashcardLoadStatus";
 import { reviewTopicIsReady, usePublicReviewTopics } from "@/lib/public-review";
-import { DEFAULT_CFG, getReviewCfg, inReview, waitMs } from "@/lib/review";
+import { useReviewConfig } from "@/hooks/use-review-config";
+import { inReview, waitMs } from "@/lib/review";
 import { retryPrivateBank, useStore } from "@/lib/store";
 import { OpenBookHeroIllustration } from "./EditorialIllustrations";
 
@@ -29,30 +38,30 @@ function StudyAction({
   children: ReactNode;
 }) {
   if (isNativeShell) {
-  if (primary) {
+    if (primary) {
+      return (
+        <article className="flex min-w-0 flex-col items-start justify-center gap-4 rounded-xl border border-border bg-card p-5 sm:p-8">
+          <div className="flex items-center gap-2 text-sm font-medium text-primary-text">
+            <Icon className="size-4" aria-hidden="true" /> Próxima ação
+          </div>
+          <div>
+            <h3 className="study-section-title">{title}</h3>
+            <p className="mt-2 max-w-prose text-muted-foreground">{description}</p>
+          </div>
+          {children}
+        </article>
+      );
+    }
     return (
-      <article className="flex min-w-0 flex-col items-start justify-center gap-4 rounded-xl border border-border bg-card p-5 sm:p-8">
-        <div className="flex items-center gap-2 text-sm font-medium text-primary-text">
-          <Icon className="size-4" aria-hidden="true" /> Próxima ação
-        </div>
+      <article className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-3 py-3">
+        <Icon className="mt-1 size-[18px] text-muted-foreground" aria-hidden="true" />
         <div>
-          <h3 className="study-section-title">{title}</h3>
-          <p className="mt-2 max-w-prose text-muted-foreground">{description}</p>
+          <h3 className="font-semibold">{title}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          {children}
         </div>
-        {children}
       </article>
     );
-  }
-  return (
-    <article className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-3 py-3">
-      <Icon className="mt-1 size-[18px] text-muted-foreground" aria-hidden="true" />
-      <div>
-        <h3 className="font-semibold">{title}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-        {children}
-      </div>
-    </article>
-  );
   }
   if (primary) {
     return (
@@ -88,9 +97,12 @@ function StudyAction({
   );
 }
 
-const actionClass = isNativeShell ? "inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary-text underline underline-offset-4" :
-  "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-primary-text transition-colors hover:bg-brand-wine/60 hover:text-foreground";
-const primaryActionClass = isNativeShell ? "btn-primary min-h-11 gap-2 text-sm" : "btn-primary min-h-11 px-5 text-sm shadow-sm";
+const actionClass = isNativeShell
+  ? "inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary-text underline underline-offset-4"
+  : "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-primary-text transition-colors hover:bg-brand-wine/60 hover:text-foreground";
+const primaryActionClass = isNativeShell
+  ? "btn-primary min-h-11 gap-2 text-sm"
+  : "btn-primary min-h-11 px-5 text-sm shadow-sm";
 
 export function DashboardToday({
   bank,
@@ -105,13 +117,12 @@ export function DashboardToday({
   const userId = session?.user.id;
   const { overview: cards, ready: cardsReady, loadError } = useFlashcards("overview");
   const now = useReviewClock();
-  const [cfg, setCfg] = useState(DEFAULT_CFG);
+  const { cfg } = useReviewConfig();
   const [localTopic, setLocalTopic] = useState<{
     userId: string | undefined;
     topic: LastStudyTopic | null;
   }>();
   useEffect(() => {
-    setCfg(getReviewCfg());
     setLocalTopic({ userId, topic: readLastStudyTopic(userId) });
   }, [userId]);
   const topic = localTopic?.userId === userId ? localTopic?.topic : null;
@@ -121,15 +132,23 @@ export function DashboardToday({
       ? pub.data?.filter((row) => reviewTopicIsReady(row, cfg.gapH, now)).length
       : bankStatus === "ready"
         ? questions.filter(
-            (q) => inReview(attempts[q.id], cfg.goal) && waitMs(attempts[q.id], cfg.gapH, now) === 0,
+            (q) =>
+              inReview(attempts[q.id], cfg.goal) && waitMs(attempts[q.id], cfg.gapH, now) === 0,
           ).length
         : undefined;
+  const fresh = cards.filter((card) => card.next_due === null).length;
   const due = cards.filter((card) => isScheduledCardDue(card.next_due, now)).length;
   const reviewError = bank === "publico" ? pub.isError : bankStatus === "error";
   const hasReady = !!ready && !reviewError;
 
   const arrow = <ArrowRight className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />;
-  const chevron = <ChevronRight className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />;
+  const chevron = (
+    <ChevronRight
+      className="size-4 shrink-0 text-muted-foreground"
+      strokeWidth={1.75}
+      aria-hidden="true"
+    />
+  );
   const review = (
     <StudyAction
       icon={hasReady ? RotateCcw : FileText}
@@ -150,7 +169,11 @@ export function DashboardToday({
       }
     >
       {reviewError ? (
-        <button type="button" className={actionClass} onClick={() => void (bank === "publico" ? pub.refetch() : retryPrivateBank())}>
+        <button
+          type="button"
+          className={actionClass}
+          onClick={() => void (bank === "publico" ? pub.refetch() : retryPrivateBank())}
+        >
           Recarregar
         </button>
       ) : (
@@ -176,7 +199,8 @@ export function DashboardToday({
         search={topic ?? {}}
         className={hasReady ? actionClass : primaryActionClass}
       >
-        {topic ? "Retomar assunto" : "Escolher assunto"} {hasReady && !isNativeShell ? chevron : arrow}
+        {topic ? "Retomar assunto" : "Escolher assunto"}{" "}
+        {hasReady && !isNativeShell ? chevron : arrow}
       </Link>
     </StudyAction>
   );
@@ -187,52 +211,57 @@ export function DashboardToday({
       {primaryAction}
       {dailyQuestion}
     </div>
-  ) : primaryAction;
+  ) : (
+    primaryAction
+  );
 
   if (isNativeShell) {
-  return (
-    <section aria-labelledby="dashboard-today-title" className="space-y-3">
-      <h2 id="dashboard-today-title" className="study-section-title">
-        Estudar hoje
-      </h2>
-      <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] md:gap-8">
-        {primaryColumn}
-        <div className="divide-y divide-border border-b border-border">
-          {hasReady ? study : review}
-          <StudyAction
-            icon={Layers3}
-            title={
-              !cardsReady || loadError
-                ? "Flashcards"
-                : `${due} ${due === 1 ? "flashcard vencido" : "flashcards vencidos"}`
-            }
-            description={
-              loadError ? "Não foi possível confirmar os vencimentos."
-                : !cardsReady
-                ? "Carregando cartões…"
-                : due
-                  ? "Cartões agendados para revisão."
-                  : "Nenhum cartão agendado para agora."
-            }
-          >
-            {loadError ? <FlashcardLoadStatus scope={loadError} /> : cardsReady && due > 0 ? (
-              <Link
-                to="/flashcards/estudar/$deckId"
-                params={{ deckId: "vencidos" }}
-                className={actionClass}
-              >
-                Revisar vencidos {arrow}
-              </Link>
-            ) : (
-              <Link to="/flashcards" className={actionClass}>
-                Abrir flashcards {arrow}
-              </Link>
-            )}
-          </StudyAction>
+    return (
+      <section aria-labelledby="dashboard-today-title" className="space-y-3">
+        <h2 id="dashboard-today-title" className="study-section-title">
+          Estudar hoje
+        </h2>
+        <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] md:gap-8">
+          {primaryColumn}
+          <div className="divide-y divide-border border-b border-border">
+            {hasReady ? study : review}
+            <StudyAction
+              icon={Layers3}
+              title={
+                !cardsReady || loadError
+                  ? "Flashcards"
+                  : `${due} ${due === 1 ? "flashcard vencido" : "flashcards vencidos"}`
+              }
+              description={
+                loadError
+                  ? "Não foi possível confirmar os vencimentos."
+                  : !cardsReady
+                    ? "Carregando cartões…"
+                    : due
+                      ? "Cartões agendados para revisão."
+                      : "Nenhum cartão agendado para agora."
+              }
+            >
+              {loadError ? (
+                <FlashcardLoadStatus scope={loadError} />
+              ) : cardsReady && due > 0 ? (
+                <Link
+                  to="/flashcards/estudar/$deckId"
+                  params={{ deckId: "vencidos" }}
+                  className={actionClass}
+                >
+                  Revisar vencidos {arrow}
+                </Link>
+              ) : (
+                <Link to="/flashcards" className={actionClass}>
+                  Abrir flashcards {arrow}
+                </Link>
+              )}
+            </StudyAction>
+          </div>
         </div>
-      </div>
-    </section>
-  );
+      </section>
+    );
   }
   return (
     <section aria-labelledby="dashboard-today-title" className="space-y-4">
@@ -243,6 +272,11 @@ export function DashboardToday({
         {primaryColumn}
         <div className="min-w-0 space-y-2">
           <h3 className="study-section-title">Para revisar</h3>
+          {cardsReady && !loadError && (
+            <p className="text-sm text-muted-foreground">
+              {fresh} novos · {due} vencidos · {fresh + due} para hoje
+            </p>
+          )}
           <div className="divide-y divide-border border-y border-border">
             {hasReady ? study : review}
             <StudyAction
@@ -253,15 +287,28 @@ export function DashboardToday({
                   : `${due} ${due === 1 ? "flashcard vencido" : "flashcards vencidos"}`
               }
               description={
-                loadError ? "Não foi possível confirmar os vencimentos."
+                loadError
+                  ? "Não foi possível confirmar os vencimentos."
                   : !cardsReady
-                  ? "Carregando cartões…"
-                  : due
-                    ? "Cartões agendados para revisão."
-                    : "Nenhum cartão agendado para agora."
+                    ? "Carregando cartões…"
+                    : fresh
+                      ? "Há novos cartões para estudar."
+                      : due
+                        ? "Cartões agendados para revisão."
+                        : "Nenhum cartão agendado para agora."
               }
             >
-              {loadError ? <FlashcardLoadStatus scope={loadError} /> : cardsReady && due > 0 ? (
+              {loadError ? (
+                <FlashcardLoadStatus scope={loadError} />
+              ) : cardsReady && fresh > 0 && !due ? (
+                <Link
+                  className={actionClass}
+                  to="/flashcards/estudar/$deckId"
+                  params={{ deckId: "hoje" }}
+                >
+                  Começar revisão
+                </Link>
+              ) : cardsReady && due > 0 ? (
                 <Link
                   to="/flashcards/estudar/$deckId"
                   params={{ deckId: "vencidos" }}
@@ -282,7 +329,9 @@ export function DashboardToday({
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="text-sm font-semibold text-foreground">Checklist de provas</h3>
-                  <p className="truncate text-xs text-muted-foreground">Metas diárias, datas e assuntos por prova</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    Metas diárias, datas e assuntos por prova
+                  </p>
                 </div>
                 <button type="button" onClick={onOpenChecklist} className={actionClass}>
                   Abrir {chevron}

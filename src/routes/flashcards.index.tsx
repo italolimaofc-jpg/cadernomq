@@ -24,7 +24,10 @@ export const Route = createFileRoute("/flashcards/")({
   head: () => ({
     meta: [
       { title: "Flashcards — Caderno" },
-      { name: "description", content: "Aprenda, revise e domine os conteúdos com flashcards e repetição espaçada." },
+      {
+        name: "description",
+        content: "Aprenda, revise e domine os conteúdos com flashcards e repetição espaçada.",
+      },
       { property: "og:title", content: "Flashcards — Caderno" },
       { property: "og:description", content: "Aprenda, revise e domine os conteúdos." },
       { property: "og:type", content: "website" },
@@ -38,7 +41,16 @@ function FlashcardsHome() {
   const { session } = useSession();
   const ai = useAiSettings();
   const generateErrors = useServerFn(generateFlashcardsFromErrors);
-  const { ready, decksReady, loadError, decks, overview: cards, createDeck, importDeckImages, addCards } = useFlashcards("overview");
+  const {
+    ready,
+    decksReady,
+    loadError,
+    decks,
+    overview: cards,
+    createDeck,
+    importDeckImages,
+    addCards,
+  } = useFlashcards("overview");
   const store = useStore();
   const pub = usePublicStats();
   const [showImport, setShowImport] = useState(false);
@@ -52,46 +64,94 @@ function FlashcardsHome() {
   const dominados = cards.filter((c) => c.mastery === "dominado");
   const novos = cards.filter((c) => c.mastery === "novo");
   const [q, setQ] = useState("");
+  const [areaFilter, setAreaFilter] = useState("");
+  const [topicFilter, setTopicFilter] = useState("");
   const [diff, setDiff] = useState("Todas");
   const [sort, setSort] = useState("recentes");
   const shown = useMemo(() => {
-    const score: Record<string, number> = { "Fácil": 1, "Média": 2, "Difícil": 3 };
-    const info = new Map(decks.map((d) => {
-      const dc = cards.filter((c) => c.deck_id === d.id && c.difficulty);
-      const avg = dc.length ? dc.reduce((s, c) => s + (score[c.difficulty!] ?? 2), 0) / dc.length : 0;
-      const label = !avg ? "" : avg < 1.67 ? "Fácil" : avg < 2.34 ? "Média" : "Difícil";
-      return [d.id, { avg, label }] as const;
-    }));
+    const score: Record<string, number> = { Fácil: 1, Média: 2, Difícil: 3 };
+    const info = new Map(
+      decks.map((d) => {
+        const dc = cards.filter((c) => c.deck_id === d.id && c.difficulty);
+        const avg = dc.length
+          ? dc.reduce((s, c) => s + (score[c.difficulty!] ?? 2), 0) / dc.length
+          : 0;
+        const label = !avg ? "" : avg < 1.67 ? "Fácil" : avg < 2.34 ? "Média" : "Difícil";
+        return [d.id, { avg, label }] as const;
+      }),
+    );
     const t = q.trim().toLowerCase();
     return decks
+      .filter(
+        (d) =>
+          (!areaFilter || d.area === areaFilter) && (!topicFilter || d.subject === topicFilter),
+      )
       .filter((d) => !t || `${d.name} ${d.area} ${d.subject}`.toLowerCase().includes(t))
       .filter((d) => !haveStats || diff === "Todas" || info.get(d.id)?.label === diff)
-      .sort((a, b) => sort === "az" ? a.name.localeCompare(b.name) : sort === "za" ? b.name.localeCompare(a.name)
-        : sort === "antigos" ? a.created_at.localeCompare(b.created_at) : sort === "dificil" && haveStats ? info.get(b.id)!.avg - info.get(a.id)!.avg
-        : b.created_at.localeCompare(a.created_at));
-  }, [decks, cards, q, diff, sort, haveStats]);
+      .sort((a, b) =>
+        sort === "az"
+          ? a.name.localeCompare(b.name)
+          : sort === "za"
+            ? b.name.localeCompare(a.name)
+            : sort === "antigos"
+              ? a.created_at.localeCompare(b.created_at)
+              : sort === "dificil" && haveStats
+                ? info.get(b.id)!.avg - info.get(a.id)!.avg
+                : b.created_at.localeCompare(a.created_at),
+      );
+  }, [decks, cards, q, diff, sort, haveStats, areaFilter, topicFilter]);
 
   /** Wrong-answer ranking across private + public banks (min. 3 answered per subject). */
   const ranking = useMemo(() => {
-    type Agg = { area: string; subject: string; total: number; correct: number; wrong: { statement: string; explanation: string | null }[] };
+    type Agg = {
+      area: string;
+      subject: string;
+      total: number;
+      correct: number;
+      wrong: { statement: string; explanation: string | null }[];
+    };
     const bySubject = new Map<string, Agg>();
-    const feed = (qs: { id: string; area: string; subject: string; statement: string; explanation: string | null }[], attempts: Record<string, { correct: boolean }>) => {
+    const feed = (
+      qs: {
+        id: string;
+        area: string;
+        subject: string;
+        statement: string;
+        explanation: string | null;
+      }[],
+      attempts: Record<string, { correct: boolean }>,
+    ) => {
       for (const q of qs) {
         const a = attempts[q.id];
         if (!a) continue;
         const key = `${q.area}::${q.subject}`;
-        const agg = bySubject.get(key) ?? { area: q.area, subject: q.subject, total: 0, correct: 0, wrong: [] };
+        const agg = bySubject.get(key) ?? {
+          area: q.area,
+          subject: q.subject,
+          total: 0,
+          correct: 0,
+          wrong: [],
+        };
         agg.total++;
         if (a.correct) agg.correct++;
-        else if (agg.wrong.length < 40) agg.wrong.push({ statement: q.statement, explanation: q.explanation });
+        else if (agg.wrong.length < 40)
+          agg.wrong.push({ statement: q.statement, explanation: q.explanation });
         bySubject.set(key, agg);
       }
     };
     feed(store.questions, store.attempts);
     for (const t of pub.data?.topics ?? []) {
       const key = `${t.area}::${t.subject}`;
-      const agg = bySubject.get(key) ?? { area: t.area, subject: t.subject, total: 0, correct: 0, wrong: [] };
-      agg.total += Number(t.total); agg.correct += Number(t.right); bySubject.set(key, agg);
+      const agg = bySubject.get(key) ?? {
+        area: t.area,
+        subject: t.subject,
+        total: 0,
+        correct: 0,
+        wrong: [],
+      };
+      agg.total += Number(t.total);
+      agg.correct += Number(t.right);
+      bySubject.set(key, agg);
     }
     return [...bySubject.values()]
       .filter((a) => a.total >= 3 && a.correct < a.total)
@@ -100,7 +160,13 @@ function FlashcardsHome() {
       .slice(0, 6);
   }, [store.questions, store.attempts, pub.data]);
 
-  async function saveToDeck(deckId: string | null, deckName: string, drafts: Parameters<typeof addCards>[1], origin = "ia", link: MaterialLink | null = null) {
+  async function saveToDeck(
+    deckId: string | null,
+    deckName: string,
+    drafts: Parameters<typeof addCards>[1],
+    origin = "ia",
+    link: MaterialLink | null = null,
+  ) {
     if (!deckId && !link) throw new Error("Escolha o vínculo do novo baralho.");
     const id = deckId ?? (await createDeck({ name: deckName, ...link })).id;
     await addCards(id, drafts, origin);
@@ -113,9 +179,25 @@ function FlashcardsHome() {
     setAiSubject(key);
     setAiCards(null);
     try {
-      const publicErrors = await fetchPublicPage(parsePublicSearch({ area: [agg.area], subject: [agg.subject], status: 'Erradas' }));
-      const questions = [...agg.wrong, ...publicErrors.questions.map(q => ({ statement: q.statement, explanation: q.explanation }))].slice(0, 40);
-      const cards = await generateErrors({ data: { area: agg.area, subject: agg.subject, count: Math.min(10, Math.max(3, questions.length)), questions, byok: ai.byok } });
+      const publicErrors = await fetchPublicPage(
+        parsePublicSearch({ area: [agg.area], subject: [agg.subject], status: "Erradas" }),
+      );
+      const questions = [
+        ...agg.wrong,
+        ...publicErrors.questions.map((q) => ({
+          statement: q.statement,
+          explanation: q.explanation,
+        })),
+      ].slice(0, 40);
+      const cards = await generateErrors({
+        data: {
+          area: agg.area,
+          subject: agg.subject,
+          count: Math.min(10, Math.max(3, questions.length)),
+          questions,
+          byok: ai.byok,
+        },
+      });
       if (!cards.length) throw new Error("A IA não retornou cartões.");
       setAiCards(cards);
     } catch (err) {
@@ -126,8 +208,6 @@ function FlashcardsHome() {
     }
   }
 
-
-
   return (
     <div className="mx-auto flashcards-catalog max-w-6xl space-y-6 sm:space-y-8">
       <header className="border-b border-border pb-4">
@@ -137,85 +217,189 @@ function FlashcardsHome() {
       {loadError && <FlashcardLoadStatus scope={loadError} />}
 
       {haveStats && due.length > 0 && (
-        <section className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-6" aria-labelledby="revisar-hoje">
+        <section
+          className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-6"
+          aria-labelledby="revisar-hoje"
+        >
           <div className="min-w-0">
-            <h2 id="revisar-hoje" className="study-section-title">Revisar hoje</h2>
+            <h2 id="revisar-hoje" className="study-section-title">
+              Revisar hoje
+            </h2>
             <p className="mt-1 text-muted-foreground">
-              {due.length === 1 ? "1 cartão novo ou vencido para revisar." : `${due.length} cartões novos ou vencidos para revisar.`}
+              {due.length === 1
+                ? "1 cartão novo ou vencido para revisar."
+                : `${due.length} cartões novos ou vencidos para revisar.`}
             </p>
           </div>
-          <Link to="/flashcards/estudar/$deckId" params={{ deckId: "hoje" }} className="btn-primary min-h-11 gap-2">
+          <Link
+            to="/flashcards/estudar/$deckId"
+            params={{ deckId: "hoje" }}
+            className="btn-primary min-h-11 gap-2"
+          >
             Começar revisão <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </section>
       )}
 
-      <dl className="review-metrics grid grid-cols-3 gap-x-3 gap-y-3 border-y border-border py-3 tabular-nums md:grid-cols-5">
+      <dl className="review-metrics grid grid-cols-3 gap-x-3 gap-y-3 border-y border-border py-3 tabular-nums md:grid-cols-6">
         {[
           { n: cards.length, l: "Cartões" },
           { n: decks.length, l: "Baralhos" },
           { n: due.length, l: "Para revisar hoje" },
+          { n: due.filter((c) => c.next_due !== null).length, l: "Vencidos" },
           { n: dominados.length, l: "Dominados" },
           { n: novos.length, l: "Não estudados" },
         ].map(({ n, l }) => (
           <div key={l} className="flex min-w-0 flex-col">
             <dt className="text-sm text-muted-foreground">{l}</dt>
-            <dd className="font-display text-2xl">{l === "Baralhos" ? (decksReady && !(loadError === "decks" && !decks.length) ? n : "—") : haveStats ? n : "—"}</dd>
+            <dd className="font-display text-2xl">
+              {l === "Baralhos"
+                ? decksReady && !(loadError === "decks" && !decks.length)
+                  ? n
+                  : "—"
+                : haveStats
+                  ? n
+                  : "—"}
+            </dd>
           </div>
         ))}
       </dl>
 
       <section className="space-y-3" aria-labelledby="flashcards-decks">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <h2 id="flashcards-decks" className="study-section-title">Baralhos</h2>
+          <h2 id="flashcards-decks" className="study-section-title">
+            Baralhos
+          </h2>
           <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1 sm:gap-x-2">
-            <Link to="/flashcards/novo" aria-label="Criar flashcards" className={due.length ? "quiet-action text-foreground" : "btn-primary min-h-11 gap-2 text-sm"}>
-              <Plus className="size-4 shrink-0" aria-hidden="true" /> <span>Criar<span className="hidden sm:inline"> flashcards</span></span>
+            <Link
+              to="/flashcards/novo"
+              aria-label="Criar flashcards"
+              className={
+                due.length ? "quiet-action text-foreground" : "btn-primary min-h-11 gap-2 text-sm"
+              }
+            >
+              <Plus className="size-4 shrink-0" aria-hidden="true" />{" "}
+              <span>
+                Criar<span className="hidden sm:inline"> flashcards</span>
+              </span>
             </Link>
-            <Link to="/flashcards/ia" className="quiet-action"><Sparkles className="size-4 shrink-0" aria-hidden="true" /> Gerar com IA</Link>
-            <button type="button" className="quiet-action" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>
+            <Link to="/flashcards/ia" className="quiet-action">
+              <Sparkles className="size-4 shrink-0" aria-hidden="true" /> Gerar com IA
+            </Link>
+            <button
+              type="button"
+              className="quiet-action"
+              aria-expanded={showImport}
+              onClick={() => setShowImport((v) => !v)}
+            >
               <FileUp className="size-4 shrink-0" aria-hidden="true" /> Importar JSON ou ZIP
             </button>
           </div>
         </div>
-        {showImport && <DeckImporter decks={decks} onCreate={async (name, link) => (await createDeck({ name, ...link })).id} onImport={async (id, parsed) => {
-          if (parsed.images.length) await importDeckImages(id, parsed);
-          else await saveToDeck(id, parsed.deck, parsed.cards, "json");
-        }} />}
+        {showImport && (
+          <DeckImporter
+            decks={decks}
+            onCreate={async (name, link) => (await createDeck({ name, ...link })).id}
+            onImport={async (id, parsed) => {
+              if (parsed.images.length) await importDeckImages(id, parsed);
+              else await saveToDeck(id, parsed.deck, parsed.cards, "json");
+            }}
+          />
+        )}
         {decks.length > 0 && (
           <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,auto)]">
-            <input
-              className="field col-span-2 text-sm sm:col-span-1"
-              aria-label="Buscar baralho"
-              placeholder="Buscar baralho…"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-            <select
-              aria-label="Dificuldade"
-              disabled={!haveStats}
-              className="field text-sm"
-              value={diff}
-              onChange={(e) => setDiff(e.target.value)}
-            >
-              {["Todas", "Fácil", "Média", "Difícil"].map((o) => <option key={o}>{o}</option>)}
-            </select>
-            <select
-              aria-label="Ordenar baralhos"
-              className="field text-sm"
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-            >
-              <option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option>
-              <option value="az">Nome A–Z</option><option value="za">Nome Z–A</option>
-              <option value="dificil" disabled={!haveStats}>Mais difíceis</option>
-            </select>
+            <label className="col-span-2 text-sm sm:col-span-1">
+              Buscar baralho
+              <input
+                className="field col-span-2 text-sm sm:col-span-1"
+                aria-label="Buscar baralho"
+                placeholder="Buscar baralho…"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </label>
+            <label className="text-sm">
+              Dificuldade
+              <select
+                aria-label="Dificuldade"
+                disabled={!haveStats}
+                className="field text-sm"
+                value={diff}
+                onChange={(e) => setDiff(e.target.value)}
+              >
+                {["Todas", "Fácil", "Média", "Difícil"].map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              Ordenar baralhos
+              <select
+                aria-label="Ordenar baralhos"
+                className="field text-sm"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+              >
+                <option value="recentes">Mais recentes</option>
+                <option value="antigos">Mais antigos</option>
+                <option value="az">Nome A–Z</option>
+                <option value="za">Nome Z–A</option>
+                <option value="dificil" disabled={!haveStats}>
+                  Mais difíceis
+                </option>
+              </select>
+            </label>
+            <label className="text-sm">
+              Área
+              <select
+                className="field"
+                value={areaFilter}
+                onChange={(e) => {
+                  setAreaFilter(e.target.value);
+                  setTopicFilter("");
+                }}
+              >
+                <option value="">Todas</option>
+                {[...new Set(decks.map((d) => d.area))]
+                  .filter(Boolean)
+                  .sort()
+                  .map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              Assunto
+              <select
+                className="field"
+                value={topicFilter}
+                onChange={(e) => setTopicFilter(e.target.value)}
+              >
+                <option value="">Todos</option>
+                {[
+                  ...new Set(
+                    decks.filter((d) => !areaFilter || d.area === areaFilter).map((d) => d.subject),
+                  ),
+                ]
+                  .filter(Boolean)
+                  .sort()
+                  .map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+              </select>
+            </label>
           </div>
         )}
         {!decksReady && decks.length === 0 ? (
-          <p role="status" className="text-sm text-muted-foreground">Carregando seus baralhos…</p>
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando seus baralhos…
+          </p>
         ) : decks.length === 0 ? (
-          !loadError && <p className="text-sm text-muted-foreground">Nenhum baralho ainda. Crie o primeiro, gere com IA ou importe um JSON.</p>
+          !loadError && (
+            <p className="text-sm text-muted-foreground">
+              Nenhum baralho ainda. Crie o primeiro, gere com IA ou importe um JSON.
+            </p>
+          )
         ) : shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhum baralho encontrado.</p>
         ) : (
@@ -223,7 +407,9 @@ function FlashcardsHome() {
             {shown.map((d) => {
               const dc = cards.filter((c) => c.deck_id === d.id);
               const done = dc.filter((c) => c.mastery === "dominado").length;
-              const dueN = dc.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null, now)).length;
+              const dueN = dc.filter((c) =>
+                isDue(c.next_due ? Date.parse(c.next_due) : null, now),
+              ).length;
               return (
                 <li key={d.id}>
                   <Link
@@ -233,15 +419,32 @@ function FlashcardsHome() {
                   >
                     <div className="min-w-0">
                       <p className="font-display text-xl font-semibold">{d.name}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">{d.area} · {d.subject} · {!haveStats ? (loadError ? "cartões a confirmar" : "carregando cartões…") : `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}${dueN ? ` · ${dueN} para revisar` : ""}`}</p>
-                    </div>
-                    {haveStats && <div className="col-start-1 row-start-2 w-full max-w-32 sm:col-start-auto sm:row-start-auto">
-                      <div className="progress-track"><div className="progress-fill" style={{ width: dc.length ? `${(done / dc.length) * 100}%` : 0 }} /></div>
-                      <p className="mt-1 text-xs text-success sm:text-right">
-                        {done}/{dc.length} dominados
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {d.area} · {d.subject} ·{" "}
+                        {!haveStats
+                          ? loadError
+                            ? "cartões a confirmar"
+                            : "carregando cartões…"
+                          : `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}${dueN ? ` · ${dueN} para revisar` : ""}`}
                       </p>
-                    </div>}
-                    <ChevronRight className="col-start-2 row-start-1 size-4 shrink-0 text-muted-foreground sm:col-start-auto sm:row-start-auto" aria-hidden="true" />
+                    </div>
+                    {haveStats && (
+                      <div className="col-start-1 row-start-2 w-full max-w-32 sm:col-start-auto sm:row-start-auto">
+                        <div className="progress-track">
+                          <div
+                            className="progress-fill"
+                            style={{ width: dc.length ? `${(done / dc.length) * 100}%` : 0 }}
+                          />
+                        </div>
+                        <p className="mt-1 text-xs text-success sm:text-right">
+                          {done}/{dc.length} dominados
+                        </p>
+                      </div>
+                    )}
+                    <ChevronRight
+                      className="col-start-2 row-start-1 size-4 shrink-0 text-muted-foreground sm:col-start-auto sm:row-start-auto"
+                      aria-hidden="true"
+                    />
                   </Link>
                 </li>
               );
@@ -251,32 +454,58 @@ function FlashcardsHome() {
       </section>
 
       <section className="space-y-3" aria-labelledby="flashcards-stats">
-        <h2 id="flashcards-stats" className="study-section-title">Estatísticas</h2>
+        <h2 id="flashcards-stats" className="study-section-title">
+          Estatísticas
+        </h2>
         {haveStats && <FlashcardStats cards={cards} />}
       </section>
 
-      <section className="space-y-3 border-t border-border pt-4" aria-labelledby="flashcards-errors">
-        <h2 id="flashcards-errors" className="study-section-title">Aprenda com seus erros</h2>
+      <section
+        className="space-y-3 border-t border-border pt-4"
+        aria-labelledby="flashcards-errors"
+      >
+        <h2 id="flashcards-errors" className="study-section-title">
+          Aprenda com seus erros
+        </h2>
         <AiSettings settings={ai} />
         {store.bankStatus !== "ready" ? (
           <PrivateBankStatus status={store.bankStatus} className="text-sm text-muted-foreground" />
         ) : ranking.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Responda pelo menos 3 questões de um assunto para acompanhar seu aproveitamento aqui.</p>
+          <p className="text-sm text-muted-foreground">
+            Responda pelo menos 3 questões de um assunto para acompanhar seu aproveitamento aqui.
+          </p>
         ) : (
           <ul className="divide-y divide-border border-y border-border">
             {ranking.map((row) => {
               const key = `${row.area}::${row.subject}`;
               return (
-                <li key={key} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-3">
+                <li
+                  key={key}
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-3"
+                >
                   <div className="min-w-0">
-                    <p className="font-medium">{row.subject} <span className="text-sm text-muted-foreground">· {row.area}</span></p>
+                    <p className="font-medium">
+                      {row.subject}{" "}
+                      <span className="text-sm text-muted-foreground">· {row.area}</span>
+                    </p>
                     <p className="text-sm text-muted-foreground">
-                      {row.total} questões · <span className={row.pct < 60 ? "text-primary-text" : undefined}>{row.pct}% de aproveitamento</span>
+                      {row.total} questões ·{" "}
+                      <span className={row.pct < 60 ? "text-primary-text" : undefined}>
+                        {row.pct}% de aproveitamento
+                      </span>
                     </p>
                   </div>
-                  <button type="button" className="quiet-action underline underline-offset-4 disabled:opacity-50"
-                    aria-label={generating && aiSubject === key ? undefined : `Gerar flashcards de ${row.subject}`}
-                    disabled={generating || !ai.canUse} onClick={() => genFromErrors(key)}>
+                  <button
+                    type="button"
+                    className="quiet-action underline underline-offset-4 disabled:opacity-50"
+                    aria-label={
+                      generating && aiSubject === key
+                        ? undefined
+                        : `Gerar flashcards de ${row.subject}`
+                    }
+                    disabled={generating || !ai.canUse}
+                    onClick={() => genFromErrors(key)}
+                  >
                     {generating && aiSubject === key ? "Gerando…" : "Gerar flashcards"}
                   </button>
                 </li>
@@ -288,11 +517,16 @@ function FlashcardsHome() {
           <AiCardPreview
             cards={aiCards}
             area={ranking.find((r) => `${r.area}::${r.subject}` === aiSubject)?.area ?? "Geral"}
-            subject={ranking.find((r) => `${r.area}::${r.subject}` === aiSubject)?.subject ?? "Geral"}
+            subject={
+              ranking.find((r) => `${r.area}::${r.subject}` === aiSubject)?.subject ?? "Geral"
+            }
             decks={decks}
             defaultDeckName={`Revisão: ${ranking.find((r) => `${r.area}::${r.subject}` === aiSubject)?.subject ?? "dificuldades"}`}
             onSave={(id, name, drafts, link) => saveToDeck(id, name, drafts, "erros", link)}
-            onDiscard={() => { setAiSubject(null); setAiCards(null); }}
+            onDiscard={() => {
+              setAiSubject(null);
+              setAiCards(null);
+            }}
           />
         )}
       </section>

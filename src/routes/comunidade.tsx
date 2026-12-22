@@ -265,7 +265,9 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
       <header className="border-b border-border pb-4">
         <h1 className="study-title">Comunidade</h1>
         <p className="mt-2 text-muted-foreground">
-          Resumos, baralhos, cadernos e kits de estudo compartilhados por outros estudantes.
+          {tab === "groups"
+            ? "Meus grupos privados · apenas para participantes"
+            : "Explorar materiais públicos compartilhados por outros estudantes."}
         </p>
       </header>
 
@@ -284,12 +286,21 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
             ] as const
           ).map(([kind, label]) => (
             <TabsTrigger
+              aria-label={kind === "deck" ? "Flashcards · Baralhos da Comunidade" : label}
               key={kind}
               value={kind}
               onClick={() => selectTab(kind)}
               className="min-w-0 whitespace-normal px-2 sm:px-4"
             >
-              {label}
+              {
+                {
+                  summary: "Resumos",
+                  deck: "Flashcards",
+                  notebook: "Cadernos",
+                  kit: "Kits",
+                  groups: "Grupos",
+                }[kind]
+              }
             </TabsTrigger>
           ))}
         </TabsList>
