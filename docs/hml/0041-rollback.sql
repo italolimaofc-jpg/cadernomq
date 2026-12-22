@@ -1,0 +1,2 @@
+DROP INDEX CONCURRENTLY public.flashcards_owner_created_id_idx;
+DROP INDEX CONCURRENTLY public.summaries_owner_updated_id_idx;

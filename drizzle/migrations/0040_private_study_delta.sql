@@ -1,0 +1,122 @@
+-- Requires 0039. Separate clocks for each account and type of material.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.summaries, public.flashcard_decks, public.flashcards IN SHARE ROW EXCLUSIVE MODE;
+
+CREATE TABLE catalog_sync.epoch (
+  singleton boolean PRIMARY KEY CHECK (singleton), generation uuid NOT NULL DEFAULT gen_random_uuid()
+);
+INSERT INTO catalog_sync.epoch(singleton) VALUES (true);
+CREATE TABLE catalog_sync.owner_revision (
+  owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  resource text NOT NULL CHECK (resource IN ('resumos','baralhos')),
+  revision bigint NOT NULL,
+  PRIMARY KEY(owner_id,resource)
+);
+CREATE TABLE catalog_sync.owner_changes (
+  owner_id uuid NOT NULL, resource text NOT NULL, item uuid NOT NULL, revision bigint NOT NULL,
+  PRIMARY KEY(owner_id,resource,item),
+  FOREIGN KEY(owner_id,resource) REFERENCES catalog_sync.owner_revision ON DELETE CASCADE
+);
+CREATE INDEX owner_changes_cursor ON catalog_sync.owner_changes(owner_id,resource,revision,item);
+ALTER TABLE catalog_sync.epoch ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalog_sync.owner_revision ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalog_sync.owner_changes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON catalog_sync.epoch, catalog_sync.owner_revision, catalog_sync.owner_changes
+  FROM PUBLIC, anon, authenticated, service_role;
+CREATE POLICY own_revision ON catalog_sync.owner_revision FOR SELECT TO authenticated
+  USING (owner_id = (SELECT auth.uid()));
+CREATE POLICY own_changes ON catalog_sync.owner_changes FOR SELECT TO authenticated
+  USING (owner_id = (SELECT auth.uid()));
+CREATE POLICY read_epoch ON catalog_sync.epoch FOR SELECT TO authenticated USING ((SELECT auth.uid()) IS NOT NULL);
+GRANT SELECT ON catalog_sync.epoch, catalog_sync.owner_revision, catalog_sync.owner_changes TO authenticated;
+
+-- Only IDs, never HTML, review data, images or answers. A card invalidates
+-- its deck, including both decks on a move. One increment per owner per statement.
+CREATE FUNCTION catalog_sync.capture_study() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  domain_name text := TG_ARGV[0];
+  column_name text := TG_ARGV[1];
+  source_rows text;
+  changes record;
+  rev bigint;
+BEGIN
+  IF TG_OP = 'TRUNCATE' THEN
+    UPDATE catalog_sync.epoch SET generation = pg_catalog.gen_random_uuid();
+    RETURN NULL;
+  END IF;
+  source_rows := format('SELECT user_id, %I AS item FROM changed_rows',column_name);
+  IF TG_OP = 'UPDATE' THEN
+    source_rows := source_rows || format(' UNION ALL SELECT user_id, %I AS item FROM previous_rows',column_name);
+  END IF;
+  FOR changes IN EXECUTE
+    'SELECT user_id, array_agg(DISTINCT item) AS ids FROM (' || source_rows ||
+    ') s GROUP BY user_id ORDER BY user_id'
+  LOOP
+    IF NOT EXISTS (SELECT FROM auth.users WHERE id = changes.user_id) THEN CONTINUE; END IF;
+    INSERT INTO catalog_sync.owner_revision AS r VALUES (changes.user_id, domain_name, 1)
+      ON CONFLICT (owner_id, resource) DO UPDATE SET revision = r.revision + 1
+      RETURNING revision INTO rev;
+    INSERT INTO catalog_sync.owner_changes
+      SELECT changes.user_id, domain_name, unnest(changes.ids), rev
+      ON CONFLICT (owner_id,resource,item) DO UPDATE SET revision = excluded.revision;
+    IF rev % 1000 = 0 THEN
+      DELETE FROM catalog_sync.owner_changes WHERE owner_id = changes.user_id AND resource = domain_name
+        AND revision <= rev - 10000;
+    END IF;
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION catalog_sync.capture_study FROM PUBLIC, anon, authenticated, service_role;
+
+DO $$
+DECLARE
+  spec record;
+  suffix text;
+BEGIN
+  FOR spec IN SELECT * FROM (VALUES ('summaries','resumos','id'),('flashcard_decks','baralhos','id'),
+    ('flashcards','baralhos','deck_id')) AS t(tab,domain_name,col)
+  LOOP
+    suffix := format(' FOR EACH STATEMENT EXECUTE FUNCTION catalog_sync.capture_study(%L,%L)',spec.domain_name,spec.col);
+    EXECUTE format('CREATE TRIGGER study_insert AFTER INSERT ON public.%I REFERENCING NEW TABLE AS changed_rows',spec.tab) || suffix;
+    EXECUTE format('CREATE TRIGGER study_update AFTER UPDATE ON public.%I REFERENCING OLD TABLE AS previous_rows NEW TABLE AS changed_rows',spec.tab) || suffix;
+    EXECUTE format('CREATE TRIGGER study_delete AFTER DELETE ON public.%I REFERENCING OLD TABLE AS changed_rows',spec.tab) || suffix;
+    EXECUTE format('CREATE TRIGGER study_truncate AFTER TRUNCATE ON public.%I',spec.tab) || suffix;
+  END LOOP;
+END;
+$$;
+
+-- NULL means snapshot. An empty list means an unchanged account resource.
+CREATE FUNCTION public.study_sync_changes(p_conta uuid, p_recurso text, p_geracao uuid, p_desde bigint)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path = '' AS $$
+DECLARE
+  owner_key uuid := auth.uid();
+  gen uuid;
+  rev bigint;
+  changes jsonb;
+BEGIN
+  IF owner_key IS NULL OR owner_key IS DISTINCT FROM p_conta THEN RAISE insufficient_privilege; END IF;
+  IF p_recurso NOT IN ('resumos','baralhos') OR p_recurso IS NULL THEN RAISE invalid_parameter_value; END IF;
+  SELECT generation INTO STRICT gen FROM catalog_sync.epoch WHERE singleton;
+  SELECT coalesce((SELECT revision FROM catalog_sync.owner_revision
+    WHERE owner_id = owner_key AND resource = p_recurso),0) INTO rev;
+  IF gen = p_geracao AND p_desde BETWEEN greatest(0,rev - 10000) AND rev THEN
+    SELECT CASE WHEN count(*) > 500 THEN NULL ELSE coalesce(jsonb_agg(jsonb_build_object(
+      'id', c.item, 'excluir', CASE WHEN p_recurso = 'resumos' THEN
+        NOT EXISTS (SELECT FROM public.summaries s WHERE s.id = c.item AND s.user_id = owner_key)
+      ELSE NOT EXISTS (SELECT FROM public.flashcard_decks d WHERE d.id = c.item AND d.user_id = owner_key)
+      END) ORDER BY c.revision,c.item),'[]'::jsonb) END INTO changes
+    FROM (SELECT item, revision FROM catalog_sync.owner_changes
+      WHERE owner_id = owner_key AND resource = p_recurso AND revision > p_desde
+      ORDER BY revision,item LIMIT 501) c;
+  END IF;
+  RETURN jsonb_build_object('geracao',gen,'revisao',rev::text,'itens',changes,
+    'quantidade',jsonb_array_length(changes));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.study_sync_changes FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.study_sync_changes TO authenticated;
+NOTIFY pgrst, 'reload schema';
+COMMIT;

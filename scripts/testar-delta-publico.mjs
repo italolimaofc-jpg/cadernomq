@@ -1,3 +1,4 @@
+import { testarPrivado } from "./testar-delta-privado.mjs";
 // node scripts/testar-delta-publico.mjs <prefixo npm com embedded-postgres@17.12.0-beta.19>
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -109,6 +110,7 @@ try {
   await db.query("TRUNCATE public.public_questions");
   const nova = await versao();
   assert.notEqual(nova.geracao, final.geracao);
+  await testarPrivado(db, leitor, sql);
   await db.query(reverter);
   const antiga = await versao();
   assert.equal(antiga.delta, undefined);
