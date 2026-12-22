@@ -228,59 +228,59 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
 
   return (
     <div className="mx-auto min-w-0 review-catalog max-w-6xl space-y-5 sm:space-y-6">
-      <header className="border-b border-border pb-4">
-        <h1 className="study-title">Revisão de erros</h1>
-        {!privateUnavailable && (
-          <p role="status" className="mt-2 text-muted-foreground">
-            {loading
-              ? "Carregando questões…"
-              : `${reviewCount.toLocaleString("pt-BR")} ${reviewCount === 1 ? "questão para revisar" : "questões para revisar"}`}
-          </p>
-        )}
-      </header>
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-border">
-        <div role="group" aria-label="Banco de revisão" className="flex flex-wrap">
-          {(["privado", "publico"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={bank === value}
-              aria-label={value === "privado" ? "Meu Banco" : "Banco Público"}
-              aria-describedby={"queue-" + value}
-              className="study-toggle"
-              onClick={() => {
-                if (value !== bank) {
-                  changeBank(value);
-                }
-              }}
-            >
-              {value === "privado" ? "Meu Banco" : "Banco Público"}{" "}
-              <span id={"queue-" + value}>
-                {waits[value] &&
-                  "· " +
-                    waits[value]?.filter((ms) => ms === 0).length +
-                    " prontas de " +
-                    waits[value]?.length}
-              </span>
-            </button>
-          ))}
+      <header className="review-top border-b border-border pb-4">
+        <div className="min-w-0">
+          <h1 className="study-title">Revisão de erros</h1>
+          {!privateUnavailable && (
+            <p role="status" className="mt-2 text-muted-foreground">
+              {loading
+                ? "Carregando questões…"
+                : `${reviewCount.toLocaleString("pt-BR")} ${reviewCount === 1 ? "questão para revisar" : "questões para revisar"}`}
+            </p>
+          )}
         </div>
-        {nextWait && Number.isFinite(nextWait) ? (
-          <p>Próxima revisão agendada para {new Date(now + nextWait).toLocaleString("pt-BR")}</p>
-        ) : null}
-        {waits[bank]?.length === 0 && !!waits[other]?.length && (
-          <button className="quiet-action" onClick={() => changeBank(other)}>
-            Há erros no outro banco. Abrir {other === "publico" ? "Banco Público" : "Meu Banco"}
-          </button>
-        )}
-        <details className="group min-w-0">
-          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm [&::-webkit-details-marker]:hidden">
-            <Settings2 className="size-4" aria-hidden="true" /> Configurar revisão
-            <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          <ReviewSettings />
-        </details>
-      </div>
+        <div role="group" aria-label="Banco de revisão" className="review-bank-selector">
+          {(["privado", "publico"] as const).map((value) => {
+            const waiting = waits[value];
+            const readyCount = waiting?.filter((ms) => ms === 0).length;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={bank === value}
+                aria-label={value === "privado" ? "Meu Banco" : "Banco Público"}
+                aria-describedby={"queue-" + value}
+                className="study-toggle"
+                onClick={() => {
+                  if (value !== bank) {
+                    changeBank(value);
+                  }
+                }}
+              >
+                <strong>{value === "privado" ? "Meu Banco" : "Banco Público"}</strong>
+                <span id={"queue-" + value} className="review-bank-count">
+                  {readyCount !== undefined && waiting
+                    ? `${readyCount} ${readyCount === 1 ? "pronta" : "prontas"} de ${waiting.length}`
+                    : "Carregando…"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+      {((!!nextWait && Number.isFinite(nextWait)) ||
+        (waits[bank]?.length === 0 && !!waits[other]?.length)) && (
+        <div className="review-queue-notices flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {nextWait && Number.isFinite(nextWait) ? (
+            <p>Próxima revisão agendada para {new Date(now + nextWait).toLocaleString("pt-BR")}</p>
+          ) : null}
+          {waits[bank]?.length === 0 && !!waits[other]?.length && (
+            <button className="quiet-action" onClick={() => changeBank(other)}>
+              Há erros no outro banco. Abrir {other === "publico" ? "Banco Público" : "Meu Banco"}
+            </button>
+          )}
+        </div>
+      )}
       {bank === "privado" && priv.bankStatus !== "ready" && (
         <PrivateBankStatus
           status={priv.bankStatus}
@@ -298,11 +298,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
           </Button>
         </div>
       )}
-      <div
-        className="grid min-w-0 grid-cols-2 gap-x-2 gap-y-1 border-b border-border pb-2 sm:max-w-2xl"
-        role="group"
-        aria-label="Filtrar a revisão"
-      >
+      <div className="review-filter-row grid min-w-0" role="group" aria-label="Filtrar a revisão">
         <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
           Área
           <select
@@ -339,7 +335,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
             ))}
           </select>
         </label>
-        <label className="col-span-2 flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm sm:col-span-1">
+        <label className="review-ready-toggle flex min-h-11 cursor-pointer items-center gap-2 text-sm">
           <input
             type="checkbox"
             className="size-4 shrink-0 accent-primary"
@@ -353,10 +349,19 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
           />
           Só prontas para revisar
         </label>
+        <details className="review-config group min-w-0">
+          <summary className="review-config-trigger flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
+            <Settings2 className="size-4" aria-hidden="true" /> Configurar revisão
+            <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="review-config-content">
+            <ReviewSettings />
+          </div>
+        </details>
         {filtered && (
           <Button
             variant="ghost"
-            className="min-h-11 justify-self-start underline underline-offset-4"
+            className="review-clear-filters min-h-11 justify-self-start underline underline-offset-4"
             onClick={() => applyFilter({})}
           >
             Limpar filtros
