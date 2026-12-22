@@ -143,7 +143,7 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
           <span className="truncate text-xs text-muted-foreground">{nextEx ? `${nextEx.name}: ${left === 0 ? "hoje" : `faltam ${left} dias`}${exams.length > 1 ? ` · ${exams.length} provas` : ""}` : "Calendário e planejamento"} {open ? "▲" : "▼"}</span>
         </button>
         {open && (
-          <div className={isNativeShell ? "px-4 pb-4" : "pt-2"}>
+          <div className={isNativeShell ? "px-4 pb-4" : "w-full max-w-[24rem] pt-2"}>
             <div className="mb-2 flex items-center justify-between">
               <button className="chip" aria-label="Mês anterior" onClick={() => setMo(new Date(mo.getFullYear(), mo.getMonth() - 1, 1))}>‹</button>
               <span className="text-sm font-medium capitalize">{mo.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</span>
@@ -157,7 +157,7 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
                 return (
                   <button key={k} onClick={() => setSel(k)}
                     className={cn(
-                      "aspect-square min-w-0 rounded-md border border-border text-[11px]",
+                      "aspect-square w-full min-w-0 rounded-md border border-border text-[11px]",
                       `heat-${lvl(p)}`,
                       sel === k && "ring-2 ring-ring",
                       k === today && "ring-1 ring-ring",
@@ -192,11 +192,11 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
                 ))}
               </div>
             )}
-            <div className="mt-3 flex flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
-              Menos {[0, 1, 2, 3, 4].map((l) => <span key={l} className={cn("h-3 w-3 rounded-[3px] border border-border", `heat-${l}`)} />)} Mais
-              <span className="ml-2 h-3 w-3 rounded-[3px] border border-border heat-plan" /> Planejado
-              <span className="ml-2 h-3 w-3 rounded-[3px] heat-exam" /> Prova
-              <span className="ml-2 h-1.5 w-1.5 rounded-full bg-success" /> Estudado
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1">Menos {[0, 1, 2, 3, 4].map((l) => <span key={l} className={cn("h-3 w-3 rounded-[3px] border border-border", `heat-${l}`)} />)} Mais</span>
+              <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-[3px] border border-border heat-plan" /> Planejado</span>
+              <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-[3px] heat-exam" /> Prova</span>
+              <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-success" /> Estudado</span>
             </div>
           </div>
         )}
