@@ -3,14 +3,13 @@ import { parseStudyReturn } from "@/lib/study-navigation";
 import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Maximize2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { ArrowLeft, BookOpen, Check, Maximize2, Minus, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type MouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { flashcardImageKey, flashcardImagePosition, getFlashcardImage, readImageGroup, useFlashcardPhoto, useFlashcards, usePrefetchCardPhoto, type Flashcard } from "@/lib/flashcards";
 import { useSession } from "@/lib/store";
-import { isDue, RATINGS, type Rating } from "@/lib/srs";
+import { isDue, RATINGS, reviewIntervalLabel, type Rating } from "@/lib/srs";
 import { nativeFeedback } from "@/lib/native";
-import { FlashcardComplement } from "@/components/FlashcardComplement";
 import { splitFlashcardBack } from "@/lib/flashcard-back";
 import { ImageViewer, type GalleryRequest } from "@/components/ImageViewer";
 import { ImageFlashcardStudy } from "@/components/ImageFlashcardPreview";
@@ -89,6 +88,9 @@ function StudySession({ deckId }: { deckId: string }) {
   const [restartKey, setRestartKey] = useState(0);
 
   const [instant, setInstant] = useState(false);
+  const [fontScale, setFontScale] = useState(1);
+  const ratingLock = useRef(false);
+  const suppressFlip = useRef(false);
   const [pre, setPre] = useState<Rating | null>(null);
   const touch = useRef<number | null>(null);
   const [imageRequest, setImageRequest] = useState<GalleryRequest | null>(null);
@@ -102,7 +104,7 @@ function StudySession({ deckId }: { deckId: string }) {
     function onKey(e: KeyboardEvent) {
       const k = keys.current;
       const t = e.target as HTMLElement | null;
-      if (!k || k.finished || e.ctrlKey || e.metaKey || e.altKey || t?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
+      if (!k || k.finished || e.repeat || e.ctrlKey || e.metaKey || e.altKey || t?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
       const map: Record<string, Rating> = { "1": "nao_sei", "2": "dificil", "3": "sei" };
       const r = map[e.key];
       if (r) {
@@ -196,7 +198,11 @@ function StudySession({ deckId }: { deckId: string }) {
     setFlipped(false);
     setPre(null);
     setIdx(start);
-    requestAnimationFrame(() => requestAnimationFrame(() => setInstant(false)));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      setInstant(false);
+      ratingLock.current = false;
+      cardButton.current?.focus({ preventScroll: true });
+    }));
   }
 
   function restart() {
@@ -219,7 +225,8 @@ function StudySession({ deckId }: { deckId: string }) {
   }
 
   function rate(r: Rating) {
-    if (!card) return;
+    if (!card || ratingLock.current) return;
+    ratingLock.current = true;
     void reviewCard(card, r);
     void nativeFeedback(r === "sei" ? "success" : r === "nao_sei" ? "error" : "warning");
     if (r === "sei") setAcertos((n) => n + 1);
@@ -228,7 +235,6 @@ function StudySession({ deckId }: { deckId: string }) {
     // "Não sei" re-adds the card once at the end; every rating advances.
     if (r === "nao_sei" && !queue.slice(idx + 1).some((c) => c.id === card.id)) setSession([...queue, card]);
     go(idx + 1);
-    cardButton.current?.focus({ preventScroll: true });
   }
   keys.current = imageKey || imageRequest || (photo.loadingPhoto && !(flipped ? card?.back : card?.front)?.trim()) ? null : { rate, go, idx, len: queue.length, flipped, pre, finished, flip: () => setFlipped((v) => !v), setPre, setFlipped };
 
@@ -255,32 +261,44 @@ function StudySession({ deckId }: { deckId: string }) {
   const img = photo.image;
   const imgSide = card?.image_side ?? "back";
   const visibleImage = img && (flipped ? imgSide === "back" : imgSide === "front") ? img : null;
-  function openImage() {
-    if (!visibleImage || !zoomButton.current) return;
-    setImageRequest({ images: [{ src: visibleImage, alt: flipped ? "Imagem do verso do flashcard" : "Imagem da frente do flashcard" }], index: 0, opener: zoomButton.current });
+  function openImage(opener = zoomButton.current) {
+    if (!visibleImage || !opener) return;
+    setImageRequest({ images: [{ src: visibleImage, alt: flipped ? "Imagem do verso do flashcard" : "Imagem da frente do flashcard" }], index: 0, opener });
   }
+  const current = cards.find((item) => item.id === card?.id) ?? card;
+  const deckTitle = overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo");
+  const progress = <div className="fc-review-progress" role="status">
+    <span className="font-semibold tabular-nums">{Math.min(idx + 1, queue.length)} / {queue.length}</span>
+    <div className="progress-track" aria-hidden="true"><div className="progress-fill" style={{ width: `${Math.min(100, (done / queue.length) * 100)}%` }} /></div>
+    <span>{acertos} sei · {dificuldades} dificuldades</span>
+  </div>;
+  const fontControls = <div className="fc-font-tools" role="group" aria-label="Tamanho do texto">
+    <button type="button" aria-label="Diminuir texto" disabled={fontScale <= .85} onClick={() => setFontScale((size) => Math.max(.85, Math.round((size - .15) * 100) / 100))}>A−</button>
+    <button type="button" aria-label="Aumentar texto" disabled={fontScale >= 1.6} onClick={() => setFontScale((size) => Math.min(1.6, Math.round((size + .15) * 100) / 100))}>A+</button>
+  </div>;
+  const sceneClick = (event: MouseEvent<HTMLElement>) => {
+    if (suppressFlip.current || (event.target as Element).closest("button, a, summary, input, [data-review-photo]") || window.getSelection()?.toString()) return;
+    setFlipped((value) => !value);
+  };
   return (
-    <div className="flashcard-review mx-auto min-w-0 max-w-2xl space-y-4">
-      <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
-        <div className="min-w-0">
-          <FlashcardsBackLink origin={origin} className="study-back-link mb-2">
-            <ArrowLeft aria-hidden="true" /> Sair da revisão
+    <div className={`flashcard-review flashcard-review-focus ${imageKey || finished ? "fc-review-alternate" : ""}`}>
+      <header className="fc-review-header">
+        <div className="fc-review-heading">
+          <FlashcardsBackLink origin={origin} className="fc-review-exit">
+            <X aria-hidden="true" className="size-5" /><span className="sr-only">Sair da revisão</span>
           </FlashcardsBackLink>
-          <h1 className="study-title">{overdueOnly ? "Flashcards vencidos" : reviewAll ? "Revisão de hoje" : (deck?.name ?? "Estudo")}</h1>
+          <div className="min-w-0">
+            <p className="fc-review-eyebrow">Revisão de flashcards</p>
+            <h1 className="fc-review-title">{deckTitle}</h1>
+          </div>
         </div>
         {(reviewAll || base.some((item) => !item.image_annotation)) && <div className="flex flex-wrap gap-2">
-          <button type="button" className="quiet-action" onClick={() => { setSession(groupImageCards(shuffle(queue))); setIdx(0); setFlipped(false); }}>Embaralhar</button>
-          <button type="button" className="quiet-action" onClick={restart}>Reiniciar</button>
+          <button type="button" className="study-back-link" onClick={() => { setSession(groupImageCards(shuffle(queue))); go(0); }}>Embaralhar</button>
+          <button type="button" className="study-back-link" onClick={restart}>Reiniciar</button>
         </div>}
       </header>
 
-      {(!imageKey || reviewAll) && <div>
-        <div className="flex flex-wrap justify-between gap-1 text-sm tabular-nums text-muted-foreground" role="status">
-          <span>{Math.min(idx + 1, queue.length)} de {queue.length}</span>
-          <span>{acertos} sei · {dificuldades} dificuldades</span>
-        </div>
-        <div className="progress-track mt-1" aria-hidden="true"><div className="progress-fill" style={{ width: `${(done / queue.length) * 100}%` }} /></div>
-      </div>}
+      {(imageKey || finished) && progress}
 
       {imageKey ? (
         <>
@@ -315,101 +333,122 @@ function StudySession({ deckId }: { deckId: string }) {
         </div>
       ) : card && (
         <>
-          <div
-            className="fc-scene"
-            data-dragging={drag !== 0}
-            onPointerMove={moveTilt}
-            onPointerLeave={() => clearCardTilt(tiltLayer.current)}
-            onPointerCancel={() => clearCardTilt(tiltLayer.current)}
-            onPointerDown={(event) => {
-              const layer = tiltLayer.current;
-              clearCardTilt(layer);
-              if (layer && event.pointerType === "touch" && !flipped && !instant) layer.dataset["pressed"] = "true";
-            }}
-            onPointerUp={() => clearCardTilt(tiltLayer.current)}
-            onTouchStart={(e) => { touch.current = (e.target as HTMLElement).closest("[data-review-photo]") ? null : e.touches[0]?.clientX ?? null; }}
-            onTouchMove={(e) => { if (touch.current !== null && flipped) setDrag((e.touches[0]?.clientX ?? 0) - touch.current); }}
-            onTouchCancel={() => { touch.current = null; setDrag(0); }}
-            onTouchEnd={() => { const d = drag; touch.current = null; setDrag(0); if (flipped && Math.abs(d) > 90) rate(d > 0 ? "sei" : "nao_sei"); }}
-          >
-            <div className={drag ? "" : "fc-drag"} style={{ transform: drag ? `translateX(${drag}px) rotate(${drag / 20}deg)` : undefined }}>
-              <div ref={tiltLayer} className="fc-tilt" data-front={!flipped && !instant}>
-                <button
-                  ref={cardButton}
-                  type="button"
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest("[data-review-photo]")) openImage();
-                    else setFlipped((v) => !v);
-                  }}
-                  className="fc-card3d rounded-xl focus-visible:outline-offset-[-3px]"
-                  data-flipped={flipped}
-                  data-instant={instant}
-                >
-                  <div className="fc-face" aria-hidden={flipped}>
-                    <span className="sr-only">Virar cartão. </span>
-                      <p className="text-xs font-semibold text-muted-foreground">
-                        Frente do cartão
-                      </p>
-                      <p className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
-                    {img && imgSide === "front" && <img src={img} alt="" data-review-photo className="max-h-56 max-w-full cursor-zoom-in rounded object-contain" />}
-                    <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
+          <div className="fc-review-stage">
+            <div
+              className="fc-scene"
+              data-dragging={drag !== 0}
+              onPointerMove={moveTilt}
+              onPointerLeave={() => clearCardTilt(tiltLayer.current)}
+              onPointerCancel={() => clearCardTilt(tiltLayer.current)}
+              onPointerDown={(event) => {
+                const layer = tiltLayer.current;
+                clearCardTilt(layer);
+                if (layer && event.pointerType === "touch" && !flipped && !instant &&
+                    !(event.target as Element).closest("button, [data-review-photo]")) layer.dataset["pressed"] = "true";
+              }}
+              onPointerUp={() => clearCardTilt(tiltLayer.current)}
+              onTouchStart={(event) => {
+                touch.current = (event.target as Element).closest("button, summary, a, [data-review-photo]") ? null : event.touches[0]?.clientX ?? null;
+              }}
+              onTouchMove={(event) => { if (touch.current !== null && flipped) setDrag((event.touches[0]?.clientX ?? 0) - touch.current); }}
+              onTouchCancel={() => { touch.current = null; setDrag(0); }}
+              onTouchEnd={() => {
+                const distance = drag;
+                touch.current = null;
+                setDrag(0);
+                if (flipped && Math.abs(distance) > 90) {
+                  suppressFlip.current = true;
+                  rate(distance > 0 ? "sei" : "nao_sei");
+                  window.setTimeout(() => { suppressFlip.current = false; }, 350);
+                }
+              }}
+            >
+              <div className={drag ? "" : "fc-drag"} style={{ transform: drag ? `translateX(${drag}px) rotate(${drag / 20}deg)` : undefined }}>
+                <div ref={tiltLayer} className="fc-tilt" data-front={!flipped && !instant}>
+                  <div className="fc-card3d fc-review-card" data-flipped={flipped} data-instant={instant}>
+                    <div className="fc-face fc-front" aria-hidden={flipped} inert={flipped} onClick={sceneClick}>
+                      <div className="fc-review-inner">
+                        <div className="fc-face-toolbar">
+                          <span className="fc-card-badge"><BookOpen className="size-5" aria-hidden="true" /></span>
+                          <span className="fc-face-label">Frente do cartão</span>
+                          {fontControls}
+                        </div>
+                        <div className="fc-front-content" data-image-only={!card.front.trim() && !!img && imgSide === "front"}>
+                          {card.front.trim() && <><p className="fc-face-label fc-question-label">Pergunta</p><p className="fc-question-text" style={{ fontSize: `calc(clamp(1.25rem, 2.1vw, 2rem) * ${fontScale})` }}>{card.front}</p></>}
+                          {img && imgSide === "front" && <button type="button" data-review-photo className="fc-review-photo" aria-label="Ver imagem em tela cheia" aria-haspopup="dialog" onClick={(event) => openImage(event.currentTarget)}>
+                            <img src={img} alt="Imagem da frente do flashcard" />
+                            <span><Maximize2 className="size-4" aria-hidden="true" /> Ampliar</span>
+                          </button>}
+                        </div>
+                        <div className="fc-face-footer">
+                          <span>{[card.area, card.subject].filter(Boolean).join(" › ")}</span>
+                          <button ref={cardButton} type="button" onClick={() => setFlipped(true)} className="fc-face-flip" aria-label="Virar cartão">Clique para virar ↻</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="fc-face fc-back" aria-hidden={!flipped} inert={!flipped} onClick={sceneClick} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
+                      <div className="fc-review-inner">
+                        <div className="fc-face-toolbar">
+                          <span className="fc-card-badge"><BookOpen className="size-5" aria-hidden="true" /></span>
+                          <span className="fc-face-label">Resposta</span>
+                          {fontControls}
+                        </div>
+                        {card.front.trim() && <p className="fc-question-recap">{card.front}</p>}
+                        <div className="fc-back-content" data-image-only={!answer.trim() && !complement && !!img && imgSide === "back"}>
+                          {answer.trim() && <p className="fc-answer-text" style={{ fontSize: `calc(clamp(1.15rem, 1.75vw, 1.65rem) * ${fontScale})` }}>{answer}</p>}
+                          {img && imgSide === "back" && !photoInComplement && <button ref={zoomButton} type="button" data-review-photo className="fc-review-photo" aria-label="Ver imagem em tela cheia" aria-haspopup="dialog" onClick={(event) => openImage(event.currentTarget)}>
+                            <img src={img} alt="Imagem do verso do flashcard" />
+                            <span><Maximize2 className="size-4" aria-hidden="true" /> Ampliar</span>
+                          </button>}
+                          {!!complement && <div className="fc-review-complement" key={card.id}>
+                            <h2>Complemento</h2>
+                            <p style={{ fontSize: `calc(.925rem * ${fontScale})` }}>{complement}</p>
+                            {photoInComplement && img && <button ref={zoomButton} type="button" data-review-photo className="fc-review-photo" aria-label="Ver imagem em tela cheia" aria-haspopup="dialog" onClick={(event) => openImage(event.currentTarget)}>
+                              <img src={img} alt="Imagem do complemento" />
+                              <span><Maximize2 className="size-4" aria-hidden="true" /> Ampliar</span>
+                            </button>}
+                          </div>}
+                        </div>
+                        <div className="fc-rate fc-review-ratings" role="group" aria-label="Avaliar resposta">
+                          {RATINGS.map((r, i) => {
+                            const Icon = r.id === "sei" ? Check : r.id === "dificil" ? Minus : X;
+                            const grade = r.id === "sei" ? "good" : r.id === "dificil" ? "hard" : "bad";
+                            return <button key={r.id} type="button" data-rating={grade}
+                              className={`fc-review-rating ${pre === r.id ? "ring-3 ring-ring" : ""}`}
+                              aria-keyshortcuts={String(i + 1)}
+                              onClick={() => rate(r.id)}>
+                              <span className="fc-rating-icon"><Icon className="size-5" aria-hidden="true" /></span>
+                              <span className="fc-rating-text"><strong>{r.label}</strong>
+                                {current && <small>{reviewIntervalLabel({ intervalDays: current.interval_days, ease: current.ease, reps: current.reps, mastery: current.mastery }, r.id)}</small>}
+                              </span>
+                              <kbd aria-hidden="true">{i + 1}</kbd>
+                            </button>;
+                          })}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="fc-face fc-back" aria-hidden={!flipped} style={{ borderColor: drag > 40 ? "var(--success)" : drag < -40 ? "var(--primary)" : undefined }}>
-                    <span className="sr-only">Mostrar frente do cartão. </span>
-                      <p className="text-xs font-semibold text-primary-text">
-                        Resposta
-                      </p>
-                      <p className="reading max-w-prose whitespace-pre-wrap">{answer}</p>
-                    {img && imgSide === "back" && !photoInComplement && <img src={img} alt="" data-review-photo className="max-h-56 max-w-full cursor-zoom-in rounded object-contain" />}
-                    <p className="text-xs text-muted-foreground">{card.area} · {card.subject}</p>
-                  </div>
-                </button>
+                </div>
               </div>
             </div>
+
+            {photo.loadingPhoto && <p role="status" className="text-center text-sm text-muted-foreground">Verificando imagem do cartão…</p>}
+            {photo.photoError && <button type="button" className="quiet-action mx-auto" onClick={() => void photo.refetch()}>Tentar carregar a imagem novamente</button>}
           </div>
-
-          {flipped && !!complement && <FlashcardComplement key={card.id} text={complement}>
-            {photoInComplement && img && <button ref={zoomButton} type="button"
-              className="block max-w-full cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-ring"
-              aria-haspopup="dialog" aria-label="Ver imagem em tela cheia" onClick={openImage}>
-              <img src={img} alt="" className="max-h-56 max-w-full rounded object-contain" />
-            </button>}
-          </FlashcardComplement>}
-
-          <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Navegação da revisão">
-            <button type="button" className="quiet-action disabled:opacity-50" disabled={idx === 0} onClick={() => go(idx - 1)}>← Anterior</button>
-            <button type="button" className={flipped ? "quiet-action" : "btn-primary min-h-11"} onClick={() => setFlipped((value) => !value)}>
-              {flipped ? "Mostrar frente" : "Revelar resposta"}
-            </button>
-            <button type="button" className="quiet-action" onClick={() => go(idx + 1)}>Pular →</button>
-          </div>
-
-          {photo.loadingPhoto && <p role="status" className="text-center text-sm text-muted-foreground">Verificando imagem do cartão…</p>}
-          {photo.photoError && <button type="button" className="quiet-action" onClick={() => void photo.refetch()}>Tentar carregar a imagem novamente</button>}
-          {visibleImage && (!flipped || !photoInComplement) && <div className="flex justify-center">
-            <button ref={zoomButton} type="button" className="quiet-action min-h-11" aria-haspopup="dialog" onClick={openImage}>
-              <Maximize2 className="size-4" aria-hidden="true" /> Ver imagem em tela cheia
-            </button>
-          </div>}
           <ImageViewer request={imageRequest} title="Imagem do flashcard" onClose={() => setImageRequest(null)} />
-
-          {flipped && (
-            <div className="fc-rate grid grid-cols-3 gap-2" role="group" aria-label="Avaliar resposta">
-              {RATINGS.map((r, i) => (
-                <button
-                  key={r.id}
-                  type="button"
-                    className={`${r.id === "sei" ? "chip border-success bg-success-soft text-success" : r.id === "dificil" ? "chip border-warning bg-warning-soft text-warning" : "chip border-destructive bg-destructive-soft text-destructive"} ${pre === r.id ? "ring-3 ring-ring" : ""}`}
-                  aria-keyshortcuts={String(i + 1)}
-                  onClick={() => rate(r.id)}
-                >
-                  <span className="mr-1 hidden text-xs opacity-60 sm:inline" aria-hidden="true">{i + 1}</span>{r.label}
-                </button>
-              ))}
+          <footer className="fc-review-footer">
+            {progress}
+            <div className="fc-review-navigation" role="group" aria-label="Navegação da revisão">
+              <button type="button" className="study-back-link disabled:opacity-50" disabled={idx === 0} onClick={() => go(idx - 1)}>← Anterior</button>
+              <button type="button" className="btn-primary" onClick={() => setFlipped((value) => !value)}>
+                {flipped ? "Mostrar frente" : "Revelar resposta"}
+              </button>
+              <button type="button" className="study-back-link" onClick={() => go(idx + 1)}>Pular →</button>
             </div>
-          )}
-          {flipped && <p className="text-center text-xs text-muted-foreground sm:hidden">Deslize para a direita se soube ou para a esquerda se não soube.</p>}
-          <p className="hidden text-center text-xs text-muted-foreground sm:block">Atalhos: Espaço/Enter virar · 1 Não sei · 2 Dificuldade · 3 Sei · → pular · ← ou P voltar</p>
+            <p className="fc-review-shortcuts">Espaço/Enter para virar · 1, 2 e 3 para avaliar</p>
+          </footer>
+          {flipped && <p className="fc-touch-hint">Deslize para a direita se soube ou para a esquerda se não soube.</p>}
+
         </>
       )}
     </div>
