@@ -103,7 +103,7 @@ function StudySession({ deckId }: { deckId: string }) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const k = keys.current;
-      const t = e.target as HTMLElement | null;
+      const t = e.target instanceof Element ? e.target : null;
       if (!k || k.finished || e.repeat || e.ctrlKey || e.metaKey || e.altKey || t?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
       const map: Record<string, Rating> = { "1": "nao_sei", "2": "dificil", "3": "sei" };
       const r = map[e.key];
