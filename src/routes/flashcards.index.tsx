@@ -5,10 +5,12 @@ import { useServerFn } from "@tanstack/react-start";
 import { useAiSettings } from "@/lib/use-ai-settings";
 import { AiSettings } from "@/components/ByokDialog";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, ChevronRight, FileUp, Plus, Sparkles } from "lucide-react";
+import { ArrowRight, ChevronRight, FileUp, Plus, Search, Sparkles } from "lucide-react";
 import { useFlashcards } from "@/lib/flashcards";
+import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
+import type { StudyIconTarget } from "@/lib/study-icons";
 import { OfflineFlashcards } from "@/components/OfflineFlashcards";
 import { useSession } from "@/lib/store";
 import { useStore } from "@/lib/store";
@@ -39,6 +41,13 @@ export const Route = createFileRoute("/flashcards/")({
 
 function FlashcardsHome() {
   const { session } = useSession();
+  const owner = session?.user.id ?? null;
+  const icons = useStudyIcons(owner);
+  const [iconEdit, setIconEdit] = useState<{
+    owner: string;
+    target: Extract<StudyIconTarget, { deckId: string }>;
+  } | null>(null);
+  const iconTrigger = useRef<HTMLButtonElement>(null);
   const ai = useAiSettings();
   const generateErrors = useServerFn(generateFlashcardsFromErrors);
   const {
@@ -266,29 +275,27 @@ function FlashcardsHome() {
       </dl>
 
       <section className="space-y-3" aria-labelledby="flashcards-decks">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <h2 id="flashcards-decks" className="study-section-title">
-            Baralhos
-          </h2>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1 sm:gap-x-2">
-            <Link
-              to="/flashcards/novo"
-              aria-label="Criar flashcards"
-              className={
-                due.length ? "quiet-action text-foreground" : "btn-primary min-h-11 gap-2 text-sm"
-              }
-            >
-              <Plus className="size-4 shrink-0" aria-hidden="true" />{" "}
-              <span>
-                Criar<span className="hidden sm:inline"> flashcards</span>
-              </span>
+        <div className="flashcard-shelf-header flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="flashcards-decks" className="study-section-title">Baralhos</h2>
+            {decksReady && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {decks.length} {decks.length === 1 ? "baralho" : "baralhos"}
+                {haveStats && ` · ${cards.length} ${cards.length === 1 ? "cartão" : "cartões"}`}
+              </p>
+            )}
+          </div>
+          <div className="flashcard-shelf-actions flex min-w-0 flex-wrap items-center gap-2">
+            <Link to="/flashcards/novo" aria-label="Criar flashcards" className="btn-primary flashcard-shelf-action">
+              <Plus className="size-4 shrink-0" aria-hidden="true" />
+              Criar flashcards
             </Link>
-            <Link to="/flashcards/ia" className="quiet-action">
+            <Link to="/flashcards/ia" className="flashcard-shelf-action flashcard-shelf-secondary">
               <Sparkles className="size-4 shrink-0" aria-hidden="true" /> Gerar com IA
             </Link>
             <button
               type="button"
-              className="quiet-action"
+              className="flashcard-shelf-action flashcard-shelf-secondary"
               aria-expanded={showImport}
               onClick={() => setShowImport((v) => !v)}
             >
@@ -307,47 +314,19 @@ function FlashcardsHome() {
           />
         )}
         {decks.length > 0 && (
-          <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,auto)]">
-            <label className="col-span-2 text-sm sm:col-span-1">
+          <div className="flashcard-shelf-filters" role="group" aria-label="Filtrar baralhos">
+            <label className="flashcard-shelf-search">
               Buscar baralho
-              <input
-                className="field col-span-2 text-sm sm:col-span-1"
-                aria-label="Buscar baralho"
-                placeholder="Buscar baralho…"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
-            </label>
-            <label className="text-sm">
-              Dificuldade
-              <select
-                aria-label="Dificuldade"
-                disabled={!haveStats}
-                className="field text-sm"
-                value={diff}
-                onChange={(e) => setDiff(e.target.value)}
-              >
-                {["Todas", "Fácil", "Média", "Difícil"].map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm">
-              Ordenar baralhos
-              <select
-                aria-label="Ordenar baralhos"
-                className="field text-sm"
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-              >
-                <option value="recentes">Mais recentes</option>
-                <option value="antigos">Mais antigos</option>
-                <option value="az">Nome A–Z</option>
-                <option value="za">Nome Z–A</option>
-                <option value="dificil" disabled={!haveStats}>
-                  Mais difíceis
-                </option>
-              </select>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <input
+                  className="field pl-9"
+                  aria-label="Buscar baralho"
+                  placeholder="Buscar por nome…"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                />
+              </div>
             </label>
             <label className="text-sm">
               Área
@@ -388,6 +367,37 @@ function FlashcardsHome() {
                   ))}
               </select>
             </label>
+            <label className="text-sm">
+              Dificuldade
+              <select
+                aria-label="Dificuldade"
+                disabled={!haveStats}
+                className="field text-sm"
+                value={diff}
+                onChange={(e) => setDiff(e.target.value)}
+              >
+                {["Todas", "Fácil", "Média", "Difícil"].map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              Ordenar baralhos
+              <select
+                aria-label="Ordenar baralhos"
+                className="field text-sm"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+              >
+                <option value="recentes">Mais recentes</option>
+                <option value="antigos">Mais antigos</option>
+                <option value="az">Nome A–Z</option>
+                <option value="za">Nome Z–A</option>
+                <option value="dificil" disabled={!haveStats}>
+                  Mais difíceis
+                </option>
+              </select>
+            </label>
           </div>
         )}
         {!decksReady && decks.length === 0 ? (
@@ -403,53 +413,86 @@ function FlashcardsHome() {
         ) : shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhum baralho encontrado.</p>
         ) : (
-          <ul className="divide-y divide-border border-y border-border">
+          <ul className="flashcard-shelf-list divide-y divide-border">
             {shown.map((d) => {
               const dc = cards.filter((c) => c.deck_id === d.id);
               const done = dc.filter((c) => c.mastery === "dominado").length;
               const dueN = dc.filter((c) =>
                 isDue(c.next_due ? Date.parse(c.next_due) : null, now),
               ).length;
+              const target = { deckId: d.id, title: d.name };
+              const classification = [...new Set([d.area || "Sem vínculo", d.subject || "Sem vínculo"])];
               return (
-                <li key={d.id}>
+                <li key={d.id} className="flashcard-shelf-row">
+                  <button
+                    type="button"
+                    className="flashcard-shelf-icon"
+                    title="Alterar ícone"
+                    aria-label={`Alterar ícone do baralho: ${d.name}`}
+                    aria-haspopup="dialog"
+                    disabled={!owner}
+                    onClick={(event) => {
+                      if (!owner) return;
+                      iconTrigger.current = event.currentTarget;
+                      setIconEdit({ owner, target });
+                    }}
+                  >
+                    <StudyIconBadge id={icons.resolve(target)} className="size-11 rounded-lg bg-brand-wine" />
+                  </button>
                   <Link
                     to="/flashcards/$deckId"
                     params={{ deckId: d.id }}
-                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-sm py-3.5 hover:text-primary-text sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
+                    aria-label={`Abrir baralho: ${d.name}`}
+                    className="flashcard-shelf-link"
                   >
                     <div className="min-w-0">
-                      <p className="font-display text-xl font-semibold">{d.name}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {d.area} · {d.subject} ·{" "}
-                        {!haveStats
-                          ? loadError
-                            ? "cartões a confirmar"
-                            : "carregando cartões…"
-                          : `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}${dueN ? ` · ${dueN} para revisar` : ""}`}
-                      </p>
+                      <p className="flashcard-shelf-name font-display font-semibold">{d.name}</p>
+                      <div className="flashcard-shelf-meta">
+                        <span>{classification.join(" · ")}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {!haveStats
+                            ? loadError
+                              ? "cartões a confirmar"
+                              : "carregando cartões…"
+                            : `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}`}
+                        </span>
+                        {haveStats && dueN > 0 && (
+                          <span className="flashcard-shelf-due">{dueN} para revisar</span>
+                        )}
+                      </div>
                     </div>
                     {haveStats && (
-                      <div className="col-start-1 row-start-2 w-full max-w-32 sm:col-start-auto sm:row-start-auto">
+                      <div className="flashcard-shelf-progress">
+                        <p className="flex justify-between gap-2 text-xs text-muted-foreground">
+                          <span>Dominados</span><span className="text-success tabular-nums">{done}/{dc.length}</span>
+                        </p>
                         <div className="progress-track">
                           <div
                             className="progress-fill"
                             style={{ width: dc.length ? `${(done / dc.length) * 100}%` : 0 }}
                           />
                         </div>
-                        <p className="mt-1 text-xs text-success sm:text-right">
-                          {done}/{dc.length} dominados
-                        </p>
                       </div>
                     )}
-                    <ChevronRight
-                      className="col-start-2 row-start-1 size-4 shrink-0 text-muted-foreground sm:col-start-auto sm:row-start-auto"
-                      aria-hidden="true"
-                    />
+                    <ChevronRight className="flashcard-shelf-chevron size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   </Link>
                 </li>
               );
             })}
           </ul>
+        )}
+        {iconEdit && iconEdit.owner === owner && (
+          <StudyIconPicker
+            key={iconEdit.target.deckId}
+            target={iconEdit.target}
+            current={icons.resolve(iconEdit.target)}
+            onSave={(id) => icons.update(iconEdit.target, id)}
+            onClose={() => {
+              setIconEdit(null);
+              requestAnimationFrame(() => iconTrigger.current?.focus({ preventScroll: true }));
+            }}
+          />
         )}
       </section>
 

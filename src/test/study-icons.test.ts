@@ -36,3 +36,13 @@ it("isola os ícones dos kits das áreas e usa identificadores estáveis", () =>
   expect(studyIconTargetKey(target)).not.toBe(studyIconTargetKey({ ...target, kitId: "def" }));
   expect(studyIconTargetKey(target)).toBe(studyIconTargetKey({ ...target, title: "Novo título" }));
 });
+
+it("isola ícones por baralho, kit, área e preserva a preferência ao renomear", () => {
+  const deck = { deckId: "abc", title: "Pediatria" };
+  expect(defaultStudyIcon(deck)).toBe("deck");
+  expect(studyIconTargetKey(deck)).toBe("deck:abc");
+  expect(studyIconTargetKey(deck)).not.toBe(studyIconTargetKey({ kitId: "abc", title: "Pediatria" }));
+  expect(studyIconTargetKey(deck)).not.toBe(studyIconTargetKey({ area: "Pediatria" }));
+  expect(studyIconTargetKey(deck)).not.toBe(studyIconTargetKey({ ...deck, deckId: "def" }));
+  expect(studyIconTargetKey(deck)).toBe(studyIconTargetKey({ ...deck, title: "Renomeado" }));
+});

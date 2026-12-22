@@ -68,13 +68,13 @@ export function useStudyIcons(owner: string | null) {
   return { resolve, update };
 }
 
-export function StudyIconBadge({ id }: { id: StudyIconId }) {
+export function StudyIconBadge({ id, className }: { id: StudyIconId; className?: string }) {
   const { Icon } = STUDY_ICONS[id];
   return (
     <span
       aria-hidden="true"
       data-study-icon={id}
-      className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-primary-text"
+      className={cn("inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-primary-text", className)}
     >
       <Icon className="size-5" />
     </span>
@@ -96,8 +96,8 @@ export function StudyIconPicker({
     current === defaultStudyIcon(target) ? null : current,
   );
   const chosen = selected ?? defaultStudyIcon(target);
-  const label = "kitId" in target ? target.title : (target.subject ?? target.area);
-  const kind = "kitId" in target ? "do kit" : target.subject ? "do assunto" : "da área";
+  const label = "kitId" in target || "deckId" in target ? target.title : (target.subject ?? target.area);
+  const kind = "kitId" in target ? "do kit" : "deckId" in target ? "do baralho" : target.subject ? "do assunto" : "da área";
 
   return (
     <Dialog
