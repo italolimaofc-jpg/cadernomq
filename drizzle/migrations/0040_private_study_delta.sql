@@ -2,7 +2,7 @@
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 LOCK TABLE public.summaries, public.flashcard_decks, public.flashcards,
-  public.user_answers, public.question_notebooks, public.question_notebook_items IN SHARE ROW EXCLUSIVE MODE;
+  public.questions, public.summary_comments, public.user_answers, public.question_notebooks, public.question_notebook_items IN SHARE ROW EXCLUSIVE MODE;
 
 CREATE TABLE catalog_sync.epoch (
   singleton boolean PRIMARY KEY CHECK (singleton), generation uuid NOT NULL DEFAULT gen_random_uuid()
@@ -10,7 +10,8 @@ CREATE TABLE catalog_sync.epoch (
 INSERT INTO catalog_sync.epoch(singleton) VALUES (true);
 CREATE TABLE catalog_sync.owner_revision (
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  resource text NOT NULL CHECK (resource IN ('resumos','baralhos','respostas','cadernos')),
+  resource text NOT NULL CHECK (resource IN ('resumos','baralhos','respostas','cadernos','meu')
+    OR resource ~ '^comentarios:[0-9a-f-]{36}$'),
   revision bigint NOT NULL,
   PRIMARY KEY(owner_id,resource)
 );
@@ -47,24 +48,27 @@ BEGIN
     UPDATE catalog_sync.epoch SET generation = pg_catalog.gen_random_uuid();
     RETURN NULL;
   END IF;
-  source_rows := format('SELECT user_id, %I AS item FROM changed_rows',column_name);
+  -- Separate revisions per summary so opening one never loads other annotations.
+  source_rows := format('SELECT user_id, %I AS item, %s AS resource_key FROM changed_rows', column_name,
+    CASE WHEN domain_name = 'comentarios' THEN '''comentarios:'' || summary_id::text'
+      ELSE quote_literal(domain_name) || '::text' END);
   IF domain_name = 'respostas' THEN source_rows := source_rows || ' WHERE bank = ''public'''; END IF;
   IF TG_OP = 'UPDATE' THEN
     source_rows := source_rows || ' UNION ALL ' || replace(source_rows,'changed_rows','previous_rows');
   END IF;
   FOR changes IN EXECUTE
-    'SELECT user_id, array_agg(DISTINCT item) AS ids FROM (' || source_rows ||
-    ') s GROUP BY user_id ORDER BY user_id'
+    'SELECT user_id, resource_key, array_agg(DISTINCT item) AS ids FROM (' || source_rows ||
+    ') s GROUP BY user_id,resource_key ORDER BY user_id,resource_key'
   LOOP
     IF NOT EXISTS (SELECT FROM auth.users WHERE id = changes.user_id) THEN CONTINUE; END IF;
-    INSERT INTO catalog_sync.owner_revision AS r VALUES (changes.user_id, domain_name, 1)
+    INSERT INTO catalog_sync.owner_revision AS r VALUES (changes.user_id, changes.resource_key, 1)
       ON CONFLICT (owner_id, resource) DO UPDATE SET revision = r.revision + 1
       RETURNING revision INTO rev;
     INSERT INTO catalog_sync.owner_changes
-      SELECT changes.user_id, domain_name, unnest(changes.ids), rev
+      SELECT changes.user_id, changes.resource_key, unnest(changes.ids), rev
       ON CONFLICT (owner_id,resource,item) DO UPDATE SET revision = excluded.revision;
     IF rev % 1000 = 0 THEN
-      DELETE FROM catalog_sync.owner_changes WHERE owner_id = changes.user_id AND resource = domain_name
+      DELETE FROM catalog_sync.owner_changes WHERE owner_id = changes.user_id AND resource = changes.resource_key
         AND revision <= rev - 10000;
     END IF;
   END LOOP;
@@ -79,6 +83,7 @@ DECLARE
   suffix text;
 BEGIN
   FOR spec IN SELECT * FROM (VALUES ('summaries','resumos','id'),('flashcard_decks','baralhos','id'),
+    ('questions','meu','id'),('summary_comments','comentarios','id'),
     ('flashcards','baralhos','deck_id'),('user_answers','respostas','question_id'),
     ('question_notebooks','cadernos','id'),('question_notebook_items','cadernos','notebook_id')) AS t(tab,domain_name,col)
   LOOP
@@ -99,9 +104,15 @@ DECLARE
   gen uuid;
   rev bigint;
   changes jsonb;
+  summary_key uuid;
 BEGIN
   IF owner_key IS NULL OR owner_key IS DISTINCT FROM p_conta THEN RAISE insufficient_privilege; END IF;
-  IF p_recurso NOT IN ('resumos','baralhos','respostas','cadernos') OR p_recurso IS NULL THEN RAISE invalid_parameter_value; END IF;
+  IF p_recurso LIKE 'comentarios:%' THEN
+    summary_key := split_part(p_recurso,':',2)::uuid;
+    IF p_recurso <> 'comentarios:' || summary_key::text THEN RAISE invalid_parameter_value; END IF;
+  ELSIF p_recurso NOT IN ('resumos','baralhos','respostas','cadernos','meu') OR p_recurso IS NULL THEN
+    RAISE invalid_parameter_value;
+  END IF;
   SELECT generation INTO STRICT gen FROM catalog_sync.epoch WHERE singleton;
   SELECT coalesce((SELECT revision FROM catalog_sync.owner_revision
     WHERE owner_id = owner_key AND resource = p_recurso),0) INTO rev;
@@ -109,6 +120,9 @@ BEGIN
     SELECT CASE WHEN count(*) > 500 THEN NULL ELSE coalesce(jsonb_agg(jsonb_build_object(
       'id', c.item, 'excluir', CASE WHEN p_recurso = 'resumos' THEN
         NOT EXISTS (SELECT FROM public.summaries s WHERE s.id = c.item AND s.user_id = owner_key)
+      WHEN summary_key IS NOT NULL THEN NOT EXISTS (SELECT FROM public.summary_comments m
+        WHERE m.user_id = owner_key AND m.summary_id = summary_key AND m.id = c.item)
+      WHEN p_recurso = 'meu' THEN NOT EXISTS (SELECT FROM public.questions q WHERE q.user_id = owner_key AND q.id = c.item)
       WHEN p_recurso = 'respostas' THEN NOT EXISTS (SELECT FROM public.user_answers a
         WHERE a.user_id = owner_key AND a.bank = 'public' AND a.question_id = c.item)
       WHEN p_recurso = 'cadernos' THEN NOT EXISTS (SELECT FROM public.question_notebooks n
