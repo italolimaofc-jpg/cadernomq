@@ -268,8 +268,9 @@ export function DashboardToday({
       <h2 id="dashboard-today-title" className="sr-only">
         Estudar hoje
       </h2>
-      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-8">
-        {primaryColumn}
+      {primaryAction}
+      <div className="dashboard-today-secondary grid min-w-0 items-start gap-6 lg:gap-8">
+        <div className="dashboard-daily min-w-0 empty:hidden">{dailyQuestion}</div>
         <div className="min-w-0 space-y-2">
           <h3 className="study-section-title">Para revisar</h3>
           {cardsReady && !loadError && (

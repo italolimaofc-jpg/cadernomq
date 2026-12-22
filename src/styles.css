@@ -1284,3 +1284,10 @@ html[data-motion="Reduzido"] *,html[data-motion="Reduzido"] *::before,html[data-
 @media (max-width: 359px) {
   .dashboard-page .dashboard-section-tabs .study-toggle { padding-inline: .15rem; font-size: .75rem; }
 }
+
+/* O destaque ocupa toda a largura; questão do dia e revisão dividem a linha seguinte. */
+@media (min-width: 1024px) {
+  .dashboard-today-secondary:has(> .dashboard-daily:not(:empty)) {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+}

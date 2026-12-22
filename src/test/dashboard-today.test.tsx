@@ -74,3 +74,19 @@ it("inclui o instante exato de liberação da revisão e não conta data inváli
   expect(isScheduledCardDue("inválido", now)).toBe(false);
   expect(isScheduledCardDue(null, now)).toBe(false);
 });
+
+it("separa o destaque da linha de questão diária e revisão, sem ocultar as ações", () => {
+  const view = render(
+    <DashboardToday bank="privado" dailyQuestion={<section aria-label="Questão do dia">Questão do dia</section>} />,
+  );
+  const hero = screen.getByRole("heading", { name: "1 questão pronta" }).closest("article");
+  const daily = screen.getByRole("region", { name: "Questão do dia" });
+  const review = screen.getByRole("heading", { name: "Para revisar" });
+  const secondary = review.closest(".dashboard-today-secondary");
+  expect(secondary).toContainElement(daily);
+  expect(secondary).not.toContainElement(hero);
+  expect(hero?.nextElementSibling).toBe(secondary);
+  view.rerender(<DashboardToday bank="privado" />);
+  expect(screen.queryByRole("region", { name: "Questão do dia" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Para revisar" })).toBeVisible();
+});
