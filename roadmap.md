@@ -27,3 +27,9 @@
 
 - **Primeira etapa:** enviar PDFs privados com vínculo opcional, abrir no leitor e retomar na última página. Roteiro em `docs/arquivos-pdf.md`.
 - **Depois:** destaques, notas e atalhos para resumos e flashcards; recortes e integração com o app em uma etapa separada.
+
+
+## Comentários pessoais nos resumos
+- [x] Web: comentar trecho selecionado, editar/excluir, buscar em painel retrátil e retornar ao trecho; criar flashcard da seleção.
+- [x] Migração 0038: anotações privadas vinculadas ao resumo próprio, RLS e âncora textual com contexto; versões publicadas e cópias não incluem comentários. Trechos removidos ou ambíguos permanecem como anotação sem vínculo.
+- [ ] Homologação com duas contas e publicação após aplicar a migração; implementação nativa posterior usando o mesmo banco.

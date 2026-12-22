@@ -3,6 +3,8 @@ import type { Element, Root, RootContent } from "hast";
 import { stringifySummaryTree, toSummaryTree } from "@/lib/summary-content";
 import { ImageViewer, type GalleryImage, type GalleryRequest } from "./ImageViewer";
 
+import { SummaryCommentComposer, SummaryCommentMarks, SummaryReadingFlashcard, type CommentReaderOptions } from "./SummaryComments";
+import type { SummaryCommentAnchor } from "@/lib/summary-comment-anchor";
 import { SummaryReadingHighlights } from "./SummaryReadingHighlights";
 
 const control = (index: number, child: RootContent, linked = false): Element => ({
@@ -55,10 +57,13 @@ function withImageControls(content: string) {
   return { html: stringifySummaryTree(tree), images };
 }
 
-export function SummaryReader({ content, fullWidth = false }: { content: string; fullWidth?: boolean }) {
+export function SummaryReader({ content, fullWidth = false, comments }: { content: string; fullWidth?: boolean; comments?: CommentReaderOptions | undefined }) {
   const { html, images } = useMemo(() => withImageControls(content), [content]);
   const markup = useMemo(() => ({ __html: html }), [html]);
   const reader = useRef<HTMLDivElement>(null);
+  const commentRoot = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState<SummaryCommentAnchor | null>(null);
+  const [flashcard, setFlashcard] = useState<string | null>(null);
   const [request, setRequest] = useState<GalleryRequest | null>(null);
 
   useEffect(() => {
@@ -100,15 +105,22 @@ export function SummaryReader({ content, fullWidth = false }: { content: string;
   if (!content.trim()) return <p className="text-muted-foreground">Este resumo ainda está vazio.</p>;
   return (
     <>
-      <SummaryReadingHighlights key={html} reader={reader} fullWidth={fullWidth}>
+      <SummaryReadingHighlights key={html} reader={reader} fullWidth={fullWidth}
+        onComment={comments ? setDraft : undefined} onFlashcard={comments ? setFlashcard : undefined}>
+        <div ref={commentRoot} className={comments?.notes.length ? "summary-comment-reader relative min-w-0" : "relative min-w-0"}>
         <div
           ref={reader}
           className="summary-prose min-w-0"
           onClick={images.length ? viewImage : undefined}
           dangerouslySetInnerHTML={markup}
         />
+        {comments && <SummaryCommentMarks reader={reader} root={commentRoot} options={comments} layout={fullWidth} />}
+        </div>
       </SummaryReadingHighlights>
+      {comments && draft && <SummaryCommentComposer anchor={draft} create={comments.create} onClose={() => setDraft(null)} onSaved={id => { setDraft(null); comments.open(id); }} />}
+      {comments && flashcard !== null && <SummaryReadingFlashcard quote={flashcard} area={comments.area} subject={comments.subject} close={() => setFlashcard(null)} />}
       <ImageViewer request={request} title="Imagens do resumo" onClose={() => setRequest(null)} />
     </>
   );
 }
+

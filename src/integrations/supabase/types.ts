@@ -453,6 +453,13 @@ export type Database = {
         }
         Relationships: []
       }
+      summary_comments: {
+        Row: { id: string; summary_id: string; user_id: string; quote: string; prefix: string; suffix: string; start_offset: number; body: string; created_at: string; updated_at: string }
+        ComputedFields: never
+        Insert: { id?: string; summary_id: string; user_id?: string; quote: string; prefix?: string; suffix?: string; start_offset: number; body: string }
+        Update: { body?: string }
+        Relationships: [{ foreignKeyName: "summary_comments_summary_id_fkey"; columns: ["summary_id"]; isOneToOne: false; referencedRelation: "summaries"; referencedColumns: ["id"] }]
+      }
       summaries: {
         Row: {
           area: string
@@ -796,4 +803,5 @@ export const Constants = {
     },
   },
 } as const
+
 
