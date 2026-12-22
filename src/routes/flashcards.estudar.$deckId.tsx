@@ -505,8 +505,8 @@ function StudySession({ deckId }: { deckId: string }) {
                 <h1 className="fc-review-title">{deckTitle}</h1>
               </div>
             </div>
-            {(reviewAll || base.some((item) => !item.image_annotation)) && (
-              <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
+              {(reviewAll || base.some((item) => !item.image_annotation)) && (
                 <button
                   type="button"
                   className="study-back-link"
@@ -517,14 +517,14 @@ function StudySession({ deckId }: { deckId: string }) {
                 >
                   Embaralhar
                 </button>
-                <button type="button" className="study-back-link" onClick={restart}>
-                  Reiniciar
-                </button>
-              </div>
-            )}
+              )}
+              <button type="button" className="study-back-link" onClick={restart}>
+                Reiniciar
+              </button>
+            </div>
           </header>
 
-          {(imageKey || finished) && progress}
+          {finished && progress}
         </>
       )}
 
@@ -543,6 +543,7 @@ function StudySession({ deckId }: { deckId: string }) {
               eligibleIds={imageQueue.map((c) => c.id)}
               sessionRatings={imageRatings}
               onRate={recordImageRating}
+              focusMode={!isNativeShell}
             />
           ) : !imageQuery.isError &&
             !groupQuery.isError &&
@@ -565,28 +566,72 @@ function StudySession({ deckId }: { deckId: string }) {
               )}
             </div>
           )}
-          {(reviewAll || imageQueue.length < queue.length) && (
-            <div
-              className="flex flex-wrap justify-center gap-2"
-              role="group"
-              aria-label="Navegação da revisão"
-            >
-              <button
-                type="button"
-                className="quiet-action disabled:opacity-50"
-                disabled={idx === 0}
-                onClick={() => go(idx - 1)}
+          {!isNativeShell ? (
+            <footer className="fc-review-footer fc-image-review-footer">
+              <div className="fc-review-progress" role="status">
+                <span className="font-semibold tabular-nums">
+                  {imageQueue.filter((item) => imageRatings[item.id]).length} / {imageQueue.length}{" "}
+                  avaliadas
+                </span>
+                <div className="progress-track" aria-hidden="true">
+                  <div
+                    className="progress-fill"
+                    style={{
+                      width: `${(100 * imageQueue.filter((item) => imageRatings[item.id]).length) / Math.max(1, imageQueue.length)}%`,
+                    }}
+                  />
+                </div>
+                {imageQueue.length < queue.length && (
+                  <span>
+                    {done} de {queue.length} na sessão
+                  </span>
+                )}
+              </div>
+              <div className="fc-review-navigation" role="group" aria-label="Navegação da revisão">
+                <button
+                  type="button"
+                  className="study-back-link disabled:opacity-50"
+                  disabled={idx === 0}
+                  onClick={() => go(idx - 1)}
+                >
+                  ← Anterior
+                </button>
+                <button type="button" className="btn-primary" onClick={() => go(nextImageIndex)}>
+                  {queue[nextImageIndex]?.image_annotation
+                    ? "Próxima imagem →"
+                    : nextImageIndex >= queue.length
+                      ? "Concluir sessão"
+                      : "Continuar →"}
+                </button>
+              </div>
+              <span className="fc-review-shortcuts font-semibold">
+                Caderno<span style={{ color: "var(--fc-review-red)" }}>.</span>
+              </span>
+            </footer>
+          ) : (
+            (reviewAll || imageQueue.length < queue.length) && (
+              <div
+                className="flex flex-wrap justify-center gap-2"
+                role="group"
+                aria-label="Navegação da revisão"
               >
-                {idx > 0 && queue[idx - 1]?.image_annotation ? "← Imagem anterior" : "← Anterior"}
-              </button>
-              <button type="button" className="quiet-action" onClick={() => go(nextImageIndex)}>
-                {queue[nextImageIndex]?.image_annotation
-                  ? "Próxima imagem →"
-                  : nextImageIndex >= queue.length
-                    ? "Concluir sessão"
-                    : "Continuar →"}
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className="quiet-action disabled:opacity-50"
+                  disabled={idx === 0}
+                  onClick={() => go(idx - 1)}
+                >
+                  {idx > 0 && queue[idx - 1]?.image_annotation ? "← Imagem anterior" : "← Anterior"}
+                </button>
+                <button type="button" className="quiet-action" onClick={() => go(nextImageIndex)}>
+                  {queue[nextImageIndex]?.image_annotation
+                    ? "Próxima imagem →"
+                    : nextImageIndex >= queue.length
+                      ? "Concluir sessão"
+                      : "Continuar →"}
+                </button>
+              </div>
+            )
           )}
         </>
       ) : finished ? (
