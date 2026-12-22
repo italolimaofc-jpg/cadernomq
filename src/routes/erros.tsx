@@ -7,7 +7,7 @@ import { useReviewConfig } from "@/hooks/use-review-config";
 import { ReviewSettings } from "@/components/ReviewSettings";
 import { isNativeShell } from "@/lib/platform";
 import { useStore, type Question } from "@/lib/store";
-import { usePublicBank, type PublicQuestion } from "@/lib/public-bank";
+import { fetchPublicExplanation, usePublicBank, type PublicQuestion } from "@/lib/public-bank";
 import { reviewTopicIsReady, usePublicReviewTopics } from "@/lib/public-review";
 import { matchesReview, reviewFilterOptions, type ReviewFilter } from "@/lib/review-ranking";
 import { ReviewPriority } from "@/components/ReviewPriority";
@@ -98,25 +98,29 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
   const { area, subject } = filter;
   const now = useReviewClock();
   const publicTopics = usePublicReviewTopics(priv.session?.user.id, cfg.goal, cfgReady);
-  const [readySnapshot, setReadySnapshot] = useState<readonly string[]>();
+  const [queueSnapshot, setQueueSnapshot] = useState<{ key: string; ids: readonly string[] }>();
   const applyFilter = (next: ReviewFilter) => {
     setFilter(next);
-    setReadySnapshot(undefined);
+    setQueueSnapshot(undefined);
     setPage(0);
   };
-  // Freeze the ready queue during a practice pass, so saving an answer doesn't
-  // remove the card before its feedback is read or move the following page.
-  const readyIds =
-    cfgReady && bank === "publico" && readyOnly
-      ? (readySnapshot ??
-        publicTopics.data
-          ?.filter((row) => matchesReview(row, filter) && reviewTopicIsReady(row, cfg.gapH, now))
-          .map((row) => row.id)
-          .sort())
+  // Use the lightweight, account-scoped review index for both modes.
+  // Never scan the entire public catalogue through the generic listing RPC.
+  // Freeze IDs for the pass so an answer does not displace subsequent pages.
+  const queueKey = JSON.stringify([priv.session?.user.id, cfg.goal, cfg.gapH, bank, filter, readyOnly]);
+  const queueIds =
+    cfgReady && bank === "publico"
+      ? (queueSnapshot?.key === queueKey
+          ? queueSnapshot.ids
+          : publicTopics.data
+              ?.filter((row) => matchesReview(row, filter) && (!readyOnly || reviewTopicIsReady(row, cfg.gapH, now)))
+              .map((row) => row.id)
+              .sort())
       : undefined;
   useEffect(() => {
-    if (readyIds && readySnapshot === undefined) setReadySnapshot(readyIds);
-  }, [readyIds, readySnapshot]);
+    if (queueIds !== undefined && queueSnapshot?.key !== queueKey)
+      setQueueSnapshot({ key: queueKey, ids: queueIds });
+  }, [queueIds, queueKey, queueSnapshot]);
   const pub = usePublicBank(
     {
       page,
@@ -125,9 +129,12 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
       area: area === undefined ? [] : [area],
       subject: subject === undefined ? [] : [subject],
     },
-    bank === "publico" && (!readyOnly || readyIds !== undefined),
-    ...(readyIds === undefined ? [] : ([readyIds] as const)),
+    bank === "publico" && queueIds !== undefined,
+    queueIds,
+    true,
   );
+  const queueError = bank === "publico" && queueIds === undefined && publicTopics.isError;
+  const pageError = bank === "publico" && queueIds !== undefined ? pub.error : null;
   const questions: Question[] = bank === "privado" ? priv.questions : pub.questions;
   const attempts = bank === "privado" ? priv.attempts : pub.attempts;
   const answer = (q: Question, l: string, ms = 0, resp?: string) =>
@@ -160,7 +167,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
   }
   const ids = snapshot.ids;
   useEffect(() => {
-    setReadySnapshot(undefined);
+    setQueueSnapshot(undefined);
     setPage(0);
   }, [cfg.goal, cfg.gapH]);
   const readyPrivate = readyOnly
@@ -197,9 +204,9 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
       : total;
   const loading =
     bank === "publico" &&
-    ((!pub.ready && !pub.error) ||
+    ((!pub.ready && !pageError) ||
       pub.isPlaceholderData ||
-      (readyOnly && !readyIds && !publicTopics.isError));
+      (queueIds === undefined && !queueError));
   const ownQueue =
     priv.bankStatus === "ready"
       ? priv.questions.filter((q) => inReview(priv.attempts[q.id], cfg.goal))
@@ -218,13 +225,14 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
   useEffect(() => {
     if (
       bank === "publico" &&
+      queueIds !== undefined &&
       pub.ready &&
       !pub.isFetching &&
       !pub.isPlaceholderData &&
       page >= pages
     )
       setPage(pages - 1);
-  }, [bank, pub.ready, pub.isFetching, pub.isPlaceholderData, page, pages]);
+  }, [bank, queueIds, pub.ready, pub.isFetching, pub.isPlaceholderData, page, pages]);
 
   return (
     <div className="mx-auto min-w-0 review-catalog max-w-6xl space-y-5 sm:space-y-6">
@@ -233,8 +241,10 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
           <h1 className="study-title">Revisão de erros</h1>
           {!privateUnavailable && (
             <p role="status" className="mt-2 text-muted-foreground">
-              {loading
-                ? "Carregando questões…"
+              {queueError || pageError
+                ? "Revisão temporariamente indisponível"
+                : loading
+                  ? "Carregando questões…"
                 : `${reviewCount.toLocaleString("pt-BR")} ${reviewCount === 1 ? "questão para revisar" : "questões para revisar"}`}
             </p>
           )}
@@ -287,13 +297,13 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
           className="py-4 text-sm text-muted-foreground"
         />
       )}
-      {pub.error && bank === "publico" && (
+      {(queueError || pageError) && (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 text-sm"
         >
-          {pub.error.message}
-          <Button variant="outline" onClick={() => void pub.retry()}>
+          {queueError ? "Não foi possível carregar sua fila de revisão." : pageError?.message}
+          <Button variant="outline" onClick={() => void (queueError ? publicTopics.refetch() : pub.retry())}>
             Tentar novamente
           </Button>
         </div>
@@ -343,7 +353,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
             onChange={(event) => {
               setReadyOnly(event.target.checked);
               ids.clear();
-              setReadySnapshot(undefined);
+              setQueueSnapshot(undefined);
               setPage(0);
             }}
           />
@@ -383,19 +393,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
             <h2 id="review-questions" className="study-section-title">
               Questões da fila
             </h2>
-            {bank === "publico" && pub.error ? null : bank === "publico" &&
-              readyOnly &&
-              publicTopics.isError ? (
-              <button
-                className="quiet-action"
-                onClick={() => {
-                  void pub.retry();
-                  void publicTopics.refetch();
-                }}
-              >
-                Tentar novamente
-              </button>
-            ) : loading ? (
+            {queueError || pageError ? null : loading ? (
               <p role="status">Carregando questões…</p>
             ) : list.length === 0 ? (
               <p className="status-panel">
@@ -468,6 +466,11 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
                           key={bank + q.id}
                           fresh
                           q={q}
+                          explanationSource={
+                            bank === "publico" && (q as PublicQuestion).explanationDeferred && priv.session?.user.id
+                              ? { owner: priv.session.user.id, load: (signal) => fetchPublicExplanation(q.id, signal) }
+                              : undefined
+                          }
                           index={(bank === "publico" ? page * PAGE_SIZE : 0) + i + 1}
                           notebookAction={
                             <SaveQuestionToNotebook

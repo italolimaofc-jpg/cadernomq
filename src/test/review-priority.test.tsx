@@ -19,7 +19,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 vi.mock("@/lib/store", () => ({ useStore: mocks.useStore }));
-vi.mock("@/lib/public-bank", () => ({ usePublicBank: mocks.usePublicBank }));
+vi.mock("@/lib/public-bank", () => ({ usePublicBank: mocks.usePublicBank, fetchPublicExplanation: vi.fn() }));
 vi.mock("@/lib/public-review", async (original) => ({
   ...(await original<typeof import("@/lib/public-review")>()),
   usePublicReviewTopics: mocks.usePublicReviewTopics,
@@ -136,6 +136,8 @@ describe("Revisão de erros: prioridades", () => {
         goal: 1,
       },
       true,
+      Array.from({ length: 26 }, (_, i) => `outside-${i}`).sort(),
+      true,
     );
     expect(screen.getByText("Nenhuma questão nesses filtros.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
@@ -162,6 +164,7 @@ describe("Revisão de erros: prioridades", () => {
       },
       true,
       ready.map(({ id }) => id),
+      true,
     );
   });
 });
@@ -197,4 +200,29 @@ it("preserva a raiz privada do shell e a origem pública", () => {
   } finally {
     native.isNativeShell = false;
   }
+});
+
+it("a fila pública padrão aguarda o índice e não usa a RPC do catálogo", () => {
+  mocks.usePublicReviewTopics.mockReturnValue({ data: undefined, isError: false });
+  const { rerender } = render(<Erros search={{ bank: "publico" }} />);
+  expect(mocks.usePublicBank).toHaveBeenLastCalledWith(expect.anything(), false, undefined, true);
+  expect(screen.getAllByText("Carregando questões…").length).toBeGreaterThan(0);
+  mocks.usePublicReviewTopics.mockReturnValue({ data: [cardio, { ...pediatria, cooldownStart: Date.now() }] });
+  rerender(<Erros search={{ bank: "publico" }} />);
+  expect(mocks.usePublicBank).toHaveBeenLastCalledWith(expect.anything(), true, ["c1", "p1"], true);
+  expect(screen.getByRole("button", { name: "Questão c1" })).toBeVisible();
+  // Saving an answer updates the review index, but cannot displace the question in this pass.
+  mocks.usePublicReviewTopics.mockReturnValue({ data: [pediatria] });
+  rerender(<Erros search={{ bank: "publico" }} />);
+  expect(mocks.usePublicBank).toHaveBeenLastCalledWith(expect.anything(), true, ["c1", "p1"], true);
+});
+
+it("a falha do índice público tem mensagem e tentativa de recuperação", () => {
+  const refetch = vi.fn();
+  mocks.usePublicReviewTopics.mockReturnValue({ data: undefined, isError: true, refetch });
+  render(<Erros search={{ bank: "publico" }} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar sua fila de revisão.");
+  fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Tentar novamente" }));
+  expect(refetch).toHaveBeenCalledOnce();
+  expect(mocks.usePublicBank).toHaveBeenLastCalledWith(expect.anything(), false, undefined, true);
 });

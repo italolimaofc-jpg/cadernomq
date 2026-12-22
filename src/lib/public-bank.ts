@@ -331,14 +331,35 @@ export function usePublicStats() {
 }
 /** Reads only one page; mutations preserve the active question until navigation. */
 /** Load only this page of a prefiltered review queue, keeping the caller's order. */
-async function fetchReadyReviewPage(ids: readonly string[], total: number, userId: string, signal: AbortSignal): Promise<PublicPage> {
+export async function fetchReadyReviewPage(ids: readonly string[], total: number, userId: string, signal: AbortSignal, deferComments = false): Promise<PublicPage> {
   if (!ids.length) return { questions: [], attempts: {}, total };
-  const [rows, answers] = await Promise.all([
-    supabase.from("public_questions").select("*").in("id", ids).abortSignal(signal).returns<DbRow[]>(),
+  const readRows = (columns: "*" | typeof PUBLIC_LIST_COLUMNS) =>
+    supabase.from("public_questions").select(columns).in("id", ids).abortSignal(signal).returns<DbRow[]>();
+  let deferred = deferComments;
+  const [initialRows, answers] = await Promise.all([
+    readRows(deferred ? PUBLIC_LIST_COLUMNS : "*"),
     supabase.from("user_answers").select("*").eq("user_id", userId).eq("bank", "public").in("question_id", ids).abortSignal(signal),
   ]);
-  if (rows.error || answers.error) throw new Error("Não foi possível carregar a revisão de hoje.");
-  const byId = new Map((rows.data ?? []).map((row) => [row.id, mapPublicQuestion(row)]));
+  let rows = initialRows;
+  signal.throwIfAborted();
+  if (deferred && rows.error?.code === "42703" && /\b(tags|image_presentation)\b/.test(rows.error.message)) {
+    deferred = false;
+    rows = await readRows("*");
+  }
+  if (rows.error || answers.error) throw new Error("Não foi possível carregar as questões da revisão. Tente novamente.");
+  const modelIds = deferred ? (rows.data ?? []).filter(r => r.tipo === TIPO_DB.Discursivas).map(r => r.id) : [];
+  const models = modelIds.length
+    ? await supabase.from("public_questions").select("id,explanation").in("id", modelIds).abortSignal(signal)
+    : null;
+  signal.throwIfAborted();
+  if (models?.error) throw new Error("Não foi possível carregar as respostas modelo.");
+  const explanations = new Map(models?.data?.map(row => [row.id, row.explanation]));
+  const byId = new Map((rows.data ?? []).map(row => {
+    const question = !deferred ? mapPublicQuestion(row)
+      : row.tipo === TIPO_DB.Discursivas ? mapPublicQuestion({ ...row, explanation: explanations.get(row.id) ?? null })
+      : { ...mapPublicQuestion(row), explanationDeferred: true as const };
+    return [row.id, question] as const;
+  }));
   const attempts = Object.fromEntries((answers.data ?? []).map((row) => [row.question_id, mapAttempt(row)]));
   return { questions: ids.flatMap((id) => byId.get(id) ?? []), attempts, total };
 }
@@ -361,8 +382,8 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
   const qc = useQueryClient();
   const readyPageIds = readyIds?.slice(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE);
   const query = useQuery({
-    queryKey: readyPageIds ? ['public-page', uid, filters, 'ready', readyIds?.length, readyPageIds] : ['public-page', uid, filters, deferComments],
-    queryFn: ({ signal }) => readyPageIds && uid ? fetchReadyReviewPage(readyPageIds, readyIds?.length ?? 0, uid, signal) : fetchPublicPage(filters, { signal, ...(uid && { userId: uid }), deferComments }),
+    queryKey: readyPageIds ? ['public-page', uid, filters, 'ready', readyIds?.length, readyPageIds, deferComments] : ['public-page', uid, filters, deferComments],
+    queryFn: ({ signal }) => readyPageIds && uid ? fetchReadyReviewPage(readyPageIds, readyIds?.length ?? 0, uid, signal, deferComments) : fetchPublicPage(filters, { signal, ...(uid && { userId: uid }), deferComments }),
     enabled: !!uid && enabled,
     placeholderData: (previous, query) => query?.queryKey[1] === uid ? keepPreviousData(previous) : undefined,
     staleTime: 60_000,
@@ -511,5 +532,5 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     await load();
   }, [load]);
 
-  return { ready: !enabled || !!query.data, isAdmin: roles.data ?? false, questions: query.data?.questions ?? [], attempts, total: query.data?.total ?? 0, meta: meta.data ?? [], stats: stats.data, isFetching: query.isFetching, isPlaceholderData: query.isPlaceholderData, error: query.error ?? meta.error, retry: query.refetch, refreshAfterImport: load, answer, reset, save, saveMany, remove, updateMany, removeMany };
+  return { ready: !enabled || !!query.data, isAdmin: roles.data ?? false, questions: query.data?.questions ?? [], attempts, total: query.data?.total ?? 0, meta: meta.data ?? [], stats: stats.data, isFetching: query.isFetching, isPlaceholderData: query.isPlaceholderData, error: query.error ?? (readyIds === undefined ? meta.error : null), retry: query.refetch, refreshAfterImport: load, answer, reset, save, saveMany, remove, updateMany, removeMany };
 }
