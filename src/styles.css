@@ -1216,3 +1216,71 @@ html[data-motion="Reduzido"] *,html[data-motion="Reduzido"] *::before,html[data-
 .fc-review-stage .fc-scene {scroll-margin-top:5rem}
 .fc-review-stage img {max-height:50dvh;object-fit:contain}
 @media(max-height:480px){.fc-review-header{position:static}.fc-review-header .fc-review-exit{position:fixed;top:.5rem;left:.5rem;z-index:39}.fc-review-heading{padding-left:3rem}}
+
+/* Painel web: atalhos secundários e navegação principal centralizada. */
+.dashboard-page .dashboard-shortcuts {
+  justify-content: center;
+  align-items: center;
+  gap: 0 .6rem;
+  max-width: 100%;
+  margin-inline: auto;
+  text-align: center;
+}
+.dashboard-page .dashboard-shortcuts .quiet-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 .65rem;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-size: .8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.dashboard-page .dashboard-shortcuts .quiet-action:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+.dashboard-page .dashboard-section-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--muted);
+}
+.dashboard-page .dashboard-section-tabs .study-toggle {
+  min-height: 44px;
+  min-width: 122px;
+  justify-content: center;
+  padding: 0 1.25rem;
+  font-size: .9375rem;
+  font-weight: 600;
+  border-radius: 10px;
+  color: var(--foreground);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.dashboard-page .dashboard-section-tabs .study-toggle[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 2px 8px #0003;
+}
+.dashboard-page .dashboard-section-tabs .study-toggle:hover:not([aria-pressed="true"]) {
+  background: var(--card);
+}
+@media (max-width: 480px) {
+  .dashboard-page .dashboard-shortcuts { gap: 0 .15rem; }
+  .dashboard-page .dashboard-shortcuts .quiet-action { min-height: 40px; padding: 0 .4rem; font-size: .75rem; }
+  .dashboard-page .dashboard-section-tabs { width: 100%; }
+  .dashboard-page .dashboard-section-tabs .study-toggle { min-width: 0; padding: 0 .35rem; font-size: .8125rem; }
+}
+@media (max-width: 359px) {
+  .dashboard-page .dashboard-section-tabs .study-toggle { padding-inline: .15rem; font-size: .75rem; }
+}

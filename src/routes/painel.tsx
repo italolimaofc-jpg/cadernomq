@@ -187,7 +187,7 @@ function Painel() {
   const accuracy = stats.total > 0 ? Math.round((stats.right * 100) / stats.total) : null;
 
   const shortcuts = (
-    <div className="flex flex-wrap gap-x-3 text-sm">
+    <div className="dashboard-shortcuts flex flex-wrap gap-x-3 text-sm">
       <Link
         className="quiet-action"
         to={
@@ -420,7 +420,7 @@ function Painel() {
           </div>
         </div>
         {shortcuts}
-        <div role="group" aria-label="Seções do painel" className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label="Seções do painel" className="dashboard-section-tabs">
           {sections.map((item) => (
             <button
               key={item.id}
