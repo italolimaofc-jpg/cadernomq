@@ -5,8 +5,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StudyCatalog } from "@/components/StudyCatalog";
 import { studySlug } from "@/lib/study-navigation";
 
+vi.mock("@/lib/use-study-material-catalog", () => ({
+  useStudyMaterialCatalog: () => ({
+    publicTopics: fixture.publicTopics,
+    privateTopics: [],
+    pending: false,
+    partial: false,
+  }),
+}));
 const fixture = vi.hoisted(() => ({
   user: "u1",
+  publicTopics: [] as { kind: string; parent: string; value: string; n: number }[],
   tab: "resumo",
   summaries: [
     {
@@ -47,7 +56,7 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({ useSearch: () => ({ tab: fixture.tab }) }),
+  getRouteApi: () => ({ useSearch: () => ({ tab: fixture.tab || undefined }) }),
   useNavigate: () => vi.fn(),
   Link: ({
     to,
@@ -258,4 +267,20 @@ it("permite mudar o ícone do assunto sem mudar o ícone da área", async () => 
       .getByRole("button", { name: "Alterar ícone da área Pediatria" })
       .querySelector("[data-study-icon]"),
   ).toHaveAttribute("data-study-icon", "baby");
+});
+
+it("abre questões públicas sem material particular", async () => {
+  fixture.publicTopics = [
+    { kind: "subject", parent: "Pneumologia", value: "Neoplasias pulmonares", n: 12 },
+  ];
+  fixture.tab = "";
+  try {
+    renderCatalog({
+      areaSlug: studySlug("Pneumologia"),
+      subjectSlug: studySlug("Neoplasias pulmonares"),
+    });
+    expect(await screen.findByText("Pneumologia / Neoplasias pulmonares")).toBeTruthy();
+  } finally {
+    fixture.publicTopics = [];
+  }
 });

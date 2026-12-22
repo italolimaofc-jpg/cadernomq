@@ -144,6 +144,8 @@ function StudySession({ deckId }: { deckId: string }) {
         !k ||
         k.finished ||
         e.repeat ||
+        e.isComposing ||
+        document.querySelector('[role="dialog"]') ||
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
@@ -163,8 +165,8 @@ function StudySession({ deckId }: { deckId: string }) {
         const control = t?.closest("a[href], button, summary, [role='button']");
         if (control && control !== cardButton.current) return;
         e.preventDefault();
-        if (k.flipped && k.pre) k.rate(k.pre);
-        else k.flip();
+        k.setPre(null);
+        k.flip();
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         if (k.idx < k.len) k.go(k.idx + 1);
@@ -225,6 +227,14 @@ function StudySession({ deckId }: { deckId: string }) {
     : cards.filter((c) => !!imageKey && flashcardImageKey(c) === imageKey);
   const diagramSource = legacyImage ?? imageQuery.data;
   const finished = idx >= queue.length;
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const scene = cardButton.current?.closest(".fc-scene");
+      if (scene && scene.getBoundingClientRect().top < 0)
+        scene.scrollIntoView?.({ block: "start", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [flipped, card?.id]);
   useEffect(() => {
     clearCardTilt(tiltLayer.current);
   }, [card?.id, flipped, idx, instant]);
@@ -685,7 +695,7 @@ function StudySession({ deckId }: { deckId: string }) {
                 const d = drag;
                 touch.current = null;
                 setDrag(0);
-                if (flipped && Math.abs(d) > 90) rate(d > 0 ? "sei" : "nao_sei");
+                if (flipped && Math.abs(d) > 90) setPre(d > 0 ? "sei" : "nao_sei");
               }}
             >
               <div
@@ -715,7 +725,7 @@ function StudySession({ deckId }: { deckId: string }) {
                       {img && imgSide === "front" && (
                         <img
                           src={img}
-                          alt=""
+                          alt="Imagem da frente"
                           data-review-photo
                           className="max-h-56 max-w-full cursor-zoom-in rounded object-contain"
                         />
@@ -738,7 +748,7 @@ function StudySession({ deckId }: { deckId: string }) {
                       {img && imgSide === "back" && !photoInComplement && (
                         <img
                           src={img}
-                          alt=""
+                          alt="Imagem do verso"
                           data-review-photo
                           className="max-h-56 max-w-full cursor-zoom-in rounded object-contain"
                         />
@@ -847,7 +857,7 @@ function StudySession({ deckId }: { deckId: string }) {
             )}
             {flipped && (
               <p className="text-center text-xs text-muted-foreground sm:hidden">
-                Deslize para a direita se soube ou para a esquerda se não soube.
+                Deslize para destacar uma opção. Toque na avaliação para confirmar.
               </p>
             )}
             <p className="hidden text-center text-xs text-muted-foreground sm:block">
@@ -898,7 +908,7 @@ function StudySession({ deckId }: { deckId: string }) {
                   setDrag(0);
                   if (flipped && Math.abs(distance) > 90) {
                     suppressFlip.current = true;
-                    rate(distance > 0 ? "sei" : "nao_sei");
+                    setPre(distance > 0 ? "sei" : "nao_sei");
                     window.setTimeout(() => {
                       suppressFlip.current = false;
                     }, 350);
@@ -1153,7 +1163,7 @@ function StudySession({ deckId }: { deckId: string }) {
             </footer>
             {flipped && (
               <p className="fc-touch-hint">
-                Deslize para a direita se soube ou para a esquerda se não soube.
+                Deslize para destacar uma opção. Toque na avaliação para confirmar.
               </p>
             )}
           </>

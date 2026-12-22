@@ -60,6 +60,7 @@ import {
   type SummaryDraft,
 } from "@/lib/summary-draft";
 
+import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
 const studyRoute = getRouteApi("/area-estudo");
 type Deck = { id: string; name: string; description: string | null; area: string; subject: string };
 type Location = { areaSlug?: string; subjectSlug?: string };
@@ -132,7 +133,10 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
   const insideKit = !areaSlug && !!userId && !!studyKit;
   const navigate = useNavigate();
   const [previousTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
-  const tab = selectedTab ?? "resumo";
+  const sources = useStudyMaterialCatalog();
+  const [term, setTerm] = useState("");
+  const [mine, setMine] = useState(false);
+  const [compact, setCompact] = useState(false);
 
   const catalog = useSummaryCatalog(userId, true);
   const invalidateCatalog = useInvalidateSummaryCatalog(userId);
@@ -187,14 +191,63 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     [deckQuery.data, cardCounts],
   );
   const summaries = catalog.data ?? [];
-  const loading = catalog.isPending || deckQuery.isPending || cardsQuery.isPending;
-  const resourceError = catalog.isError || deckQuery.isError || cardsQuery.isError;
+  const loading =
+    sources.pending || catalog.isPending || deckQuery.isPending || cardsQuery.isPending;
+  const resourceError =
+    sources.partial || catalog.isError || deckQuery.isError || cardsQuery.isError;
   const areas = useMemo(
-    () => groupStudyMaterials(catalog.data ?? [], decks),
-    [catalog.data, decks],
+    () =>
+      groupStudyMaterials(catalog.data ?? [], decks, {
+        publicTopics: sources.publicTopics,
+        privateTopics: sources.privateTopics,
+      }),
+    [catalog.data, decks, sources.publicTopics, sources.privateTopics],
   );
   const activeArea = areas.find((row) => studySlug(row.name) === areaSlug);
   const activeSubject = activeArea?.subjects.find((row) => studySlug(row.name) === subjectSlug);
+  const tabKey = JSON.stringify(["caderno.study.tab", userId, areaSlug, subjectSlug]);
+  const remembered = useMemo(() => {
+    try {
+      const stored = localStorage.getItem(tabKey);
+      if (stored === "resumo" || stored === "questoes" || stored === "flashcards") return stored;
+    } catch {
+      /* optional */
+    }
+    return undefined;
+  }, [tabKey]);
+  const previous =
+    remembered ??
+    (previousTopic?.area === activeArea?.name && previousTopic?.subject === activeSubject?.name
+      ? previousTopic?.tab
+      : undefined);
+  const questions = (activeSubject?.publicCount ?? 0) + (activeSubject?.privateCount ?? 0);
+  const available = {
+    resumo: activeSubject?.summaries,
+    flashcards: activeSubject?.flashcards,
+    questoes: questions,
+  };
+  const tab =
+    selectedTab ??
+    (previous && available[previous]
+      ? previous
+      : available.resumo
+        ? "resumo"
+        : available.flashcards
+          ? "flashcards"
+          : "questoes");
+  const normalize = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const areaLookup = new Map(areas.map((a) => [a.name, a]));
+  const visibleRows = (areaSlug ? (activeArea?.subjects ?? []) : areas).filter((row) => {
+    const own = (v: typeof row) => !!(v.summaries || v.flashcards || v.privateCount);
+    if (mine && !own(row)) return false;
+    return (
+      normalize(row.name).includes(normalize(term)) ||
+      (!areaSlug &&
+        areaLookup
+          .get(row.name)
+          ?.subjects.some((s) => (!mine || own(s)) && normalize(s.name).includes(normalize(term))))
+    );
+  });
   const iconPrefs = useStudyIcons(userId);
   const [iconTarget, setIconTarget] = useState<StudyCatalogIconTarget | null>(null);
   const iconOpener = useRef<HTMLButtonElement | null>(null);
@@ -407,10 +460,15 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
   }, [query]);
 
   useEffect(() => {
-    if (userId && search.area && search.subject) {
+    if (!loading && userId && search.area && search.subject) {
+      try {
+        localStorage.setItem(tabKey, tab);
+      } catch {
+        /* optional */
+      }
       saveLastStudyTopic(userId, { area: search.area, subject: search.subject, tab });
     }
-  }, [userId, search.area, search.subject, tab]);
+  }, [tabKey, loading, userId, search.area, search.subject, tab]);
 
   const filteredSummaries = validTopic
     ? summaries.filter(
@@ -433,22 +491,46 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     tab === "resumo" && validTopic,
   );
   const current = detail.data;
-  const canAnnotate = !editing && current?.user_id === userId && !!current?.id && !!userId && (insideKit || tab === "resumo");
+  const canAnnotate =
+    !editing &&
+    current?.user_id === userId &&
+    !!current?.id &&
+    !!userId &&
+    (insideKit || tab === "resumo");
   const commentsId = canAnnotate ? current.id : null;
-  const { query: commentsQuery, create: createComment, edit: editComment, remove: removeComment } = useSummaryComments(userId, commentsId);
-  const notes = commentsId ? commentsQuery.data ?? NO_COMMENTS : NO_COMMENTS;
+  const {
+    query: commentsQuery,
+    create: createComment,
+    edit: editComment,
+    remove: removeComment,
+  } = useSummaryComments(userId, commentsId);
+  const notes = commentsId ? (commentsQuery.data ?? NO_COMMENTS) : NO_COMMENTS;
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [activeComment, setActiveComment] = useState<string | null>(null);
   const [jumpComment, setJumpComment] = useState<CommentJump | null>(null);
   const [resolvedComments, setResolvedComments] = useState<string[] | null>(null);
-  useEffect(() => { setCommentsOpen(false); setActiveComment(null); setJumpComment(null); setResolvedComments(null); }, [commentsId]);
-  const onResolvedComments = useCallback((ids: string[]) => setResolvedComments(old =>
-    old?.length === ids.length && old.every((id, i) => id === ids[i]) ? old : ids), []);
-  const openComment = (id: string) => { setOutlineOpen(false); setActiveComment(id); setCommentsOpen(true); };
+  useEffect(() => {
+    setCommentsOpen(false);
+    setActiveComment(null);
+    setJumpComment(null);
+    setResolvedComments(null);
+  }, [commentsId]);
+  const onResolvedComments = useCallback(
+    (ids: string[]) =>
+      setResolvedComments((old) =>
+        old?.length === ids.length && old.every((id, i) => id === ids[i]) ? old : ids,
+      ),
+    [],
+  );
+  const openComment = (id: string) => {
+    setOutlineOpen(false);
+    setActiveComment(id);
+    setCommentsOpen(true);
+  };
   const jumpToComment = (id: string) => {
     setActiveComment(id);
     if (window.matchMedia("(max-width: 1023px)").matches) setCommentsOpen(false);
-    setJumpComment(old => ({ id, request: (old?.request ?? 0) + 1 }));
+    setJumpComment((old) => ({ id, request: (old?.request ?? 0) + 1 }));
   };
 
   async function refreshSelected(id: string) {
@@ -600,7 +682,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
             aria-current="page"
             className="inline-flex min-h-11 items-center gap-2 rounded-full border border-primary-text/30 bg-brand-wine px-4 py-1.5 text-sm font-medium"
           >
-            <GraduationCap aria-hidden="true" className="size-4" /> Estudo privado
+            <GraduationCap aria-hidden="true" className="size-4" /> Catálogo de estudo
           </span>
           <Button asChild variant="ghost" className="min-h-11">
             <Link to="/comunidade">
@@ -643,13 +725,16 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         </section>
       )}
 
-      {loading && userId && <StudySkeleton />}
+      {loading &&
+        userId &&
+        (!areas.length ? <StudySkeleton /> : <p role="status">Atualizando conteúdos…</p>)}
       {resourceError && (
         <div role="alert" className="status-panel space-y-3">
           <p>Não foi possível carregar todos os conteúdos.</p>
           <Button
             variant="outline"
             onClick={() => {
+              sources.retry();
               if (catalog.isError) void catalog.refetch();
               if (deckQuery.isError) void deckQuery.refetch();
               if (cardsQuery.isError) void cardsQuery.refetch();
@@ -672,56 +757,95 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           </section>
         )}
       {!areaSlug && <h2 className="study-section-title">Conteúdos por assunto</h2>}
-      {!loading && !resourceError && !subjectSlug && (!areaSlug || activeArea) && (
-        <ul
-          aria-label={areaSlug ? "Assuntos" : "Áreas"}
-          className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-        >
-          {(areaSlug ? (activeArea?.subjects ?? []) : areas).map((row) => {
-            const target =
-              activeArea && areaSlug
-                ? { area: activeArea.name, subject: row.name }
-                : { area: row.name };
-            const contents = (
-              <MaterialCardContent
-                name={row.name}
-                summaries={row.summaries}
-                flashcards={row.flashcards}
-              />
-            );
-            const linkClass =
-              "min-w-0 rounded-xl after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
-            return (
-              <li key={row.name} className="min-w-0">
-                <Card className="relative grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 p-4 transition-colors hover:border-ring/50 hover:bg-muted">
-                  <StudyIconControl
-                    target={target}
-                    icon={iconPrefs.resolve(target)}
-                    onEdit={userId ? editIcon : undefined}
-                  />
-                  {areaSlug ? (
-                    <Link
-                      className={linkClass}
-                      to="/area-estudo/$area/$assunto"
-                      params={{ area: areaSlug, assunto: studySlug(row.name) }}
-                    >
-                      {contents}
-                    </Link>
-                  ) : (
-                    <Link
-                      className={linkClass}
-                      to="/area-estudo/$area"
-                      params={{ area: studySlug(row.name) }}
-                    >
-                      {contents}
-                    </Link>
-                  )}
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
+      {!subjectSlug && (
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-0 grow">
+            Buscar área ou assunto
+            <input
+              className="field"
+              type="search"
+              value={term}
+              onChange={(e) => setTerm(e.target.value)}
+            />
+          </label>
+          <label className="flex min-h-11 items-center gap-2">
+            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
+            Somente meus materiais
+          </label>
+          <Button variant="outline" aria-pressed={compact} onClick={() => setCompact(!compact)}>
+            Lista compacta
+          </Button>
+          <span role="status">{loading ? "Atualizando…" : visibleRows.length + " resultados"}</span>
+          {(!visibleRows.length ||
+            !areas.some((a) => a.privateCount || a.summaries || a.flashcards)) && (
+            <Link className="underline" to="/banco-publico">
+              Explorar Banco Público
+            </Link>
+          )}
+        </div>
       )}
+      {(!loading || !!sources.publicTopics?.length || !!sources.privateTopics?.length) &&
+        !subjectSlug &&
+        (!areaSlug || activeArea) && (
+          <ul
+            aria-label={areaSlug ? "Assuntos" : "Áreas"}
+            className={
+              compact
+                ? "grid gap-1"
+                : "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            }
+          >
+            {visibleRows.map((row) => {
+              const target =
+                activeArea && areaSlug
+                  ? { area: activeArea.name, subject: row.name }
+                  : { area: row.name };
+              const contents = (
+                <MaterialCardContent
+                  name={row.name}
+                  counts={[
+                    sources.publicTopics ? (row.publicCount ?? 0) + " públicas" : "",
+                    sources.privateTopics ? (row.privateCount ?? 0) + " privadas" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  summaries={catalog.data ? row.summaries : undefined}
+                  flashcards={deckQuery.data && cardsQuery.data ? row.flashcards : undefined}
+                />
+              );
+              const linkClass =
+                "min-w-0 rounded-xl after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
+              return (
+                <li key={row.name} className="min-w-0">
+                  <Card className="relative grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 p-4 transition-colors hover:border-ring/50 hover:bg-muted">
+                    <StudyIconControl
+                      target={target}
+                      icon={iconPrefs.resolve(target)}
+                      onEdit={userId ? editIcon : undefined}
+                    />
+                    {areaSlug ? (
+                      <Link
+                        className={linkClass}
+                        to="/area-estudo/$area/$assunto"
+                        params={{ area: areaSlug, assunto: studySlug(row.name) }}
+                      >
+                        {contents}
+                      </Link>
+                    ) : (
+                      <Link
+                        className={linkClass}
+                        to="/area-estudo/$area"
+                        params={{ area: studySlug(row.name) }}
+                      >
+                        {contents}
+                      </Link>
+                    )}
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       {!loading &&
         !resourceError &&
         !subjectSlug &&
@@ -770,7 +894,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         />
       )}
 
-      {!loading && !resourceError && validTopic && (
+      {(!loading || !!selectedTab) && validTopic && (
         <Tabs
           value={tab}
           onValueChange={(tab) => {
@@ -791,7 +915,12 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           >
             {tabs.map((item) => (
               <TabsTrigger key={item.key} value={item.key} className="min-h-11 px-3 sm:px-4">
-                {item.label}
+                {item.label}{" "}
+                {(item.key === "questoes" && (!sources.privateTopics || !sources.publicTopics)) ||
+                (item.key === "resumo" && !catalog.data) ||
+                (item.key === "flashcards" && (!deckQuery.data || !cardsQuery.data))
+                  ? ""
+                  : available[item.key]}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -998,7 +1127,10 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
               <StudyTopicQuestions
                 area={activeArea.name}
                 subject={activeSubject.name}
-                bank={bank ?? "public"}
+                bank={
+                  bank ??
+                  (activeSubject.privateCount && !activeSubject.publicCount ? "private" : "public")
+                }
                 onBankChange={(next) => {
                   void navigate({
                     to: "/area-estudo/$area/$assunto",
@@ -1032,29 +1164,62 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         }
         fullscreen={fullscreen}
         outlineOpen={outlineOpen}
-        onOutlineChange={open => { if (open) setCommentsOpen(false); setOutlineOpen(open); }}
+        onOutlineChange={(open) => {
+          if (open) setCommentsOpen(false);
+          setOutlineOpen(open);
+        }}
         wide={!!editing}
         reading={!editing}
         onFullscreenChange={setFullscreen}
         onClose={closeWorkspace}
         onRestoreFocus={restoreFocus}
         onCloseComments={() => setCommentsOpen(false)}
-        commentsPanel={canAnnotate && commentsOpen ? <SummaryCommentsPanel key={commentsId}
-          notes={notes} active={activeComment} resolved={resolvedComments}
-          loading={commentsQuery.isPending} failed={commentsQuery.isError}
-          retry={() => void commentsQuery.refetch()} close={() => setCommentsOpen(false)}
-          jump={jumpToComment} edit={editComment} remove={removeComment} /> : undefined}
+        commentsPanel={
+          canAnnotate && commentsOpen ? (
+            <SummaryCommentsPanel
+              key={commentsId}
+              notes={notes}
+              active={activeComment}
+              resolved={resolvedComments}
+              loading={commentsQuery.isPending}
+              failed={commentsQuery.isError}
+              retry={() => void commentsQuery.refetch()}
+              close={() => setCommentsOpen(false)}
+              jump={jumpToComment}
+              edit={editComment}
+              remove={removeComment}
+            />
+          ) : undefined
+        }
         actions={
           !editing &&
           current && (
             <>
-              {canAnnotate && <Button type="button" variant={commentsOpen ? "secondary" : "ghost"} size="icon" className="relative size-11"
-                aria-label="Comentários" title="Comentários" aria-expanded={commentsOpen} onClick={() => {
-                  if (!commentsOpen) setOutlineOpen(false);
-                  setCommentsOpen(!commentsOpen);
-                }}><MessageSquare aria-hidden="true" className={commentsOpen ? "text-primary-text" : ""} />
-                {notes.length > 0 && <span className="absolute right-0 top-0 rounded-full bg-primary px-1 text-[10px] leading-4 text-primary-foreground">{notes.length}</span>}
-              </Button>}
+              {canAnnotate && (
+                <Button
+                  type="button"
+                  variant={commentsOpen ? "secondary" : "ghost"}
+                  size="icon"
+                  className="relative size-11"
+                  aria-label="Comentários"
+                  title="Comentários"
+                  aria-expanded={commentsOpen}
+                  onClick={() => {
+                    if (!commentsOpen) setOutlineOpen(false);
+                    setCommentsOpen(!commentsOpen);
+                  }}
+                >
+                  <MessageSquare
+                    aria-hidden="true"
+                    className={commentsOpen ? "text-primary-text" : ""}
+                  />
+                  {notes.length > 0 && (
+                    <span className="absolute right-0 top-0 rounded-full bg-primary px-1 text-[10px] leading-4 text-primary-foreground">
+                      {notes.length}
+                    </span>
+                  )}
+                </Button>
+              )}
               <ShareToGroupButton kind="summary" id={current.id} title={current.title} />
               <Button
                 type="button"
@@ -1121,10 +1286,24 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
                 </h2>
                 <SummaryBadges summary={current} />
               </header>
-              <SummaryReader key={current.id} content={current.content} fullWidth={fullscreen} comments={canAnnotate ? {
-                notes, create: createComment, open: openComment, onResolved: onResolvedComments, jump: jumpComment,
-                area: current.area, subject: current.subject,
-              } : undefined} />
+              <SummaryReader
+                key={current.id}
+                content={current.content}
+                fullWidth={fullscreen}
+                comments={
+                  canAnnotate
+                    ? {
+                        notes,
+                        create: createComment,
+                        open: openComment,
+                        onResolved: onResolvedComments,
+                        jump: jumpComment,
+                        area: current.area,
+                        subject: current.subject,
+                      }
+                    : undefined
+                }
+              />
             </article>
           )
         )}
@@ -1198,13 +1377,15 @@ function StudyIconControl({
 }
 
 function MaterialCardContent({
+  counts,
   name,
   summaries,
   flashcards,
 }: {
+  counts: string;
   name: string;
-  summaries: number;
-  flashcards: number;
+  summaries: number | undefined;
+  flashcards: number | undefined;
 }) {
   return (
     <>
@@ -1212,10 +1393,15 @@ function MaterialCardContent({
         <CardTitle className="break-words font-display text-lg leading-snug">{name}</CardTitle>
       </CardHeader>
       <CardContent className="p-0 text-sm text-muted-foreground">
-        {summaries.toLocaleString("pt-BR")} {summaries === 1 ? "resumo" : "resumos"} ·{" "}
-        {flashcards.toLocaleString("pt-BR")} {flashcards === 1 ? "flashcard" : "flashcards"}
+        {summaries === undefined
+          ? "Resumos: —"
+          : `${summaries.toLocaleString("pt-BR")} ${summaries === 1 ? "resumo" : "resumos"}`}{" "}
+        ·{" "}
+        {flashcards === undefined
+          ? "Flashcards: —"
+          : `${flashcards.toLocaleString("pt-BR")} ${flashcards === 1 ? "flashcard" : "flashcards"}`}
+        {counts && <span className="block">{counts}</span>}
       </CardContent>
     </>
   );
 }
-

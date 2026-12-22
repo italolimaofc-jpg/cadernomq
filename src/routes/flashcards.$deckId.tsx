@@ -9,7 +9,15 @@ import { ArrowLeft } from "lucide-react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { flashcardImageKey, flashcardImagePosition, useFlashcardDeckOptions, useFlashcardPhoto, useFlashcards, withDeckPhotos, type Flashcard } from "@/lib/flashcards";
+import {
+  flashcardImageKey,
+  flashcardImagePosition,
+  useFlashcardDeckOptions,
+  useFlashcardPhoto,
+  useFlashcards,
+  withDeckPhotos,
+  type Flashcard,
+} from "@/lib/flashcards";
 import { MASTERY_LABEL, isDue } from "@/lib/srs";
 import { downloadOfflineDeck } from "@/lib/flashcards-offline";
 import { ImageViewer, type GalleryRequest } from "@/components/ImageViewer";
@@ -20,8 +28,11 @@ import { DeckImporter } from "@/components/DeckImporter";
 import { supabase } from "@/integrations/supabase/client";
 import { buildDeckJson, downloadDeckPayload, type CardDraft } from "@/lib/flashcard-json";
 
-const ImageFlashcardPreview = lazy(() => import("@/components/ImageFlashcardPreview")
-  .then((module) => ({ default: module.ImageFlashcardPreview })));
+const ImageFlashcardPreview = lazy(() =>
+  import("@/components/ImageFlashcardPreview").then((module) => ({
+    default: module.ImageFlashcardPreview,
+  })),
+);
 
 export const Route = createFileRoute("/flashcards/$deckId")({
   head: () => ({
@@ -50,7 +61,23 @@ function DeckDetails({ deckId }: { deckId: string }) {
   const { session } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { ready, loadError, decks, cards, deckImages, updateDeck, deleteDeck, duplicateDeck, createDeck, appendDeckImage, importDeckImages, addCards, updateCard, deleteCard, duplicateCard } = useFlashcards(`deck:${deckId}`);
+  const {
+    ready,
+    loadError,
+    decks,
+    cards,
+    deckImages,
+    updateDeck,
+    deleteDeck,
+    duplicateDeck,
+    createDeck,
+    appendDeckImage,
+    importDeckImages,
+    addCards,
+    updateCard,
+    deleteCard,
+    duplicateCard,
+  } = useFlashcards(`deck:${deckId}`);
   const offlinePending = useRef(false);
   const [offlineError, setOfflineError] = useState<string | null>(null);
   const [savingOffline, setSavingOffline] = useState(false);
@@ -60,29 +87,50 @@ function DeckDetails({ deckId }: { deckId: string }) {
   const [addingImage, setAddingImage] = useState(false);
   const [savingImage, setSavingImage] = useState(false);
   const imageSavePending = useRef(false);
-  const imageRequest = useRef<{ id: string; deckId: string; source: string; cards: string } | null>(null);
+  const imageRequest = useRef<{ id: string; deckId: string; source: string; cards: string } | null>(
+    null,
+  );
   const [showImport, setShowImport] = useState(false);
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(CARD_BATCH_SIZE);
   const deckOptions = useFlashcardDeckOptions(session?.user.id, showImport);
   const importDecks = useMemo(() => {
-    const byId = new Map(deckOptions.data?.map(deck => [deck.id, deck]));
+    const byId = new Map(deckOptions.data?.map((deck) => [deck.id, deck]));
     for (const deck of decks) byId.set(deck.id, deck);
     return [...byId.values()];
   }, [deckOptions.data, decks]);
 
   const deck = decks.find((d) => d.id === deckId);
-  const imagePositions = useMemo(() => new Map(deckImages.filter((image) => image.deck_id === deckId)
-    .map((image) => [image.id, image.position])), [deckImages, deckId]);
-  const deckCards = useMemo(() => cards.filter((c) => c.deck_id === deckId)
-    .sort((a, b) => flashcardImagePosition(a, imagePositions) - flashcardImagePosition(b, imagePositions)
-      || (a.image_position ?? 0) - (b.image_position ?? 0)), [cards, deckId, imagePositions]);
+  const imagePositions = useMemo(
+    () =>
+      new Map(
+        deckImages
+          .filter((image) => image.deck_id === deckId)
+          .map((image) => [image.id, image.position]),
+      ),
+    [deckImages, deckId],
+  );
+  const deckCards = useMemo(
+    () =>
+      cards
+        .filter((c) => c.deck_id === deckId)
+        .sort(
+          (a, b) =>
+            flashcardImagePosition(a, imagePositions) - flashcardImagePosition(b, imagePositions) ||
+            (a.image_position ?? 0) - (b.image_position ?? 0),
+        ),
+    [cards, deckId, imagePositions],
+  );
   const editingItem = deckCards.find((c) => c.id === editingCard);
   const editPhoto = useFlashcardPhoto(editingItem, !!editingItem, session?.user.id);
   const imageCount = imagePositions.size + Number(!!deck?.image_source);
   const filtered = useMemo(() => {
     const term = search.toLowerCase();
-    return term ? deckCards.filter((c) => `${c.front} ${c.back} ${c.tags.join(" ")}`.toLowerCase().includes(term)) : deckCards;
+    return term
+      ? deckCards.filter((c) =>
+          `${c.front} ${c.back} ${c.tags.join(" ")}`.toLowerCase().includes(term),
+        )
+      : deckCards;
   }, [deckCards, search]);
   const imageGroupSizes = useMemo(() => {
     const sizes = new Map<string, number>();
@@ -96,10 +144,15 @@ function DeckDetails({ deckId }: { deckId: string }) {
   const dueN = deckCards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)).length;
 
   if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
-  if (loadError) return <div className="mx-auto max-w-2xl space-y-4">
-    <FlashcardsBackLink origin={origin} className="study-back-link"><ArrowLeft aria-hidden="true" /> Voltar aos flashcards</FlashcardsBackLink>
-    <FlashcardLoadStatus scope={loadError} />
-  </div>;
+  if (loadError)
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <FlashcardsBackLink origin={origin} className="study-back-link">
+          <ArrowLeft aria-hidden="true" /> Voltar aos flashcards
+        </FlashcardsBackLink>
+        <FlashcardLoadStatus scope={loadError} />
+      </div>
+    );
   if (!deck)
     return (
       <div className="space-y-3 py-16 text-center text-muted-foreground">
@@ -119,7 +172,9 @@ function DeckDetails({ deckId }: { deckId: string }) {
       await downloadOfflineDeck(deck, await withDeckPhotos(deckId, deckCards));
       toast.success("Baralho baixado para estudar offline.");
     } catch (error) {
-      setOfflineError(error instanceof Error ? error.message : "Não foi possível baixar o baralho.");
+      setOfflineError(
+        error instanceof Error ? error.message : "Não foi possível baixar o baralho.",
+      );
     } finally {
       offlinePending.current = false;
       setSavingOffline(false);
@@ -140,8 +195,12 @@ function DeckDetails({ deckId }: { deckId: string }) {
   async function saveImage(source: string, drafts: CardDraft[]) {
     if (imageSavePending.current) return;
     const cards = JSON.stringify(drafts);
-    if (!imageRequest.current || imageRequest.current.deckId !== deckId ||
-      imageRequest.current.source !== source || imageRequest.current.cards !== cards) {
+    if (
+      !imageRequest.current ||
+      imageRequest.current.deckId !== deckId ||
+      imageRequest.current.source !== source ||
+      imageRequest.current.cards !== cards
+    ) {
       imageRequest.current = { id: crypto.randomUUID(), deckId, source, cards };
     }
     imageSavePending.current = true;
@@ -159,12 +218,21 @@ function DeckDetails({ deckId }: { deckId: string }) {
 
   async function exportDeck() {
     try {
-      const { data, error } = await supabase.rpc("export_flashcard_deck", { target_deck_id: deckId });
+      const { data, error } = await supabase.rpc("export_flashcard_deck", {
+        target_deck_id: deckId,
+      });
       if (error?.code === "PGRST202" && deck && !deckCards.some((card) => card.image_id)) {
         const fullCards = await withDeckPhotos(deckId, deckCards);
-        downloadDeckPayload(buildDeckJson(deck.name, fullCards.map((card) => ({
-          ...card, annotation: card.image_annotation ?? undefined,
-        })), deck.image_source));
+        downloadDeckPayload(
+          buildDeckJson(
+            deck.name,
+            fullCards.map((card) => ({
+              ...card,
+              annotation: card.image_annotation ?? undefined,
+            })),
+            deck.image_source,
+          ),
+        );
       } else {
         if (error) throw error;
         downloadDeckPayload(data);
@@ -182,33 +250,64 @@ function DeckDetails({ deckId }: { deckId: string }) {
             <ArrowLeft aria-hidden="true" /> Flashcards
           </FlashcardsBackLink>
           <h1 className="study-title">{deck.name}</h1>
-          {deck.description && <p className="mt-1 text-sm text-muted-foreground">{deck.description}</p>}
-          <p className="mt-1 text-xs text-muted-foreground">{deck.area} · {deck.subject} · criado em {new Date(deck.created_at).toLocaleDateString("pt-BR")}</p>
+          {deck.description && (
+            <p className="mt-1 text-sm text-muted-foreground">{deck.description}</p>
+          )}
+          <p className="mt-1 text-xs text-muted-foreground">
+            {deck.area} · {deck.subject} · criado em{" "}
+            {new Date(deck.created_at).toLocaleDateString("pt-BR")}
+          </p>
         </div>
-        <ShareToGroupButton kind="deck" id={deck.id} title={deck.name}/>
+        <ShareToGroupButton kind="deck" id={deck.id} title={deck.name} />
         <DeckActions
-          study={<Link to="/flashcards/estudar/$deckId" params={{ deckId }} search={origin} className="btn-primary min-h-11 whitespace-nowrap">Estudar{dueN ? ` (${dueN})` : ""}</Link>}
+          study={
+            <Link
+              to="/flashcards/estudar/$deckId"
+              params={{ deckId }}
+              search={origin}
+              className="btn-primary min-h-11 whitespace-nowrap"
+            >
+              Estudar{dueN ? ` (${dueN})` : ""}
+            </Link>
+          }
           downloading={savingOffline}
           downloadFailed={!!offlineError}
           canDownload={deckCards.length > 0}
           onDownload={() => void downloadDeck()}
           editing={editingDeck}
           onEdit={() => setEditingDeck((v) => !v)}
-          onDuplicate={() => void duplicateDeck(deck.id).then(() => toast.success("Baralho duplicado"), (e) => toast.error(e.message))}
+          onDuplicate={() =>
+            void duplicateDeck(deck.id).then(
+              () => toast.success("Baralho duplicado"),
+              (e) => toast.error(e.message),
+            )
+          }
           isPublic={!!deck.is_public}
-          onTogglePublic={() => void updateDeck(deck.id, { is_public: !deck.is_public }).then(() => {
-            void queryClient.invalidateQueries({ queryKey: ["community-decks"] });
-            toast.success(deck.is_public ? "Baralho agora é privado" : "Baralho publicado na Comunidade");
-          }, (e) => toast.error(e.message))}
+          onTogglePublic={() =>
+            void updateDeck(deck.id, { is_public: !deck.is_public }).then(
+              () => {
+                void queryClient.invalidateQueries({ queryKey: ["community-decks"] });
+                toast.success(
+                  deck.is_public ? "Baralho agora é privado" : "Baralho publicado na Comunidade",
+                );
+              },
+              (e) => toast.error(e.message),
+            )
+          }
           onExport={() => void exportDeck()}
           onDelete={removeDeck}
         />
       </header>
       {offlineError && (
         <div role="alert" className="paper-card space-y-2 p-4 text-sm">
-          <p>Não foi possível concluir o download. A cópia anterior e as avaliações pendentes foram mantidas.</p>
+          <p>
+            Não foi possível concluir o download. A cópia anterior e as avaliações pendentes foram
+            mantidas.
+          </p>
           <ul className="list-disc space-y-1 pl-5">
-            {offlineError.split("\n").map((message, index) => <li key={index}>{message}</li>)}
+            {offlineError.split("\n").map((message, index) => (
+              <li key={index}>{message}</li>
+            ))}
           </ul>
         </div>
       )}
@@ -216,53 +315,124 @@ function DeckDetails({ deckId }: { deckId: string }) {
       <div className="border-b border-border pb-4">
         <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
           <span className="text-muted-foreground">Progresso de aprendizagem</span>
-          <span>{dominados}/{deckCards.length} dominados</span>
+          <span>
+            {dominados}/{deckCards.length} dominados
+          </span>
         </div>
-        <div className="progress-track mt-2"><div className="progress-fill" style={{ width: deckCards.length ? `${(dominados / deckCards.length) * 100}%` : 0 }} /></div>
+        <div className="progress-track mt-2">
+          <div
+            className="progress-fill"
+            style={{ width: deckCards.length ? `${(dominados / deckCards.length) * 100}%` : 0 }}
+          />
+        </div>
       </div>
 
       {editingDeck && (
-        <StudyDeckEditor deck={deck} onCancel={() => setEditingDeck(false)}
-          onSave={async values => {
+        <StudyDeckEditor
+          deck={deck}
+          onCancel={() => setEditingDeck(false)}
+          onSave={async (values) => {
             await updateDeck(deck.id, values);
             await queryClient.invalidateQueries({ queryKey: ["study-decks", session?.user.id] });
             setEditingDeck(false);
             toast.success("Baralho atualizado");
-          }} />
+          }}
+        />
       )}
 
       <h2 className="study-section-title">Cartões</h2>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="chip min-h-11" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>Adicionar cartão</button>
-        <button type="button" className="chip min-h-11" aria-expanded={addingImage} disabled={savingImage}
-          onClick={() => { imageRequest.current = null; setAddingImage((visible) => !visible); }}>Adicionar imagem</button>
-        <button type="button" className="chip min-h-11" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>Importar JSON ou ZIP</button>
-        <input className="field flex-1 basis-52 text-sm" aria-label="Pesquisar cartões" placeholder="Pesquisar cartões…" value={search}
-          onChange={(e) => { setSearch(e.target.value); setLimit(CARD_BATCH_SIZE); }} />
+        <button
+          type="button"
+          className="chip min-h-11"
+          aria-expanded={adding}
+          onClick={() => setAdding((v) => !v)}
+        >
+          Adicionar cartão
+        </button>
+        <button
+          type="button"
+          className="chip min-h-11"
+          aria-expanded={addingImage}
+          disabled={savingImage}
+          onClick={() => {
+            imageRequest.current = null;
+            setAddingImage((visible) => !visible);
+          }}
+        >
+          Adicionar imagem
+        </button>
+        <button
+          type="button"
+          className="chip min-h-11"
+          aria-expanded={showImport}
+          onClick={() => setShowImport((v) => !v)}
+        >
+          Importar JSON ou ZIP
+        </button>
+        <input
+          className="field flex-1 basis-52 text-sm"
+          aria-label="Pesquisar cartões"
+          placeholder="Pesquisar cartões…"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setLimit(CARD_BATCH_SIZE);
+          }}
+        />
       </div>
 
-      {addingImage && <Suspense fallback={<p role="status">Carregando editor…</p>}>
-        <ImageFlashcardPreview key={deckId} addingToDeck onSave={saveImage} saving={savingImage} />
-      </Suspense>}
-      {showImport && deckOptions.isPending && <p role="status">Carregando baralhos para importação…</p>}
-      {showImport && deckOptions.isError && <button type="button" className="chip" onClick={() => void deckOptions.refetch()}>
-        Tentar carregar os baralhos novamente
-      </button>}
-      {showImport && deckOptions.data && <DeckImporter decks={importDecks} defaultDeckId={deckId} onCreate={async (name, link) => (await createDeck({ name, ...link })).id} onImport={async (id, parsed) => {
-        if (parsed.images.length) {
-          const importedId = await importDeckImages(id, parsed);
-          await navigate({ to: "/flashcards/$deckId", params: { deckId: importedId } });
-          setShowImport(false);
-        } else {
-          const targetId = id;
-          await addCards(targetId, parsed.cards, "json");
-        }
-      }} />}
+      {addingImage && (
+        <Suspense fallback={<p role="status">Carregando editor…</p>}>
+          <ImageFlashcardPreview
+            key={deckId}
+            addingToDeck
+            onSave={saveImage}
+            saving={savingImage}
+          />
+        </Suspense>
+      )}
+      {showImport && deckOptions.isPending && (
+        <p role="status">Carregando baralhos para importação…</p>
+      )}
+      {showImport && deckOptions.isError && (
+        <button type="button" className="chip" onClick={() => void deckOptions.refetch()}>
+          Tentar carregar os baralhos novamente
+        </button>
+      )}
+      {showImport && deckOptions.data && (
+        <DeckImporter
+          decks={importDecks}
+          defaultDeckId={deckId}
+          onCreate={async (name, link) => (await createDeck({ name, ...link })).id}
+          onImport={async (id, parsed) => {
+            if (parsed.images.length) {
+              const importedId = await importDeckImages(id, parsed);
+              await navigate({ to: "/flashcards/$deckId", params: { deckId: importedId } });
+              setShowImport(false);
+            } else {
+              const targetId = id;
+              await addCards(targetId, parsed.cards, "json");
+            }
+          }}
+        />
+      )}
       {adding && (
         <div className="paper-card p-4 sm:p-6">
           <FlashcardEditor
-            initial={{ front: "", back: "", area: deck.area, subject: deck.subject, tags: [], difficulty: null }}
-            onSave={async (c) => { await addCards(deckId, [c]); toast.success("Cartão adicionado"); setAdding(false); }}
+            initial={{
+              front: "",
+              back: "",
+              area: deck.area,
+              subject: deck.subject,
+              tags: [],
+              difficulty: null,
+            }}
+            onSave={async (c) => {
+              await addCards(deckId, [c]);
+              toast.success("Cartão adicionado");
+              setAdding(false);
+            }}
             onCancel={() => setAdding(false)}
           />
         </div>
@@ -271,51 +441,148 @@ function DeckDetails({ deckId }: { deckId: string }) {
       <ul className="divide-y divide-border border-y border-border">
         {filtered.slice(0, limit).map((c, index) => (
           <li key={c.id} className="min-w-0 py-3">
-            {imageCount > 1 && c.image_annotation && (index === 0 || flashcardImageKey(filtered[index - 1]!) !== flashcardImageKey(c)) &&
-              <p className="mb-2 text-sm font-medium text-muted-foreground">Imagem {flashcardImagePosition(c, imagePositions)}</p>}
+            <p className="text-sm text-muted-foreground">
+              Cartão {index + 1}
+              {c.image || c.image_id || c.image_annotation
+                ? c.image_side === "front"
+                  ? " · imagem na frente"
+                  : " · imagem no verso"
+                : ""}
+            </p>
+            {imageCount > 1 &&
+              c.image_annotation &&
+              (index === 0 || flashcardImageKey(filtered[index - 1]!) !== flashcardImageKey(c)) && (
+                <p className="mb-2 text-sm font-medium text-muted-foreground">
+                  Imagem {flashcardImagePosition(c, imagePositions)}
+                </p>
+              )}
             {editingCard === c.id ? (
-              c.image_annotation ? <form key={c.id} className="space-y-2" onSubmit={(event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                const back = String(form.get("answer") ?? "").trim();
-                const color = String(form.get("arrowColor") ?? "") || undefined;
-                if (!back || !c.image_annotation) return;
-                void updateCard(c.id, { back, image_annotation: { ...c.image_annotation, color } })
-                  .then(() => { toast.success("Cartão salvo"); setEditingCard(null); }, (error) => toast.error(error.message));
-              }}>
-                <label className="block space-y-1">Resposta da {c.image_annotation.maskOnly ? "máscara" : "seta"}
-                  <input className="field" name="answer" required defaultValue={c.back} />
-                </label>
-                {!c.image_annotation.maskOnly && <FlashcardArrowColor initialColor={c.image_annotation.color} name="arrowColor" />}
-                <button type="submit" className="chip">Salvar</button>{" "}
-                <button type="button" className="chip" onClick={() => setEditingCard(null)}>Cancelar</button>
-              </form> : editPhoto.photoError ? <div role="alert">
-                Não foi possível conferir a imagem do cartão.{" "}
-                <button type="button" className="chip" onClick={() => void editPhoto.refetch()}>Tentar novamente</button>{" "}
-                <button type="button" className="chip" onClick={() => setEditingCard(null)}>Cancelar</button>
-              </div> : editPhoto.image === undefined ? <p role="status">Preparando edição…</p> : <FlashcardEditor
-                initial={{ front: c.front, back: c.back, area: c.area, subject: c.subject, tags: c.tags, difficulty: c.difficulty, image: editPhoto.image, image_side: c.image_side }}
-                onSave={async (nc) => { await updateCard(c.id, nc); queryClient.removeQueries({ queryKey: ["flashcard-photo", session?.user.id, c.id] }); toast.success("Cartão salvo"); setEditingCard(null); }}
-                onCancel={() => setEditingCard(null)}
-              />
+              c.image_annotation ? (
+                <form
+                  key={c.id}
+                  className="space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    const back = String(form.get("answer") ?? "").trim();
+                    const color = String(form.get("arrowColor") ?? "") || undefined;
+                    if (!back || !c.image_annotation) return;
+                    void updateCard(c.id, {
+                      back,
+                      image_annotation: { ...c.image_annotation, color },
+                    }).then(
+                      () => {
+                        toast.success("Cartão salvo");
+                        setEditingCard(null);
+                      },
+                      (error) => toast.error(error.message),
+                    );
+                  }}
+                >
+                  <label className="block space-y-1">
+                    Resposta da {c.image_annotation.maskOnly ? "máscara" : "seta"}
+                    <input className="field" name="answer" required defaultValue={c.back} />
+                  </label>
+                  {!c.image_annotation.maskOnly && (
+                    <FlashcardArrowColor
+                      initialColor={c.image_annotation.color}
+                      name="arrowColor"
+                    />
+                  )}
+                  <button type="submit" className="chip">
+                    Salvar
+                  </button>{" "}
+                  <button type="button" className="chip" onClick={() => setEditingCard(null)}>
+                    Cancelar
+                  </button>
+                </form>
+              ) : editPhoto.photoError ? (
+                <div role="alert">
+                  Não foi possível conferir a imagem do cartão.{" "}
+                  <button type="button" className="chip" onClick={() => void editPhoto.refetch()}>
+                    Tentar novamente
+                  </button>{" "}
+                  <button type="button" className="chip" onClick={() => setEditingCard(null)}>
+                    Cancelar
+                  </button>
+                </div>
+              ) : editPhoto.image === undefined ? (
+                <p role="status">Preparando edição…</p>
+              ) : (
+                <FlashcardEditor
+                  initial={{
+                    front: c.front,
+                    back: c.back,
+                    area: c.area,
+                    subject: c.subject,
+                    tags: c.tags,
+                    difficulty: c.difficulty,
+                    image: editPhoto.image,
+                    image_side: c.image_side,
+                  }}
+                  onSave={async (nc) => {
+                    await updateCard(c.id, nc);
+                    queryClient.removeQueries({
+                      queryKey: ["flashcard-photo", session?.user.id, c.id],
+                    });
+                    toast.success("Cartão salvo");
+                    setEditingCard(null);
+                  }}
+                  onCancel={() => setEditingCard(null)}
+                />
+              )
             ) : (
-              <CardRow card={c} owner={session?.user.id} onEdit={() => setEditingCard(c.id)}
-                onDuplicate={c.image_annotation ? undefined : () => duplicateCard(c.id).then(() => toast.success("Cartão duplicado"), (error) => toast.error(error.message))}
-                onDelete={c.image_annotation && imageGroupSizes.get(flashcardImageKey(c)!) === 1 ?
-                  undefined : () => { if (confirm("Excluir este cartão?")) deleteCard(c.id).then(() => toast.success("Cartão excluído")); }} />
+              <CardRow
+                card={c}
+                owner={session?.user.id}
+                onEdit={() => setEditingCard(c.id)}
+                onDuplicate={
+                  c.image_annotation
+                    ? undefined
+                    : () =>
+                        duplicateCard(c.id).then(
+                          () => toast.success("Cartão duplicado"),
+                          (error) => toast.error(error.message),
+                        )
+                }
+                onDelete={
+                  c.image_annotation && imageGroupSizes.get(flashcardImageKey(c)!) === 1
+                    ? undefined
+                    : () => {
+                        if (confirm("Excluir este cartão?"))
+                          deleteCard(c.id).then(() => toast.success("Cartão excluído"));
+                      }
+                }
+              />
             )}
           </li>
         ))}
-        </ul>
-      {filtered.length === 0 && <p className="text-sm text-muted-foreground">Nenhum cartão {search ? "encontrado" : "neste baralho ainda"}.</p>}
-      {filtered.length > limit && <button type="button" className="chip min-h-11" onClick={() => setLimit(current => current + CARD_BATCH_SIZE)}>
-        Mostrar mais cartões
-      </button>}
+      </ul>
+      {filtered.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          Nenhum cartão {search ? "encontrado" : "neste baralho ainda"}.
+        </p>
+      )}
+      {filtered.length > limit && (
+        <button
+          type="button"
+          className="chip min-h-11"
+          onClick={() => setLimit((current) => current + CARD_BATCH_SIZE)}
+        >
+          Mostrar mais cartões
+        </button>
+      )}
     </div>
   );
 }
 
-function CardRow({ card, owner, onEdit, onDuplicate, onDelete }: {
+function CardRow({
+  card,
+  owner,
+  onEdit,
+  onDuplicate,
+  onDelete,
+}: {
   card: Flashcard;
   owner?: string | undefined;
   onEdit: () => void;
@@ -328,31 +595,81 @@ function CardRow({ card, owner, onEdit, onDuplicate, onDelete }: {
   const [imageRequest, setImageRequest] = useState<GalleryRequest | null>(null);
   return (
     <div>
-      <button type="button" className="block min-h-11 w-full rounded-sm text-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button
+        type="button"
+        className="block min-h-11 w-full rounded-sm text-start"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
         <p className="font-medium">{card.front}</p>
         <p className="mt-1 text-xs text-muted-foreground">
           {card.area} · {card.subject}
           {card.difficulty ? ` · ${card.difficulty}` : ""} · {MASTERY_LABEL[card.mastery]}
-          {card.next_due && card.mastery !== "novo" ? ` · próxima revisão ${new Date(card.next_due).toLocaleDateString("pt-BR")}` : ""}
+          {card.next_due && card.mastery !== "novo"
+            ? ` · próxima revisão ${new Date(card.next_due).toLocaleDateString("pt-BR")}`
+            : ""}
         </p>
-        {card.tags.length > 0 && <p className="mt-1 flex flex-wrap gap-1">{card.tags.map((t) => <span key={t} className="user-tag">{t}</span>)}</p>}
+        {card.tags.length > 0 && (
+          <p className="mt-1 flex flex-wrap gap-1">
+            {card.tags.map((t) => (
+              <span key={t} className="user-tag">
+                {t}
+              </span>
+            ))}
+          </p>
+        )}
       </button>
       {open && (
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-sm text-muted-foreground">{card.back}</p>
           {photo.loadingPhoto && <p role="status">Verificando imagem do cartão…</p>}
-          {photo.photoError && <button type="button" className="chip" onClick={() => void photo.refetch()}>Tentar carregar a imagem novamente</button>}
-          {image && <button type="button" className="mt-2 block max-w-full cursor-zoom-in rounded focus-visible:outline-ring" aria-haspopup="dialog" aria-label="Ver imagem em tela cheia"
-            onClick={(event) => {
-              if (image) setImageRequest({ images: [{ src: image, alt: "Imagem do flashcard" }], index: 0, opener: event.currentTarget });
-            }}>
-            <img src={image} alt="" loading="lazy" className="max-h-48 max-w-full rounded object-contain" />
-          </button>}
-          <ImageViewer request={imageRequest} title="Imagem do flashcard" onClose={() => setImageRequest(null)} />
+          {photo.photoError && (
+            <button type="button" className="chip" onClick={() => void photo.refetch()}>
+              Tentar carregar a imagem novamente
+            </button>
+          )}
+          {image && (
+            <button
+              type="button"
+              className="mt-2 block max-w-full cursor-zoom-in rounded focus-visible:outline-ring"
+              aria-haspopup="dialog"
+              aria-label="Ver imagem em tela cheia"
+              onClick={(event) => {
+                if (image)
+                  setImageRequest({
+                    images: [{ src: image, alt: "Imagem do flashcard" }],
+                    index: 0,
+                    opener: event.currentTarget,
+                  });
+              }}
+            >
+              <img
+                src={image}
+                alt=""
+                loading="lazy"
+                className="max-h-48 max-w-full rounded object-contain"
+              />
+            </button>
+          )}
+          <ImageViewer
+            request={imageRequest}
+            title="Imagem do flashcard"
+            onClose={() => setImageRequest(null)}
+          />
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className="chip" onClick={onEdit}>Editar</button>
-            {onDuplicate && <button type="button" className="chip" onClick={onDuplicate}>Duplicar</button>}
-            {onDelete && <button type="button" className="chip" onClick={onDelete}>Excluir</button>}
+            <button type="button" className="chip" onClick={onEdit}>
+              Editar
+            </button>
+            {onDuplicate && (
+              <button type="button" className="chip" onClick={onDuplicate}>
+                Duplicar
+              </button>
+            )}
+            {onDelete && (
+              <button type="button" className="chip" onClick={onDelete}>
+                Excluir
+              </button>
+            )}
           </div>
         </div>
       )}

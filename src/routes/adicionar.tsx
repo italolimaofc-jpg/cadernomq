@@ -1,6 +1,6 @@
 import { isNativeShell } from "@/lib/platform";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { JsonImporter } from "@/components/JsonImporter";
 import { validateQuestion, type DraftType } from "@/lib/validate";
@@ -30,15 +30,26 @@ export const Route = createFileRoute("/adicionar")({
 });
 
 function Adicionar() {
+  const hash = useRouterState({ select: (s) => s.location.hash });
   const ai = useAiSettings();
-  const { bankStatus, addQuestions, replaceImportedQuestion, questions, tags, attempts, notes, highlights } = useStore();
+  const {
+    bankStatus,
+    addQuestions,
+    replaceImportedQuestion,
+    questions,
+    tags,
+    attempts,
+    notes,
+    highlights,
+  } = useStore();
   const [subject, setSubject] = useState("");
   const [area, setArea] = useState("");
   const [statement, setStatement] = useState("");
   const [tipo, setTipo] = useState<DraftType>("Fechadas");
   const [opts, setOpts] = useState<string[]>(blankFor("Fechadas").texts);
-  const [answer, setAnswer] = useState("A");
+  const [answer, setAnswer] = useState("");
   const [explanation, setExplanation] = useState("");
+  const [issue, setIssue] = useState("");
   const [saving, setSaving] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const subjects = [...new Set(questions.map((q) => q.subject))].sort();
@@ -54,6 +65,7 @@ function Adicionar() {
       answer: built.answer ?? "",
       tipo,
     });
+    setIssue(err ?? "");
     if (err) {
       toast.error(err);
       return;
@@ -85,7 +97,7 @@ function Adicionar() {
       setImages([]);
       const b = blankFor(tipo);
       setOpts(b.texts);
-      setAnswer(b.answer);
+      setAnswer("");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar");
     } finally {
@@ -94,7 +106,9 @@ function Adicionar() {
   }
 
   if (bankStatus !== "ready") {
-    return <PrivateBankStatus status={bankStatus} className="py-16 text-center text-muted-foreground" />;
+    return (
+      <PrivateBankStatus status={bankStatus} className="py-16 text-center text-muted-foreground" />
+    );
   }
 
   return (
@@ -104,8 +118,13 @@ function Adicionar() {
           <ArrowLeft aria-hidden="true" /> Meu Banco
         </Link>
         <h1 className="study-title">Adicionar questão</h1>
+        <p>Destino privado · Meu Banco</p>
       </header>
-      <Tabs defaultValue="manual" className="min-w-0 space-y-3">
+      <Tabs
+        key={hash}
+        defaultValue={hash === "json" ? "json" : "manual"}
+        className="min-w-0 space-y-3"
+      >
         <TabsList
           aria-label="Como adicionar questões"
           className="grid w-full grid-cols-2 overflow-visible sm:flex"
@@ -118,7 +137,11 @@ function Adicionar() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="manual" className="min-w-0">
-          <form onSubmit={save} className="study-form space-y-4">
+          <form
+            aria-describedby={issue ? "question-issue" : undefined}
+            onSubmit={save}
+            className="study-form space-y-4"
+          >
             <div className="grid min-w-0 grid-cols-2 gap-2">
               <label className="block">
                 <span className="mb-1 block text-sm text-muted-foreground">Área</span>
@@ -157,6 +180,9 @@ function Adicionar() {
               </label>
               <textarea
                 id="question-statement"
+                required
+                aria-invalid={!!issue && !statement.trim()}
+                aria-describedby={issue ? "question-issue" : undefined}
                 className="field block"
                 rows={5}
                 value={statement}
@@ -189,6 +215,16 @@ function Adicionar() {
               />
               <InsertTableButton onInsert={(t) => setExplanation((v) => v + t)} />
             </div>
+            {issue && (
+              <p role="alert" id="question-issue">
+                {issue}
+              </p>
+            )}
+            <details>
+              <summary className="min-h-11 cursor-pointer">Prévia da questão</summary>
+              <p className="reading whitespace-pre-line">{statement}</p>
+              <p className="reading whitespace-pre-line">{explanation}</p>
+            </details>
             <button type="submit" className="btn-primary min-h-11" disabled={saving}>
               {saving ? "Salvando…" : "Salvar questão"}
             </button>
@@ -196,7 +232,11 @@ function Adicionar() {
         </TabsContent>
         <TabsContent value="json" className="min-w-0 space-y-4">
           <JsonImporter
-            existing={questions.map((q) => ({ ...q, tags: tags[q.id], history: !!(attempts[q.id] || notes[q.id] || highlights[q.id]?.length) }))}
+            existing={questions.map((q) => ({
+              ...q,
+              tags: tags[q.id],
+              history: !!(attempts[q.id] || notes[q.id] || highlights[q.id]?.length),
+            }))}
             onReplace={replaceImportedQuestion}
             onImport={(items, name) => addQuestions(items, name)}
           />

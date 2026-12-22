@@ -1,34 +1,27 @@
 import { takeGroupInviteAfterLogin } from "@/lib/study-groups";
 import { takeKitAfterLogin } from "@/lib/study-kits";
 import { destinoInicialWeb } from "@/lib/entrada-web";
+import { bootReading, ReadingSettings } from "@/components/ReadingSettings";
+import { usePageFocus } from "@/hooks/use-page-focus";
+import { StudyNav, CreateMenu } from "@/components/StudyNav";
+import { useExamMode } from "@/lib/exam-mode";
 import { isNativeShell } from "@/lib/platform";
 import { accountQueryKey, useAccountProfile, useAdminRole } from "@/lib/account";
 import {
-  Globe, Library, NotebookPen, LayoutDashboard,
-  BookOpen,
   BookOpenCheck,
   ChevronDown,
   CircleUser,
-  Ellipsis,
-  FileText,
-  GraduationCap,
-  Home,
-  Layers,
   LogOut,
-  Plus,
   RefreshCw,
-  RotateCcw,
   Settings,
   ShieldCheck,
   TriangleAlert,
-  Users,
 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -41,7 +34,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { AiSettings } from "@/components/ByokDialog";
 import { useAiSettings } from "@/lib/use-ai-settings";
-import { DEFAULT_CFG, getReviewCfg, setReviewCfg } from "@/lib/review";
+import { ReviewSettings } from "@/components/ReviewSettings";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OWNER_EMAIL } from "@/lib/owner";
 import {
@@ -60,10 +53,16 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
+import { RecoveryForm } from "@/components/RecoveryForm";
 import { AuthForm } from "@/components/AuthForm";
 import { ReturnToApp } from "@/components/ReturnToApp";
 import { NativeRuntime } from "@/components/NativeRuntime";
-import { hideOfflineFlashcards, readOfflineFlashcardOwner, useOfflineFlashcardSync, usePrepareCadernoOffline } from "@/lib/flashcards-offline";
+import {
+  hideOfflineFlashcards,
+  readOfflineFlashcardOwner,
+  useOfflineFlashcardSync,
+  usePrepareCadernoOffline,
+} from "@/lib/flashcards-offline";
 import { toast } from "sonner";
 import { OfflineFlashcards, useCadernoOffline } from "@/components/OfflineFlashcards";
 import { AndroidUpdateBanner } from "@/components/AndroidUpdateBanner";
@@ -103,7 +102,12 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
-  if (offline) return <p className="p-6">Esta área precisa de internet. <a href="/flashcards">Flashcards</a></p>;
+  if (offline)
+    return (
+      <p className="p-6">
+        Esta área precisa de internet. <a href="/flashcards">Flashcards</a>
+      </p>
+    );
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -170,8 +174,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: bootReading }} />
         <HeadContent />
       </head>
       <body>
@@ -192,11 +197,13 @@ function RootComponent() {
 }
 
 function reportPendingOfflineReviews(count: number) {
-  toast.info(`${count} avaliação(ões) offline ainda aguardam sincronização.`, { id: "flashcards-offline-pending" });
+  toast.info(`${count} avaliação(ões) offline ainda aguardam sincronização.`, {
+    id: "flashcards-offline-pending",
+  });
 }
 
 function App({ queryClient }: { queryClient: QueryClient }) {
-  const { ready, session, accountVersion } = useSession();
+  const { ready, session, accountVersion, recovering } = useSession();
   const offline = useCadernoOffline();
   usePrepareCadernoOffline();
   useOfflineFlashcardSync(ready, session?.user.id ?? null, reportPendingOfflineReviews);
@@ -204,15 +211,18 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   const { data: isAdmin } = useAdminRole();
   const [accountOpen, setAccountOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [reviewCfg, setReviewState] = useState(DEFAULT_CFG);
+
   const aiSettings = useAiSettings();
-  useEffect(() => {
-    setReviewState(getReviewCfg());
-  }, []);
-  useEffect(() => () => {
-    queryClient.removeQueries({ queryKey: accountQueryKey(accountVersion) });
-  }, [accountVersion, queryClient]);
+
+  useEffect(
+    () => () => {
+      queryClient.removeQueries({ queryKey: accountQueryKey(accountVersion) });
+    },
+    [accountVersion, queryClient],
+  );
   const pathname = useRouterState({ select: (r) => r.location.pathname });
+  usePageFocus(pathname);
+  const exam = useExamMode();
   const isCallback = pathname === "/auth/callback";
   const navigateAfterLogin = useNavigate();
   const entradaVerificada = useRef<string | undefined>(undefined);
@@ -231,19 +241,29 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   }, [conta, ready, offline, isCallback, pathname, navigateAfterLogin]);
   const flashcardsTab = pathname === "/flashcards" || pathname.startsWith("/flashcards/");
   const isOwner = session?.user.email?.toLowerCase() === OWNER_EMAIL;
-  const wide = [
-    "/",
-    "/banco-publico",
-    "/meu-banco",
-    "/erros",
-    "/area-estudo",
-    "/comunidade",
-    "/flashcards",
-    "/painel",
-    "/simulado",
-    "/caderno",
-  ].includes(pathname.replace(/\/$/, "") || "/") || pathname.startsWith("/caderno/") || pathname.startsWith("/area-estudo/");
+  const wide =
+    [
+      "/",
+      "/banco-publico",
+      "/meu-banco",
+      "/erros",
+      "/area-estudo",
+      "/comunidade",
+      "/flashcards",
+      "/painel",
+      "/simulado",
+      "/caderno",
+    ].includes(pathname.replace(/\/$/, "") || "/") ||
+    pathname.startsWith("/caderno/") ||
+    pathname.startsWith("/area-estudo/");
 
+  function restoreAccount(event: Event) {
+    const anchor = document.getElementById("web-more-trigger");
+    if (anchor) {
+      event.preventDefault();
+      anchor.focus();
+    }
+  }
   async function switchAccount() {
     hideOfflineFlashcards();
     await supabase.auth.signOut({ scope: "local" });
@@ -254,7 +274,10 @@ function App({ queryClient }: { queryClient: QueryClient }) {
       return;
     }
     const { lovable } = await import("@/integrations/lovable/index");
-    await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin, extraParams: { prompt: "select_account" } });
+    await lovable.auth.signInWithOAuth("google", {
+      redirect_uri: window.location.origin,
+      extraParams: { prompt: "select_account" },
+    });
   }
 
   async function signOut() {
@@ -277,10 +300,16 @@ function App({ queryClient }: { queryClient: QueryClient }) {
       <a href="#conteudo" className="skip-link">
         Ir para o conteúdo
       </a>
-      {isNativeShell ? <>
+
       <header className="topbar-shell">
         <nav className="topbar mx-auto max-w-7xl px-4 lg:px-6" aria-label="Navegação do Caderno">
-          <Link reloadDocument={offline} to="/" className="caderno-wordmark">
+          <Link
+            reloadDocument={offline}
+            to="/painel"
+            activeProps={{ "aria-current": undefined }}
+            className="caderno-wordmark"
+            aria-label="Caderno — Painel"
+          >
             <img
               src="/caderno-wordmark-vivo.svg"
               alt="Caderno"
@@ -289,228 +318,30 @@ function App({ queryClient }: { queryClient: QueryClient }) {
               className="h-auto w-[clamp(7rem,15vw,8.25rem)] shrink-0"
             />
           </Link>
-          {(session || offline) && (
+          {!recovering && (session || offline) && (
             <>
-              <div className="topbar-tabs">
-                <Link reloadDocument={offline} to="/painel" className="nav-link">
-                  Painel
-                </Link>
-                <Link reloadDocument={offline} to="/banco-publico" className="nav-link">
-                  Banco Público
-                </Link>
-                <Link reloadDocument={offline} to="/" className="nav-link" activeOptions={{ exact: true }}>
-                  Meu Banco
-                </Link>
-                <Link reloadDocument={offline} to="/caderno" className="nav-link">
-                  Caderno
-                </Link>
-                <Link reloadDocument={offline} to="/area-estudo" className="nav-link">
-                  Área de Estudo
-                </Link>
-              </div>
-              <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="min-h-11 px-2"
-                      aria-label="Mais destinos"
-                    >
-                      <Ellipsis aria-hidden="true" /> Mais
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-52">
-                    <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/erros">Revisar erros</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/simulado">Simulado</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/flashcards">Flashcards</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/comunidade">Comunidade</Link>
-                    </DropdownMenuItem>
-                    {session?.user.email?.toLowerCase() === OWNER_EMAIL && (
-                      <DropdownMenuItem asChild>
-                        <Link reloadDocument={offline} to="/admins">Admins</Link>
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  className="size-11 shrink-0 px-0 lg:w-auto lg:px-3"
-                >
-                  <Link reloadDocument={offline} to="/adicionar" aria-label="Adicionar questão">
-                    <Plus />
-                    <span className="hidden lg:inline">Adicionar</span>
-                  </Link>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="hidden lg:inline-flex"
-                  aria-label="Guia do Usuário"
-                  title="Guia do Usuário"
-                  onClick={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}
-                >
-                  <BookOpenCheck />
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="min-h-11 px-2"
-                      aria-label={displayName || session?.user.email ? `Menu da conta de ${displayName ?? session?.user.email}` : "Menu da conta"}
-                      title="Menu da conta"
-                    >
-                      <CircleUser />
-                      <span className="hidden max-w-24 truncate min-[1400px]:inline">
-                        {displayName ?? session?.user.email}
-                      </span>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-52">
-                    {isAdmin && (
-                      <DropdownMenuItem asChild className="cursor-pointer rounded-lg px-3 py-2.5">
-                        <Link reloadDocument={offline} to="/relatos">Erros reportados</Link>
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      className="cursor-pointer rounded-lg px-3 py-2.5"
-                      onSelect={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}
-                    >
-                      Guia do Usuário / Tutorial
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      className="cursor-pointer rounded-lg px-3 py-2.5"
-                      onSelect={() => void switchAccount()}
-                    >
-                      Trocar conta
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="cursor-pointer rounded-lg px-3 py-2.5"
-                      onSelect={() => void signOut()}
-                    >
-                      Sair
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </>
-          )}
-        </nav>
-      </header>
-      {session && (
-        <nav className="bottom-nav" aria-label="Navegação principal">
-          <Link reloadDocument={offline} to="/painel" className="bn-item">
-            <LayoutDashboard aria-hidden="true" />
-            <span>Painel</span>
-          </Link>
-          <Link reloadDocument={offline} to="/banco-publico" className="bn-item" aria-label="Banco Público">
-            <Globe aria-hidden="true" />
-            <span>Público</span>
-          </Link>
-          <Link reloadDocument={offline} to="/" className="bn-item" activeOptions={{ exact: true }}>
-            <Library aria-hidden="true" />
-            <span>Meu Banco</span>
-          </Link>
-          <Link reloadDocument={offline} to="/caderno" className="bn-item">
-            <NotebookPen aria-hidden="true" />
-            <span>Caderno</span>
-          </Link>
-          <Link reloadDocument={offline} to="/area-estudo" className="bn-item" aria-label="Área de Estudo">
-            <GraduationCap aria-hidden="true" />
-            <span>Estudo</span>
-          </Link>
-        </nav>
-      )}
-      </> : <>
-      <header className="topbar-shell">
-        <nav className="topbar mx-auto max-w-7xl px-4 lg:px-6" aria-label="Navegação do Caderno">
-          <Link reloadDocument={offline} to="/painel" className="caderno-wordmark" aria-label="Caderno — Painel">
-            <img
-              src="/caderno-wordmark-vivo.svg"
-              alt="Caderno"
-              width={219}
-              height={45}
-              className="h-auto w-[clamp(7rem,15vw,8.25rem)] shrink-0"
-            />
-          </Link>
-          {(session || offline) && (
-            <>
-              <div className="topbar-tabs">
-                <span className="hidden h-5 w-px bg-border lg:inline-block" aria-hidden="true" />
-                <Link reloadDocument={offline} to="/painel" className="nav-link">
-                  <Home className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Painel</span>
-                </Link>
-                <Link reloadDocument={offline} to="/banco-publico" className="nav-link" aria-label="Banco Público">
-                  <Users className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Público</span>
-                </Link>
-                <Link reloadDocument={offline} to="/meu-banco" className="nav-link" activeOptions={{ exact: true }}>
-                  <Layers className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Meu Banco</span>
-                </Link>
-                <Link reloadDocument={offline} to="/caderno" aria-label="Caderno — meus cadernos" className="nav-link">
-                  <BookOpen className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Caderno</span>
-                </Link>
-                <Link reloadDocument={offline} to="/area-estudo" className="nav-link" aria-label="Área de Estudo">
-                  <GraduationCap className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Estudo</span>
-                </Link>
-                <span className="hidden h-5 w-px bg-border lg:inline-block" aria-hidden="true" />
-              </div>
+              <StudyNav offline={offline} />
               <div className="flex shrink-0 items-center gap-1">
+                {!offline && <CreateMenu />}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost"
                       size="sm"
                       className="min-h-10 rounded-full px-3 text-muted-foreground hover:bg-card hover:text-foreground data-[state=open]:bg-brand-wine data-[state=open]:text-foreground"
-                      id="web-more-trigger" aria-label="Mais destinos"
+                      id="web-more-trigger"
+                      aria-label="Menu da conta"
                     >
-                      <Ellipsis className="size-4" strokeWidth={1.75} aria-hidden="true" />
-                      <span>Mais</span>
-                      <ChevronDown className="hidden size-3.5 opacity-75 md:inline" strokeWidth={1.75} aria-hidden="true" />
+                      <CircleUser className="size-5" aria-hidden="true" />
+                      <span className="hidden sm:inline">Conta</span>
+                      <ChevronDown
+                        className="hidden size-3.5 opacity-75 md:inline"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="web-more-menu w-60" sideOffset={6}>
-                    <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/flashcards">
-                        <Layers aria-hidden="true" /> Flashcards
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/simulado">
-                        <FileText aria-hidden="true" /> Simulados
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/erros">
-                        <RotateCcw aria-hidden="true" /> Revisão de erros
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/comunidade">
-                        <Users aria-hidden="true" /> Comunidade
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link reloadDocument={offline} to="/adicionar">
-                        <Plus aria-hidden="true" /> Adicionar questão
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
                     {(displayName || session?.user.email) && (
                       <DropdownMenuLabel className="truncate px-3 py-1 text-xs font-normal text-muted-foreground">
                         {displayName ?? session?.user.email}
@@ -522,10 +353,21 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                     <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
                       <Settings aria-hidden="true" /> Configurações
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}>
+                    <DropdownMenuItem
+                      onSelect={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}
+                    >
                       <BookOpenCheck aria-hidden="true" /> Guia do Usuário
                     </DropdownMenuItem>
-                    {(isAdmin || isOwner) && <DropdownMenuSeparator />}
+                    <DropdownMenuItem onSelect={() => void switchAccount()}>
+                      Trocar conta
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void signOut()}>Sair</DropdownMenuItem>
+                    {(isAdmin || isOwner) && <DropdownMenuLabel>Administração</DropdownMenuLabel>}
+                    {isAdmin && (
+                      <DropdownMenuItem asChild>
+                        <Link to="/banco-publico">Gerenciar Banco Público</Link>
+                      </DropdownMenuItem>
+                    )}
                     {isAdmin && (
                       <DropdownMenuItem asChild>
                         <Link reloadDocument={offline} to="/relatos">
@@ -547,32 +389,13 @@ function App({ queryClient }: { queryClient: QueryClient }) {
           )}
         </nav>
       </header>
-      {session && (
+      {session && !recovering && (
         <nav className="bottom-nav" aria-label="Navegação principal">
-          <Link reloadDocument={offline} to="/painel" className="bn-item">
-            <Home aria-hidden="true" />
-            <span>Painel</span>
-          </Link>
-          <Link reloadDocument={offline} to="/banco-publico" className="bn-item" aria-label="Banco Público">
-            <Users aria-hidden="true" />
-            <span>Público</span>
-          </Link>
-          <Link reloadDocument={offline} to="/meu-banco" className="bn-item" activeOptions={{ exact: true }}>
-            <Layers aria-hidden="true" />
-            <span>Meu Banco</span>
-          </Link>
-          <Link reloadDocument={offline} to="/caderno" aria-label="Caderno — meus cadernos" className="bn-item">
-            <BookOpen aria-hidden="true" />
-            <span>Caderno</span>
-          </Link>
-          <Link reloadDocument={offline} to="/area-estudo" className="bn-item" aria-label="Área de Estudo">
-            <GraduationCap aria-hidden="true" />
-            <span>Estudo</span>
-          </Link>
+          <StudyNav offline={offline} mobile />
         </nav>
       )}
       <Dialog open={accountOpen} onOpenChange={setAccountOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent onCloseAutoFocus={restoreAccount} className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Minha conta</DialogTitle>
             <DialogDescription>
@@ -582,14 +405,24 @@ function App({ queryClient }: { queryClient: QueryClient }) {
           </DialogHeader>
           <div className="space-y-2.5">
             {isAdmin && (
-              <Button asChild variant="outline" className="min-h-11 w-full justify-start" onClick={() => setAccountOpen(false)}>
+              <Button
+                asChild
+                variant="outline"
+                className="min-h-11 w-full justify-start"
+                onClick={() => setAccountOpen(false)}
+              >
                 <Link reloadDocument={offline} to="/relatos">
                   <TriangleAlert aria-hidden="true" /> Erros reportados
                 </Link>
               </Button>
             )}
             {isOwner && (
-              <Button asChild variant="outline" className="min-h-11 w-full justify-start" onClick={() => setAccountOpen(false)}>
+              <Button
+                asChild
+                variant="outline"
+                className="min-h-11 w-full justify-start"
+                onClick={() => setAccountOpen(false)}
+              >
                 <Link reloadDocument={offline} to="/admins">
                   <ShieldCheck aria-hidden="true" /> Administradores
                 </Link>
@@ -621,7 +454,10 @@ function App({ queryClient }: { queryClient: QueryClient }) {
         </DialogContent>
       </Dialog>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent
+          onCloseAutoFocus={restoreAccount}
+          className="max-w-md max-h-[90dvh] overflow-y-auto"
+        >
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Configurações</DialogTitle>
             <DialogDescription>
@@ -631,43 +467,9 @@ function App({ queryClient }: { queryClient: QueryClient }) {
           <div className="space-y-5">
             <section className="space-y-3 border-b border-border pb-4">
               <h3 className="text-sm font-semibold text-foreground">Revisão de erros</h3>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="grid gap-1 text-xs text-muted-foreground">
-                  Acertos para sair da revisão
-                  <select
-                    className="field text-sm"
-                    value={reviewCfg.goal}
-                    onChange={(e) => {
-                      const next = { ...reviewCfg, goal: Number(e.target.value) };
-                      setReviewState(next);
-                      setReviewCfg(next);
-                      toast.success("Configuração de revisão salva.");
-                    }}
-                  >
-                    {[1, 2, 3].map((n) => (
-                      <option key={n} value={n}>{n} {n === 1 ? "acerto" : "acertos"}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="grid gap-1 text-xs text-muted-foreground">
-                  Intervalo mínimo (horas)
-                  <select
-                    className="field text-sm"
-                    value={reviewCfg.gapH}
-                    onChange={(e) => {
-                      const next = { ...reviewCfg, gapH: Number(e.target.value) };
-                      setReviewState(next);
-                      setReviewCfg(next);
-                      toast.success("Intervalo de revisão salvo.");
-                    }}
-                  >
-                    {[0, 4, 12, 24, 48].map((h) => (
-                      <option key={h} value={h}>{h === 0 ? "Sem espera" : `${h}h`}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+              <ReviewSettings />
             </section>
+            <ReadingSettings />
             <section className="space-y-2 border-b border-border pb-4">
               <h3 className="text-sm font-semibold text-foreground">Inteligência Artificial</h3>
               <AiSettings settings={aiSettings} />
@@ -691,32 +493,51 @@ function App({ queryClient }: { queryClient: QueryClient }) {
           </div>
         </DialogContent>
       </Dialog>
-      </>}
       <main
         id="conteudo"
         tabIndex={-1}
         data-session={session ? "" : undefined}
         className={`app-container mx-auto px-4 pb-12 lg:px-6 ${session && wide ? "max-w-7xl" : "max-w-3xl"}`}
       >
-        {offline && <p className="mt-3 text-sm text-muted-foreground" role="status">Você está offline</p>}
+        {offline && (
+          <p className="mt-3 text-sm text-muted-foreground" role="status">
+            Você está offline
+          </p>
+        )}
         {!offline && !isCallback && ready && <AndroidUpdateBanner />}
         {!offline && !isCallback && ready && <WebUpdateBanner pathname={pathname} />}
-        {!offline && !isCallback && ready && (!session || pathname === "/" || pathname === "/painel") && <AndroidDownloadBanner />}
+        {!offline &&
+          !isCallback &&
+          ready &&
+          (!session || pathname === "/" || pathname === "/painel") && <AndroidDownloadBanner />}
         {offline ? (
           flashcardsTab ? (
             <div className="space-y-4 py-4">
               <h1 className="study-title">Flashcards</h1>
-              <OfflineFlashcards key={accountVersion} owner={session?.user.id ?? readOfflineFlashcardOwner()} />
+              <OfflineFlashcards
+                key={accountVersion}
+                owner={session?.user.id ?? readOfflineFlashcardOwner()}
+              />
             </div>
-          ) : <p className="py-8">Esta área precisa de internet</p>
+          ) : (
+            <p className="py-8">Esta área precisa de internet</p>
+          )
         ) : isCallback ? (
           <Outlet />
         ) : !ready ? (
           <p className="py-16 text-center text-muted-foreground">Carregando…</p>
+        ) : recovering ? (
+          <RecoveryForm />
         ) : session ? (
           <Fragment key={accountVersion}>
             <ReturnToApp />
-            <TutorialDialog />
+            <TutorialDialog
+              suppressInvite={
+                exam ||
+                pathname.startsWith("/flashcards/estudar/") ||
+                pathname.startsWith("/simulado")
+              }
+            />
             <Outlet />
           </Fragment>
         ) : (

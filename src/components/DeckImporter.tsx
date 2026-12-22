@@ -1,5 +1,12 @@
+import { visualPrompt } from "@/lib/visual-card";
 import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
-import { MATERIAL_LINK_REQUIRED, resolveMaterialLink, suggestMaterialLink, UNDECIDED, type MaterialLink } from "@/lib/study-material-link";
+import {
+  MATERIAL_LINK_REQUIRED,
+  resolveMaterialLink,
+  suggestMaterialLink,
+  UNDECIDED,
+  type MaterialLink,
+} from "@/lib/study-material-link";
 import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -10,7 +17,12 @@ import type { Deck } from "@/lib/flashcards";
 import PROMPT from "@/assets/prompt-flashcards-json.txt?raw";
 
 /** Imports a deck from JSON (file or pasted text), with preview and target-deck selection. */
-export function DeckImporter({ decks, defaultDeckId, onCreate, onImport }: {
+export function DeckImporter({
+  decks,
+  defaultDeckId,
+  onCreate,
+  onImport,
+}: {
   decks: Deck[];
   defaultDeckId?: string;
   onCreate: (name: string, link: MaterialLink) => Promise<string>;
@@ -27,13 +39,17 @@ export function DeckImporter({ decks, defaultDeckId, onCreate, onImport }: {
   const [link, setLink] = useState<MaterialLink>(UNDECIDED);
   const pendingNewDeck = useRef<{ id: string; name: string } | null>(null);
   const resolvedLink = resolveMaterialLink(link, catalog.facets);
-  const previewCards = preview ? [...preview.cards, ...preview.images.flatMap((image) => image.cards)] : [];
+  const previewCards = preview
+    ? [...preview.cards, ...preview.images.flatMap((image) => image.cards)]
+    : [];
 
   function previewDeck(parsed: ParsedDeck) {
     setPreview(parsed);
     pendingNewDeck.current = null;
-    setLink(suggestMaterialLink([...parsed.cards, ...parsed.images.flatMap(image => image.cards)]));
-    setTarget(parsed.images.length ? "novo" : defaultDeckId ?? "novo");
+    setLink(
+      suggestMaterialLink([...parsed.cards, ...parsed.images.flatMap((image) => image.cards)]),
+    );
+    setTarget(parsed.images.length ? "novo" : (defaultDeckId ?? "novo"));
   }
 
   function parse(raw: string) {
@@ -64,27 +80,44 @@ export function DeckImporter({ decks, defaultDeckId, onCreate, onImport }: {
 
   async function downloadZipModel() {
     try {
-      const [{ default: JSZip }, { FLASHCARD_ZIP_TEMPLATE }] = await Promise.all([import("jszip"), import("@/lib/flashcard-zip")]);
+      const [{ default: JSZip }, { FLASHCARD_ZIP_TEMPLATE }] = await Promise.all([
+        import("jszip"),
+        import("@/lib/flashcard-zip"),
+      ]);
       const canvas = document.createElement("canvas");
-      canvas.width = 320; canvas.height = 160;
+      canvas.width = 320;
+      canvas.height = 160;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw Error("Imagem de exemplo indisponível.");
-      ctx.fillStyle = "#18161a"; ctx.fillRect(0, 0, 320, 160);
-      ctx.fillStyle = "#ee3442"; ctx.beginPath(); ctx.arc(160, 80, 45, 0, Math.PI * 2); ctx.fill();
-      const image = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => b ? ok(b) : fail(Error("Imagem indisponível.")), "image/png"));
+      ctx.fillStyle = "#18161a";
+      ctx.fillRect(0, 0, 320, 160);
+      ctx.fillStyle = "#ee3442";
+      ctx.beginPath();
+      ctx.arc(160, 80, 45, 0, Math.PI * 2);
+      ctx.fill();
+      const image = await new Promise<Blob>((ok, fail) =>
+        canvas.toBlob((b) => (b ? ok(b) : fail(Error("Imagem indisponível."))), "image/png"),
+      );
       const zip = new JSZip();
       zip.file("flashcards.json", JSON.stringify(FLASHCARD_ZIP_TEMPLATE, null, 2));
       zip.file("imagens/circulo.png", await image.arrayBuffer());
       const link = document.createElement("a");
       const href = URL.createObjectURL(await zip.generateAsync({ type: "blob" }));
-      link.href = href; link.download = "modelo-flashcards.zip"; link.click();
+      link.href = href;
+      link.download = "modelo-flashcards.zip";
+      link.click();
       setTimeout(() => URL.revokeObjectURL(href), 1000);
-    } catch { toast.error("Não foi possível baixar o modelo ZIP."); }
+    } catch {
+      toast.error("Não foi possível baixar o modelo ZIP.");
+    }
   }
 
   async function confirm() {
     if (!preview || reading || saving) return;
-    if (target === "novo" && !resolvedLink) { toast.error(MATERIAL_LINK_REQUIRED); return; }
+    if (target === "novo" && !resolvedLink) {
+      toast.error(MATERIAL_LINK_REQUIRED);
+      return;
+    }
     setSaving(true);
     try {
       let destination = target;
@@ -105,70 +138,235 @@ export function DeckImporter({ decks, defaultDeckId, onCreate, onImport }: {
   }
 
   function downloadTemplate() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(FLASHCARD_JSON_TEMPLATE, null, 2)], { type: "application/json" }));
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(FLASHCARD_JSON_TEMPLATE, null, 2)], { type: "application/json" }),
+    );
     const a = document.createElement("a");
-    a.href = url; a.download = "modelo-flashcards.json"; a.click();
+    a.href = url;
+    a.download = "modelo-flashcards.json";
+    a.click();
     URL.revokeObjectURL(url);
   }
 
   return (
     <div className="paper-card space-y-3 p-6">
       <p className="font-display text-2xl">Importar flashcards</p>
-      <p className="text-sm text-muted-foreground">Envie um JSON ou um ZIP com as imagens dos cartões de frente e verso. Nada é salvo antes da prévia.</p>
-      <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
-      <input ref={zipInput} type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
+      <p className="text-sm text-muted-foreground">
+        Envie um JSON ou um ZIP com as imagens dos cartões de frente e verso. Nada é salvo antes da
+        prévia.
+      </p>
+      <input
+        ref={input}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])}
+      />
+      <input
+        ref={zipInput}
+        type="file"
+        accept=".zip,application/zip,application/x-zip-compressed"
+        hidden
+        onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])}
+      />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-primary" disabled={saving || reading} onClick={() => input.current?.click()}>Enviar JSON</button>
-        <button type="button" className="btn-primary" disabled={saving || reading} onClick={() => zipInput.current?.click()}>Enviar ZIP</button>
-        <button type="button" className="chip" onClick={downloadTemplate}>Modelo JSON</button>
-        <button type="button" className="chip" onClick={() => void downloadZipModel()}>Modelo ZIP</button>
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={saving || reading}
+          onClick={() => input.current?.click()}
+        >
+          Enviar JSON
+        </button>
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={saving || reading}
+          onClick={() => zipInput.current?.click()}
+        >
+          Enviar ZIP
+        </button>
+        <button type="button" className="chip" onClick={downloadTemplate}>
+          Modelo JSON
+        </button>
+        <button type="button" className="chip" onClick={() => void downloadZipModel()}>
+          Modelo ZIP
+        </button>
       </div>
-      {reading && <p role="status" className="text-sm text-muted-foreground">Conferindo cartões e imagens…</p>}
-      <p className="text-xs text-muted-foreground">ZIP de até 20 MB com <code>flashcards.json</code> e imagens PNG, JPEG ou WebP. Use <code>back</code> para a resposta curta e <code>complemento</code> para a explicação opcional. Um cartão pode ter uma imagem na frente ou no verso. Setas e máscaras continuam no JSON.</p>
-      <textarea aria-label="Conteúdo JSON dos flashcards" className="note-box" rows={3} placeholder='Ou cole aqui: { "deck": "...", "cards": [...] }' value={pasted} onChange={(e) => setPasted(e.target.value)} />
-      {pasted.trim() && <button type="button" className="chip" disabled={reading || saving} onClick={() => parse(pasted)}>Pré-visualizar conteúdo colado</button>}
+      {reading && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Conferindo cartões e imagens…
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        ZIP de até 20 MB com <code>flashcards.json</code> e imagens PNG, JPEG ou WebP. Use{" "}
+        <code>back</code> para a resposta curta e <code>complemento</code> para a explicação
+        opcional. Um cartão pode ter uma imagem na frente ou no verso. Setas e máscaras continuam no
+        JSON.
+      </p>
+      <textarea
+        aria-label="Conteúdo JSON dos flashcards"
+        className="note-box"
+        rows={3}
+        placeholder='Ou cole aqui: { "deck": "...", "cards": [...] }'
+        value={pasted}
+        onChange={(e) => setPasted(e.target.value)}
+      />
+      {pasted.trim() && (
+        <button
+          type="button"
+          className="chip"
+          disabled={reading || saving}
+          onClick={() => parse(pasted)}
+        >
+          Pré-visualizar conteúdo colado
+        </button>
+      )}
       <details className="rounded border border-border p-3">
-        <summary className="cursor-pointer text-sm font-medium">Prompt para gerar flashcards com IA externa</summary>
+        <summary className="cursor-pointer text-sm font-medium">
+          Prompt para gerar flashcards com IA externa
+        </summary>
         <div className="mt-3 space-y-2">
-          <p className="text-sm text-muted-foreground">1. Copie o prompt. 2. Cole numa IA (ChatGPT, Gemini, Claude) junto com seu material. 3. Salve a resposta como .json ou cole acima. Até 30 cartões por vez.</p>
-          <button type="button" className="chip" onClick={() => navigator.clipboard.writeText(PROMPT).then(() => toast.success("Prompt copiado"), () => toast.error("Não foi possível copiar"))}>Copiar prompt</button>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-xs text-muted-foreground">{PROMPT}</pre>
+          <p className="text-sm text-muted-foreground">
+            1. Copie o prompt. 2. Cole numa IA (ChatGPT, Gemini, Claude) junto com seu material. 3.
+            Salve a resposta como .json ou cole acima. Até 30 cartões por vez.
+          </p>
+          <button
+            type="button"
+            className="chip"
+            onClick={() =>
+              navigator.clipboard.writeText(PROMPT).then(
+                () => toast.success("Prompt copiado"),
+                () => toast.error("Não foi possível copiar"),
+              )
+            }
+          >
+            Copiar prompt
+          </button>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-xs text-muted-foreground">
+            {PROMPT}
+          </pre>
         </div>
       </details>
       {preview && (
         <div className="space-y-3 rounded border border-border p-3">
           <p className="text-sm">
             <strong>{previewCards.length}</strong> cartões em <em>{preview.deck}</em>
-            {preview.images.length > 0 && <span> · {preview.images.length} {preview.images.length === 1 ? "imagem" : "imagens"}</span>}
-            {preview.duplicates > 0 && <span className="text-muted-foreground"> · {preview.duplicates} duplicado(s) ignorado(s)</span>}
+            {preview.images.length > 0 && (
+              <span>
+                {" "}
+                · {preview.images.length} {preview.images.length === 1 ? "imagem" : "imagens"}
+              </span>
+            )}
+            {preview.duplicates > 0 && (
+              <span className="text-muted-foreground">
+                {" "}
+                · {preview.duplicates} duplicado(s) ignorado(s)
+              </span>
+            )}
           </p>
           <ul className="max-h-72 space-y-2 overflow-auto text-sm">
-
             {previewCards.map((c, i) => {
-              const { answer, complement } = c.annotation ? { answer: c.back, complement: "" } : splitFlashcardBack(c.back);
-              return <li key={i} className="rounded bg-muted p-2">
-                <p className="text-xs text-muted-foreground">{i + 1}. {c.area} · {c.subject}{c.difficulty ? ` · ${c.difficulty}` : ""}</p>
-                {c.front && <p className="line-clamp-2 font-medium">{c.front}</p>}
-                {answer && <p className="line-clamp-2 text-muted-foreground">{answer}</p>}
-                {complement && <div className="mt-2"><FlashcardComplement text={complement} /></div>}
-                {c.image && <p className="mt-1 text-xs text-primary-text">Imagem {c.image_side === "front" ? "na frente" : "no verso"}</p>}
-                {c.image && <img src={c.image} loading="lazy" alt={c.image_side === "front" ? "Imagem da frente" : "Imagem do verso"} className="mt-1 max-h-28 max-w-full rounded object-contain" />}
-              </li>;
+              const { answer, complement } = c.annotation
+                ? { answer: c.back, complement: "" }
+                : splitFlashcardBack(c.back);
+              return (
+                <li key={i} className="rounded bg-muted p-2">
+                  <p className="text-xs text-muted-foreground">
+                    {i + 1}. {c.area} · {c.subject}
+                    {c.difficulty ? ` · ${c.difficulty}` : ""}
+                  </p>
+                  {c.front && <p className="line-clamp-2 font-medium">{c.front}</p>}
+                  {answer && <p className="line-clamp-2 text-muted-foreground">{answer}</p>}
+                  {complement && (
+                    <div className="mt-2">
+                      <FlashcardComplement text={complement} />
+                    </div>
+                  )}
+                  {c.image && (
+                    <p className="mt-1 text-xs text-primary-text">
+                      Imagem {c.image_side === "front" ? "na frente" : "no verso"}
+                    </p>
+                  )}
+                  {c.image && i < preview.cards.length && !c.annotation && (
+                    <div>
+                      {c.image_side !== "front" && visualPrompt(c.front) && (
+                        <p>Esta pergunta pode depender da imagem. Confira a posição.</p>
+                      )}
+                      <button
+                        type="button"
+                        className="quiet-action"
+                        disabled={saving || !(c.image_side === "front" ? c.front : c.back).trim()}
+                        onClick={() =>
+                          setPreview({
+                            ...preview,
+                            cards: preview.cards.map((v, j) =>
+                              j === i
+                                ? { ...v, image_side: v.image_side === "front" ? "back" : "front" }
+                                : v,
+                            ),
+                          })
+                        }
+                      >
+                        Mover para {c.image_side === "front" ? "verso" : "frente"}
+                      </button>
+                    </div>
+                  )}
+                  {c.image && (
+                    <img
+                      src={c.image}
+                      loading="lazy"
+                      alt={c.image_side === "front" ? "Imagem da frente" : "Imagem do verso"}
+                      className="mt-1 max-h-28 max-w-full rounded object-contain"
+                    />
+                  )}
+                </li>
+              );
             })}
           </ul>
           <label className="block">
-            <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Baralho de destino</span>
-            <select className="tag-input w-full" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">
+              Baralho de destino
+            </span>
+            <select
+              className="tag-input w-full"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            >
               <option value="novo">Criar novo: {preview.deck}</option>
-              {pendingNewDeck.current && !decks.some(d => d.id === pendingNewDeck.current?.id) &&
-                <option value={pendingNewDeck.current.id}>Adicionar a: {pendingNewDeck.current.name}</option>}
-              {decks.map((d) => <option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
+              {pendingNewDeck.current &&
+                !decks.some((d) => d.id === pendingNewDeck.current?.id) && (
+                  <option value={pendingNewDeck.current.id}>
+                    Adicionar a: {pendingNewDeck.current.name}
+                  </option>
+                )}
+              {decks.map((d) => (
+                <option key={d.id} value={d.id}>
+                  Adicionar a: {d.name}
+                </option>
+              ))}
             </select>
           </label>
-          {target === "novo" && <StudyMaterialLinkFields value={link} onChange={setLink} catalog={catalog} disabled={saving} />}
+          {target === "novo" && (
+            <StudyMaterialLinkFields
+              value={link}
+              onChange={setLink}
+              catalog={catalog}
+              disabled={saving}
+            />
+          )}
           <div className="flex gap-2">
-            <button type="button" className="btn-primary" disabled={saving} onClick={confirm}>{saving ? "Salvando…" : "Confirmar importação"}</button>
-            <button type="button" className="chip" disabled={saving} onClick={() => setPreview(null)}>Cancelar</button>
+            <button type="button" className="btn-primary" disabled={saving} onClick={confirm}>
+              {saving ? "Salvando…" : "Confirmar importação"}
+            </button>
+            <button
+              type="button"
+              className="chip"
+              disabled={saving}
+              onClick={() => setPreview(null)}
+            >
+              Cancelar
+            </button>
           </div>
         </div>
       )}

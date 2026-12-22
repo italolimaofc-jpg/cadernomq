@@ -1,11 +1,21 @@
 import { isNativeShell } from "@/lib/platform";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
-import { createFileRoute } from "@tanstack/react-router";
+import { readSimuladoDrafts, SIMULADO_TTL_MS, type SimuladoDraft } from "@/lib/simulado-draft";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { CalendarDays, ClipboardList, Layers3, ArrowRight, BarChart3, CheckCircle2, FileText } from "lucide-react";
+import {
+  CalendarDays,
+  ClipboardList,
+  Layers3,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  FileText,
+} from "lucide-react";
 import { retryPrivateBank, useStore, type Question, type Attempt } from "@/lib/store";
 import { usePublicReviewTopics } from "@/lib/public-review";
-import { DEFAULT_CFG, getReviewCfg, inReview } from "@/lib/review";
+import { useReviewConfig } from "@/hooks/use-review-config";
+import { inReview } from "@/lib/review";
 import {
   buildPerformance,
   privatePerformanceEvents,
@@ -104,15 +114,28 @@ function shortDate(date: string) {
 function Painel() {
   const priv = useStore();
   const uid = priv.session?.user.id;
+  const [resume, setResume] = useState<SimuladoDraft>();
+  useEffect(() => {
+    try {
+      setResume(
+        uid
+          ? readSimuladoDrafts(localStorage, uid).find(
+              (d) => Object.keys(d.attempts).length < d.exam.length,
+            )
+          : undefined,
+      );
+    } catch {
+      setResume(undefined);
+    }
+  }, [uid]);
   const [checklistsOpen, setChecklistsOpen] = useState(false);
   const [tools, setTools] = useState<"metas" | "cards" | null>(null);
   const [section, setSection] = useState<PainelSection>("hoje");
   const [bank, setBank] = useState<DashboardBank>("privado");
   const [period, setPeriod] = useState<DashboardPeriod>(30);
-  const [goal, setGoal] = useState(DEFAULT_CFG.goal);
-  useEffect(() => {
-    setGoal(getReviewCfg().goal);
-  }, []);
+  const {
+    cfg: { goal },
+  } = useReviewConfig();
 
   const isPublic = bank === "publico";
   const pubEvents = useDashboardPublicEvents(uid, isPublic);
@@ -148,157 +171,232 @@ function Painel() {
     [priv.questions, priv.attempts, goal],
   );
   const pendingState = isPublic
-    ? (pubQueue.isError ? "error" : !pubQueue.data ? "loading" : "ready")
+    ? pubQueue.isError
+      ? "error"
+      : !pubQueue.data
+        ? "loading"
+        : "ready"
     : priv.bankStatus;
   const statsState = isPublic
-    ? (pubEvents.isError ? "error" : !pubEvents.data ? "loading" : "ready")
+    ? pubEvents.isError
+      ? "error"
+      : !pubEvents.data
+        ? "loading"
+        : "ready"
     : priv.bankStatus;
   const accuracy = stats.total > 0 ? Math.round((stats.right * 100) / stats.total) : null;
 
-  if (isNativeShell) return (
-    <div className="mx-auto min-w-0 max-w-6xl space-y-8 pb-5 sm:space-y-10">
-      <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border pb-3 sm:gap-4">
-        <div className="min-w-0">
-          <h1 className="study-title">Painel</h1>
-          <p className="mt-2 text-base text-muted-foreground">
-            Acompanhe seu estudo e organize suas revisões.
-          </p>
-        </div>
-        <div role="group" aria-label="Banco do painel" className="flex flex-wrap gap-2">
-          {(["privado", "publico"] as const).map((id) => (
-            <button
-              key={id}
-              type="button"
-              className="study-toggle"
-              aria-pressed={bank === id}
-              onClick={() => setBank(id)}
-            >
-              {id === "privado" ? "Meu Banco" : "Banco Público"}
-            </button>
-          ))}
-        </div>
-      </header>
-
-      <DashboardToday bank={bank} dailyQuestion={uid ? <DailyQuestionCard key={uid} owner={uid} /> : null} />
-
-      {uid && (
-        <section className="paper-card overflow-hidden" aria-label="Checklist de provas">
-          <button type="button" aria-expanded={checklistsOpen} aria-controls="exam-checklists-panel"
-            className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-start sm:px-5"
-            onClick={() => setChecklistsOpen(!checklistsOpen)}>
-            <span className="flex min-w-0 items-center gap-2 font-semibold"><ClipboardList className="size-5 shrink-0 text-primary-text" aria-hidden="true" /> Checklist de provas</span>
-            <span className="text-xs text-muted-foreground">{checklistsOpen ? "Recolher" : "Abrir"}</span>
-          </button>
-          <div id="exam-checklists-panel" hidden={!checklistsOpen}>
-            {checklistsOpen && <Suspense fallback={<p className="px-4 pb-4 text-sm text-muted-foreground" role="status">Carregando checklists…</p>}><ExamChecklists key={uid} owner={uid} /></Suspense>}
-          </div>
-        </section>
-      )}
-
-      <div className="grid min-w-0 gap-8 border-t border-border pt-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <section className="min-w-0 space-y-4" aria-labelledby="dashboard-performance-heading">
-          <div className="flex flex-wrap items-center justify-between gap-x-4">
-            <h2 id="dashboard-performance-heading" className="study-section-title">
-              Desempenho
-            </h2>
-            <div role="group" aria-label="Período de desempenho" className="flex flex-wrap">
-              {periods.map(({ days, label }) => (
-                <button
-                  key={days}
-                  type="button"
-                  aria-pressed={days === period}
-                  className="study-toggle"
-                  onClick={() => setPeriod(days)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          {!isPublic && priv.bankStatus !== "ready" ? (
-            <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
-          ) : statsState === "loading" ? (
-            <p className="py-4 text-sm text-muted-foreground" role="status">
-              Carregando desempenho…
-            </p>
-          ) : statsState === "error" ? (
-            <div className="flex flex-wrap items-center gap-2 py-4 text-sm" role="alert">
-              Não foi possível carregar o desempenho do Banco Público.
-              <Button
-                variant="outline"
-                className="min-h-10"
-                onClick={() => void pubEvents.refetch()}
-              >
-                Tentar novamente
-              </Button>
-            </div>
-          ) : (
-            <>
-              <DashboardPerformanceView stats={stats} tagRows={tagRows} />
-              <p className="text-sm text-muted-foreground">
-                O período considera até as 50 tentativas mais recentes por questão. Em registros sem
-                histórico, vale a última resposta.
-              </p>
-            </>
-          )}
-        </section>
-        <div className="min-w-0 border-t border-border pt-5 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0">
-          <DashboardPriorities
-            bank={bank}
-            pending={isPublic ? (pubQueue.data ?? []) : privateQueue}
-            pendingState={pendingState}
-            stats={stats}
-            statsState={statsState}
-          />
-        </div>
-      </div>
-
-      <section
-        aria-label="Outras ferramentas de estudo"
-        className="grid min-w-0 gap-x-5 border-t border-border pt-4 sm:grid-cols-2"
+  const shortcuts = (
+    <div className="flex flex-wrap gap-x-3 text-sm">
+      <Link
+        className="quiet-action"
+        to={
+          priv.questions.length && !isPublic
+            ? isNativeShell
+              ? "/"
+              : "/meu-banco"
+            : "/banco-publico"
+        }
       >
-        <Button
-          variant="ghost"
-          className="min-h-11 justify-start whitespace-normal px-0 text-start"
-          aria-expanded={tools === "metas"}
-          onClick={() => setTools(tools === "metas" ? null : "metas")}
-        >
-          <CalendarDays aria-hidden="true" /> Metas e calendário
-        </Button>
-        <Button
-          variant="ghost"
-          className="min-h-11 justify-start whitespace-normal px-0 text-start"
-          aria-expanded={tools === "cards"}
-          onClick={() => setTools(tools === "cards" ? null : "cards")}
-        >
-          <Layers3 aria-hidden="true" /> Criar flashcards dos seus erros
-        </Button>
-        {tools === "metas" && (
-          <div className="min-w-0 sm:col-span-2">
-            <p className="mb-2 text-sm text-muted-foreground">
-              Metas diárias e planejamento do Meu Banco.
-            </p>
-            {priv.bankStatus === "ready" ? (
-              <PainelHome questions={priv.questions} attempts={priv.attempts} {...(uid ? { owner: uid } : {})} />
-            ) : (
-              <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
-            )}
-          </div>
-        )}
-        {tools === "cards" && (
-          <div className="min-w-0 sm:col-span-2">
-            <DashboardErrorCards
-              key={bank}
-              bank={bank}
-              rows={isPublic ? (pubQueue.data ?? []) : privateQueue}
-              status={pendingState}
-              onRetry={() => void (isPublic ? pubQueue.refetch() : retryPrivateBank())}
-            />
-          </div>
-        )}
-      </section>
+        {!priv.questions.length ? "Explorar Banco Público" : "Resolver questões"}
+      </Link>
+      <Link className="quiet-action" to="/area-estudo">
+        Escolher assunto
+      </Link>
+      <Link className="quiet-action" to="/erros">
+        Revisar erros
+      </Link>
+      <Link className="quiet-action" to="/flashcards">
+        Revisar flashcards
+      </Link>
+      <Link className="quiet-action" to="/simulado">
+        {resume
+          ? "Retomar simulado · " +
+            resume.exam.length +
+            " questões até " +
+            new Date(resume.updatedAt + SIMULADO_TTL_MS).toLocaleString("pt-BR")
+          : "Simulado"}
+      </Link>
     </div>
   );
+  if (isNativeShell)
+    return (
+      <div className="mx-auto min-w-0 max-w-6xl space-y-8 pb-5 sm:space-y-10">
+        <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border pb-3 sm:gap-4">
+          <div className="min-w-0">
+            <h1 className="study-title">Painel</h1>
+            {shortcuts}
+            <p className="mt-2 text-base text-muted-foreground">
+              Acompanhe seu estudo e organize suas revisões.
+            </p>
+          </div>
+          <div role="group" aria-label="Banco do painel" className="flex flex-wrap gap-2">
+            {(["privado", "publico"] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="study-toggle"
+                aria-pressed={bank === id}
+                onClick={() => setBank(id)}
+              >
+                {id === "privado" ? "Meu Banco" : "Banco Público"}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        <DashboardToday
+          bank={bank}
+          dailyQuestion={uid ? <DailyQuestionCard key={uid} owner={uid} /> : null}
+        />
+
+        {uid && (
+          <section className="paper-card overflow-hidden" aria-label="Checklist de provas">
+            <button
+              type="button"
+              aria-expanded={checklistsOpen}
+              aria-controls="exam-checklists-panel"
+              className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-start sm:px-5"
+              onClick={() => setChecklistsOpen(!checklistsOpen)}
+            >
+              <span className="flex min-w-0 items-center gap-2 font-semibold">
+                <ClipboardList className="size-5 shrink-0 text-primary-text" aria-hidden="true" />{" "}
+                Checklist de provas
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {checklistsOpen ? "Recolher" : "Abrir"}
+              </span>
+            </button>
+            <div id="exam-checklists-panel" hidden={!checklistsOpen}>
+              {checklistsOpen && (
+                <Suspense
+                  fallback={
+                    <p className="px-4 pb-4 text-sm text-muted-foreground" role="status">
+                      Carregando checklists…
+                    </p>
+                  }
+                >
+                  <ExamChecklists key={uid} owner={uid} />
+                </Suspense>
+              )}
+            </div>
+          </section>
+        )}
+
+        <div className="grid min-w-0 gap-8 border-t border-border pt-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+          <section className="min-w-0 space-y-4" aria-labelledby="dashboard-performance-heading">
+            <div className="flex flex-wrap items-center justify-between gap-x-4">
+              <h2 id="dashboard-performance-heading" className="study-section-title">
+                Desempenho
+              </h2>
+              <div role="group" aria-label="Período de desempenho" className="flex flex-wrap">
+                {periods.map(({ days, label }) => (
+                  <button
+                    key={days}
+                    type="button"
+                    aria-pressed={days === period}
+                    className="study-toggle"
+                    onClick={() => setPeriod(days)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {!isPublic && priv.bankStatus !== "ready" ? (
+              <PrivateBankStatus
+                status={priv.bankStatus}
+                className="py-4 text-sm text-muted-foreground"
+              />
+            ) : statsState === "loading" ? (
+              <p className="py-4 text-sm text-muted-foreground" role="status">
+                Carregando desempenho…
+              </p>
+            ) : statsState === "error" ? (
+              <div className="flex flex-wrap items-center gap-2 py-4 text-sm" role="alert">
+                Não foi possível carregar o desempenho do Banco Público.
+                <Button
+                  variant="outline"
+                  className="min-h-10"
+                  onClick={() => void pubEvents.refetch()}
+                >
+                  Tentar novamente
+                </Button>
+              </div>
+            ) : (
+              <>
+                <DashboardPerformanceView stats={stats} tagRows={tagRows} />
+                <p className="text-sm text-muted-foreground">
+                  O período considera até as 50 tentativas mais recentes por questão. Em registros
+                  sem histórico, vale a última resposta.
+                </p>
+              </>
+            )}
+          </section>
+          <div className="min-w-0 border-t border-border pt-5 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0">
+            <DashboardPriorities
+              bank={bank}
+              pending={isPublic ? (pubQueue.data ?? []) : privateQueue}
+              pendingState={pendingState}
+              stats={stats}
+              statsState={statsState}
+            />
+          </div>
+        </div>
+
+        <section
+          aria-label="Outras ferramentas de estudo"
+          className="grid min-w-0 gap-x-5 border-t border-border pt-4 sm:grid-cols-2"
+        >
+          <Button
+            variant="ghost"
+            className="min-h-11 justify-start whitespace-normal px-0 text-start"
+            aria-expanded={tools === "metas"}
+            onClick={() => setTools(tools === "metas" ? null : "metas")}
+          >
+            <CalendarDays aria-hidden="true" /> Metas e calendário
+          </Button>
+          <Button
+            variant="ghost"
+            className="min-h-11 justify-start whitespace-normal px-0 text-start"
+            aria-expanded={tools === "cards"}
+            onClick={() => setTools(tools === "cards" ? null : "cards")}
+          >
+            <Layers3 aria-hidden="true" /> Criar flashcards dos seus erros
+          </Button>
+          {tools === "metas" && (
+            <div className="min-w-0 sm:col-span-2">
+              <p className="mb-2 text-sm text-muted-foreground">
+                Metas diárias e planejamento do Meu Banco.
+              </p>
+              {priv.bankStatus === "ready" ? (
+                <PainelHome
+                  questions={priv.questions}
+                  attempts={priv.attempts}
+                  {...(uid ? { owner: uid } : {})}
+                />
+              ) : (
+                <PrivateBankStatus
+                  status={priv.bankStatus}
+                  className="py-4 text-sm text-muted-foreground"
+                />
+              )}
+            </div>
+          )}
+          {tools === "cards" && (
+            <div className="min-w-0 sm:col-span-2">
+              <DashboardErrorCards
+                key={bank}
+                bank={bank}
+                rows={isPublic ? (pubQueue.data ?? []) : privateQueue}
+                status={pendingState}
+                onRetry={() => void (isPublic ? pubQueue.refetch() : retryPrivateBank())}
+              />
+            </div>
+          )}
+        </section>
+      </div>
+    );
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl dashboard-page space-y-6 pb-8 sm:space-y-8">
@@ -321,6 +419,7 @@ function Painel() {
             ))}
           </div>
         </div>
+        {shortcuts}
         <div role="group" aria-label="Seções do painel" className="flex flex-wrap gap-1.5">
           {sections.map((item) => (
             <button
@@ -344,7 +443,10 @@ function Painel() {
             dailyQuestion={uid ? <DailyQuestionCard key={uid} owner={uid} /> : null}
           />
 
-          <section className="min-w-0 space-y-4 border-t border-border pt-6" aria-labelledby="dashboard-today-perf">
+          <section
+            className="min-w-0 space-y-4 border-t border-border pt-6"
+            aria-labelledby="dashboard-today-perf"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-baseline gap-3">
                 <h2 id="dashboard-today-perf" className="study-section-title">
@@ -374,7 +476,10 @@ function Painel() {
             </div>
 
             {!isPublic && priv.bankStatus !== "ready" ? (
-              <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
+              <PrivateBankStatus
+                status={priv.bankStatus}
+                className="py-4 text-sm text-muted-foreground"
+              />
             ) : statsState === "loading" ? (
               <p className="py-4 text-sm text-muted-foreground" role="status">
                 Carregando desempenho…
@@ -382,7 +487,11 @@ function Painel() {
             ) : statsState === "error" ? (
               <div className="flex flex-wrap items-center gap-2 py-4 text-sm" role="alert">
                 Não foi possível carregar o desempenho do Banco Público.
-                <Button variant="outline" className="min-h-10" onClick={() => void pubEvents.refetch()}>
+                <Button
+                  variant="outline"
+                  className="min-h-10"
+                  onClick={() => void pubEvents.refetch()}
+                >
                   Tentar novamente
                 </Button>
               </div>
@@ -393,23 +502,43 @@ function Painel() {
             ) : (
               <div className="grid min-w-0 items-center gap-6 md:grid-cols-[minmax(9rem,1fr)_minmax(0,3fr)] lg:gap-10">
                 <dl className="dashboard-indicators divide-y divide-border border-y border-border">
-                  {([
-                    { label: "Respostas", value: stats.total.toLocaleString("pt-BR"), Icon: FileText },
-                    { label: "Corretas", value: stats.right.toLocaleString("pt-BR"), Icon: CheckCircle2 },
-                    { label: "Percentual", value: accuracy === null ? "—" : `${accuracy}%`, Icon: BarChart3 },
-                  ] as const).map(({ label, value, Icon }) => (
+                  {(
+                    [
+                      {
+                        label: "Respostas",
+                        value: stats.total.toLocaleString("pt-BR"),
+                        Icon: FileText,
+                      },
+                      {
+                        label: "Corretas",
+                        value: stats.right.toLocaleString("pt-BR"),
+                        Icon: CheckCircle2,
+                      },
+                      {
+                        label: "Percentual",
+                        value: accuracy === null ? "—" : `${accuracy}%`,
+                        Icon: BarChart3,
+                      },
+                    ] as const
+                  ).map(({ label, value, Icon }) => (
                     <div key={label} className="flex items-center justify-between gap-3 py-3.5">
                       <dt className="flex items-center gap-2.5 text-sm text-muted-foreground">
                         <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                         <span>{label}</span>
                       </dt>
-                      <dd className="text-lg font-semibold tabular-nums text-foreground">{value}</dd>
+                      <dd className="text-lg font-semibold tabular-nums text-foreground">
+                        {value}
+                      </dd>
                     </div>
                   ))}
                 </dl>
                 <div className="min-w-0">
                   <div aria-hidden="true">
-                    <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando gráfico…</p>}>
+                    <Suspense
+                      fallback={
+                        <p className="text-sm text-muted-foreground">Carregando gráfico…</p>
+                      }
+                    >
                       <DashboardPerformanceChart chart={compactSeries} formatDate={shortDate} />
                     </Suspense>
                   </div>
@@ -443,7 +572,10 @@ function Painel() {
               </div>
             </div>
             {!isPublic && priv.bankStatus !== "ready" ? (
-              <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
+              <PrivateBankStatus
+                status={priv.bankStatus}
+                className="py-4 text-sm text-muted-foreground"
+              />
             ) : statsState === "loading" ? (
               <p className="py-4 text-sm text-muted-foreground" role="status">
                 Carregando desempenho…
@@ -451,7 +583,11 @@ function Painel() {
             ) : statsState === "error" ? (
               <div className="flex flex-wrap items-center gap-2 py-4 text-sm" role="alert">
                 Não foi possível carregar o desempenho do Banco Público.
-                <Button variant="outline" className="min-h-10" onClick={() => void pubEvents.refetch()}>
+                <Button
+                  variant="outline"
+                  className="min-h-10"
+                  onClick={() => void pubEvents.refetch()}
+                >
                   Tentar novamente
                 </Button>
               </div>
@@ -459,8 +595,8 @@ function Painel() {
               <>
                 <DashboardPerformanceView stats={stats} tagRows={tagRows} />
                 <p className="text-sm text-muted-foreground">
-                  O período considera até as 50 tentativas mais recentes por questão. Em registros sem
-                  histórico, vale a última resposta.
+                  O período considera até as 50 tentativas mais recentes por questão. Em registros
+                  sem histórico, vale a última resposta.
                 </p>
               </>
             )}
@@ -499,18 +635,34 @@ function Painel() {
               </p>
             </div>
             {priv.bankStatus === "ready" ? (
-              <PainelHome questions={priv.questions} attempts={priv.attempts} {...(uid ? { owner: uid } : {})} />
+              <PainelHome
+                questions={priv.questions}
+                attempts={priv.attempts}
+                {...(uid ? { owner: uid } : {})}
+              />
             ) : (
-              <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
+              <PrivateBankStatus
+                status={priv.bankStatus}
+                className="py-4 text-sm text-muted-foreground"
+              />
             )}
           </section>
 
           {uid && (
-            <section aria-labelledby="planning-checklists-heading" className="space-y-3 border-t border-border pt-6">
+            <section
+              aria-labelledby="planning-checklists-heading"
+              className="space-y-3 border-t border-border pt-6"
+            >
               <h2 id="planning-checklists-heading" className="study-section-title">
                 Checklist de provas
               </h2>
-              <Suspense fallback={<p className="py-4 text-sm text-muted-foreground" role="status">Carregando checklists…</p>}>
+              <Suspense
+                fallback={
+                  <p className="py-4 text-sm text-muted-foreground" role="status">
+                    Carregando checklists…
+                  </p>
+                }
+              >
                 <ExamChecklists key={uid} owner={uid} />
               </Suspense>
             </section>
@@ -520,4 +672,3 @@ function Painel() {
     </div>
   );
 }
-

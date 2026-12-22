@@ -80,7 +80,7 @@
   --muted: #282832;
   --muted-foreground: #A0A0AB;
   --border: #2C2C36;
-  --input: #3D3D4A;
+  --input: #858593;
   --primary: #CB2537;
   --primary-foreground: #F4F4F6;
   --primary-hover: #B51D2E;
@@ -716,12 +716,17 @@ html:not(.native-app) .dashboard-study-chart {
 }
 
 @media (prefers-color-scheme: light) {
-  html:not(.native-app) .dashboard-study-chart {
+  html:not(.native-app):not([data-theme="Escuro"]) .dashboard-study-chart {
     --chart-volume: #d21d3e;
     --chart-volume-end: #a91f39;
     --chart-accuracy: #633040;
   }
 }
+  html:not(.native-app)[data-theme="Claro"] .dashboard-study-chart {
+    --chart-volume: #d21d3e;
+    --chart-volume-end: #a91f39;
+    --chart-accuracy: #633040;
+  }
 
 @media (prefers-reduced-motion: no-preference) {
   .dashboard-study-chart .recharts-bar-rectangle .recharts-rectangle {
@@ -822,7 +827,7 @@ html:not(.native-app) {
 }
 
 @media (prefers-color-scheme: light) {
-  :root:not(.native-app) {
+  :root:not(.native-app):not([data-theme="Escuro"]) {
     color-scheme: light;
     --background: #fbf7f6;
     --foreground: #231c20;
@@ -833,7 +838,7 @@ html:not(.native-app) {
     --muted: #efe8e9;
     --muted-foreground: #62575e;
     --border: #d9cbd0;
-    --input: #9a858f;
+    --input: #826d78;
     --primary: #b51d32;
     --primary-hover: #961b2d;
     --primary-text: #ab1e38;
@@ -856,8 +861,43 @@ html:not(.native-app) {
     --info-text: #754700;
     --hero-base: #faf0f0;
   }
-  :root:not(.native-app) .caderno-wordmark img { content: url("/caderno-wordmark-claro.svg"); }
+  :root:not(.native-app):not([data-theme="Escuro"]) .caderno-wordmark img { content: url("/caderno-wordmark-claro.svg"); }
 }
+  :root:not(.native-app)[data-theme="Claro"] {
+    color-scheme: light;
+    --background: #fbf7f6;
+    --foreground: #231c20;
+    --card: #fffdfc;
+    --card-foreground: var(--foreground);
+    --popover: #fffdfc;
+    --popover-foreground: var(--foreground);
+    --muted: #efe8e9;
+    --muted-foreground: #62575e;
+    --border: #d9cbd0;
+    --input: #826d78;
+    --primary: #b51d32;
+    --primary-hover: #961b2d;
+    --primary-text: #ab1e38;
+    --brand-wine: #f1dae1;
+    --secondary: #efe8e9;
+    --secondary-foreground: var(--foreground);
+    --accent: #f1dae1;
+    --accent-foreground: var(--foreground);
+    --ring: #b51d32;
+    --success: #086449;
+    --success-soft: #e0f4e9;
+    --success-foreground: #fff;
+    --warning: #845000;
+    --warning-soft: #fff0cf;
+    --warning-foreground: #fff;
+    --destructive: #a41633;
+    --destructive-soft: #fce5e8;
+    --destructive-foreground: #fff;
+    --info: #fff0cf;
+    --info-text: #754700;
+    --hero-base: #faf0f0;
+  }
+  :root:not(.native-app)[data-theme="Claro"] .caderno-wordmark img { content: url("/caderno-wordmark-claro.svg"); }
 
 html:not(.native-app) {
   .admin-email { min-width: 0; overflow-wrap: anywhere; }
@@ -1155,3 +1195,24 @@ html:not(.native-app):has(.flashcard-review-focus) main.app-container[data-sessi
   .fc-image-review-footer .fc-review-navigation .btn-primary { min-width: 0; }
 }
 .fc-image-controls .chip { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; white-space: nowrap; }
+
+.bottom-nav .bn-item {font-size:.75rem; min-width:0; padding-inline:0; letter-spacing:-.025em}
+.bottom-nav:has(.bn-item){gap:0;padding-inline:0}
+html {scroll-padding-block:5rem calc(8rem + env(safe-area-inset-bottom,0px))}
+:focus-visible {outline:2px solid var(--ring); outline-offset:3px}
+@media(max-width:380px){.topbar-shell .topbar{padding-inline:.5rem;gap:.125rem}.topbar .caderno-wordmark img{width:6rem}}
+
+html[data-reading="Grande"] {--study-size:1.1875rem}
+html[data-reading="Maior"] {--study-size:1.375rem}
+article.paper-card :is(.reading,.question-study-statement,.option,.question-comment) {font-size:var(--study-size,1.0625rem);line-height:1.62}
+article.paper-card .reading {max-width:80ch}
+html[data-density="Compacta"] article.paper-card {padding: .9rem}
+html[data-density="Compacta"] article.paper-card .option {padding-block:.55rem}
+html[data-motion="Reduzido"] *,html[data-motion="Reduzido"] *::before,html[data-motion="Reduzido"] *::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media (prefers-reduced-motion: reduce){.fc-tilt,.fc-card3d {transition:none!important;animation:none!important}}
+.flashcard-review-focus .fc-review-card {min-height:clamp(14rem,43dvh,25rem)}
+.flashcard-review-focus .fc-face[aria-hidden="true"] {height:0;overflow:hidden;min-height:0;visibility:hidden}
+.fc-review-header {position:sticky;top:0;z-index:36;background:var(--background)}
+.fc-review-stage .fc-scene {scroll-margin-top:5rem}
+.fc-review-stage img {max-height:50dvh;object-fit:contain}
+@media(max-height:480px){.fc-review-header{position:static}.fc-review-header .fc-review-exit{position:fixed;top:.5rem;left:.5rem;z-index:39}.fc-review-heading{padding-left:3rem}}

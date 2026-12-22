@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/sheet";
 
 type BankFiltersProps = {
+  total?: number | undefined;
   search?: ReactNode;
   primary: ReactNode;
   applied?: ReactNode;
@@ -22,6 +23,7 @@ type BankFiltersProps = {
 };
 
 export function BankFilters({
+  total,
   search,
   primary,
   applied,
@@ -65,13 +67,15 @@ export function BankFilters({
         </SheetTrigger>
         <SheetContent
           side="bottom"
-          className="bank-sheet grid max-h-[85dvh] grid-cols-1 rounded-t-3xl px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+          className="bank-sheet overflow-y-auto grid max-h-[85dvh] grid-cols-1 rounded-t-3xl px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
         >
           <SheetTitle className="pr-10">Filtros</SheetTitle>
           <SheetDescription>Os resultados são atualizados a cada escolha.</SheetDescription>
           {primary}
           {children}
-          <SheetClose className="btn-primary min-h-11 w-full">Ver questões</SheetClose>
+          <SheetClose className="btn-primary min-h-11 w-full">
+            {total === undefined ? "Ver questões" : "Ver " + total + " questões"}
+          </SheetClose>
         </SheetContent>
       </Sheet>
       {applied}

@@ -12,14 +12,15 @@ const state = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <a href="/simulado">{children}</a>,
   createFileRoute: () => (options: unknown) => ({
     options,
     useSearch: () => state.search,
     useNavigate: () => state.navigate,
   }),
 }));
-vi.mock("@/lib/store", async importOriginal => ({
-  ...await importOriginal<typeof import("@/lib/store")>(),
+vi.mock("@/lib/store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/store")>()),
   useSession: () => ({ session: { user: { id: state.userId } } }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
@@ -27,23 +28,43 @@ vi.mock("@/lib/public-bank", () => ({
   fetchAllPublicSelectionIds: state.fetch,
   usePublicNavigation: () => ({ data: [] }),
   usePublicBank: () => ({
-    ready: true, isAdmin: state.isAdmin, total: 26, meta: [], attempts: {},
-    questions: [{ id: state.search['page'] === 0 ? "first" : "last", tags: [], area: "Pediatria", subject: "Asma" }],
+    ready: true,
+    isAdmin: state.isAdmin,
+    total: 26,
+    meta: [],
+    attempts: {},
+    questions: [
+      {
+        id: state.search["page"] === 0 ? "first" : "last",
+        statement: "Enunciado de teste",
+        tags: [],
+        area: "Pediatria",
+        subject: "Asma",
+      },
+    ],
   }),
 }));
 vi.mock("@/lib/notebooks", () => ({
-  useNotebookGallery: () => ({ data: [{ id: "my-notebook", name: "Questões salvas", isDefault: true }] }),
+  useNotebookGallery: () => ({
+    data: [{ id: "my-notebook", name: "Questões salvas", isDefault: true }],
+  }),
 }));
-vi.mock("@/lib/notebook-batch", async importOriginal => ({
-  ...await importOriginal<typeof import("@/lib/notebook-batch")>(),
+vi.mock("@/lib/notebook-batch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notebook-batch")>()),
   useNotebookBatchFacets: () => ({}),
-  useNotebookBatchPreview: () => ({ data: { total: 26, selected: 3, existing: 0, rows: [], token: "snapshot" } }),
+  useNotebookBatchPreview: () => ({
+    data: { total: 26, selected: 3, existing: 0, rows: [], token: "snapshot" },
+  }),
   useApplyNotebookBatch: () => state.save,
 }));
-vi.mock("@/components/SwipeList", () => ({ SwipeList: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
-vi.mock("@/components/QuestionCard", async importOriginal => ({
-  ...await importOriginal<typeof import("@/components/QuestionCard")>(),
-  QuestionCard: ({ selected }: { selected: boolean }) => <input type="checkbox" checked={selected} readOnly aria-label="Questão" />,
+vi.mock("@/components/SwipeList", () => ({
+  SwipeList: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+vi.mock("@/components/QuestionCard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/QuestionCard")>()),
+  QuestionCard: ({ selected }: { selected: boolean }) => (
+    <input type="checkbox" checked={selected} readOnly aria-label="Questão" />
+  ),
 }));
 vi.mock("@/components/JsonImporter", () => ({ JsonImporter: () => null }));
 vi.mock("@/components/PublicTagPicker", () => ({ PublicTagPicker: () => null }));
@@ -65,7 +86,9 @@ describe("Selecionar todos no Banco Público", () => {
     const { rerender } = render(<Page />);
     fireEvent.click(screen.getByRole("button", { name: "Selecionar desta página (1)" }));
     expect(screen.getByText("1 questão selecionada")).toBeInTheDocument();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Selecionar todos (26)" })); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Selecionar todos (26)" }));
+    });
     expect(state.fetch).toHaveBeenCalledWith(state.search, "u1", expect.any(AbortSignal));
     expect(screen.getByText("3 questões selecionadas")).toBeInTheDocument();
     state.search = { ...state.search, page: 1 };
@@ -76,11 +99,15 @@ describe("Selecionar todos no Banco Público", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar em caderno" }));
     const dialog = screen.getByRole("dialog", { name: "Salvar em caderno" });
     expect(dialog).toHaveTextContent("Selecionadas 3");
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Adicionar 3 questões" })); });
-    expect(state.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      notebookId: "my-notebook",
-      selection: { mode: "manual", keys: ["public:first", "public:middle", "public:last"] },
-    }));
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Adicionar 3 questões" }));
+    });
+    expect(state.save).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        notebookId: "my-notebook",
+        selection: { mode: "manual", keys: ["public:first", "public:middle", "public:last"] },
+      }),
+    );
   });
 
   it("acumula a seleção manual das páginas visitadas", () => {
@@ -98,14 +125,20 @@ describe("Selecionar todos no Banco Público", () => {
 
   it("descarta uma resposta atrasada se os filtros mudarem", async () => {
     let finish!: (ids: string[]) => void;
-    state.fetch.mockReturnValue(new Promise<string[]>(resolve => { finish = resolve; }));
+    state.fetch.mockReturnValue(
+      new Promise<string[]>((resolve) => {
+        finish = resolve;
+      }),
+    );
     const { rerender } = render(<Page />);
     fireEvent.click(screen.getByRole("button", { name: "Selecionar todos (26)" }));
     const signal = state.fetch.mock.calls[0]?.[2] as AbortSignal;
     state.search = { ...state.search, subject: ["Bronquiolite"] };
     rerender(<Page />);
     expect(signal.aborted).toBe(true);
-    await act(async () => { finish(["first"]); });
+    await act(async () => {
+      finish(["first"]);
+    });
     expect(screen.queryByRole("button", { name: "Salvar em caderno" })).not.toBeInTheDocument();
   });
 

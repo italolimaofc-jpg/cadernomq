@@ -20,6 +20,7 @@ import {
   type QuestionTopic as Topic,
 } from "@/lib/study-question-filters";
 
+import { ExamSwitch } from "@/components/StudyMode";
 export function StudyTopicQuestions({
   area,
   subject,
@@ -30,11 +31,17 @@ export function StudyTopicQuestions({
   onBankChange: (bank: StudyBank) => void;
 }) {
   if (isUnlinked({ area, subject })) {
-    return <p className="status-panel">Este material está sem vínculo na Área de Estudo. Para reunir questões, flashcards e resumos por tema, edite o material e escolha uma área ou assunto.</p>;
+    return (
+      <p className="status-panel">
+        Este material está sem vínculo na Área de Estudo. Para reunir questões, flashcards e resumos
+        por tema, edite o material e escolha uma área ou assunto.
+      </p>
+    );
   }
   return (
     <section aria-label="Questões do assunto" className="min-w-0 space-y-3">
       <h2 className="study-section-title">Questões do assunto</h2>
+      <ExamSwitch />
       <Tabs
         value={bank}
         onValueChange={(value) => {
@@ -64,14 +71,11 @@ function PublicQuestions({ area, subject }: Topic) {
   const [page, setPage] = useState(0);
   const userId = useSession().session?.user.id;
   const meta = usePublicQuestionMeta();
-  const filters = useMemo(
-    () => {
-      const topic = { area, subject };
-      const result = publicStudyQuestionFilters(topic, meta.data ?? []);
-      return isAreaOnly(topic) ? { ...result, subject: [] } : result;
-    },
-    [area, subject, meta.data],
-  );
+  const filters = useMemo(() => {
+    const topic = { area, subject };
+    const result = publicStudyQuestionFilters(topic, meta.data ?? []);
+    return isAreaOnly(topic) ? { ...result, subject: [] } : result;
+  }, [area, subject, meta.data]);
   const bank = usePublicBank({ ...filters, page }, !meta.isPending, undefined, true);
   if (meta.isPending) return <LoadingQuestions label="Localizando o assunto no Banco Público…" />;
   if (!bank.ready || bank.isPlaceholderData) {
@@ -132,7 +136,13 @@ function PrivateQuestions({ area, subject }: Topic) {
   const [page, setPage] = useState(0);
   const bank = useStore();
   const questions = useMemo(
-    () => bank.questions.filter(q => sameQuestionTopic({ area, subject }, isAreaOnly({ area, subject }) ? { area: q.area, subject } : q)),
+    () =>
+      bank.questions.filter((q) =>
+        sameQuestionTopic(
+          { area, subject },
+          isAreaOnly({ area, subject }) ? { area: q.area, subject } : q,
+        ),
+      ),
     [bank.questions, area, subject],
   );
   if (bank.bankStatus === "loading")

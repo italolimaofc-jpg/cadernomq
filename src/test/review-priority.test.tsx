@@ -5,29 +5,46 @@ import { Erros } from "@/routes/erros";
 import { setReviewCfg } from "@/lib/review";
 import { matchesReview, rankReview, type ReviewTopic } from "@/lib/review-ranking";
 
-const mocks = vi.hoisted(() => ({ usePublicBank: vi.fn(), useStore: vi.fn(), usePublicReviewTopics: vi.fn(), answer: vi.fn() }));
+const native = vi.hoisted(() => ({ isNativeShell: false }));
+vi.mock("@/lib/platform", () => native);
+const mocks = vi.hoisted(() => ({
+  usePublicBank: vi.fn(),
+  useStore: vi.fn(),
+  usePublicReviewTopics: vi.fn(),
+  answer: vi.fn(),
+}));
 
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
-  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 vi.mock("@/lib/store", () => ({ useStore: mocks.useStore }));
 vi.mock("@/lib/public-bank", () => ({ usePublicBank: mocks.usePublicBank }));
 vi.mock("@/lib/public-review", async (original) => ({
-  ...await original<typeof import("@/lib/public-review")>(),
+  ...(await original<typeof import("@/lib/public-review")>()),
   usePublicReviewTopics: mocks.usePublicReviewTopics,
 }));
-vi.mock("@/components/SwipeList", () => ({ SwipeList: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
+vi.mock("@/components/SwipeList", () => ({
+  SwipeList: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
 vi.mock("@/components/QuestionCard", () => ({
-  QuestionCard: ({ q, onAnswer }: { q: ReviewTopic; onAnswer: (s: string, ms: number, resp: string) => void }) => (
-    <button onClick={() => onAnswer("B", 900, "Resposta de teste")}>Questão {q.id}</button>
-  ),
+  QuestionCard: ({
+    q,
+    onAnswer,
+  }: {
+    q: ReviewTopic;
+    onAnswer: (s: string, ms: number, resp: string) => void;
+  }) => <button onClick={() => onAnswer("B", 900, "Resposta de teste")}>Questão {q.id}</button>,
 }));
 
 const pediatria = { id: "p1", area: "Pediatria", subject: "Infecções" };
 const cardio = { id: "c1", area: "Cardiologia", subject: "Infecções" };
-const priv = [pediatria, { ...pediatria, id: "p2" }, cardio,
-  { ...pediatria, id: "p3", subject: "Crescimento" }];
+const priv = [
+  pediatria,
+  { ...pediatria, id: "p2" },
+  cardio,
+  { ...pediatria, id: "p3", subject: "Crescimento" },
+];
 const wrong = { correct: false };
 const meta = [
   { kind: "area", value: "Pediatria", parent: "" },
@@ -42,13 +59,22 @@ beforeEach(() => {
   mocks.useStore.mockReturnValue({
     session: { user: { id: "own-user" } },
     bankStatus: "ready",
-    questions: priv, attempts: { p1: wrong, p2: wrong, c1: wrong, p3: { correct: true, streak: 1 } },
-    notes: {}, tags: {}, highlights: {},
+    questions: priv,
+    attempts: { p1: wrong, p2: wrong, c1: wrong, p3: { correct: true, streak: 1 } },
+    notes: {},
+    tags: {},
+    highlights: {},
   });
   mocks.answer.mockResolvedValue(undefined);
   mocks.usePublicBank.mockImplementation((filter) => ({
-    questions: [cardio].filter((q) => matchesReview(q, { area: filter.area[0], subject: filter.subject[0] })),
-    attempts: { c1: wrong }, meta, ready: true, total: 27, answer: mocks.answer,
+    questions: [cardio].filter((q) =>
+      matchesReview(q, { area: filter.area[0], subject: filter.subject[0] }),
+    ),
+    attempts: { c1: wrong },
+    meta,
+    ready: true,
+    total: 27,
+    answer: mocks.answer,
   }));
   mocks.usePublicReviewTopics.mockReturnValue({
     data: [cardio, ...Array.from({ length: 26 }, (_, i) => ({ ...pediatria, id: `outside-${i}` }))],
@@ -63,7 +89,10 @@ afterEach(() => {
 describe("Revisão de erros: prioridades", () => {
   it("deduplica questões e não mistura assuntos homônimos de áreas diferentes", () => {
     expect(rankReview([pediatria, pediatria, { ...pediatria, id: "p2" }, cardio])).toEqual({
-      areas: [{ area: "Pediatria", count: 2 }, { area: "Cardiologia", count: 1 }],
+      areas: [
+        { area: "Pediatria", count: 2 },
+        { area: "Cardiologia", count: 1 },
+      ],
       subjects: [
         { area: "Pediatria", subject: "Infecções", count: 2 },
         { area: "Cardiologia", subject: "Infecções", count: 1 },
@@ -75,7 +104,9 @@ describe("Revisão de erros: prioridades", () => {
     render(<Erros />);
     const ranking = screen.getByRole("region", { name: "Prioridades de revisão" });
     fireEvent.click(within(ranking).getByRole("button", { name: "Por assunto" }));
-    fireEvent.click(within(ranking).getByRole("button", { name: /Infecções Pediatria 2 questões/ }));
+    fireEvent.click(
+      within(ranking).getByRole("button", { name: /Infecções Pediatria 2 questões/ }),
+    );
     expect(screen.getByRole("combobox", { name: "Área" })).toHaveValue('"Pediatria"');
     expect(screen.getByRole("combobox", { name: "Assunto" })).toHaveValue('"Infecções"');
     expect(screen.getByRole("button", { name: "Questão p1" })).toBeVisible();
@@ -93,10 +124,19 @@ describe("Revisão de erros: prioridades", () => {
     const ranking = screen.getByRole("region", { name: "Prioridades de revisão" });
     expect(within(ranking).getByRole("button", { name: /Pediatria 26 questões/ })).toBeVisible();
     fireEvent.click(within(ranking).getByRole("button", { name: "Por assunto" }));
-    fireEvent.click(within(ranking).getByRole("button", { name: /Infecções Pediatria 26 questões/ }));
-    expect(mocks.usePublicBank).toHaveBeenLastCalledWith({
-      area: ["Pediatria"], subject: ["Infecções"], page: 0, status: "review", goal: 1,
-    }, true);
+    fireEvent.click(
+      within(ranking).getByRole("button", { name: /Infecções Pediatria 26 questões/ }),
+    );
+    expect(mocks.usePublicBank).toHaveBeenLastCalledWith(
+      {
+        area: ["Pediatria"],
+        subject: ["Infecções"],
+        page: 0,
+        status: "review",
+        goal: 1,
+      },
+      true,
+    );
     expect(screen.getByText("Nenhuma questão nesses filtros.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
     expect(screen.getByRole("button", { name: "Questão c1" })).toBeVisible();
@@ -108,10 +148,53 @@ describe("Revisão de erros: prioridades", () => {
     mocks.usePublicReviewTopics.mockReturnValue({
       data: [cardio, ...ready, { ...pediatria, id: "waiting", cooldownStart: Date.now() }],
     });
-    render(<Erros search={{ bank: "publico", area: "Pediatria", subject: "Infecções", ready: true }} />);
+    render(
+      <Erros search={{ bank: "publico", area: "Pediatria", subject: "Infecções", ready: true }} />,
+    );
     expect(screen.getByRole("checkbox", { name: "Só prontas para revisar" })).toBeChecked();
-    expect(mocks.usePublicBank).toHaveBeenLastCalledWith({
-      area: ["Pediatria"], subject: ["Infecções"], page: 0, status: "review", goal: 2,
-    }, true, ready.map(({ id }) => id));
+    expect(mocks.usePublicBank).toHaveBeenLastCalledWith(
+      {
+        area: ["Pediatria"],
+        subject: ["Infecções"],
+        page: 0,
+        status: "review",
+        goal: 2,
+      },
+      true,
+      ready.map(({ id }) => id),
+    );
   });
+});
+
+it("encaminha a fila privada vazia diretamente para Meu Banco", () => {
+  mocks.useStore.mockReturnValue({ ...mocks.useStore(), questions: [], attempts: {} });
+  render(<Erros />);
+  expect(screen.getByRole("link", { name: "Resolver questões" })).toHaveAttribute(
+    "href",
+    "/meu-banco",
+  );
+});
+
+it("preserva a raiz privada do shell e a origem pública", () => {
+  native.isNativeShell = true;
+  try {
+    mocks.useStore.mockReturnValue({ ...mocks.useStore(), questions: [], attempts: {} });
+    mocks.usePublicBank.mockReturnValue({
+      questions: [],
+      attempts: {},
+      meta,
+      ready: true,
+      total: 0,
+    });
+    mocks.usePublicReviewTopics.mockReturnValue({ data: [] });
+    render(<Erros />);
+    expect(screen.getByRole("link", { name: "Resolver questões" })).toHaveAttribute("href", "/");
+    fireEvent.click(screen.getByRole("button", { name: "Banco Público" }));
+    expect(screen.getByRole("link", { name: "Resolver questões" })).toHaveAttribute(
+      "href",
+      "/banco-publico",
+    );
+  } finally {
+    native.isNativeShell = false;
+  }
 });
