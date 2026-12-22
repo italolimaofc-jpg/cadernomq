@@ -107,14 +107,14 @@ try {
     blocos: resultado["Shared Hit Blocks"], milissegundos: resultado["Actual Total Time"] }));
   await db.query("UPDATE public.public_catalog_revision SET revision=10006; SELECT catalog_sync.prune()");
   assert.equal((await pagina(carga,await versao())).estado,"expirado");
-  await db.query("TRUNCATE public.public_questions");
+  await testarPrivado(db, leitor, sql);
+  await db.query("TRUNCATE public.public_questions, public.question_notebook_items");
   const nova = await versao();
   assert.notEqual(nova.geracao, final.geracao);
-  await testarPrivado(db, leitor, sql);
   await db.query(reverter);
   const antiga = await versao();
   assert.equal(antiga.delta, undefined);
-  await db.query("TRUNCATE public.public_questions");
+  await db.query("TRUNCATE public.public_questions, public.question_notebook_items");
   const legado = await versao();
   assert.equal(legado.revisao,"1");
   await db.query(migracao);

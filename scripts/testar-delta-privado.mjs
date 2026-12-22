@@ -14,6 +14,7 @@ export async function testarPrivado(db, leitor, sql) {
     "SELECT public.study_sync_changes($1,$2,$3,$4) d", [conta,recurso,base?.geracao,base?.revisao])).rows[0].d;
   await db.query(await sql("0008_create_flashcards_module"));
   await db.query(await sql("0015_summaries"));
+  await db.query(await sql("0021_question_notebooks"));
   await db.query("INSERT INTO auth.users(id,email) VALUES($1,'a@example.invalid'),($2,'b@example.invalid')",[a,b]);
   const planos = async (comIndices = false) => {
     for (const [tab, ordem] of [["summaries","updated_at DESC,id"],["flashcards","created_at,id"]]) {
@@ -36,6 +37,28 @@ export async function testarPrivado(db, leitor, sql) {
   await comandos(await sql("0041_study_sync_indexes"));
   await planos(true);
   await db.query(await sql("0040_private_study_delta"));
+  const listar = async (conta, ids = null) => (await leitor.query(
+    "SELECT public.study_notebooks($1,$2) AS lista",[conta,ids])).rows[0].lista;
+  await assert.rejects(listar(b),{code:"42501"});
+  const [padrao] = await listar(a);
+  assert.equal(padrao.isDefault,true);
+  const original = await consulta(a,"cadernos");
+  const questao = (await db.query("SELECT id FROM public.public_questions LIMIT 1")).rows[0].id;
+  await leitor.query("INSERT INTO public.question_notebook_items(notebook_id,public_question_id) VALUES($1,$2)",[padrao.id,questao]);
+  const vinculo = await consulta(a,"cadernos",original);
+  assert.deepEqual(vinculo.itens,[{id:padrao.id,excluir:false}]);
+  assert.deepEqual((await listar(a,[padrao.id]))[0].questions,[{questionId:questao}]);
+  await leitor.query("DELETE FROM public.question_notebook_items WHERE notebook_id=$1",[padrao.id]);
+  assert.equal((await consulta(a,"cadernos",vinculo)).quantidade,1);
+  assert.deepEqual((await listar(a,[padrao.id]))[0].questions,[]);
+  const respostas = await consulta(a,"respostas");
+  await leitor.query("INSERT INTO public.user_answers(question_id,bank,selected,correct) VALUES ($1,'private','A',true)",[questao]);
+  assert.deepEqual((await consulta(a,"respostas",respostas)).itens,[]);
+  await leitor.query("INSERT INTO public.user_answers(question_id,bank,selected,correct) VALUES ($1,'public','B',false)",[questao]);
+  const nova = await consulta(a,"respostas",respostas);
+  assert.deepEqual(nova.itens,[{id:questao,excluir:false}]);
+  await leitor.query("DELETE FROM public.user_answers WHERE bank='public'");
+  assert.deepEqual((await consulta(a,"respostas",nova)).itens,[{id:questao,excluir:true}]);
   const inicial = await consulta(a,"resumos");
   assert.equal(inicial.itens,null);
   const resumo = (await leitor.query("INSERT INTO public.summaries(title,area,subject) VALUES ('T','A','B') RETURNING id")).rows[0].id;

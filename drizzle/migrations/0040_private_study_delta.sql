@@ -1,7 +1,8 @@
 -- Requires 0039. Separate clocks for each account and type of material.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
-LOCK TABLE public.summaries, public.flashcard_decks, public.flashcards IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE public.summaries, public.flashcard_decks, public.flashcards,
+  public.user_answers, public.question_notebooks, public.question_notebook_items IN SHARE ROW EXCLUSIVE MODE;
 
 CREATE TABLE catalog_sync.epoch (
   singleton boolean PRIMARY KEY CHECK (singleton), generation uuid NOT NULL DEFAULT gen_random_uuid()
@@ -9,7 +10,7 @@ CREATE TABLE catalog_sync.epoch (
 INSERT INTO catalog_sync.epoch(singleton) VALUES (true);
 CREATE TABLE catalog_sync.owner_revision (
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  resource text NOT NULL CHECK (resource IN ('resumos','baralhos')),
+  resource text NOT NULL CHECK (resource IN ('resumos','baralhos','respostas','cadernos')),
   revision bigint NOT NULL,
   PRIMARY KEY(owner_id,resource)
 );
@@ -47,8 +48,9 @@ BEGIN
     RETURN NULL;
   END IF;
   source_rows := format('SELECT user_id, %I AS item FROM changed_rows',column_name);
+  IF domain_name = 'respostas' THEN source_rows := source_rows || ' WHERE bank = ''public'''; END IF;
   IF TG_OP = 'UPDATE' THEN
-    source_rows := source_rows || format(' UNION ALL SELECT user_id, %I AS item FROM previous_rows',column_name);
+    source_rows := source_rows || ' UNION ALL ' || replace(source_rows,'changed_rows','previous_rows');
   END IF;
   FOR changes IN EXECUTE
     'SELECT user_id, array_agg(DISTINCT item) AS ids FROM (' || source_rows ||
@@ -77,7 +79,8 @@ DECLARE
   suffix text;
 BEGIN
   FOR spec IN SELECT * FROM (VALUES ('summaries','resumos','id'),('flashcard_decks','baralhos','id'),
-    ('flashcards','baralhos','deck_id')) AS t(tab,domain_name,col)
+    ('flashcards','baralhos','deck_id'),('user_answers','respostas','question_id'),
+    ('question_notebooks','cadernos','id'),('question_notebook_items','cadernos','notebook_id')) AS t(tab,domain_name,col)
   LOOP
     suffix := format(' FOR EACH STATEMENT EXECUTE FUNCTION catalog_sync.capture_study(%L,%L)',spec.domain_name,spec.col);
     EXECUTE format('CREATE TRIGGER study_insert AFTER INSERT ON public.%I REFERENCING NEW TABLE AS changed_rows',spec.tab) || suffix;
@@ -98,7 +101,7 @@ DECLARE
   changes jsonb;
 BEGIN
   IF owner_key IS NULL OR owner_key IS DISTINCT FROM p_conta THEN RAISE insufficient_privilege; END IF;
-  IF p_recurso NOT IN ('resumos','baralhos') OR p_recurso IS NULL THEN RAISE invalid_parameter_value; END IF;
+  IF p_recurso NOT IN ('resumos','baralhos','respostas','cadernos') OR p_recurso IS NULL THEN RAISE invalid_parameter_value; END IF;
   SELECT generation INTO STRICT gen FROM catalog_sync.epoch WHERE singleton;
   SELECT coalesce((SELECT revision FROM catalog_sync.owner_revision
     WHERE owner_id = owner_key AND resource = p_recurso),0) INTO rev;
@@ -106,6 +109,10 @@ BEGIN
     SELECT CASE WHEN count(*) > 500 THEN NULL ELSE coalesce(jsonb_agg(jsonb_build_object(
       'id', c.item, 'excluir', CASE WHEN p_recurso = 'resumos' THEN
         NOT EXISTS (SELECT FROM public.summaries s WHERE s.id = c.item AND s.user_id = owner_key)
+      WHEN p_recurso = 'respostas' THEN NOT EXISTS (SELECT FROM public.user_answers a
+        WHERE a.user_id = owner_key AND a.bank = 'public' AND a.question_id = c.item)
+      WHEN p_recurso = 'cadernos' THEN NOT EXISTS (SELECT FROM public.question_notebooks n
+        WHERE n.user_id = owner_key AND n.id = c.item)
       ELSE NOT EXISTS (SELECT FROM public.flashcard_decks d WHERE d.id = c.item AND d.user_id = owner_key)
       END) ORDER BY c.revision,c.item),'[]'::jsonb) END INTO changes
     FROM (SELECT item, revision FROM catalog_sync.owner_changes
@@ -118,5 +125,27 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.study_sync_changes FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.study_sync_changes TO authenticated;
+-- Keep notebook_list and its creation of the default notebook for older clients.
+-- Return the ordering key so the app can merge only the modified notebooks.
+CREATE FUNCTION public.study_notebooks(p_conta uuid, p_ids uuid[]) RETURNS jsonb
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+BEGIN
+  IF auth.uid() IS NULL OR p_conta IS DISTINCT FROM auth.uid() THEN RAISE insufficient_privilege; END IF;
+  IF p_ids IS NULL AND NOT EXISTS (SELECT FROM public.question_notebooks
+    WHERE user_id = p_conta AND is_default) THEN
+    PERFORM public.notebook_list(p_conta);
+  END IF;
+  RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'id',n.id,'name',n.name,'isDefault',n.is_default,'createdAt',n.created_at,
+    'questions',coalesce((SELECT jsonb_agg(jsonb_build_object(
+      'questionId',coalesce(i.public_question_id,i.private_question_id)) ORDER BY i.created_at,i.id)
+      FROM public.question_notebook_items i WHERE i.user_id = p_conta AND i.notebook_id = n.id),'[]'::jsonb)
+    ) ORDER BY n.is_default DESC,n.created_at,n.id),'[]'::jsonb)
+    FROM public.question_notebooks n
+    WHERE n.user_id = p_conta AND (p_ids IS NULL OR n.id = ANY(p_ids)));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.study_notebooks FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.study_notebooks TO authenticated;
 NOTIFY pgrst, 'reload schema';
 COMMIT;
