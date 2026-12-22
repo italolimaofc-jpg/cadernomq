@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchPublicExplanation, fetchPublicPage, insertPublicQuestions, pickSimulado } from "@/lib/public-bank";
+import { fetchPublicExplanation, fetchPublicPage, fetchReadyReviewPage, insertPublicQuestions, pickSimulado } from "@/lib/public-bank";
 import { parsePublicSearch } from "@/lib/public-query";
 import { parseQuestionsJson } from "@/lib/json-import";
 import { PUBLIC_TAGS_UNAVAILABLE } from "@/lib/public-tags";
@@ -186,4 +186,38 @@ describe("importação com tags no Banco Público", () => {
     await expect(insertPublicQuestions(parsed())).rejects.toThrow(PUBLIC_TAGS_UNAVAILABLE);
     expect(transport).toHaveBeenCalledTimes(1);
   });
+});
+
+it("busca exclusivamente os IDs da página de revisão, com respostas do dono e comentários sob demanda", async () => {
+  const discursiveId = "00000000-0000-0000-0000-000000000002";
+  const objectiveId = question.id;
+  const ids = [discursiveId, objectiveId];
+  const signal = new AbortController().signal;
+  transport.mockImplementation(async input => {
+    const url = endpoint(input);
+    expect(url.pathname).not.toContain("/rpc/");
+    if (url.pathname.endsWith("/user_answers")) {
+      expect(url.searchParams.get("user_id")).toBe("eq.own-user");
+      expect(url.searchParams.get("bank")).toBe("eq.public");
+      expect(url.searchParams.get("question_id")).toBe(`in.(${ids.join(",")})`);
+      return Response.json([{ question_id: objectiveId, selected: "B", correct: false, answered_at: "2026-01-01T00:00:00Z", detail: { streak: 0 } }]);
+    }
+    if (url.searchParams.get("select") === "id,explanation") {
+      expect(url.searchParams.get("id")).toBe(`in.(${discursiveId})`);
+      return Response.json([{ id: discursiveId, explanation: "Modelo" }]);
+    }
+    expect(url.searchParams.get("id")).toBe(`in.(${ids.join(",")})`);
+    expect(url.searchParams.get("select")?.split(",")).not.toContain("explanation");
+    return Response.json([question, { ...question, id: discursiveId, tipo: "discursiva" }]);
+  });
+  const page = await fetchReadyReviewPage(ids, 132, "own-user", signal, true);
+  expect(page.total).toBe(132);
+  expect(page.questions).toMatchObject([{ id: discursiveId, explanation: "Modelo" }, { id: objectiveId, explanationDeferred: true, explanation: null }]);
+  expect(page.attempts[objectiveId]).toMatchObject({ correct: false, streak: 0 });
+  expect(transport).toHaveBeenCalledTimes(3);
+});
+
+it("fila pública vazia não dispara consultas", async () => {
+  expect(await fetchReadyReviewPage([], 0, "own-user", new AbortController().signal, true)).toEqual({ questions: [], attempts: {}, total: 0 });
+  expect(transport).not.toHaveBeenCalled();
 });
