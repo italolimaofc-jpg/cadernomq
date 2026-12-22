@@ -1291,3 +1291,34 @@ html[data-motion="Reduzido"] *,html[data-motion="Reduzido"] *::before,html[data-
     grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
   }
 }
+
+/* Ilustração editorial e textura de papel quadriculado do destaque do Painel. */
+.dashboard-page .dashboard-study-hero { position: relative; isolation: isolate; overflow: hidden; }
+.dashboard-page .dashboard-study-hero::before,
+.dashboard-page .dashboard-study-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+}
+.dashboard-page .dashboard-study-hero::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.8'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  opacity: .32;
+  mix-blend-mode: soft-light;
+}
+.dashboard-page .dashboard-study-hero::after {
+  background-image: linear-gradient(90deg, rgba(227,167,176,.14) 1px, transparent 1px),
+    linear-gradient(0deg, rgba(227,167,176,.14) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: linear-gradient(90deg, rgba(0,0,0,.45), #000 60%);
+}
+.dashboard-study-art {
+  width: 54%;
+  max-width: 620px;
+  height: 190px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 14px #0004);
+}
