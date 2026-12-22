@@ -143,7 +143,7 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
           <span className="truncate text-xs text-muted-foreground">{nextEx ? `${nextEx.name}: ${left === 0 ? "hoje" : `faltam ${left} dias`}${exams.length > 1 ? ` · ${exams.length} provas` : ""}` : "Calendário e planejamento"} {open ? "▲" : "▼"}</span>
         </button>
         {open && (
-          <div className={isNativeShell ? "px-4 pb-4" : "w-full max-w-[24rem] pt-2"}>
+          <div className={isNativeShell ? "px-4 pb-4" : "mx-auto w-full max-w-[28rem] pt-2"}>
             <div className="mb-2 flex items-center justify-between">
               <button className="chip" aria-label="Mês anterior" onClick={() => setMo(new Date(mo.getFullYear(), mo.getMonth() - 1, 1))}>‹</button>
               <span className="text-sm font-medium capitalize">{mo.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</span>
