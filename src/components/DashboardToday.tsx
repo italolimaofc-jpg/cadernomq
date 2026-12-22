@@ -65,7 +65,7 @@ function StudyAction({
   }
   if (primary) {
     return (
-      <article className="hero-wine-surface flex min-w-0 items-center justify-between gap-2 p-4 sm:gap-5 sm:p-7">
+      <article className="hero-wine-surface dashboard-study-hero flex min-w-0 items-center justify-between gap-2 p-4 sm:gap-5 sm:p-7">
         <div className="min-w-0 flex-1 space-y-3">
           <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-primary-text uppercase">
             <Icon className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -79,7 +79,16 @@ function StudyAction({
           </div>
           <div className="pt-1">{children}</div>
         </div>
-        <OpenBookHeroIllustration className="w-1/3 shrink-0 sm:w-44 md:w-48" />
+        <OpenBookHeroIllustration className="w-1/3 shrink-0 sm:w-44 md:w-48 lg:hidden" />
+        <img
+          src="/study-hero-wide.svg"
+          alt=""
+          aria-hidden="true"
+          className="dashboard-study-art hidden shrink-0 lg:block"
+          width={590}
+          height={210}
+          draggable={false}
+        />
       </article>
     );
   }

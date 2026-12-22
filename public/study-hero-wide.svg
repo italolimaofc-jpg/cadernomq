@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 590 210" fill="none">
+
+<defs>
+<linearGradient id="study-card-face" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f9eee4"/><stop offset="1" stop-color="#dcc7b2"/></linearGradient>
+<linearGradient id="study-paper-face" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f3e6d9"/><stop offset="1" stop-color="#d4bca8"/></linearGradient>
+<linearGradient id="study-cover" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9b3447"/><stop offset="1" stop-color="#48141e"/></linearGradient>
+<linearGradient id="study-pen" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e34555"/><stop offset="1" stop-color="#a21b30"/></linearGradient>
+</defs>
+<!-- Light editorial marks: discreet, not additional controls. -->
+<g stroke="#d15a69" stroke-opacity=".23" stroke-width="1.2" stroke-linecap="round">
+<path d="M66 42 Q132 8 196 36 T326 37" stroke-dasharray="2 6"/>
+<path d="M298 24h14m-7-7v14M515 35h14m-7-7v14"/>
+<circle cx="280" cy="36" r="3"/><circle cx="552" cy="72" r="3"/>
+<path d="M92 27v12m-6-6h12M36 87h10m-5-5v10"/>
+</g>
+<ellipse cx="301" cy="183" rx="254" ry="18" fill="#090608" opacity=".40"/>
+<!-- Flashcards, layered warm paper with the Caderno red edge. -->
+<g transform="translate(49 66) rotate(-10 66 51)">
+<rect x="3" y="13" width="128" height="95" rx="10" fill="#36111a" opacity=".9"/>
+<rect x="0" y="8" width="128" height="92" rx="10" fill="url(#study-cover)" stroke="#a54c60" stroke-width="1"/>
+<rect x="-3" y="2" width="128" height="92" rx="10" fill="#d4bba6" stroke="#a98b76" stroke-width="1"/>
+<rect x="-6" y="-4" width="128" height="92" rx="10" fill="url(#study-card-face)" stroke="#efdbc9" stroke-width="1"/>
+<rect x="6" y="8" width="6" height="48" rx="3" fill="#cb2537" opacity=".85"/>
+<circle cx="29" cy="24" r="10" fill="#e4c8c0"/><path d="M29 19v6m0 5v.2" stroke="#a42d3d" stroke-width="2" stroke-linecap="round"/>
+<path d="M47 19h56M47 29h41M23 48h78M23 59h68M23 69h44" stroke="#b59480" stroke-width="2.1" stroke-linecap="round" opacity=".7"/>
+</g>
+<!-- Checklist with a hand-drawn medical study annotation. -->
+<g transform="translate(184 31) rotate(8 67 70)">
+<rect x="5" y="8" width="139" height="154" rx="9" fill="#230d13" opacity=".65"/>
+<rect x="1" y="4" width="139" height="154" rx="9" fill="url(#study-cover)" stroke="#9a4053"/>
+<path d="M10 8h121v136H10z" fill="url(#study-paper-face)" stroke="#e8d5c5"/>
+<path d="M10 8h121v12H10z" fill="#d4b6a0" opacity=".6"/>
+<g fill="#6c2631"><circle cx="22" cy="14" r="2"/><circle cx="32" cy="14" r="2"/><circle cx="42" cy="14" r="2"/></g>
+<path d="M24 33h77M24 44h51" stroke="#9d806e" stroke-width="2.3" stroke-linecap="round"/>
+<g stroke="#b18c78" stroke-width="1.6" fill="none"><rect x="24" y="57" width="12" height="12" rx="2"/><rect x="24" y="79" width="12" height="12" rx="2"/></g>
+<g stroke="#b02c3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m26 63 3 3 7-8"/><path d="m26 85 3 3 7-8"/></g>
+<path d="M44 63h56M44 85h46" stroke="#9d806e" stroke-width="2" stroke-linecap="round"/>
+<path d="M22 119h14l5-8 8 17 9-29 10 20h10l6-7 6 7h25" stroke="#b52f42" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M24 132h91" stroke="#b6927e" stroke-opacity=".6" stroke-width="1"/>
+</g>
+<!-- Pen on the desk -->
+<g transform="translate(155 172) rotate(-8)">
+<rect x="0" y="0" width="132" height="8" rx="4" fill="url(#study-pen)" stroke="#6d1c2d" stroke-width=".6"/>
+<path d="M132 0l15 4-15 4Z" fill="#cbb39c"/><path d="M147 4l-5-1.5v3Z" fill="#5d4141"/>
+<rect x="0" y="0" width="10" height="8" rx="3" fill="#5b2432"/>
+</g>
+
+<svg x="320" y="15" width="260" height="190" viewBox="0 0 260 190" fill="none">      <defs>
+        <linearGradient id="ob-cover" x1="20" y1="30" x2="240" y2="170" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#5D1B28" />
+          <stop offset="55%" stop-color="#3F141D" />
+          <stop offset="100%" stop-color="#260C12" />
+        </linearGradient>
+        <linearGradient id="ob-page-l" x1="36" y1="30" x2="132" y2="150" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#F5ECE2" />
+          <stop offset="72%" stop-color="#EFE2D3" />
+          <stop offset="100%" stop-color="#D6BFA9" />
+        </linearGradient>
+        <linearGradient id="ob-page-r" x1="132" y1="30" x2="232" y2="150" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#D4BAA3" />
+          <stop offset="22%" stop-color="#F4EAE0" />
+          <stop offset="100%" stop-color="#E6D4C0" />
+        </linearGradient>
+        <linearGradient id="ob-ribbon" x1="128" y1="70" x2="108" y2="184" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#B81D2E" />
+          <stop offset="45%" stop-color="#DF2B3E" />
+          <stop offset="100%" stop-color="#9A1423" />
+        </linearGradient>
+      </defs>
+
+      
+      <ellipse cx="132" cy="164" rx="108" ry="18" fill="rgba(0,0,0,0.45)" />
+
+      
+      <path
+        d="M22 48 C22 39 28 34 38 35 L126 42 L134 42 L222 25 C231 23 238 28 238 38 L244 128 C245 137 239 144 230 146 L136 164 L126 164 L28 148 C19 146 15 140 16 131 Z"
+        fill="url(#ob-cover)"
+        stroke="#7A2A3B"
+        stroke-width="1.2"
+      />
+
+      
+      <path
+        d="M28 134 C65 130 98 136 129 149 C164 134 198 124 232 128 L230 139 C196 135 164 145 129 158 C98 146 65 140 27 143 Z"
+        fill="#C9B09A"
+      />
+      <path
+        d="M31 128 C67 124 98 131 129 144 C164 129 198 119 231 123 L231 129 C198 125 164 135 129 150 C98 137 67 130 29 135 Z"
+        fill="#DEC8B4"
+      />
+
+      
+      <path
+        d="M44 28 C78 24 108 32 130 48 L128 147 C104 131 70 124 30 128 Z"
+        fill="url(#ob-page-l)"
+      />
+      
+      <path
+        d="M130 48 C154 27 186 17 218 19 L232 123 C196 119 162 128 128 147 Z"
+        fill="url(#ob-page-r)"
+      />
+
+      
+      <path d="M130 48 L128 147" stroke="#9D7D65" stroke-opacity="0.45" stroke-width="1.5" />
+      <g stroke="#B89B82" stroke-opacity="0.32" stroke-width="1.1" stroke-linecap="round">
+        <path d="M55 48 C78 46 102 52 117 61" />
+        <path d="M52 63 C75 61 100 67 116 76" />
+        <path d="M49 78 C73 76 98 82 115 91" />
+        <path d="M46 93 C71 91 96 97 114 106" />
+        <path d="M144 55 C163 44 185 37 207 37" />
+        <path d="M144 70 C164 59 186 52 210 52" />
+        <path d="M143 85 C165 74 188 67 212 67" />
+        <path d="M143 100 C166 89 190 82 215 82" />
+      </g>
+
+      
+      <path
+        d="M127 52 L133 52 L129 145 L117 182 L109 173 L99 178 L119 141 Z"
+        fill="url(#ob-ribbon)"
+      />
+      <path d="M128 52 L123 142 L109 173" stroke="#FF6B7B" stroke-opacity="0.35" stroke-width="1" /></svg>
+</svg>
