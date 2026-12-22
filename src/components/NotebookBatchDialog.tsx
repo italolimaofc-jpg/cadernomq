@@ -26,6 +26,7 @@ type Props = {
   bank?: NotebookBank;
   initialFilters?: BatchFilters;
   initialIds?: readonly string[];
+  compactTrigger?: boolean;
 };
 
 type Mode = "individual" | "bulk" | "custom";
@@ -55,8 +56,8 @@ export function NotebookBatchDialog(props: Props) {
   return (
     <Dialog open={open} onOpenChange={next => { if (!pending.current) setOpen(next); }}>
       <DialogTrigger asChild>
-        <Button type="button" variant={props.notebook && !props.remove ? "default" : "outline"} className="min-h-11">
-          <Icon aria-hidden="true" /> {label}
+        <Button type="button" variant={props.notebook && !props.remove ? "default" : "outline"} className="min-h-11" aria-label={props.compactTrigger ? label : undefined} title={props.compactTrigger ? label : undefined}>
+          <Icon aria-hidden="true" /> {props.compactTrigger ? "Adicionar em massa" : label}
         </Button>
       </DialogTrigger>
       {open && <NotebookBatchForm {...props} label={label} pending={pending} close={() => setOpen(false)} />}

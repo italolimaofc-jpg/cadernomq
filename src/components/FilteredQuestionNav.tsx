@@ -97,45 +97,51 @@ export function FilteredQuestionNav({
               <strong className="font-semibold text-foreground">{format(right + wrong)}</strong> de{" "}
               {format(entries.length)} respondidas
             </p>
-            <form
-              className="flex flex-wrap items-end gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const i = Number(new FormData(e.currentTarget).get("number")) - 1;
-                const entry = entries[i];
-                if (entry) onPick(entry.id, i);
-              }}
-            >
-              <label className="text-sm">
-                Ir para questão
-                <input
-                  className="field w-24"
-                  name="number"
-                  type="number"
-                  min="1"
-                  max={entries.length}
-                  required
-                />
-              </label>
-              <button type="submit" className="quiet-action">
-                Ir
-              </button>
-            </form>
-            {([undefined, false] as const).map((state) => {
-              const idx = entries.findIndex(
-                (entry) => entry.correct === state && !pending.has(entry.id),
-              );
-              return idx < 0 ? null : (
-                <button
-                  key={String(state)}
-                  type="button"
-                  className="quiet-action"
-                  onClick={() => onPick(entries[idx]!.id, idx)}
-                >
-                  {state === false ? "Primeira errada" : "Primeira sem resposta"}
+            {isNativeShell && (
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const i = Number(new FormData(e.currentTarget).get("number")) - 1;
+                  const entry = entries[i];
+                  if (entry) onPick(entry.id, i);
+                }}
+              >
+                <label className="text-sm">
+                  Ir para questão
+                  <input
+                    className="field w-24"
+                    name="number"
+                    type="number"
+                    min="1"
+                    max={entries.length}
+                    required
+                  />
+                </label>
+                <button type="submit" className="quiet-action">
+                  Ir
                 </button>
-              );
-            })}
+              </form>
+            )}
+            {isNativeShell && (
+              <div className="flex flex-wrap gap-2">
+                {([undefined, false] as const).map((state) => {
+                  const idx = entries.findIndex(
+                    (entry) => entry.correct === state && !pending.has(entry.id),
+                  );
+                  return idx < 0 ? null : (
+                    <button
+                      key={String(state)}
+                      type="button"
+                      className="quiet-action"
+                      onClick={() => onPick(entries[idx]!.id, idx)}
+                    >
+                      {state === false ? "Primeira errada" : "Primeira sem resposta"}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div
               ref={grid}
               className="bank-question-grid"
@@ -194,6 +200,25 @@ export function FilteredQuestionNav({
                 );
               })}
             </div>
+            {!isNativeShell && (
+              <div className="bank-first-actions" role="group" aria-label="Atalhos de navegação">
+                {([undefined, false] as const).map((state) => {
+                  const idx = entries.findIndex(
+                    (entry) => entry.correct === state && !pending.has(entry.id),
+                  );
+                  return idx < 0 ? null : (
+                    <button
+                      key={String(state)}
+                      type="button"
+                      className="quiet-action bank-first-action"
+                      onClick={() => onPick(entries[idx]!.id, idx)}
+                    >
+                      {state === false ? "Primeira errada" : "Primeira sem resposta"}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <ul className="bank-question-legend" aria-label="Legenda">
               {Object.entries(states)
                 .filter(([state]) => state !== "pending" || showPending)
