@@ -1,6 +1,6 @@
 // @vitest-environment node
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { setupSecurityDb, migrateSecurity } from "./security-db";
 import { PGlite } from "@electric-sql/pglite";
 import { it } from "vitest";
 import type { StudyKit, SharedKit } from "../lib/study-kits";
@@ -28,30 +28,12 @@ it("passa pelo ciclo privado, publicação, importação atômica e revogação 
     await db.query("select set_config('test.uid',$1,false)", [who ?? ""]);
     await db.exec(`set role ${who ? "authenticated" : "anon"}`);
   };
-  await db.exec(`
-create role anon; create role authenticated; create role service_role;
-create schema auth; grant usage on schema auth to authenticated,anon;
-create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
-create table public.profiles(id uuid primary key, display_name text);
-create table public.public_questions(id uuid primary key,area text,subject text,statement text);
-create table public.questions(id uuid primary key,user_id uuid,area text,subject text,statement text);
-create schema storage;
-create table storage.objects(bucket_id text, name text, primary key(bucket_id,name));
-`);
-  for (const tag of [
-    "0008_create_flashcards_module",
-    "0010_flashcard_image_side",
-    "0015_summaries",
-    "0016_community_decks_duplicates",
-    "0024_image_flashcard_decks",
-    "0025_multiple_flashcard_deck_images",
-    "0029_study_kits",
-    "0034_study_kit_shared_images",
-  ])
-    await db.exec(
-      await readFile(new URL(`../../drizzle/migrations/${tag}.sql`, import.meta.url), "utf8"),
-    );
-  await db.query("insert into profiles values ($1,$2)", [A, "Autora de teste"]);
+  await setupSecurityDb(db);
+  await migrateSecurity(db);
+  await db.query(
+    "insert into auth.users(id,email) values ($1,'Autora de teste@example.invalid'),($2,'b@example.invalid'),($3,'c@example.invalid')",
+    [A, B, C],
+  );
   await db.query(
     "insert into summaries(id,user_id,title,area,subject,content,is_public) values ($1,$2,$3,$4,$5,$6,false),($7,$8,$9,$4,$5,$10,false)",
     [
@@ -81,22 +63,25 @@ create table storage.objects(bucket_id text, name text, primary key(bucket_id,na
  values($1,$2,'pergunta','resposta','Neonatologia','Icterícia','{"tip":{"x":0.5,"y":0.5},"label":{"x":0.3,"y":0.3},"mask":{"x":0,"y":0,"width":0.2,"height":0.2}}',1,$3,8,now())`,
     [D, A, IMG],
   );
-  await db.query("insert into public_questions values($1,$2,$3,$4),($5,$6,$7,$8)", [
-    Q,
-    "Pediatria",
-    "Asma",
-    "Caso clínico de asma",
-    id(13),
-    "Neonatologia",
-    "Icterícia",
-    "Caso de icterícia",
-  ]);
-  await db.query("insert into public_questions values($1,$2,$3,$4)", [
-    id(16),
-    "Pediatria",
-    "Asma",
-    "Outra questão no mesmo assunto",
-  ]);
+  await db.exec("reset role");
+  await db.query(
+    "insert into public_questions(id,area,subject,statement,answer,created_by) values($1,$2,$3,$4,'A',$9),($5,$6,$7,$8,'A',$9)",
+    [
+      Q,
+      "Pediatria",
+      "Asma",
+      "Caso clínico de asma",
+      id(13),
+      "Neonatologia",
+      "Icterícia",
+      "Caso de icterícia",
+      A,
+    ],
+  );
+  await db.query(
+    "insert into public_questions(id,area,subject,statement,answer,created_by) values($1,$2,$3,$4,'A',$5)",
+    [id(16), "Pediatria", "Asma", "Outra questão no mesmo assunto", A],
+  );
   const refs = [
     { kind: "summary", id: S },
     { kind: "deck", id: D },
