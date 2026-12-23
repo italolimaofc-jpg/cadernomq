@@ -264,7 +264,9 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
   }
 
   return (
-    <div className="mx-auto min-w-0 community-catalog max-w-5xl space-y-5">
+    <div
+      className={`mx-auto min-w-0 community-catalog space-y-5 ${tab === "groups" ? "group-community max-w-7xl" : "max-w-5xl"} ${tab === "groups" && group ? "group-room-open" : ""}`}
+    >
       <header className="border-b border-border pb-4">
         <h1 className="study-title">Comunidade</h1>
         <p className="mt-2 text-muted-foreground">

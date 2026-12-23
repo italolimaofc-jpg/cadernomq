@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { groupRpc } from "@/lib/study-groups";
 import { toast } from "sonner";
+import { convertSquarePhoto } from "@/lib/identity-image";
 
 const bucket = "caderno-profile-avatars";
 const validPath = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/i;
@@ -54,36 +55,6 @@ export function ProfileAvatar({
       )}
     </span>
   );
-}
-
-async function convertPhoto(file: File): Promise<Blob> {
-  if (
-    !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-    file.size > 5 * 1024 * 1024 ||
-    file.size === 0
-  )
-    throw new Error("Escolha uma imagem JPG, PNG ou WebP de até 5 MB.");
-  const bitmap = await createImageBitmap(file);
-  try {
-    const w = Math.min(bitmap.width, bitmap.height);
-    if (!w) throw new Error("Imagem inválida.");
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 256;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Este navegador não conseguiu preparar a foto.");
-    ctx.fillStyle = "#1e1e24";
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.drawImage(bitmap, (bitmap.width - w) / 2, (bitmap.height - w) / 2, w, w, 0, 0, 256, 256);
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error("Não foi possível preparar a foto."))),
-        "image/jpeg",
-        0.88,
-      ),
-    );
-  } finally {
-    bitmap.close();
-  }
 }
 
 export function ProfileEditor({
@@ -166,7 +137,7 @@ function ProfileForm({
       const previous = identity.avatar_path ?? null;
       let next = remove ? null : previous;
       if (photo) {
-        const blob = await convertPhoto(photo);
+        const blob = await convertSquarePhoto(photo);
         const path = owner + "/" + crypto.randomUUID() + ".jpg";
         const { error } = await supabase.storage
           .from(bucket)

@@ -11,6 +11,7 @@ export type PublicGroup = {
   visibility: "public";
   competition_enabled: boolean;
   members: number;
+  cover_path?: string | null;
 };
 export type Group = {
   id: string;
@@ -20,6 +21,11 @@ export type Group = {
   members: number;
   unread: number;
   active: boolean;
+  cover_path?: string | null;
+  latest_at?: string | null;
+  latest_preview?: string | null;
+  latest_sender_id?: string | null;
+  latest_author?: string | null;
   join_mode?: GroupJoinMode;
   visibility?: GroupVisibility;
   competition_enabled?: boolean;
