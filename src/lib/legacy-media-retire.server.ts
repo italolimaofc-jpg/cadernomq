@@ -10,7 +10,7 @@ type IO={
  checked(hash:string,item:Claim,sha:string):Promise<boolean>;
  download(bucket:string,path:string):Promise<Blob|null>;
  signed(path:string):Promise<string|null>;
- readSigned(url:string,expected:number):Promise<{ok:boolean;absent:boolean;sha:string|null}>;
+ readSigned(url:string,expected:number,fresh?:boolean):Promise<{ok:boolean;absent:boolean;sha:string|null}>;
  remove(path:string):Promise<boolean>;
  finish(hash:string,item:Claim,code:Outcome,linkDenied:boolean):Promise<unknown>;
 };
@@ -44,9 +44,10 @@ export async function retireOne(tokenHash:string,item:Claim,io:IO):Promise<{code
   phase="delete_failed";
   if(!await io.remove(item.path))return {code:phase,linkDenied:false};
   phase="verify_failed";
-  if(await io.download(SOURCE,item.path))return {code:phase,linkDenied:false};
+  // A post-delete SDK download can be cached. SQL finish independently
+  // requires the original Storage metadata row to be absent.
   if(await blobHash(await io.download(item.target_bucket,item.target),item.bytes)!==item.sha256)return {code:phase,linkDenied:false};
-  if(link){const after=await io.readSigned(link,item.bytes);if(after.ok||!after.absent)return {code:phase,linkDenied:false};}
+  if(link){const after=await io.readSigned(link,item.bytes,true);if(after.ok||!after.absent)return {code:phase,linkDenied:false};}
   return {code:"ok",linkDenied:link!==null};
  }catch{return {code:phase,linkDenied:false};}
 }
@@ -55,11 +56,12 @@ const io:IO={
  async checked(h,i,sha){const {data,error}=await supabaseAdmin.rpc("caderno_media_retire_checked",{p_token_hash:h,p_item:i.item,p_lease:i.lease,p_sha256:sha});return !error&&data===true;},
  async download(bucket,path){const {data,error}=await supabaseAdmin.storage.from(bucket).download(path);return error?null:data;},
  async signed(path){const {data,error}=await supabaseAdmin.storage.from(SOURCE).createSignedUrl(path,120);return error?null:data.signedUrl;},
- async readSigned(url,expected){
+ async readSigned(url,expected,fresh=false){
   const parsed=new URL(url),backend=new URL(process.env["SUPABASE_URL"]??"https://invalid.example");
   if(parsed.origin!==backend.origin||!parsed.pathname.includes("/storage/v1/object/sign/question-images/"))return {ok:false,absent:false,sha:null};
+  if(fresh)parsed.searchParams.set("cacheNonce",crypto.randomUUID());
   const r=await fetch(parsed,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});
-  if(!r.ok)return {ok:false,absent:r.status===400||r.status===404,sha:null};
+  if(!r.ok)return {ok:false,absent:[400,403,404].includes(r.status),sha:null};
   const b=await r.blob();return {ok:true,absent:false,sha:await blobHash(b,expected)};
  },
  async remove(path){const {error}=await supabaseAdmin.storage.from(SOURCE).remove([path]);return !error;},

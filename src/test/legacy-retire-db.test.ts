@@ -37,6 +37,7 @@ beforeAll(async()=>{
  }
  await db.query("INSERT INTO public.summaries VALUES($1,$2)",[uid(101),"https://old.example/storage/v1/object/sign/question-images/"+path(2)+"?token=x"]);
  await db.exec(await readFile(new URL("../../drizzle/migrations/0055_retire_legacy_media.sql",import.meta.url),"utf8"));
+ await db.exec(await readFile(new URL("../../drizzle/migrations/0056_retire_cache_aware_pilot.sql",import.meta.url),"utf8"));
 });
 afterAll(async()=>db?.close());
 describe("revogação de mídia legada",()=>{
@@ -75,5 +76,43 @@ describe("revogação de mídia legada",()=>{
   expect(await service("SELECT public.caderno_media_retire_checked($1,$2,$3,$4)",[token,item.item,item.lease,sha])).toBe(true);
   expect(await service("SELECT public.caderno_media_retire_finish($1,$2,$3,'ok',false)",[token,item.item,item.lease])).toMatchObject({completed:5,status:"paused"});
   expect(await read("SELECT count(*)::int FROM storage.objects WHERE bucket_id='question-images' AND name=$1",[item.path])).toBe(1);
+ });
+});
+
+describe("reconciliação explícita de piloto com cache",()=>{
+ it("preserva falha original, exige cinco novos testes e não libera cedo",async()=>{
+  const newBackup=uid(299),newToken="c".repeat(64);
+  await db.query("INSERT INTO caderno_media_internal.backup_jobs VALUES($1,'done')",[newBackup]);
+  for(let n=102;n<=105;n++){
+   await object("question-images",path(n),"etag"+n);await object("question-images",path(n+20),"etag"+n);
+   await db.query("INSERT INTO caderno_media_internal.assets VALUES($1,$2)",[uid(n),path(n+20)]);
+   await db.query("INSERT INTO caderno_media_internal.refs VALUES($1)",[uid(n)]);
+   await db.query("INSERT INTO caderno_media_internal.legacy_migrations VALUES($1,$2,$3,$4)",[path(n),path(n+20),uid(n),sha]);
+  }
+  for(let n=106;n<=108;n++){
+   await object("question-images",path(n),"etag"+n);const dest=newBackup+"/"+path(n);
+   await object("caderno-legacy-backup",dest,"etag"+n);
+   await db.query("INSERT INTO caderno_media_internal.backup_items VALUES($1,$2,$3,$4,'done',now())",[newBackup,path(n),dest,sha]);
+  }
+  const fingerprint=await read<string>("SELECT encode(sha256(convert_to(caderno_media_internal.retire_manifest($1)::text,'UTF8')),'hex')",[newBackup]);
+  const j=await read<{job_id:string}>("SELECT caderno_media_internal.start_retire_job($1,$2,$3,7)",[newBackup,newToken,fingerprint]);
+  const jid=j.job_id;
+  await read("SELECT caderno_media_internal.activate_retire_job($1,'pilot')",[jid]);
+  const first=await service<Item>("SELECT public.caderno_media_retire_claim($1)",[newToken]);
+  expect(await service("SELECT public.caderno_media_retire_checked($1,$2,$3,$4)",[newToken,first.item,first.lease,sha])).toBe(true);
+  await db.query("DELETE FROM storage.objects WHERE bucket_id='question-images' AND name=$1",[first.path]);
+  expect(await service("SELECT public.caderno_media_retire_finish($1,$2,$3,'verify_failed',false)",[newToken,first.item,first.lease])).toMatchObject({status:"paused",completed:0});
+  await expect(read("SELECT caderno_media_internal.reconcile_first_retire_pilot($1)",[jid])).rejects.toThrow();
+  await db.query("UPDATE caderno_media_internal.retire_items SET checked_at=now()-interval '61 seconds' WHERE id=$1",[first.item]);
+  expect(await read("SELECT caderno_media_internal.reconcile_first_retire_pilot($1)",[jid])).toEqual({status:"pilot",reconciled:1,signed_tests_remaining:5});
+  expect(await read("SELECT pilot_link_denied FROM caderno_media_internal.retire_items WHERE id=$1",[first.item])).toBe(false);
+  for(let n=0;n<5;n++){
+   const item=await service<Item>("SELECT public.caderno_media_retire_claim($1)",[newToken]);expect(item.pilot).toBe(true);
+   expect(await service("SELECT public.caderno_media_retire_checked($1,$2,$3,$4)",[newToken,item.item,item.lease,sha])).toBe(true);
+   await db.query("DELETE FROM storage.objects WHERE bucket_id='question-images' AND name=$1",[item.path]);
+   expect(await service("SELECT public.caderno_media_retire_finish($1,$2,$3,'ok',true)",[newToken,item.item,item.lease])).toMatchObject({completed:n+2,status:n===4?"pilot_done":"progress"});
+  }
+  expect(await read("SELECT count(*)::int FROM caderno_media_internal.retire_items WHERE job_id=$1 AND pilot_link_denied",[jid])).toBe(5);
+  expect(await read("SELECT caderno_media_internal.activate_retire_job($1,'full')",[jid])).toEqual({status:"full"});
  });
 });
