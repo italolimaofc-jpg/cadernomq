@@ -43,6 +43,7 @@ beforeAll(async()=>{
  await migrate("0049_media_copy_grants");
  await migrate("0050_media_share_validation");
  await migrate("0051_legacy_media_migration");
+ await migrate("0052_legacy_media_job");
  await db.exec("ALTER TABLE public.questions ADD COLUMN note text; CREATE TABLE public.other_reference(id uuid PRIMARY KEY, body text);");
 },30000);
 afterAll(async()=>{await db?.close()});
@@ -74,8 +75,8 @@ describe("migração de mídia legada",()=>{
   await insertObject(24);await summary(A,24,html(legacy(24).replace(origin,"https://another.example.com")));
   await insertObject(25);await summary(A,25,html(legacy(25)+"&extra=1"));
   const p=await plan();
-  expect(p.counts.foreign_or_inactive_reference).toBe(1);
-  expect(p.counts.unsupported_reference).toBe(3);
+  expect(p.counts['foreign_or_inactive_reference']).toBe(1);
+  expect(p.counts['unsupported_reference']).toBe(3);
   expect(p.eligible.some(x=>[22,23,24,25].some(n=>x.path===path(n)))).toBe(false);
  });
  it("substitui links exatos em HTML, texto, array e JSON; valida registro; mantém original e torna retry idempotente",async()=>{
@@ -103,5 +104,40 @@ describe("migração de mídia legada",()=>{
   await expect(commit(30,31,refs)).rejects.toThrow("Vínculo alterado");
   expect(await read("SELECT count(*)::int FROM caderno_media_internal.assets WHERE object_path=$1",[path(31)])).toBe(0);
   expect(await read("SELECT content FROM summaries WHERE id=$1",[s])).toBe(html(legacy(30))+html(legacy(30)));
+ });
+});
+
+describe("executor temporário com manifesto fechado",()=>{
+ const jobOrigin="https://jobs.example.com";
+ const tokenHash="b".repeat(64),nextHash="c".repeat(64);
+ const joblink=(n:number)=>legacy(n).replace(origin,jobOrigin);
+ async function service<T>(sql:string,args:unknown[]=[]):Promise<T>{
+  await db.exec("RESET ROLE;SET ROLE service_role");
+  try{return await read<T>(sql,args)}finally{await db.exec("RESET ROLE")}
+ }
+ it("autoriza um manifesto, reserva uma imagem e fecha após recibo íntegro",async()=>{
+  await insertObject(40);await summary(A,40,html(joblink(40)));
+  await login(A);await expect(read("SELECT public.caderno_media_job_claim($1)",[tokenHash])).rejects.toThrow();await db.exec("RESET ROLE");
+  await expect(service("SELECT caderno_media_internal.start_legacy_job($1,$2,1)",[jobOrigin,tokenHash])).rejects.toThrow();
+  const job=await read<{count:number;job_id:string}>("SELECT caderno_media_internal.start_legacy_job($1,$2,1)",[jobOrigin,tokenHash]);expect(job.count).toBe(1);
+  expect(await service("SELECT public.caderno_media_job_claim($1)",["d".repeat(64)])).toBeNull();
+  const item=await service<{status:string;item:string;lease:string;path:string;destination:string;refs:unknown[]}>("SELECT public.caderno_media_job_claim($1)",[tokenHash]);
+  expect(item.status).toBe("claimed");expect(item.path).toBe(path(40));
+  expect(await service("SELECT public.caderno_media_job_claim($1)",[tokenHash])).toEqual({status:"busy"});
+  expect(await service("SELECT public.caderno_media_job_digest($1,$2,$3,$4)",[tokenHash,item.item,id(999),hash])).toBe(false);
+  expect(await service("SELECT public.caderno_media_job_digest($1,$2,$3,$4)",[tokenHash,item.item,item.lease,hash])).toBe(true);
+  expect(await service("SELECT public.caderno_media_legacy_reserve($1,$2,$3)",[item.path,item.destination,hash])).toBe(true);
+  await db.query("INSERT INTO storage.objects VALUES('question-images',$1,$2::jsonb)",[item.destination,JSON.stringify({mimetype:"image/png",size:12})]);
+  expect(await service("SELECT public.caderno_media_legacy_commit($1,$2,$3,$4,$5::jsonb)",[jobOrigin,item.path,item.destination,hash,JSON.stringify(item.refs)])).toEqual({status:"committed",rows:1});
+  expect(await service("SELECT public.caderno_media_job_finish($1,$2,$3,'ok')",[tokenHash,item.item,item.lease])).toEqual({status:"done",completed:1,remaining:0});
+  expect(await service("SELECT public.caderno_media_job_claim($1)",[tokenHash])).toEqual({status:"done"});
+  expect(await read("SELECT count(*)::int FROM storage.objects WHERE name=$1",[path(40)])).toBe(1);
+ });
+ it("pausa se não houver recibo, nunca permite simular sucesso",async()=>{
+  await insertObject(41);await summary(A,41,html(joblink(41)));
+  const job=await read<{count:number}>("SELECT caderno_media_internal.start_legacy_job($1,$2,1)",[jobOrigin,nextHash]);expect(job.count).toBe(1);
+  const item=await service<{item:string;lease:string}>("SELECT public.caderno_media_job_claim($1)",[nextHash]);
+  expect(await service("SELECT public.caderno_media_job_finish($1,$2,$3,'ok')",[nextHash,item.item,item.lease])).toEqual({status:"paused",completed:0,remaining:1});
+  expect(await service("SELECT public.caderno_media_job_claim($1)",[nextHash])).toEqual({status:"paused"});
  });
 });
