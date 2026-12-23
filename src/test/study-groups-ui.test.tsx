@@ -262,6 +262,7 @@ it("entra em um grupo público sem convite e exibe metas e classificação opcio
     throw Error(name);
   });
   mount();
+  fireEvent.click(await screen.findByRole("button", { name: /Explorar/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Entrar" }));
   await screen.findByText("Conversa do grupo");
   expect(M.rpc).toHaveBeenCalledWith("study_group_join_public", { p_group: g.id });
@@ -282,4 +283,55 @@ it("entra em um grupo público sem convite e exibe metas e classificação opcio
   fireEvent.click(screen.getByRole("button", { name: "Classificação" }));
   expect(await screen.findByText("PÓDIO DA SEMANA")).toBeVisible();
   expect(screen.getByText("70 pontos")).toBeVisible();
+});
+
+it("organiza a caixa de entrada por conversas, pesquisa últimas mensagens e filtra não lidas", async () => {
+  const a = {
+    ...g,
+    name: "Cardiologia",
+    unread: 2,
+    latest_author: "Marina",
+    latest_preview: "Resumo de IC",
+    latest_at: "2026-12-21T21:00:00Z",
+  };
+  const b = { ...g, id: "g2", name: "Neuroanatomia", unread: 0, role: "member" };
+  M.rpc.mockImplementation(async (name: string) => {
+    if (name === "study_group_list") return [a, b];
+    if (name === "study_group_messages_list") return [];
+    throw Error(name);
+  });
+  mount();
+  expect(await screen.findByText("Marina: Resumo de IC")).toBeVisible();
+  expect(screen.getByLabelText("2 mensagens não lidas")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Não lidas/ }));
+  expect(screen.queryByText("Neuroanatomia")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Todas" }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Buscar conversas" }), {
+    target: { value: "Neuroanatomia" },
+  });
+  expect(screen.queryByText("Cardiologia")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Neuroanatomia/ }));
+  expect(await screen.findByText("Conversa do grupo")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Alterar foto do grupo" })).not.toBeInTheDocument();
+});
+
+it("permite ao administrador abrir o editor de foto e mantém criação com foto opcional", async () => {
+  M.rpc.mockImplementation(async (name: string) => {
+    if (name === "study_group_list") return [g];
+    if (name === "study_group_messages_list") return [];
+    throw Error(name);
+  });
+  mount({ group: g.id });
+  fireEvent.click(await screen.findByRole("button", { name: "Alterar foto do grupo" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByLabelText("Escolher foto do grupo")).toHaveAttribute(
+    "accept",
+    "image/jpeg,image/png,image/webp",
+  );
+  expect(dialog.getByRole("button", { name: "Salvar foto" })).toBeDisabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
+  expect(
+    within(await screen.findByRole("dialog")).getByLabelText("Escolher foto do grupo"),
+  ).toBeInTheDocument();
 });

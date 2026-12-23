@@ -1,8 +1,30 @@
 import { StudyCompetition } from "@/components/StudyCompetition";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Lock, Globe, Trophy, Plus, Users, Search, Send, Pin } from "lucide-react";
+import {
+  ArrowLeft,
+  Lock,
+  Globe,
+  Trophy,
+  Plus,
+  Users,
+  Search,
+  Send,
+  Pin,
+  Link,
+  Camera,
+  type LucideIcon,
+  MoreVertical,
+  MessageCircle,
+  FolderOpen,
+  Target,
+  Paperclip,
+  ShieldCheck,
+  ChevronRight,
+} from "lucide-react";
+import { GroupCover, GroupPhotoField } from "@/components/GroupCover";
+import { setGroupCover, useGroupCovers } from "@/lib/group-covers";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -126,47 +148,62 @@ function useAction() {
   }
   return { busy, error, run };
 }
-function GroupCard({ g, open }: { g: Group; open: () => void }) {
+function shortDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const today = new Date();
+  return date.toDateString() === today.toDateString()
+    ? date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
+
+function GroupCard({
+  g,
+  open,
+  url,
+  chosen,
+  owner,
+}: {
+  g: Group;
+  open: () => void;
+  url?: string | undefined;
+  chosen: boolean;
+  owner: string;
+}) {
+  const latest = g.latest_preview
+    ? (g.latest_sender_id === owner ? "Você: " : (g.latest_author || "Estudante") + ": ") +
+      g.latest_preview
+    : "Nenhuma mensagem ainda";
   return (
     <button
       type="button"
-      className="paper-card flex min-w-0 items-start gap-3 p-4 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+      className={`group-conversation-row ${chosen ? "is-current" : ""}`}
+      aria-current={chosen ? "true" : undefined}
       onClick={open}
       disabled={!g.active}
     >
-      <span className="rounded-xl bg-brand-wine p-3 text-primary-text">
-        <Users className="size-5" />
-      </span>
-      <span className="min-w-0 flex-1 space-y-2">
-        <span className="block break-words font-display text-xl">{g.name}</span>
-        <span className="chip inline-flex">
-          {g.visibility === "public" ? (
-            <Globe className="size-3 mr-1" />
-          ) : (
-            <Lock className="size-3 mr-1" />
-          )}
-          {g.visibility === "public" ? "Público" : "Privado"}
+      <GroupCover name={g.name} url={url} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{g.name}</span>
+        <span className="block truncate text-sm text-muted-foreground my-1">
+          {g.active ? latest : "Aguardando aprovação"}
         </span>
-        {g.competition_enabled && (
-          <span className="chip inline-flex border-ring/30 bg-brand-wine text-primary-text ml-1">
-            <Trophy className="size-3 mr-1" /> Competição
+        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+          {g.visibility === "public" ? <Globe className="size-3" /> : <Lock className="size-3" />}
+          {g.visibility === "public" ? "Público" : "Privado"}
+          {g.active && <> · {g.members} membros</>}
+          {g.competition_enabled && (
+            <Trophy className="size-3 text-primary-text" aria-label="Competição ativa" />
+          )}
+        </span>
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-2 text-xs text-muted-foreground">
+        {g.latest_at && <time dateTime={g.latest_at}>{shortDate(g.latest_at)}</time>}
+        {g.active && g.unread > 0 && (
+          <span className="group-unread" aria-label={g.unread + " mensagens não lidas"}>
+            {g.unread > 99 ? "99+" : g.unread}
           </span>
         )}
-        <span className="block break-words text-sm text-muted-foreground">
-          {g.description || "Sala de estudos"}
-        </span>
-        <span className="flex flex-wrap justify-between text-sm text-muted-foreground">
-          {g.active ? (
-            <>
-              {g.members} membros{" "}
-              {g.unread > 0 && (
-                <span className="font-semibold text-primary-text">{g.unread} novas</span>
-              )}
-            </>
-          ) : (
-            "Aguardando aprovação"
-          )}
-        </span>
       </span>
     </button>
   );
@@ -189,57 +226,68 @@ export function StudyGroups({
   const [newOpen, setNew] = useState(false),
     [invOpen, setInv] = useState(false),
     [search, setSearch] = useState("");
-  const [browse, setBrowse] = useState(false);
+  const [browse, setBrowse] = useState(false),
+    [unread, setUnread] = useState(false);
   const list = useQuery({
     queryKey: groupKey(owner),
     queryFn: ({ signal }) => groupRpc<Group[]>("study_group_list", {}, signal),
-    refetchInterval: 30000,
+    refetchInterval: 15000,
     retry: false,
   });
-  const chosen = list.data?.find((g) => g.id === group && g.active);
+  const groups = list.data ?? [];
+  const covers = useGroupCovers(
+    owner,
+    groups.filter((g) => g.active).map((g) => g.cover_path),
+  );
+  const chosen = groups.find((g) => g.id === group && g.active);
   const refresh = () => client.invalidateQueries({ queryKey: groupKey(owner) });
+  const changeGroup = (id: string) => {
+    setBrowse(false);
+    change({ group: id });
+  };
+  const visibleGroups = groups.filter(
+    (g) =>
+      (!unread || g.unread > 0) &&
+      (g.name + " " + (g.latest_preview ?? ""))
+        .toLocaleLowerCase("pt-BR")
+        .includes(search.toLocaleLowerCase("pt-BR")),
+  );
   if (list.isPending) return <p role="status">Carregando grupos…</p>;
   if (list.isError) return <ErrorBox error={list.error} retry={() => void list.refetch()} />;
   return (
-    <div className="min-w-0 space-y-4">
-      {chosen ? (
-        <GroupRoom
-          key={chosen.id}
-          owner={owner}
-          g={chosen}
-          groups={list.data ?? []}
-          view={view}
-          change={change}
-          refresh={refresh}
-        />
-      ) : group ? (
-        <div className="status-panel space-y-3">
-          <p>Grupo indisponível ou solicitação ainda pendente.</p>
-          <Button variant="outline" onClick={() => change({})}>
-            Voltar aos grupos
-          </Button>
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="study-section-title">Meus grupos</h2>
-              <p className="text-sm text-muted-foreground">
-                Converse, participe de comunidades públicas e organize seus estudos.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setInv(true)}>
-                Entrar com convite
-              </Button>
-              <Button onClick={() => setNew(true)}>
-                <Plus /> Criar grupo
-              </Button>
-            </div>
+    <div className={`group-workspace ${chosen ? "has-group" : ""}`}>
+      <aside className="group-conversation-list">
+        <div className="group-list-controls">
+          <div className="flex items-center gap-2">
+            <h2 className="min-w-0 flex-1 font-display text-2xl">
+              Conversas <span className="chip align-middle text-xs">{groups.length}</span>
+            </h2>
+            <Button
+              size="icon"
+              variant="secondary"
+              title="Entrar com convite"
+              aria-label="Entrar com convite"
+              onClick={() => setInv(true)}
+            >
+              <Link />
+            </Button>
+            <Button
+              size="icon"
+              title="Criar grupo"
+              aria-label="Criar grupo"
+              onClick={() => setNew(true)}
+            >
+              <Plus />
+            </Button>
           </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Tipos de grupo">
+          <div
+            className="grid grid-cols-2 gap-1 rounded-xl bg-background p-1"
+            role="group"
+            aria-label="Tipos de grupo"
+          >
             <Button
               variant={browse ? "ghost" : "secondary"}
+              size="sm"
               aria-pressed={!browse}
               onClick={() => setBrowse(false)}
             >
@@ -247,45 +295,121 @@ export function StudyGroups({
             </Button>
             <Button
               variant={browse ? "secondary" : "ghost"}
+              size="sm"
               aria-pressed={browse}
+              aria-label="Explorar grupos públicos"
               onClick={() => setBrowse(true)}
             >
-              Explorar grupos públicos
+              <Globe className="size-4" /> Explorar públicos
             </Button>
           </div>
+          {group && !chosen && (
+            <p role="status" className="text-xs text-muted-foreground">
+              Grupo indisponível ou aguardando aprovação.
+            </p>
+          )}
           {!browse && (
             <>
               <label className="relative block">
                 <Search className="absolute start-3 top-3.5 size-4 text-muted-foreground" />
                 <input
                   className="field ps-9"
-                  placeholder="Buscar meus grupos"
-                  aria-label="Buscar meus grupos"
+                  type="search"
+                  placeholder="Buscar conversas"
+                  aria-label="Buscar conversas"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(list.data ?? [])
-                  .filter((g) => g.name.toLowerCase().includes(search.toLowerCase()))
-                  .map((g) => (
-                    <GroupCard key={g.id} g={g} open={() => change({ group: g.id })} />
-                  ))}
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar conversas">
+                <Button
+                  variant={!unread ? "secondary" : "outline"}
+                  size="sm"
+                  aria-pressed={!unread}
+                  onClick={() => setUnread(false)}
+                >
+                  Todas
+                </Button>
+                <Button
+                  variant={unread ? "secondary" : "outline"}
+                  size="sm"
+                  aria-pressed={unread}
+                  onClick={() => setUnread(true)}
+                >
+                  Não lidas{" "}
+                  <span className="text-primary-text">
+                    {groups.reduce((n, g) => n + g.unread, 0)}
+                  </span>
+                </Button>
               </div>
-              {!list.data?.length && (
-                <p className="status-panel">Você ainda não participa de grupos.</p>
+            </>
+          )}
+        </div>
+        <div className="group-list-scroll">
+          {browse ? (
+            <PublicGroups
+              owner={owner}
+              full
+              onJoin={async (id) => {
+                await refresh();
+                changeGroup(id);
+              }}
+            />
+          ) : (
+            <>
+              {visibleGroups.map((g) => (
+                <GroupCard
+                  key={g.id}
+                  g={g}
+                  owner={owner}
+                  chosen={g.id === group}
+                  url={g.cover_path ? covers[g.cover_path] : undefined}
+                  open={() => changeGroup(g.id)}
+                />
+              ))}
+              {!visibleGroups.length && (
+                <p className="p-4 text-sm text-muted-foreground">
+                  {groups.length
+                    ? "Nenhuma conversa encontrada."
+                    : "Você ainda não participa de grupos. Crie um grupo ou explore os públicos."}
+                </p>
               )}
             </>
           )}
-          <PublicGroups
-            owner={owner}
-            full={browse}
-            onJoin={async (id) => {
-              await refresh();
-              change({ group: id });
-            }}
-          />
-        </>
+        </div>
+        <p className="group-list-foot">
+          <ShieldCheck className="size-4 shrink-0" /> As conversas são visíveis só aos membros.
+        </p>
+      </aside>
+      {chosen ? (
+        <GroupRoom
+          key={chosen.id}
+          owner={owner}
+          g={chosen}
+          coverUrl={chosen.cover_path ? covers[chosen.cover_path] : undefined}
+          view={view}
+          change={change}
+          refresh={refresh}
+        />
+      ) : (
+        <div className="group-empty-room">
+          <span className="rounded-full bg-brand-wine p-5 text-primary-text">
+            <MessageCircle className="size-12" />
+          </span>
+          <h2 className="font-display text-2xl">
+            {group ? "Grupo indisponível" : "Suas conversas"}
+          </h2>
+          <p className="max-w-xs text-center text-muted-foreground">
+            {group
+              ? "O grupo não está disponível ou a solicitação está pendente."
+              : "Selecione um grupo para conversar e compartilhar materiais de estudo."}
+          </p>
+          {group && (
+            <Button variant="outline" onClick={() => change({})}>
+              Voltar aos grupos
+            </Button>
+          )}
+        </div>
       )}
       {newOpen && (
         <CreateGroup
@@ -293,7 +417,7 @@ export function StudyGroups({
           saved={async (id) => {
             await refresh();
             setNew(false);
-            change({ group: id });
+            changeGroup(id);
           }}
         />
       )}
@@ -333,8 +457,12 @@ function PublicGroups({
     retry: false,
     staleTime: 30_000,
   });
+  const covers = useGroupCovers(
+    owner,
+    (list.data ?? []).map((g) => g.cover_path),
+  );
   return (
-    <section className="space-y-3">
+    <section className="space-y-3 px-2">
       <div>
         <h2 className="study-section-title">Explore grupos públicos</h2>
         <p className="text-sm text-muted-foreground">
@@ -367,13 +495,11 @@ function PublicGroups({
       ) : !list.data?.length ? (
         <p className="status-panel">Nenhum grupo público disponível.</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3">
           {list.data.slice(0, full ? 24 : 4).map((g) => (
             <article key={g.id} className="paper-card space-y-3 p-4">
               <div className="flex gap-3">
-                <span className="rounded-xl bg-brand-wine p-3 text-primary-text">
-                  <Users className="size-5" />
-                </span>
+                <GroupCover name={g.name} url={g.cover_path ? covers[g.cover_path] : undefined} />
                 <div className="min-w-0">
                   <h3 className="font-display text-xl break-words">{g.name}</h3>
                   <p className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -489,6 +615,7 @@ function CreateGroup({
     [joinMode, setJoinMode] = useState<GroupJoinMode>("approval");
   const [visibility, setVisibility] = useState<GroupVisibility>("private");
   const [competition, setCompetition] = useState(false);
+  const [photo, setPhoto] = useState<File | null>(null);
   const op = useAction();
   return (
     <Modal
@@ -500,25 +627,34 @@ function CreateGroup({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void op.run(async () =>
-            saved(
-              await groupRpc<string>(
-                visibility === "private" && !competition
-                  ? "study_group_create_with_mode"
-                  : "study_group_create_v2",
-                {
-                  p_name: name,
-                  p_description: desc,
-                  p_join_mode: joinMode,
-                  ...(visibility === "public" || competition
-                    ? { p_visibility: visibility, p_competition: competition }
-                    : {}),
-                },
-              ),
-            ),
-          );
+          void op.run(async () => {
+            const id = await groupRpc<string>(
+              visibility === "private" && !competition
+                ? "study_group_create_with_mode"
+                : "study_group_create_v2",
+              {
+                p_name: name,
+                p_description: desc,
+                p_join_mode: joinMode,
+                ...(visibility === "public" || competition
+                  ? { p_visibility: visibility, p_competition: competition }
+                  : {}),
+              },
+            );
+            if (photo) {
+              try {
+                await setGroupCover(id, photo);
+              } catch {
+                toast.warning(
+                  "Grupo criado. Não foi possível salvar a foto; tente novamente no grupo.",
+                );
+              }
+            }
+            await saved(id);
+          });
         }}
       >
+        <GroupPhotoField file={photo} setFile={setPhoto} disabled={op.busy} />
         <label className="block text-sm space-y-1">
           Nome do grupo
           <input
@@ -927,18 +1063,19 @@ function MembersPanel({
 function GroupRoom({
   owner,
   g,
-  groups,
+  coverUrl,
   view,
   change,
   refresh,
 }: {
   owner: string;
   g: Group;
-  groups: Group[];
+  coverUrl?: string | undefined;
   view?: GroupViewTab | undefined;
   change: (next: GroupView) => void;
   refresh: () => Promise<unknown>;
 }) {
+  const [photoEditor, setPhotoEditor] = useState(false);
   const [members, setMembers] = useState(false),
     [picker, setPicker] = useState(false),
     [preview, setPreview] = useState<{ id: string; title: string } | null>(null);
@@ -950,54 +1087,79 @@ function GroupRoom({
     });
   };
   return (
-    <div className="min-w-0 space-y-4">
-      <Button variant="outline" onClick={() => change({})}>
-        <ArrowLeft /> Meus grupos
-      </Button>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="rounded-xl bg-brand-wine p-3 text-primary-text">
-            <Users />
-          </span>
-          <div>
-            <h2 className="study-title break-words">{g.name}</h2>
-            <p className="text-sm text-muted-foreground">
-              Grupo {g.visibility === "public" ? "público" : "privado"} · {g.members} membros{" "}
-              {g.competition_enabled && (
-                <span className="chip ml-2 inline-flex bg-brand-wine text-primary-text">
-                  <Trophy className="mr-1 size-3" /> Competição ativa
-                </span>
-              )}
-            </p>
-          </div>
+    <div className="group-room">
+      <header className="group-room-header">
+        <Button
+          className="md:hidden shrink-0"
+          variant="ghost"
+          size="icon"
+          aria-label="Voltar aos grupos"
+          onClick={() => change({})}
+        >
+          <ArrowLeft />
+        </Button>
+        {g.role !== "member" ? (
+          <button
+            type="button"
+            className="relative shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Alterar foto do grupo"
+            title="Alterar foto do grupo"
+            onClick={() => setPhotoEditor(true)}
+          >
+            <GroupCover name={g.name} url={coverUrl} className="size-12" />
+            <span className="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground border border-card">
+              <Camera className="size-3" />
+            </span>
+          </button>
+        ) : (
+          <GroupCover name={g.name} url={coverUrl} />
+        )}
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-xl truncate">{g.name}</h2>
+          <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+            {g.visibility === "public" ? <Globe className="size-3" /> : <Lock className="size-3" />}
+            {g.visibility === "public" ? "Público" : "Privado"} · {g.members} membros
+            {g.competition_enabled && (
+              <span className="inline-flex items-center gap-1">
+                <Trophy className="size-3 text-primary-text" /> Competição ativa
+              </span>
+            )}
+          </p>
         </div>
-        <div className="flex gap-2">
-          {g.role !== "member" && g.visibility !== "public" && (
-            <Button variant="outline" onClick={() => setMembers(true)}>
-              Convidar
-            </Button>
-          )}
-          <Button variant="outline" onClick={() => setMembers(true)}>
-            {g.role === "owner" ? "Gerenciar" : "Membros"}
+        {g.role !== "member" && g.visibility !== "public" && (
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => setMembers(true)}
+            aria-label="Convidar"
+            title="Convidar"
+          >
+            <Link />
           </Button>
-        </div>
+        )}
+        <Button
+          size="icon"
+          variant="secondary"
+          onClick={() => setMembers(true)}
+          aria-label={g.role === "owner" ? "Gerenciar" : "Membros"}
+          title={g.role === "owner" ? "Gerenciar" : "Membros"}
+        >
+          {g.role === "owner" ? <MoreVertical /> : <Users />}
+        </Button>
       </header>
-      <nav
-        aria-label="Seções do grupo"
-        className="flex gap-2 overflow-x-auto border-b border-border"
-      >
+      <nav aria-label="Seções do grupo" className="group-room-tabs">
         {(
           [
-            ["Conversa", undefined],
-            ["Materiais", "materials"],
+            ["Conversa", undefined, MessageCircle],
+            ["Materiais", "materials", FolderOpen],
             ...(g.competition_enabled
-              ? [
-                  ["Metas", "goals"],
-                  ["Classificação", "ranking"],
-                ]
+              ? ([
+                  ["Metas", "goals", Target],
+                  ["Classificação", "ranking", Trophy],
+                ] as const)
               : []),
-          ] as const
-        ).map(([text, key]) => (
+          ] satisfies readonly (readonly [string, GroupViewTab | undefined, LucideIcon])[]
+        ).map(([text, key, Icon]) => (
           <button
             type="button"
             key={text}
@@ -1009,47 +1171,42 @@ function GroupRoom({
             }
             onClick={() => change({ group: g.id, groupView: key as GroupView["groupView"] })}
           >
-            {text}
+            <Icon className="size-4" /> {text}
           </button>
         ))}
       </nav>
       {g.competition_enabled && (view === "goals" || view === "ranking") ? (
-        <StudyCompetition
-          group={g}
-          owner={owner}
-          tab={view}
-          onTab={(next) => change({ group: g.id, groupView: next })}
-        />
-      ) : view === "materials" ? (
-        <Materials owner={owner} g={g} share={() => setPicker(true)} open={setPreview} />
-      ) : (
-        <div className="grid min-w-0 gap-3 lg:grid-cols-[200px_minmax(0,1fr)]">
-          <aside className="paper-card hidden p-3 lg:block space-y-2">
-            <h3 className="font-semibold">Seus grupos</h3>
-            {groups
-              .filter((x) => x.active)
-              .map((x) => (
-                <button
-                  key={x.id}
-                  type="button"
-                  className={
-                    "block w-full rounded-lg p-2 text-left break-words " +
-                    (x.id === g.id ? "bg-brand-wine" : "hover:bg-muted")
-                  }
-                  onClick={() => change({ group: x.id })}
-                >
-                  {x.name}
-                </button>
-              ))}
-          </aside>
-          <Chat
+        <div className="group-room-content">
+          <StudyCompetition
+            group={g}
             owner={owner}
-            g={g}
-            share={() => setPicker(true)}
-            open={setPreview}
-            refresh={refresh}
+            tab={view}
+            onTab={(next) => change({ group: g.id, groupView: next })}
           />
         </div>
+      ) : view === "materials" ? (
+        <div className="group-room-content">
+          <Materials owner={owner} g={g} share={() => setPicker(true)} open={setPreview} />
+        </div>
+      ) : (
+        <Chat
+          owner={owner}
+          g={g}
+          share={() => setPicker(true)}
+          open={setPreview}
+          refresh={refresh}
+        />
+      )}
+      {photoEditor && (
+        <GroupPhotoEditor
+          g={g}
+          url={coverUrl}
+          close={() => setPhotoEditor(false)}
+          saved={async () => {
+            await refresh();
+            setPhotoEditor(false);
+          }}
+        />
       )}
       {members && (
         <MembersPanel
@@ -1081,6 +1238,56 @@ function GroupRoom({
         />
       )}
     </div>
+  );
+}
+function GroupPhotoEditor({
+  g,
+  url,
+  close,
+  saved,
+}: {
+  g: Group;
+  url?: string | undefined;
+  close: () => void;
+  saved: () => Promise<void>;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [remove, setRemove] = useState(false);
+  const op = useAction();
+  return (
+    <Modal
+      title="Foto do grupo"
+      desc="Personalize a foto que aparece na lista de conversas."
+      close={() => !op.busy && close()}
+    >
+      <GroupPhotoField
+        file={file}
+        setFile={setFile}
+        existing={url}
+        hasExisting={!!g.cover_path}
+        remove={remove}
+        setRemove={setRemove}
+        disabled={op.busy}
+      />
+      {op.error && <ErrorBox error={op.error} />}
+      <div className="flex gap-2 justify-end">
+        <Button variant="outline" disabled={op.busy} onClick={close}>
+          Cancelar
+        </Button>
+        <Button
+          disabled={op.busy || (!file && !remove)}
+          onClick={() =>
+            void op.run(async () => {
+              await setGroupCover(g.id, remove ? null : file);
+              toast.success("Foto do grupo atualizada.");
+              await saved();
+            })
+          }
+        >
+          Salvar foto
+        </Button>
+      </div>
+    </Modal>
   );
 }
 function Chat({
@@ -1123,7 +1330,7 @@ function Chat({
         )
         .slice(0, 5)
     : [];
-  const bottom = useRef<HTMLDivElement>(null);
+  const messageList = useRef<HTMLDivElement>(null);
   const lastRead = useRef(0);
   const key = ["study-group-room", owner, g.id, "chat", before, search, pinned];
   const messages = useQuery({
@@ -1148,10 +1355,10 @@ function Chat({
           table: "study_group_messages",
           filter: "group_id=eq." + g.id,
         },
-        () =>
-          void client.invalidateQueries({
-            queryKey: ["study-group-room", owner, g.id],
-          }),
+        () => {
+          void client.invalidateQueries({ queryKey: ["study-group-room", owner, g.id] });
+          void client.invalidateQueries({ queryKey: groupKey(owner) });
+        },
       )
       .subscribe();
     return () => {
@@ -1162,7 +1369,7 @@ function Chat({
   useEffect(() => {
     if (!before && !search && !pinned && latest && latest !== lastRead.current) {
       lastRead.current = latest;
-      bottom.current?.scrollIntoView?.({ block: "nearest" });
+      if (messageList.current) messageList.current.scrollTop = messageList.current.scrollHeight;
       void groupRpc("study_group_mark_read", {
         p_group: g.id,
         p_seq: latest,
@@ -1172,7 +1379,11 @@ function Chat({
       );
     }
   }, [before, search, pinned, latest, g.id, refresh]);
-  const reload = () => client.invalidateQueries({ queryKey: ["study-group-room", owner, g.id] });
+  const reload = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ["study-group-room", owner, g.id] }),
+      refresh(),
+    ]);
   function send() {
     if (!body.trim()) return;
     void op.run(async () => {
@@ -1201,10 +1412,10 @@ function Chat({
     });
   }
   return (
-    <div className="paper-card min-w-0 overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3">
-        <strong>Conversa do grupo</strong>
-        <div className="flex min-w-0 gap-2">
+    <div className="group-chat">
+      <div className="group-chat-tools">
+        <strong className="sr-only">Conversa do grupo</strong>
+        <div className="flex min-w-0 w-full gap-2">
           <input
             className="field min-w-0"
             aria-label="Buscar mensagens"
@@ -1227,7 +1438,7 @@ function Chat({
           </Button>
         </div>
       </div>
-      <div className="min-h-[280px] max-h-[52dvh] overflow-auto p-3 sm:p-4 space-y-4">
+      <div className="group-chat-messages" ref={messageList}>
         {messages.isError ? (
           <ErrorBox error={messages.error} retry={() => void messages.refetch()} />
         ) : messages.isPending ? (
@@ -1251,87 +1462,121 @@ function Chat({
             {!messages.data?.length && (
               <p className="status-panel">Nenhuma mensagem {search ? "encontrada" : "ainda"}.</p>
             )}
-            {messages.data?.map((m) => (
-              <article key={m.seq} className="flex gap-3 min-w-0">
-                <ProfileAvatar name={m.author} path={m.avatar_path} />
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap gap-2 items-baseline">
-                    <strong>{m.author}</strong>
-                    <span className="text-xs text-muted-foreground">{dateLabel(m.created_at)}</span>
-                    {m.pinned && <span className="text-xs text-primary-text">Fixada</span>}
-                  </p>
-                  {m.reply_seq && (
-                    <blockquote className="border-l-2 border-primary px-2 text-sm text-muted-foreground break-words">
-                      {m.reply_body || "Material compartilhado"}
-                    </blockquote>
-                  )}
-                  {!!m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
-                  {m.material_id && (
-                    <div className="paper-card mt-2 space-y-2 p-3">
-                      <p className="text-sm text-primary-text">
-                        {groupNames[m.material_kind ?? "kit"]} compartilhado
-                      </p>
-                      <strong className="block break-words">{m.material_title}</strong>
-                      <p className="text-sm text-muted-foreground">
-                        {[m.material_area, m.material_subject].filter(Boolean).join(" · ")}
-                      </p>
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          open({
-                            id: m.material_id!,
-                            title: m.material_title ?? "Material",
-                          })
-                        }
-                      >
-                        {m.material_kind === "question" ? "Resolver questão" : "Abrir material"}
-                      </Button>
-                    </div>
-                  )}
-                  <div className="flex flex-wrap items-center gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => setReply(m)}>
-                      Responder
-                    </Button>
-                    {g.role !== "member" && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={op.busy}
-                        onClick={() => moderate(m, m.pinned ? "unpin" : "pin")}
-                      >
-                        {m.pinned ? "Desafixar" : "Fixar"}
-                      </Button>
-                    )}
-                    {(m.sender_id === owner || g.role !== "member") && (
-                      <Button variant="ghost" size="sm" onClick={() => setConfirm(m.seq)}>
-                        Excluir
-                      </Button>
-                    )}
-                    {confirm === m.seq && (
-                      <>
-                        <span className="text-xs">
-                          Excluir {m.material_id ? "mensagem e material" : "mensagem"} do grupo?
-                        </span>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          disabled={op.busy}
-                          onClick={() => moderate(m, "delete")}
-                        >
-                          Confirmar
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => setConfirm(null)}>
-                          Cancelar
-                        </Button>
-                      </>
-                    )}
+            {messages.data?.map((m, index, all) => (
+              <Fragment key={m.seq}>
+                {(index === 0 ||
+                  new Date(all[index - 1]!.created_at).toDateString() !==
+                    new Date(m.created_at).toDateString()) && (
+                  <div className="group-chat-date">
+                    {new Date(m.created_at).toDateString() === new Date().toDateString()
+                      ? "Hoje"
+                      : new Date(m.created_at).toLocaleDateString("pt-BR")}
                   </div>
-                </div>
-              </article>
+                )}
+                <article className={`group-chat-message ${m.sender_id === owner ? "is-own" : ""}`}>
+                  {m.sender_id !== owner && (
+                    <ProfileAvatar name={m.author} path={m.avatar_path} className="size-8" />
+                  )}
+                  <div className="group-message-bubble">
+                    <p className="flex flex-wrap gap-2 items-baseline text-xs">
+                      {m.sender_id !== owner && (
+                        <strong className="text-primary-text">{m.author}</strong>
+                      )}
+                      {m.pinned && <span className="text-primary-text">Fixada</span>}
+                    </p>
+                    {m.reply_seq && (
+                      <blockquote className="border-l-2 border-primary px-2 text-sm text-muted-foreground break-words">
+                        {m.reply_body || "Material compartilhado"}
+                      </blockquote>
+                    )}
+                    {!!m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+                    {m.material_id && (
+                      <div className="group-message-material">
+                        <p className="text-sm text-primary-text">
+                          {groupNames[m.material_kind ?? "kit"]} compartilhado
+                        </p>
+                        <strong className="block break-words">{m.material_title}</strong>
+                        <p className="text-sm text-muted-foreground">
+                          {[m.material_area, m.material_subject].filter(Boolean).join(" · ")}
+                        </p>
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            open({
+                              id: m.material_id!,
+                              title: m.material_title ?? "Material",
+                            })
+                          }
+                        >
+                          {m.material_kind === "question" ? "Resolver questão" : "Abrir material"}{" "}
+                          <ChevronRight className="size-3" />
+                        </Button>
+                      </div>
+                    )}
+                    <div className="group-message-meta">
+                      <time dateTime={m.created_at}>
+                        {new Date(m.created_at).toLocaleTimeString("pt-BR", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </time>
+                    </div>
+                    <details className="group-message-actions">
+                      <summary aria-label="Opções da mensagem">
+                        <MoreVertical className="size-4" />
+                      </summary>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            setReply(m);
+                            e.currentTarget.closest("details")?.removeAttribute("open");
+                          }}
+                        >
+                          Responder
+                        </Button>
+                        {g.role !== "member" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={op.busy}
+                            onClick={() => moderate(m, m.pinned ? "unpin" : "pin")}
+                          >
+                            {m.pinned ? "Desafixar" : "Fixar"}
+                          </Button>
+                        )}
+                        {(m.sender_id === owner || g.role !== "member") && (
+                          <Button variant="ghost" size="sm" onClick={() => setConfirm(m.seq)}>
+                            Excluir
+                          </Button>
+                        )}
+                        {confirm === m.seq && (
+                          <>
+                            <span className="text-xs">
+                              Excluir {m.material_id ? "mensagem e material" : "mensagem"} do grupo?
+                            </span>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              disabled={op.busy}
+                              onClick={() => moderate(m, "delete")}
+                            >
+                              Confirmar
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => setConfirm(null)}>
+                              Cancelar
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </details>
+                  </div>
+                </article>
+              </Fragment>
             ))}
           </>
         )}
-        <div ref={bottom} />
       </div>
       {reply && (
         <div className="border-t border-border p-2 text-sm flex justify-between">
@@ -1363,7 +1608,7 @@ function Chat({
         </div>
       )}
       <form
-        className="flex min-w-0 gap-2 border-t border-border p-3"
+        className="group-composer"
         onSubmit={(e) => {
           e.preventDefault();
           send();
@@ -1376,7 +1621,7 @@ function Chat({
           disabled={op.busy}
           onClick={share}
         >
-          <Plus />
+          <Paperclip />
         </Button>
         <textarea
           className="field flex-1 min-h-11"
@@ -1387,8 +1632,14 @@ function Chat({
           value={body}
           onChange={(e) => setBody(e.target.value)}
         />
-        <Button disabled={op.busy || !body.trim()} type="submit">
-          <Send className="size-4" /> Enviar
+        <Button
+          disabled={op.busy || !body.trim()}
+          type="submit"
+          size="icon"
+          aria-label="Enviar"
+          title="Enviar"
+        >
+          <Send className="size-4" />
         </Button>
       </form>
       {op.error && (
