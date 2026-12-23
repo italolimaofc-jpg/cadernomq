@@ -1622,7 +1622,7 @@ html:not(.native-app) {
 @media (prefers-reduced-motion:reduce) { .web-menu-drawer[data-state],.web-menu-overlay[data-state] { animation:none!important; } }
 
 /* Community group inbox and conversation, responsive with genuine mobile bottom nav. */
-.group-workspace { display:grid; grid-template-columns:minmax(260px, 340px) minmax(0,1fr); min-width:0; height:clamp(480px, calc(100dvh - 260px), 880px); overflow:hidden; border:1px solid var(--border); border-radius:1rem; background:var(--card); }
+.group-workspace { display:grid; grid-template-columns:minmax(260px, 340px) minmax(0,1fr); min-width:0; height:clamp(620px, calc(100dvh - 110px), 1080px); overflow:hidden; border:1px solid var(--border); border-radius:1rem; background:var(--card); }
 .group-conversation-list { min-height:0; min-width:0; display:flex; flex-direction:column; border-inline-end:1px solid var(--border); }
 .group-list-controls { display:grid; gap:.65rem; padding:1rem .875rem .65rem; }
 .group-list-controls button { min-width:0; white-space:normal; }
