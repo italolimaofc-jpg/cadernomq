@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { isNativeShell } from "@/lib/platform";
+import { Button } from "@/components/ui/button";
 
 const groups = [
   { label: "Início", icon: Home, items: [["Painel", "/painel"]] },
@@ -122,36 +123,46 @@ export function StudyNav({ mobile = false, offline }: { mobile?: boolean; offlin
 }
 export function CreateMenu() {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label="Criar ou importar"
-        className="inline-flex min-h-11 items-center gap-1 px-2 text-sm"
-      >
-        <Plus className="size-4" />
-        Criar
+    <DropdownMenu modal={isNativeShell}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Criar ou importar"
+          className="min-h-10 rounded-full px-3 text-muted-foreground hover:bg-brand-wine/60 hover:text-foreground data-[state=open]:bg-brand-wine data-[state=open]:text-foreground"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          Criar
+        </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={8}>
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={8}
+        sideOffset={6}
+        className={isNativeShell ? "w-56" : "web-more-menu w-56 animate-none!"}
+      >
         <DropdownMenuItem asChild>
-          <Link to="/adicionar">Adicionar questão</Link>
+          <Link preload={false} to="/adicionar">Adicionar questão</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link to="/adicionar" hash="json">
+          <Link preload={false} to="/adicionar" hash="json">
             Importar JSON
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link to={isNativeShell ? "/" : "/meu-banco"} hash="pdf">
+          <Link preload={false} to={isNativeShell ? "/" : "/meu-banco"} hash="pdf">
             Importar PDF
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link to="/area-estudo">Resumos e kits</Link>
+          <Link preload={false} to="/area-estudo">Resumos e kits</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link to="/flashcards/novo">Criar flashcards</Link>
+          <Link preload={false} to="/flashcards/novo">Criar flashcards</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link to="/caderno">Meus cadernos</Link>
+          <Link preload={false} to="/caderno">Meus cadernos</Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
