@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -78,6 +79,42 @@ export function StudyIconBadge({ id, className }: { id: StudyIconId; className?:
     >
       <Icon className="size-5" />
     </span>
+  );
+}
+
+export function StudyIconEditButton({
+  icon,
+  label,
+  onEdit,
+  className,
+  badgeClassName,
+  disabled,
+}: {
+  icon: StudyIconId;
+  label: string;
+  onEdit: (trigger: HTMLButtonElement) => void;
+  className?: string;
+  badgeClassName?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className={cn("group/icon relative z-10 size-11 shrink-0 p-0 [@media(pointer:coarse)]:ring-1 [@media(pointer:coarse)]:ring-border", className)}
+      title="Alterar ícone"
+      aria-label={label}
+      aria-haspopup="dialog"
+      disabled={disabled}
+      onClick={(event) => onEdit(event.currentTarget)}
+    >
+      <StudyIconBadge id={icon} className={badgeClassName ?? ""} />
+      <Pencil
+        aria-hidden="true"
+        className="absolute -right-1 -bottom-1 hidden rounded-full bg-card p-0.5 text-primary-text group-hover/icon:block group-focus-visible/icon:block group-active/icon:block"
+      />
+    </Button>
   );
 }
 

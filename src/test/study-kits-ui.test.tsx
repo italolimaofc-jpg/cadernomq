@@ -220,7 +220,11 @@ it("edita o ícone clicando nele, preserva a navegação e permite restaurar o p
   const start = mount(<Shelf openSummary={vi.fn()} />);
   const badge = () => screen.getByRole("button", { name: "Alterar ícone do kit: Meu kit" });
   const value = () => badge().querySelector("[data-study-icon]")?.getAttribute("data-study-icon");
-  fireEvent.click(await screen.findByRole("button", { name: "Alterar ícone do kit: Meu kit" }));
+  const editIcon = await screen.findByRole("button", { name: "Alterar ícone do kit: Meu kit" });
+  expect(editIcon).toHaveClass("group/icon", "hover:bg-brand-wine/60");
+  const pencil = editIcon.querySelector(".lucide-pencil");
+  expect(pencil).toHaveClass("hidden", "group-hover/icon:block", "group-focus-visible/icon:block");
+  fireEvent.click(editIcon);
   const picker = await screen.findByRole("dialog", { name: "Ícone do kit" });
   expect(screen.getByText("Kits de estudo", { selector: "h2" })).toBeInTheDocument();
   fireEvent.click(within(picker).getByRole("button", { name: "Coração" }));

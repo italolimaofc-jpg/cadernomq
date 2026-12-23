@@ -9,7 +9,7 @@ import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, ChevronRight, FileUp, Plus, Search, Sparkles } from "lucide-react";
 import { useFlashcards } from "@/lib/flashcards";
-import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
+import { StudyIconEditButton, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconTarget } from "@/lib/study-icons";
 import { OfflineFlashcards } from "@/components/OfflineFlashcards";
 import { useSession } from "@/lib/store";
@@ -424,21 +424,18 @@ function FlashcardsHome() {
               const classification = [...new Set([d.area || "Sem vínculo", d.subject || "Sem vínculo"])];
               return (
                 <li key={d.id} className="flashcard-shelf-row">
-                  <button
-                    type="button"
+                  <StudyIconEditButton
                     className="flashcard-shelf-icon"
-                    title="Alterar ícone"
-                    aria-label={`Alterar ícone do baralho: ${d.name}`}
-                    aria-haspopup="dialog"
+                    badgeClassName="size-11 rounded-lg bg-brand-wine"
+                    icon={icons.resolve(target)}
+                    label={`Alterar ícone do baralho: ${d.name}`}
                     disabled={!owner}
-                    onClick={(event) => {
+                    onEdit={(trigger) => {
                       if (!owner) return;
-                      iconTrigger.current = event.currentTarget;
+                      iconTrigger.current = trigger;
                       setIconEdit({ owner, target });
                     }}
-                  >
-                    <StudyIconBadge id={icons.resolve(target)} className="size-11 rounded-lg bg-brand-wine" />
-                  </button>
+                  />
                   <Link
                     to="/flashcards/$deckId"
                     params={{ deckId: d.id }}
