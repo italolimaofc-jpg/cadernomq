@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../integrations/supabase/client.server";
+import { buscarParesPublicos } from "./catalogo-publico.server";
 import snapshot from "./catalogo-oficial.json";
 
 export const CAMINHO_CATALOGO = "/api/catalogo";
@@ -61,19 +61,8 @@ async function lerCatalogo(): Promise<RespostaCatalogo> {
   if (cache && Date.now() < cache.ate) return cache.dados;
   pendente ??= (async () => {
     try {
-      // Query only the precomputed taxonomy counters. Do not select counts,
-      // question text, answers, or any per-user data. No input from the caller.
-      const capacidade = 1000;
-      const { data, error } = await supabaseAdmin.from("question_filter_meta")
-        .select("parent,value")
-        .eq("kind", "subject")
-        .gt("n", 0)
-        .order("parent")
-        .order("value")
-        .limit(capacidade)
-        .abortSignal(AbortSignal.timeout(3000));
-      if (error || !data || data.length === capacidade) throw new Error("Catálogo indisponível ou incompleto");
-      const atual = montarCatalogo(data);
+      // Explicitly public, narrowly scoped taxonomy RPC. No service-role credential.
+      const atual = montarCatalogo(await buscarParesPublicos());
       if (!atual.areas.length) throw new Error("Catálogo vazio");
       const dados = await serializar(atual, "banco");
       cache = { ate: Date.now() + 300_000, dados };

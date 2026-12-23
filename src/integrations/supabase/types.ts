@@ -564,6 +564,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      caderno_public_catalog: { Args: Record<PropertyKey, never>; Returns: Json }
       link_study_kit_pdf: { Args: { p_kit_id: string; p_pdf_id: string }; Returns: boolean }
       finalize_study_pdf: { Args: { p_id: string }; Returns: boolean }
       get_daily_question: { Args: Record<PropertyKey, never>; Returns: Json }
