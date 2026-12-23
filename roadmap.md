@@ -33,3 +33,10 @@
 - [x] Web: comentar trecho selecionado, editar/excluir, buscar em painel retrátil e retornar ao trecho; criar flashcard da seleção.
 - [x] Migração 0038: anotações privadas vinculadas ao resumo próprio, RLS e âncora textual com contexto; versões publicadas e cópias não incluem comentários. Trechos removidos ou ambíguos permanecem como anotação sem vínculo.
 - [ ] Homologação com duas contas e publicação após aplicar a migração; implementação nativa posterior usando o mesmo banco.
+
+## Grupos públicos, competição e perfil (em implementação)
+- [x] Galeria de grupos públicos e privados, entrada direta e preservação de convites privados.
+- [x] Competição opcional por grupo; metas diárias por área/assunto, ranking semanal/mensal/geral e pontuação registrada no servidor por itens únicos.
+- [x] Nome de exibição e foto de perfil, reaproveitados na Comunidade e nos grupos.
+- [ ] Aplicar 0042_study_group_competitions.sql antes de publicar o site; homologar com múltiplas contas.
+- [ ] Adaptar a UI móvel após homologação do site, mantendo a mesma base de dados.

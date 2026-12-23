@@ -251,17 +251,20 @@ export type Database = {
         Row: {
           created_at: string
           display_name: string | null
+          avatar_path: string | null
           id: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
+          avatar_path?: string | null
           id: string
         }
         Update: {
           created_at?: string
           display_name?: string | null
+          avatar_path?: string | null
           id?: string
         }
         Relationships: []
@@ -573,6 +576,7 @@ export type Database = {
         Returns: { id: string; statement: string; options: Json; answer: string | null }[]
       }
       clean_public_tag: { Args: { label: string }; Returns: string }
+      community_authors_v2: { Args: { p_ids: string[] }; Returns: { id: string; display_name: string | null; avatar_path: string | null }[] }
       community_authors: {
         Args: { p_ids: string[] }
         Returns: {
