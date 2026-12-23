@@ -135,7 +135,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
   const [previousTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
   const sources = useStudyMaterialCatalog();
   const [term, setTerm] = useState("");
-  const [mine, setMine] = useState(false);
+  const [mine, setMine] = useState(true);
   const [compact, setCompact] = useState(false);
 
   const catalog = useSummaryCatalog(userId, true);
