@@ -129,7 +129,14 @@ export function StudyCatalog(props: Location) {
 }
 
 function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId: string | null }) {
-  const { tab: selectedTab, bank, studyKit, kitView, kitTopic } = studyRoute.useSearch();
+  const {
+    tab: selectedTab,
+    bank,
+    studyKit,
+    kitView,
+    kitTopic,
+    novoResumo,
+  } = studyRoute.useSearch();
   const insideKit = !areaSlug && !!userId && !!studyKit;
   const navigate = useNavigate();
   const [previousTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
@@ -426,6 +433,26 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     setFullscreen(false);
     setOutlineOpen(false);
   }
+
+  // One-click shortcut from the web navigation. Preserve existing drafts and
+  // consume the request so closing the editor does not reopen it.
+  useEffect(() => {
+    if (!novoResumo || !userId || areaSlug || insideKit || zipStatus) return;
+    if (!editing && !selectedSummary) {
+      opener.current = newSummary.current;
+      setOpenedDraft({ owner: userId, value: readSummaryDraft(userId) });
+      setSelectedSummary(null);
+      setEditing("new");
+      setFullscreen(false);
+      setOutlineOpen(false);
+    }
+    void navigate({
+      to: "/area-estudo",
+      search: { tab: "resumo" },
+      replace: true,
+      resetScroll: false,
+    });
+  }, [novoResumo, userId, areaSlug, insideKit, zipStatus, editing, selectedSummary, navigate]);
 
   function discardDraft() {
     if (!userId || !localDraft || !confirm("Descartar o rascunho guardado neste navegador?"))
@@ -1152,7 +1179,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         />
       )}
       <SummaryWorkspace
-        open={(insideKit || tab === "resumo") && !!(editing || selectedSummary)}
+        open={(!subjectSlug || insideKit || tab === "resumo") && !!(editing || selectedSummary)}
         title={
           editing === "new"
             ? restoreDraft
