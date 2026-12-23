@@ -10,10 +10,10 @@ await Promise.all(Array.from({length:3},async()=>{
    const r=await fetch(origin+"/api/maintenance/legacy-retire",{method:"POST",headers:{"X-Caderno-Retire-Token":token},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(45000)});
    if(!r.ok)throw Error("HTTP "+r.status);
    const body=await r.json();
-   if(!["progress","done","paused","busy","pilot_done","review"].includes(body.status))throw Error("invalid_response");
+   if(!["progress","done","paused","busy","waiting","pilot_done","review"].includes(body.status))throw Error("invalid_response");
    console.log(JSON.stringify({status:body.status,completed:body.completed,remaining:body.remaining}));
    if((body.status==="done"||body.status==="pilot_done")){done=true;stopped=true;}
-   else if(body.status==="busy"){stopped=true;}
+   else if(body.status==="busy"||body.status==="waiting"){stopped=true;}
    else if(body.status!=="progress"){stopped=true;failed=true;}
   }catch{console.error(JSON.stringify({status:"transport_failure"}));stopped=true;failed=true;}
  }

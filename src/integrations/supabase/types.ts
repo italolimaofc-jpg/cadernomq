@@ -566,6 +566,8 @@ export type Database = {
     Functions: {
       caderno_media_register: { Args: { p_path: string }; Returns: string }
       caderno_media_delivery: { Args: { p_id: string }; Returns: string | null }
+      caderno_media_retire_prepare_probe: { Args: { p_token_hash: string; p_item: string; p_lease: string; p_url: string }; Returns: boolean }
+      caderno_media_retire_wait_probe: { Args: { p_token_hash: string; p_item: string; p_lease: string; p_retry: boolean }; Returns: Json }
       caderno_media_retire_claim: { Args: { p_token_hash: string }; Returns: Json }
       caderno_media_retire_checked: { Args: { p_token_hash: string; p_item: string; p_lease: string; p_sha256: string }; Returns: boolean }
       caderno_media_retire_finish: { Args: { p_token_hash: string; p_item: string; p_lease: string; p_code: string; p_link_denied: boolean }; Returns: Json }

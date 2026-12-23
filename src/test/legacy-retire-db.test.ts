@@ -116,3 +116,43 @@ describe("reconciliação explícita de piloto com cache",()=>{
   expect(await read("SELECT caderno_media_internal.activate_retire_job($1,'full')",[jid])).toEqual({status:"full"});
  });
 });
+
+describe("sonda adiada e invalidada pelo storage",()=>{
+ it("não libera fase integral sem cinco links testados após espera",async()=>{
+  await db.exec(await readFile(new URL("../../drizzle/migrations/0057_delayed_signed_link_pilot.sql",import.meta.url),"utf8"));
+  const jid=uid(399),token3="d".repeat(64);
+  await db.query("INSERT INTO caderno_media_internal.retire_jobs(id,token_hash,state,pilot_limit) VALUES($1,$2,'paused',6)",[jid,token3]);
+  for(let n=1;n<=8;n++){
+   const source=path(n+400),destination=backupJob+"/"+source,etag="etag-p"+n;
+   if(n>2)await object("question-images",source,etag);
+   await object("caderno-legacy-backup",destination,etag);
+   await db.query("INSERT INTO caderno_media_internal.retire_items(job_id,ordinal,source_path,target_bucket,target_path,sha256,mime,bytes,etag,state,checked_at,error_code,reconciled_absent,pilot_link_denied) VALUES($1,$2,$3,'caderno-legacy-backup',$4,$5,'image/png',12,$6,$7,CASE WHEN $2<=2 THEN now()-interval '120 seconds' ELSE NULL END,CASE WHEN $2<=2 THEN 'verify_failed' ELSE NULL END,$2=1,CASE WHEN $2=1 THEN false ELSE NULL END)",[jid,n,source,destination,sha,etag,n===1?"done":n===2?"blocked":"pending"]);
+  }
+  expect(await read("SELECT caderno_media_internal.reconcile_second_retire_pilot($1)",[jid])).toMatchObject({reconciled:2,signed_tests_remaining:5});
+  expect(await read("SELECT count(*)::int FROM caderno_media_internal.retire_items WHERE job_id=$1 AND reconciled_absent AND NOT pilot_link_denied",[jid])).toBe(2);
+  const held:Item[]=[];
+  for(let n=3;n<=7;n++){
+   const item=await service<Item&{stage:string;probe_url:string|null}>("SELECT public.caderno_media_retire_claim($1)",[token3]);
+   expect(item.stage).toBe("remove");expect(item.probe_url).toBeNull();
+   expect(await service("SELECT public.caderno_media_retire_checked($1,$2,$3,$4)",[token3,item.item,item.lease,sha])).toBe(true);
+   expect(await service("SELECT public.caderno_media_retire_prepare_probe($1,$2,$3,$4)",[token3,item.item,item.lease,"https://other.example/wrong"])).toBe(false);
+   const signed="https://storage.example.com/storage/v1/object/sign/question-images/"+item.path+"?token=abc.def.ghi";
+   expect(await service("SELECT public.caderno_media_retire_prepare_probe($1,$2,$3,$4)",[token3,item.item,item.lease,signed])).toBe(true);
+   await db.query("DELETE FROM storage.objects WHERE bucket_id='question-images' AND name=$1",[item.path]);
+   expect(await service("SELECT public.caderno_media_retire_wait_probe($1,$2,$3,false)",[token3,item.item,item.lease])).toEqual({status:"waiting",completed:2,remaining:6});
+   held.push(item);
+  }
+  expect(await service("SELECT public.caderno_media_retire_claim($1)",[token3])).toEqual({status:"busy"});
+  await expect(read("SELECT caderno_media_internal.activate_retire_job($1,'full')",[jid])).rejects.toThrow("piloto");
+  // Simulate time elapsing in local test.
+  await db.query("UPDATE caderno_media_internal.retire_items SET probe_after=now()-interval '1 second' WHERE job_id=$1 AND probe_url IS NOT NULL",[jid]);
+  for(let n=3;n<=7;n++){
+   const item=await service<Item&{stage:string;probe_url:string}>("SELECT public.caderno_media_retire_claim($1)",[token3]);
+   expect(item.stage).toBe("probe");expect(item.probe_url).toContain("token=abc");
+   expect(await service("SELECT public.caderno_media_retire_finish($1,$2,$3,'ok',true)",[token3,item.item,item.lease])).toMatchObject({completed:n,status:n===7?"pilot_done":"progress"});
+   expect(await read("SELECT probe_url FROM caderno_media_internal.retire_items WHERE id=$1",[item.item])).toBeNull();
+  }
+  expect(await read("SELECT caderno_media_internal.activate_retire_job($1,'full')",[jid])).toEqual({status:"full"});
+  expect(await read("SELECT count(*)::int FROM caderno_media_internal.retire_items WHERE job_id=$1 AND pilot_link_denied",[jid])).toBe(5);
+ });
+});
