@@ -20,17 +20,26 @@ export type SummaryMetadata = {
   updated_at: string;
 };
 
-export function useSummaryCatalog(userId: string | null, ownOnly = false) {
+export function useSummaryCatalog(
+  userId: string | null,
+  ownOnly = false,
+  enabled = true,
+  publicOnly = false,
+) {
   return useQuery({
-    queryKey: [...catalogKey(userId), ownOnly],
-    enabled: !!userId,
+    queryKey: [...catalogKey(userId), ownOnly, ...(publicOnly ? ["public"] : [])],
+    enabled: !!userId && enabled,
     staleTime: CATALOG_STALE_TIME,
     queryFn: async ({ signal }) => {
       const results: SummaryMetadata[] = [];
       for (let offset = 0; ; offset += CATALOG_BATCH_SIZE) {
-        const base = supabase.from("summaries").select(columns);
+        let base = supabase.from("summaries").select(columns);
+        if (publicOnly) base = base.eq("is_public", true);
         const { data, error } = await (ownOnly ? base.eq("user_id", userId!) : base)
-          .order("title").order("id").range(offset, offset + CATALOG_BATCH_SIZE - 1).abortSignal(signal);
+          .order("title")
+          .order("id")
+          .range(offset, offset + CATALOG_BATCH_SIZE - 1)
+          .abortSignal(signal);
         if (error) throw error;
         results.push(...data);
         if (data.length < CATALOG_BATCH_SIZE) return results;
@@ -44,7 +53,12 @@ export function useInvalidateSummaryCatalog(userId: string | null) {
   return () => queryClient.invalidateQueries({ queryKey: catalogKey(userId) });
 }
 
-export function useSummaryDetail(userId: string | null, id: string | null, publicOnly = false, ownOnly = false) {
+export function useSummaryDetail(
+  userId: string | null,
+  id: string | null,
+  publicOnly = false,
+  ownOnly = false,
+) {
   const detail = useQuery({
     queryKey: ["summary-detail", userId, id, publicOnly, ownOnly],
     enabled: !!userId && !!id,
@@ -73,9 +87,10 @@ export function useSummaryExcerpts(
   const queryClient = useQueryClient();
   const readExcerpts = useServerFn(getSummaryExcerpts);
   const prefix = ["summary-excerpts", userId, publicOnly] as const;
-  const excerptKey = (row: { id: string; updated_at: string }) => [...prefix, row.id, row.updated_at] as const;
+  const excerptKey = (row: { id: string; updated_at: string }) =>
+    [...prefix, row.id, row.updated_at] as const;
   return useQuery({
-    queryKey: [...prefix, rows.map(row => [row.id, row.updated_at])],
+    queryKey: [...prefix, rows.map((row) => [row.id, row.updated_at])],
     enabled: !!userId && enabled && rows.length > 0,
     staleTime: CATALOG_STALE_TIME,
     retry: false,
@@ -83,14 +98,15 @@ export function useSummaryExcerpts(
       const excerpts: Record<string, string> = {};
       const missing = rows.filter((row) => {
         const cached = queryClient.getQueryState<string>(excerptKey(row));
-        if (cached?.data === undefined || Date.now() - cached.dataUpdatedAt >= CATALOG_STALE_TIME) return true;
+        if (cached?.data === undefined || Date.now() - cached.dataUpdatedAt >= CATALOG_STALE_TIME)
+          return true;
         excerpts[row.id] = cached.data;
         return false;
       });
       // Cold searches read excerpts over all filtered results, in bounded requests.
       for (let offset = 0; offset < missing.length; offset += SUMMARY_PAGE_SIZE) {
         signal.throwIfAborted();
-        const ids = missing.slice(offset, offset + SUMMARY_PAGE_SIZE).map(row => row.id);
+        const ids = missing.slice(offset, offset + SUMMARY_PAGE_SIZE).map((row) => row.id);
         const batch = await readExcerpts({ data: { ids, publicOnly }, signal });
         for (const row of batch) {
           queryClient.setQueryData(excerptKey(row), row.excerpt);

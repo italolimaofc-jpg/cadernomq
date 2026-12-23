@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Clock, Minus, X } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isNativeShell } from "@/lib/platform";
 
 export type QuestionNavEntry = { id: string; correct: boolean | undefined };
@@ -31,9 +31,6 @@ export function FilteredQuestionNav({
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [keyboardEntry, setKeyboardEntry] = useState<string | null>(null);
-  const grid = useRef<HTMLDivElement>(null);
-  const currentButton = useRef<HTMLButtonElement>(null);
   const { right, wrong } = useMemo(() => {
     let right = 0;
     let wrong = 0;
@@ -43,20 +40,18 @@ export function FilteredQuestionNav({
     }
     return { right, wrong };
   }, [entries]);
-  const showPending = entries.some((entry) => entry.correct === undefined && pending.has(entry.id));
-  const tabEntry = entries.some((entry) => entry.id === (keyboardEntry ?? current))
-    ? (keyboardEntry ?? current)
-    : entries[0]?.id;
-
-  useEffect(() => {
-    const container = grid.current;
-    const button = currentButton.current;
-    if (!container || !button || !button.getClientRects().length) return;
-    const bounds = container.getBoundingClientRect();
-    const item = button.getBoundingClientRect();
-    if (item.top < bounds.top + 4) container.scrollTop += item.top - bounds.top - 4;
-    if (item.bottom > bounds.bottom - 4) container.scrollTop += item.bottom - bounds.bottom + 4;
-  }, [current, entries, loading, error, open]);
+  const showPending = useMemo(
+    () => entries.some((entry) => entry.correct === undefined && pending.has(entry.id)),
+    [entries, pending],
+  );
+  const firstActions = useMemo(
+    () =>
+      ([undefined, false] as const).map((state) => ({
+        state,
+        index: entries.findIndex((entry) => entry.correct === state && !pending.has(entry.id)),
+      })),
+    [entries, pending],
+  );
 
   return (
     <section className="bank-question-nav" aria-labelledby={id}>
@@ -125,10 +120,7 @@ export function FilteredQuestionNav({
             )}
             {isNativeShell && (
               <div className="flex flex-wrap gap-2">
-                {([undefined, false] as const).map((state) => {
-                  const idx = entries.findIndex(
-                    (entry) => entry.correct === state && !pending.has(entry.id),
-                  );
+                {firstActions.map(({ state, index: idx }) => {
                   return idx < 0 ? null : (
                     <button
                       key={String(state)}
@@ -142,70 +134,16 @@ export function FilteredQuestionNav({
                 })}
               </div>
             )}
-            <div
-              ref={grid}
-              className="bank-question-grid"
-              role="group"
-              aria-label="Navegar para uma questão"
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardEntry(null);
-              }}
-              onKeyDown={(event) => {
-                const buttons = [...event.currentTarget.querySelectorAll("button")];
-                const index = buttons.indexOf(event.target as HTMLButtonElement);
-                if (index === -1) return;
-                const columns = getComputedStyle(event.currentTarget).gridTemplateColumns.split(
-                  " ",
-                ).length;
-                const next = {
-                  ArrowLeft: index - 1,
-                  ArrowRight: index + 1,
-                  ArrowUp: index - columns,
-                  ArrowDown: index + columns,
-                  Home: 0,
-                  End: buttons.length - 1,
-                }[event.key];
-                if (next === undefined) return;
-                event.preventDefault();
-                buttons[Math.max(0, Math.min(next, buttons.length - 1))]?.focus();
-              }}
-            >
-              {entries.map(({ id: questionId, correct }, index) => {
-                const state =
-                  correct === true
-                    ? "right"
-                    : correct === false
-                      ? "wrong"
-                      : pending.has(questionId)
-                        ? "pending"
-                        : "unanswered";
-                const { label, Icon } = states[state];
-                const active = current === questionId;
-                return (
-                  <button
-                    key={questionId}
-                    ref={active ? currentButton : undefined}
-                    type="button"
-                    className="bank-question-number"
-                    data-state={state}
-                    aria-label={`Questão ${format(index + 1)} · ${label}`}
-                    aria-current={active ? true : undefined}
-                    tabIndex={tabEntry === questionId ? 0 : -1}
-                    onFocus={() => setKeyboardEntry(questionId)}
-                    onClick={() => onPick(questionId, index)}
-                  >
-                    {format(index + 1)}
-                    <Icon className="bank-question-number-icon" aria-hidden="true" />
-                  </button>
-                );
-              })}
-            </div>
+            <QuestionNumberGrid
+              entries={entries}
+              current={current}
+              expanded={open}
+              pending={pending}
+              onPick={onPick}
+            />
             {!isNativeShell && (
               <div className="bank-first-actions" role="group" aria-label="Atalhos de navegação">
-                {([undefined, false] as const).map((state) => {
-                  const idx = entries.findIndex(
-                    (entry) => entry.correct === state && !pending.has(entry.id),
-                  );
+                {firstActions.map(({ state, index: idx }) => {
                   return idx < 0 ? null : (
                     <button
                       key={String(state)}
@@ -245,6 +183,269 @@ export function FilteredQuestionNav({
         )}
       </div>
     </section>
+  );
+}
+
+// Keep the original grid for short results/native shell. For large web results,
+// render only the visible rows (+ overscan), with a spacer preserving their
+// original scroll positions and numbering. The CSS classes remain unchanged.
+const VIRTUAL_THRESHOLD = 128;
+const OVERSCAN_ROWS = 4;
+type GridGeometry = {
+  columns: number;
+  template: string;
+  rowHeight: number;
+  gap: number;
+  height: number;
+};
+
+function QuestionNumberGrid({
+  entries,
+  current,
+  expanded,
+  pending,
+  onPick,
+}: {
+  entries: readonly QuestionNavEntry[];
+  current: string | null;
+  expanded: boolean;
+  pending: ReadonlySet<string>;
+  onPick: (id: string, index: number) => void;
+}) {
+  const grid = useRef<HTMLDivElement>(null);
+  const [geometry, setGeometry] = useState<GridGeometry | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [keyboardEntry, setKeyboardEntry] = useState<string | null>(null);
+  const focusRequest = useRef<number | null>(null);
+  const virtual = !isNativeShell && entries.length > VIRTUAL_THRESHOLD;
+  const currentIndex = useMemo(
+    () => entries.findIndex((entry) => entry.id === current),
+    [entries, current],
+  );
+  const keyboardIndex = useMemo(
+    () => entries.findIndex((entry) => entry.id === keyboardEntry),
+    [entries, keyboardEntry],
+  );
+  const rows = geometry ? Math.ceil(entries.length / geometry.columns) : 0;
+  const stride = geometry ? geometry.rowHeight + geometry.gap : 1;
+  const start = geometry
+    ? Math.min(Math.max(0, rows - 1), Math.max(0, Math.floor(scrollTop / stride) - OVERSCAN_ROWS))
+    : 0;
+  const end = geometry
+    ? Math.min(rows, Math.ceil((scrollTop + geometry.height) / stride) + OVERSCAN_ROWS)
+    : 0;
+  const windowStart = start * (geometry?.columns ?? 1);
+  const windowEnd = end * (geometry?.columns ?? 1);
+  const tabIndex =
+    keyboardIndex >= 0
+      ? keyboardIndex
+      : currentIndex >= 0 &&
+          (!virtual || !geometry || (currentIndex >= windowStart && currentIndex < windowEnd))
+        ? currentIndex
+        : virtual && geometry
+          ? windowStart
+          : 0;
+
+  useLayoutEffect(() => {
+    const container = grid.current;
+    if (!container || !virtual) return;
+    const measure = () => {
+      const button = container.querySelector<HTMLButtonElement>("button[data-index]");
+      if (!button || !container.clientWidth || !container.clientHeight) return;
+      const css = getComputedStyle(container);
+      // Resolved grid tracks are pixel sizes in browsers; hidden grids are
+      // measured once opened by ResizeObserver.
+      const template = css.gridTemplateColumns;
+      const tracks = template
+        .trim()
+        .split(/\s+/)
+        .filter((track) => /^\d+(?:\.\d+)?px$/.test(track));
+      // The row wrapper has the previous measured height. Read the CSS minimum
+      // to allow shrinking again when the viewport crosses the mobile breakpoint.
+      const minHeight = parseFloat(getComputedStyle(button).minHeight);
+      const rowHeight = minHeight > 0 ? minHeight : button.getBoundingClientRect().height;
+      if (!tracks.length || !rowHeight) return;
+      const next = {
+        columns: tracks.length,
+        template,
+        rowHeight,
+        gap: parseFloat(css.rowGap) || 0,
+        height: container.clientHeight,
+      };
+      setGeometry((old) =>
+        old &&
+        Object.keys(next).every(
+          (key) => old[key as keyof GridGeometry] === next[key as keyof GridGeometry],
+        )
+          ? old
+          : next,
+      );
+      setScrollTop(container.scrollTop);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [virtual, expanded]);
+
+  const reveal = useCallback(
+    (index: number) => {
+      const container = grid.current;
+      if (!container || index < 0) return;
+      if (virtual && geometry) {
+        const rowTop = Math.floor(index / geometry.columns) * (geometry.rowHeight + geometry.gap);
+        const rowBottom = rowTop + geometry.rowHeight;
+        const visibleBottom = container.scrollTop + container.clientHeight - 8;
+        if (rowTop < container.scrollTop) container.scrollTop = rowTop;
+        else if (rowBottom > visibleBottom)
+          container.scrollTop = rowBottom - container.clientHeight + 8;
+        setScrollTop(container.scrollTop);
+      } else {
+        const button = container.querySelector<HTMLButtonElement>(`button[data-index="${index}"]`);
+        if (!button?.getClientRects().length) return;
+        const bounds = container.getBoundingClientRect();
+        const item = button.getBoundingClientRect();
+        if (item.top < bounds.top + 4) container.scrollTop += item.top - bounds.top - 4;
+        if (item.bottom > bounds.bottom - 4) container.scrollTop += item.bottom - bounds.bottom + 4;
+      }
+    },
+    [virtual, geometry],
+  );
+
+  useLayoutEffect(() => {
+    reveal(currentIndex);
+  }, [currentIndex, entries, reveal]);
+
+  useLayoutEffect(() => {
+    if (focusRequest.current === null) return;
+    const button = grid.current?.querySelector<HTMLButtonElement>(
+      `button[data-index="${focusRequest.current}"]`,
+    );
+    if (button) {
+      focusRequest.current = null;
+      button.focus({ preventScroll: true });
+    }
+  });
+
+  const renderButton = (index: number) => {
+    const { id: questionId, correct } = entries[index]!;
+    const state =
+      correct === true
+        ? "right"
+        : correct === false
+          ? "wrong"
+          : pending.has(questionId)
+            ? "pending"
+            : "unanswered";
+    const { label, Icon } = states[state];
+    return (
+      <button
+        key={questionId}
+        type="button"
+        className="bank-question-number"
+        data-index={index}
+        data-state={state}
+        aria-label={`Questão ${format(index + 1)} · ${label}`}
+        aria-current={current === questionId ? true : undefined}
+        tabIndex={tabIndex === index ? 0 : -1}
+        onFocus={() => setKeyboardEntry(questionId)}
+        onClick={() => onPick(questionId, index)}
+      >
+        {format(index + 1)}
+        <Icon className="bank-question-number-icon" aria-hidden="true" />
+      </button>
+    );
+  };
+
+  const visibleRows = [];
+  if (virtual && geometry) {
+    for (let row = start; row < end; row++) visibleRows.push(row);
+    // Keep the actually focused row mounted during manual scrolling, without
+    // expanding the rendered window to include intervening rows.
+    const focusedRow = Math.floor(keyboardIndex / geometry.columns);
+    if (focusedRow >= 0 && (focusedRow < start || focusedRow >= end)) visibleRows.push(focusedRow);
+    visibleRows.sort((a, b) => a - b);
+  }
+
+  return (
+    <div
+      ref={grid}
+      className="bank-question-grid"
+      role="group"
+      aria-label="Navegar para uma questão"
+      onScroll={(event) => {
+        if (virtual) setScrollTop(event.currentTarget.scrollTop);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardEntry(null);
+      }}
+      onKeyDown={(event) => {
+        const button = event.target as HTMLButtonElement;
+        const index = Number(button.dataset["index"]);
+        if (!Number.isInteger(index) || !button.matches("button[data-index]")) return;
+        const columns =
+          geometry?.columns ||
+          getComputedStyle(event.currentTarget).gridTemplateColumns.split(" ").length;
+        const next = {
+          ArrowLeft: index - 1,
+          ArrowRight: index + 1,
+          ArrowUp: index - columns,
+          ArrowDown: index + columns,
+          Home: 0,
+          End: entries.length - 1,
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        const target = Math.max(0, Math.min(next, entries.length - 1));
+        reveal(target);
+        const mounted = event.currentTarget.querySelector<HTMLButtonElement>(
+          `button[data-index="${target}"]`,
+        );
+        if (mounted) mounted.focus({ preventScroll: true });
+        else {
+          focusRequest.current = target;
+          setKeyboardEntry(entries[target]!.id);
+        }
+      }}
+    >
+      {virtual && geometry ? (
+        <div
+          style={{
+            gridColumn: "1 / -1",
+            position: "relative",
+            height: rows * stride - geometry.gap,
+          }}
+        >
+          {visibleRows.map((row) => (
+            <div
+              key={row}
+              style={{
+                position: "absolute",
+                top: row * stride,
+                left: 0,
+                right: 0,
+                display: "grid",
+                gridTemplateColumns: geometry.template,
+                gap: geometry.gap,
+                height: geometry.rowHeight,
+              }}
+            >
+              {entries
+                .slice(row * geometry.columns, (row + 1) * geometry.columns)
+                .map((_, index) => renderButton(row * geometry.columns + index))}
+            </div>
+          ))}
+        </div>
+      ) : (
+        entries
+          .slice(0, virtual ? VIRTUAL_THRESHOLD : entries.length)
+          .map((_, index) => renderButton(index))
+      )}
+    </div>
   );
 }
 

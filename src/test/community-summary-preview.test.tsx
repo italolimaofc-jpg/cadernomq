@@ -4,12 +4,13 @@ import { Route } from "@/routes/comunidade";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { summaryExcerpt } from "@/lib/summary-content";
 
-const { from, rpc, navigate, errorToast, getExcerpts } = vi.hoisted(() => ({
+const { from, rpc, navigate, errorToast, getExcerpts, routeSearch } = vi.hoisted(() => ({
   from: vi.fn(),
   rpc: vi.fn(),
   navigate: vi.fn(),
   errorToast: vi.fn(),
   getExcerpts: vi.fn(),
+  routeSearch: { current: {} as Record<string, unknown> },
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -29,7 +30,7 @@ vi.mock("@tanstack/react-start", async (original) => ({
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   useNavigate: () => navigate,
-  useSearch: () => ({}),
+  useSearch: () => routeSearch.current,
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: errorToast } }));
 
@@ -78,8 +79,9 @@ function copyCalls() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  routeSearch.current = {};
   rpc.mockImplementation(async (name: string) =>
-    name === "community_authors"
+    name === "community_authors_v2"
       ? { data: [{ id: "author", display_name: "Ana" }], error: null }
       : { data: "copy", error: null },
   );
@@ -278,4 +280,17 @@ it("sinaliza a falha de leitura e permite tentar novamente sem copiar", async ()
   fireEvent.click(within(dialog).getByRole("button", { name: "Tentar novamente" }));
   expect(await within(dialog).findByRole("heading", { name: "Calendário" })).toBeVisible();
   expect(copyCalls()).toHaveLength(0);
+});
+
+it("não carrega o catálogo de resumos ao abrir diretamente os baralhos", async () => {
+  routeSearch.current = { deckTab: true };
+  const Page = Route.options.component!;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("heading", { name: "Baralho público" })).toBeVisible();
+  expect(projections.mock.calls.some(([table]) => table === "summaries")).toBe(false);
 });

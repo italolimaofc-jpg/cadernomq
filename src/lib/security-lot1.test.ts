@@ -44,7 +44,8 @@ describe("catálogo oficial público", () => {
     vi.stubGlobal("fetch", request);
     const { buscarParesPublicos } = await import("./catalogo-publico.server");
     expect(await buscarParesPublicos()).toEqual([{ parent: "Cardiologia", value: "ECG" }]);
-    const [url, options] = request.mock.calls[0];
+    expect(request).toHaveBeenCalledTimes(1);
+    const [url, options] = request.mock.calls[0]!;
     expect(url).toBe("https://example.invalid/rest/v1/rpc/caderno_public_catalog");
     expect(options.headers.get("apikey")).toBe("sb_publishable_teste");
     expect(options.headers.has("Authorization")).toBe(false);
@@ -63,7 +64,7 @@ describe("catálogo oficial público", () => {
     vi.stubGlobal("fetch", request);
     const { buscarParesPublicos } = await import("./catalogo-publico.server");
     await buscarParesPublicos();
-    expect(request.mock.calls[0][1].headers.get("Authorization")).toBe(`Bearer ${jwt("anon")}`);
+    expect(request.mock.calls[0]![1].headers.get("Authorization")).toBe(`Bearer ${jwt("anon")}`);
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", jwt("service_role"));
     await expect(buscarParesPublicos()).rejects.toThrow("indisponível");
     expect(request).toHaveBeenCalledTimes(1);
