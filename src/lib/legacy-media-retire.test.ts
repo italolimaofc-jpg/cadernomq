@@ -9,7 +9,7 @@ const item={status:"claimed",item:id(4),lease:id(5),path,target_bucket:"question
 const req=()=>new Request(url,{method:"POST",headers:{"X-Caderno-Retire-Token":token}});
 const fixture=()=>{
  let source:Blob|null=blob;
- return {io:{claim:vi.fn().mockResolvedValue(item),checked:vi.fn().mockResolvedValue(true),download:vi.fn(async(_b:string,p:string)=>p===path?source:blob),signed:vi.fn().mockResolvedValue("https://example.com/signed"),readSigned:vi.fn(async()=>source?{ok:true,absent:false,sha}:{ok:false,absent:true,sha:null}),remove:vi.fn(async(p:string)=>{if(p!==path)throw Error("target");source=null;return true;}),finish:vi.fn(async(_h,_i,code:string)=>({status:code==="ok"?"pilot_done":"paused",completed:code==="ok"?1:0,remaining:code==="ok"?0:1}))}};
+ return {io:{claim:vi.fn().mockResolvedValue(item),checked:vi.fn().mockResolvedValue(true),download:vi.fn(async(_b:string,p:string)=>p===path?source:blob),signed:vi.fn().mockResolvedValue("https://example.com/signed"),readSigned:vi.fn(async(_url:string,_bytes:number,_fresh?:boolean)=>source?{ok:true,absent:false,sha}:{ok:false,absent:true,sha:null}),remove:vi.fn(async(p:string)=>{if(p!==path)throw Error("target");source=null;return true;}),finish:vi.fn(async(_h,_i,code:string)=>({status:code==="ok"?"pilot_done":"paused",completed:code==="ok"?1:0,remaining:code==="ok"?0:1}))}};
 };
 describe("executor de revogação",()=>{
  it("rejeita requisições sem token, query e troca de destino",async()=>{
@@ -26,6 +26,7 @@ describe("executor de revogação",()=>{
   expect(io.checked.mock.invocationCallOrder[0]).toBeLessThan(io.remove.mock.invocationCallOrder[0]!);
   expect(io.remove).toHaveBeenCalledExactlyOnceWith(path);
   expect(io.readSigned).toHaveBeenCalledTimes(2);
+  expect(io.readSigned.mock.calls[1]?.[2]).toBe(true);
   expect(io.finish.mock.calls[0]?.[2]).toBe("ok");
  });
  it("não remove se checksum do destino divergir ou DB negar",async()=>{
