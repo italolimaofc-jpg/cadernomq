@@ -7,6 +7,8 @@ import { schedule, NEW_SRS, type Rating, type Mastery } from "./srs";
 import type { CardDraft, ImageDraft, ParsedDeck } from "./flashcard-json";
 import { isFlashcardImage, type ImageAnnotation } from "./flashcard-image";
 import { trackWebWrite } from "./web-release";
+import { sendReviewEvent, type ReviewEvent } from "./flashcard-review-events";
+import { toast } from "sonner";
 
 export type Deck = {
   id: string;
@@ -355,14 +357,46 @@ function imageCardsPayload(cards: CardDraft[]) {
     ({ front, back, area, subject, tags, difficulty, annotation }));
 }
 
-async function persistReview(id: string, values: { interval_days: number; ease: number; reps: number; mastery: Mastery; last_rating: Rating; next_due: string }, log: { card_id: string; rating: Rating; interval_days: number; mastery: Mastery }) {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const { error } = await supabase.from("flashcards").update(values).eq("id", id);
-    if (!error) { await supabase.from("flashcard_reviews").insert(log); return; }
-    if (error.code === "42501") return;
-    await new Promise((r) => setTimeout(r, Math.min(30_000, 1000 * 2 ** attempt)));
-  }
-  console.warn("[flashcards] revisão não salva após várias tentativas", id);
+// Serialize rapid reviews of the same card per account, without blocking other
+// cards or the optimistic UI. Both online and offline share the same server SRS.
+const reviewWrites = new Map<string, Promise<void>>();
+const REVIEW_FIELDS = "next_due,interval_days,ease,reps,mastery,last_rating";
+
+function persistReview(owner: string, event: ReviewEvent) {
+  const key = `${owner}:${event.cardId}`;
+  const previous = reviewWrites.get(key) ?? Promise.resolve();
+  const task: Promise<void> = previous.catch(() => {}).then(async () => {
+    const isOwner = () => accountId === owner && state.owner === owner;
+    if (!isOwner()) return;
+    let confirmed = false;
+    try {
+      const outcome = await sendReviewEvent(event, e => supabase.rpc("sync_offline_flashcard_review", {
+        p_event_id: e.id, p_card_id: e.cardId, p_rating: e.rating, p_reviewed_at: e.reviewedAt,
+      }).abortSignal(AbortSignal.timeout(12_000)), isOwner);
+      confirmed = outcome === "applied" || outcome === "recorded" || outcome === "duplicate";
+      if (outcome === "cancelled") return;
+    } catch {
+      if (isOwner()) toast.error("Não foi possível confirmar a revisão. Confira a conexão e tente novamente.");
+    }
+    // Do not overwrite a newer optimistic review. Reconcile only the last write,
+    // and fetch only the SRS fields (no media, deck scan or startup sync).
+    if (!isOwner() || reviewWrites.get(key) !== task) return;
+    try {
+      const { data, error } = await supabase.from("flashcards").select(REVIEW_FIELDS)
+        .eq("id", event.cardId).eq("user_id", owner).maybeSingle();
+      if (!isOwner() || reviewWrites.get(key) !== task) return;
+      if (!error && data) {
+        set({ cards: state.cards.map(c => c.id === event.cardId ? { ...c, ...data, mastery: data.mastery as Mastery, last_rating: data.last_rating as Rating | null } : c) });
+      } else if (!confirmed && !error && !data) {
+        set({ cards: state.cards.filter(c => c.id !== event.cardId) });
+      }
+    } catch {
+      // A read failure does not invalidate a confirmed event; revalidation
+      // of the current collection will restore the last committed state.
+    }
+  });
+  reviewWrites.set(key, task);
+  return task.finally(() => { if (reviewWrites.get(key) === task) reviewWrites.delete(key); });
 }
 
 export function useFlashcards(scope: Scope = "decks") {
@@ -502,9 +536,13 @@ export function useFlashcards(scope: Scope = "decks") {
 
   /** Records a review: updates the card's SRS state and logs the review. */
   const reviewCard = useCallback(async (card: Flashcard, rating: Rating) => {
+    const owner = accountId;
+    if (!owner || state.owner !== owner) return;
+    const now = Date.now();
+    const event: ReviewEvent = { id: crypto.randomUUID(), cardId: card.id, rating, reviewedAt: new Date(now).toISOString() };
     const current = state.cards.find((c) => c.id === card.id) ?? card;
     const cur = { intervalDays: current.interval_days, ease: current.ease, reps: current.reps, mastery: current.mastery };
-    const next = schedule(cur.mastery === "novo" ? NEW_SRS : cur, rating);
+    const next = schedule(cur.mastery === "novo" ? NEW_SRS : cur, rating, now);
     const values = {
       interval_days: next.intervalDays,
       ease: next.ease,
@@ -515,7 +553,7 @@ export function useFlashcards(scope: Scope = "decks") {
     };
     // Optimistic: update local state now, persist in the background with retries.
     set({ cards: state.cards.map((c) => (c.id === card.id ? { ...c, ...values } : c)) });
-    trackWebWrite(persistReview(card.id, values, { card_id: card.id, rating, interval_days: next.intervalDays, mastery: next.mastery }));
+    trackWebWrite(persistReview(owner, event));
   }, []);
 
   return { ...visible, createDeck, createImageDeck, appendDeckImage, importDeckImages, updateDeck, deleteDeck, duplicateDeck, addCards, updateCard, deleteCard, duplicateCard, reviewCard };
