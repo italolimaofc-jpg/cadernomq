@@ -1,6 +1,6 @@
 import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { shareStudyKit } from "@/lib/shared-kit-images";
-import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
+import { StudyIconEditButton, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconId, StudyIconTarget } from "@/lib/study-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -56,16 +56,11 @@ function KitIconButton({
   onEdit: (trigger: HTMLButtonElement) => void;
 }) {
   return (
-    <button
-      type="button"
-      className="relative z-10 inline-flex size-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      title="Alterar ícone"
-      aria-label={`Alterar ícone do kit: ${title}`}
-      aria-haspopup="dialog"
-      onClick={(event) => onEdit(event.currentTarget)}
-    >
-      <StudyIconBadge id={icon} />
-    </button>
+    <StudyIconEditButton
+      icon={icon}
+      label={`Alterar ícone do kit: ${title}`}
+      onEdit={onEdit}
+    />
   );
 }
 
