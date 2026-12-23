@@ -4,6 +4,7 @@ import {
   Bandage,
   Bone,
   BookOpen,
+  BookCopy,
   Brain,
   ClipboardList,
   Dna,
@@ -50,22 +51,24 @@ export const STUDY_ICONS = {
   protocol: { label: "Checklist / protocolo", Icon: ClipboardList },
   folder: { label: "Materiais diversos", Icon: FolderOpen },
   kit: { label: "Kit de estudo", Icon: Layers },
+  deck: { label: "Baralho de flashcards", Icon: BookCopy },
 } as const;
 
 export type StudyIconId = keyof typeof STUDY_ICONS;
 export type StudyCatalogIconTarget = { area: string; subject?: string };
-export type StudyIconTarget = StudyCatalogIconTarget | { kitId: string; title: string };
+export type StudyIconTarget = StudyCatalogIconTarget | { kitId: string; title: string } | { deckId: string; title: string };
 type IconPrefs = Record<string, StudyIconId>;
 
 export const studyIconStorageKey = (account: string) => `caderno:study-icons:v1:${account}`;
 export const studyIconTargetKey = (target: StudyIconTarget) =>
-  "kitId" in target ? `kit:${target.kitId}` : JSON.stringify([target.area, target.subject ?? null]);
+  "kitId" in target ? `kit:${target.kitId}` : "deckId" in target ? `deck:${target.deckId}` : JSON.stringify([target.area, target.subject ?? null]);
 
 const normalize = (value: string) =>
   value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 export function defaultStudyIcon(target: StudyIconTarget): StudyIconId {
   if ("kitId" in target) return "kit";
+  if ("deckId" in target) return "deck";
   const { area, subject } = target;
   if (subject && !["Sem assunto", "Sem vínculo"].includes(subject)) {
     const name = normalize(subject);

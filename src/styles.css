@@ -1465,3 +1465,90 @@ html[data-motion="Reduzido"] *,html[data-motion="Reduzido"] *::before,html[data-
   .review-catalog .review-ready-toggle { justify-content: flex-start; white-space: normal; }
   .review-catalog .review-config-trigger { width: 100%; min-height: 44px; }
 }
+
+/* Flashcards · compact deck shelf with independent, editable icon buttons. */
+.flashcard-shelf-actions .flashcard-shelf-action {
+  min-height: 44px;
+  border-radius: 10px;
+  padding-inline: .8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  font-size: .875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.flashcard-shelf-secondary {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  transition: background-color .15s, border-color .15s;
+}
+.flashcard-shelf-secondary:hover { background: var(--muted); border-color: var(--input); }
+.flashcard-shelf-filters {
+  display: grid;
+  grid-template-columns: minmax(0,1.65fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,.8fr) minmax(0,1fr);
+  gap: .625rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: .875rem;
+  padding: .75rem .875rem .875rem;
+  min-width: 0;
+}
+.flashcard-shelf-filters label {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+  font-size: .75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.flashcard-shelf-filters .field { font-size: .875rem; font-weight: 400; border-radius: .625rem; }
+.flashcard-shelf-filters .flashcard-shelf-search input { padding-left: 2.25rem; }
+.flashcard-shelf-list { overflow: hidden; border: 1px solid var(--border); border-radius: .875rem; background: var(--card); }
+.flashcard-shelf-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: .8rem;
+  padding-inline: 1rem;
+  transition: background-color .15s;
+}
+.flashcard-shelf-row:hover, .flashcard-shelf-row:focus-within { background: var(--muted); }
+.flashcard-shelf-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: .625rem; }
+.flashcard-shelf-icon:hover [data-study-icon] { outline: 1px solid var(--primary-text); outline-offset: 1px; }
+.flashcard-shelf-link {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr) minmax(0,9.25rem) auto;
+  align-items: center;
+  padding-block: 1rem;
+  min-height: 90px;
+  gap: .8rem;
+}
+.flashcard-shelf-name { font-size: 1.2rem; overflow-wrap: anywhere; line-height: 1.25; }
+.flashcard-shelf-link:hover .flashcard-shelf-name { color: var(--primary-text); }
+.flashcard-shelf-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .4rem; font-size: .8rem; color: var(--muted-foreground); }
+.flashcard-shelf-meta > span { overflow-wrap: anywhere; min-width: 0; }
+.flashcard-shelf-due { border-radius: .375rem; padding: .125rem .45rem; color: var(--primary-text); background: var(--brand-wine); font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.flashcard-shelf-progress { min-width: 0; display: grid; gap: .35rem; }
+.flashcard-shelf-progress .progress-track { height: .375rem; }
+@media (max-width: 900px) {
+  .flashcard-shelf-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .flashcard-shelf-filters .flashcard-shelf-search { grid-column: 1/-1; }
+}
+@media (max-width: 639px) {
+  .flashcard-shelf-header > div:first-child { flex-basis: 100%; }
+  .flashcard-shelf-actions { width: 100%; }
+  .flashcard-shelf-actions .flashcard-shelf-action { flex: 1 1 auto; font-size: .8rem; padding-inline: .65rem; }
+  .flashcard-shelf-row { gap: .625rem; padding-inline: .75rem; align-items: flex-start; }
+  .flashcard-shelf-icon { margin-top: .875rem; }
+  .flashcard-shelf-link { grid-template-columns: minmax(0,1fr) auto; padding-block: .875rem; gap: .5rem; }
+  .flashcard-shelf-name { font-size: 1.05rem; }
+  .flashcard-shelf-meta { font-size: .75rem; gap: .3rem; }
+  .flashcard-shelf-progress { grid-column: 1; grid-row: 2; }
+  .flashcard-shelf-chevron { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (min-width: 640px) { .flashcard-shelf-chevron { grid-column: 3; } }
