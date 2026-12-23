@@ -553,6 +553,8 @@ export function useStore(loadBank = true) {
               at,
               ms,
               gapH,
+              type: TIPO_DB[questionType(q)],
+              response,
             });
           } catch (error) {
             if (auth.accountVersion === version && state.attempts[q.id] === a) {

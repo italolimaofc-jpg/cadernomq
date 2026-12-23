@@ -439,7 +439,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: optimistic } }));
     if (shared) {
       try {
-        await recordSharedAttempt({ userId: uid, bank: "public", questionId: q.id, selected, at, ms, gapH });
+        await recordSharedAttempt({ userId: uid, bank: "public", questionId: q.id, selected, at, ms, gapH, type: q.tipo, response });
       } catch (error) {
         if (activeVersion.current === accountVersion && attemptsRef.current[q.id] === optimistic) {
           const attempts = { ...attemptsRef.current };
