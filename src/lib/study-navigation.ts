@@ -26,6 +26,7 @@ function parseKitView(search: Record<string, unknown>): KitViewSearch {
 export type StudySearch = KitViewSearch & {
   area?: string | undefined;
   subject?: string | undefined;
+  novoResumo?: true | undefined;
   tab?: StudyTab | undefined;
   bank?: StudyBank | undefined;
 };
@@ -34,6 +35,7 @@ export function parseStudySearch(search: Record<string, unknown>): StudySearch {
   const { area, subject, tab, bank } = search;
   return {
     ...parseKitView(search),
+    ...(search["novoResumo"] === true ? { novoResumo: true as const } : {}),
     area: typeof area === "string" && area ? area : undefined,
     subject: typeof subject === "string" && subject ? subject : undefined,
     tab: tab === "resumo" || tab === "flashcards" || tab === "questoes" ? tab : undefined,

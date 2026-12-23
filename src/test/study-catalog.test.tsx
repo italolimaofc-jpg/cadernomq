@@ -17,6 +17,8 @@ const fixture = vi.hoisted(() => ({
   user: "u1",
   publicTopics: [] as { kind: string; parent: string; value: string; n: number }[],
   tab: "resumo",
+  novoResumo: false,
+  navigate: vi.fn(),
   summaries: [
     {
       id: "s1",
@@ -56,8 +58,13 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({ useSearch: () => ({ tab: fixture.tab || undefined }) }),
-  useNavigate: () => vi.fn(),
+  getRouteApi: () => ({
+    useSearch: () => ({
+      tab: fixture.tab || undefined,
+      novoResumo: fixture.novoResumo || undefined,
+    }),
+  }),
+  useNavigate: () => fixture.navigate,
   Link: ({
     to,
     params,
@@ -113,7 +120,7 @@ vi.mock("@/components/SummaryEditor", () => ({
     defaultArea: string;
     defaultSubject: string;
   }) => (
-    <p>
+    <p data-testid="summary-editor">
       {defaultArea} / {defaultSubject}
     </p>
   ),
@@ -147,6 +154,8 @@ function renderCatalog(props: Parameters<typeof StudyCatalog>[0] = {}) {
 beforeEach(() => {
   localStorage.clear();
   fixture.tab = "resumo";
+  fixture.novoResumo = false;
+  fixture.navigate.mockClear();
   fixture.user = "u1";
   fixture.eq.mockClear();
 });
@@ -283,4 +292,13 @@ it("abre questões públicas sem material particular", async () => {
   } finally {
     fixture.publicTopics = [];
   }
+});
+
+it("abre um novo resumo diretamente pelo atalho da navegação e consome o parâmetro", async () => {
+  fixture.novoResumo = true;
+  renderCatalog();
+  expect(await screen.findByTestId("summary-editor")).toBeVisible();
+  expect(fixture.navigate).toHaveBeenCalledWith(
+    expect.objectContaining({ to: "/area-estudo", search: { tab: "resumo" }, replace: true }),
+  );
 });

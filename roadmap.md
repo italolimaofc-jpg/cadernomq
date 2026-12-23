@@ -40,3 +40,8 @@
 - [x] Nome de exibição e foto de perfil, reaproveitados na Comunidade e nos grupos.
 - [ ] Aplicar 0042_study_group_competitions.sql antes de publicar o site; homologar com múltiplas contas.
 - [ ] Adaptar a UI móvel após homologação do site, mantendo a mesma base de dados.
+
+## Navegação Web direta
+- [x] Cabeçalho desktop com Painel, Banco Público, Meu Banco, Comunidade e Área de Estudo em um clique.
+- [x] Site mobile conserva barra inferior com os mesmos cinco destinos; menu lateral no topo reúne todos os atalhos, inclusive criar/importar, estudo e conta.
+- [x] Drawer acessível com foco restaurado, fechamento por Escape/clique externo e abertura de 280 ms respeitando movimento reduzido. Sem alteração no app nativo ou banco de dados.

@@ -5,6 +5,7 @@ import { destinoInicialWeb } from "@/lib/entrada-web";
 import { bootReading, ReadingSettings } from "@/components/ReadingSettings";
 import { usePageFocus } from "@/hooks/use-page-focus";
 import { StudyNav, CreateMenu } from "@/components/StudyNav";
+import { WebPrimaryNav, WebMenuDrawer } from "@/components/WebStudyNavigation";
 import { useExamMode } from "@/lib/exam-mode";
 import { isNativeShell } from "@/lib/platform";
 import { accountQueryKey, useAccountIdentity, useAdminRole } from "@/lib/account";
@@ -322,9 +323,11 @@ function App({ queryClient }: { queryClient: QueryClient }) {
           </Link>
           {!recovering && (session || offline) && (
             <>
-              <StudyNav offline={offline} />
-              <div className="flex shrink-0 items-center gap-1">
-                {!offline && <CreateMenu />}
+              {isNativeShell ? <StudyNav offline={offline} /> : <WebPrimaryNav offline={offline} />}
+              <div
+                className={isNativeShell ? "flex shrink-0 items-center gap-1" : "web-nav-controls"}
+              >
+                {isNativeShell && !offline && <CreateMenu />}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -390,6 +393,20 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
+                {!isNativeShell && (
+                  <WebMenuDrawer
+                    offline={offline}
+                    name={displayName ?? "Estudante"}
+                    avatarPath={identity?.avatar_path}
+                    isAdmin={!!isAdmin}
+                    isOwner={isOwner}
+                    onAccount={() => setAccountOpen(true)}
+                    onSettings={() => setSettingsOpen(true)}
+                    onTutorial={() => window.dispatchEvent(new Event(OPEN_TUTORIAL_EVENT))}
+                    onSwitchAccount={() => void switchAccount()}
+                    onSignOut={() => void signOut()}
+                  />
+                )}
               </div>
             </>
           )}
@@ -397,7 +414,11 @@ function App({ queryClient }: { queryClient: QueryClient }) {
       </header>
       {session && !recovering && (
         <nav className="bottom-nav" aria-label="Navegação principal">
-          <StudyNav offline={offline} mobile />
+          {isNativeShell ? (
+            <StudyNav offline={offline} mobile />
+          ) : (
+            <WebPrimaryNav offline={offline} mobile />
+          )}
         </nav>
       )}
       <Dialog open={accountOpen} onOpenChange={setAccountOpen}>
