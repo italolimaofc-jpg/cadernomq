@@ -648,6 +648,10 @@ export type Database = {
         Returns: boolean
       }
       public_bank_stats: { Args: Record<PropertyKey, never>; Returns: Json }
+      public_question_navigation_index: {
+        Args: { p_user_id: string; p_filters?: Json; p_offset?: number; p_limit?: number }
+        Returns: Json
+      }
       public_question_status_matches: {
         Args: {
           a: Omit<
@@ -688,6 +692,33 @@ export type Database = {
       simulado_pick_ids: {
         Args: { p_filters?: Json; p_n?: number; p_unanswered?: boolean }
         Returns: string[]
+      }
+      sync_question_attempt: {
+        Args: {
+          p_user_id: string
+          p_event_id: string
+          p_question_id: string
+          p_bank: string
+          p_selected: string
+          p_answered_at: string
+          p_ms?: number | null
+          p_streak_cutoff?: number | null
+        }
+        Returns: string
+      }
+      sync_extended_question_attempt: {
+        Args: {
+          p_user_id: string
+          p_event_id: string
+          p_question_id: string
+          p_bank: string
+          p_selected: string
+          p_answered_at: string
+          p_response: string | null
+          p_ms?: number | null
+          p_streak_cutoff?: number | null
+        }
+        Returns: string
       }
     }
     Enums: {

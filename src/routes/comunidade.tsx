@@ -80,7 +80,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
   const [materialTab, setTab] = useState<"summary" | "deck" | "notebook">("summary");
   const tab = groupTab ? "groups" : kitTab || kit ? "kit" : deckTab ? "deck" : materialTab;
   const materials = tab === "summary" || tab === "deck";
-  const catalog = useSummaryCatalog(userId);
+  const catalog = useSummaryCatalog(userId, false, tab === "summary", true);
   const invalidateCatalog = useInvalidateSummaryCatalog(userId);
   const decks = useQuery({
     queryKey: ["community-decks", userId],
@@ -159,7 +159,15 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
   ].sort();
   const matchesTopic = (item: { area: string; subject: string }) =>
     (!area || item.area === area) && (!subject || item.subject === subject);
-  const topicSummaries = publicSummaries.filter(matchesTopic);
+  const topicSummaries = useMemo(
+    () =>
+      tab === "summary"
+        ? publicSummaries.filter(
+            (item) => (!area || item.area === area) && (!subject || item.subject === subject),
+          )
+        : [],
+    [tab, publicSummaries, area, subject],
+  );
   const searchExcerpts = useSummaryExcerpts(
     userId,
     topicSummaries,

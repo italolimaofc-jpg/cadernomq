@@ -53,7 +53,7 @@ describe("lote 1: políticas PostgreSQL e projeção pública", () => {
   it("anon obtém somente áreas e assuntos de registros elegíveis, sem acesso à tabela", async () => {
     await db.exec("SET ROLE anon;");
     const r = await db.query<{ value: unknown }>("SELECT public.caderno_public_catalog() AS value");
-    expect(r.rows[0].value).toEqual([{ parent: "Cardiologia", value: "ECG" }, { parent: "Pediatria", value: "Asma" }]);
+    expect(r.rows[0]?.value).toEqual([{ parent: "Cardiologia", value: "ECG" }, { parent: "Pediatria", value: "Asma" }]);
     await expect(db.query("SELECT * FROM public.question_filter_meta")).rejects.toThrow();
   });
   it("usuário pode criar relato pendente, mas não forjar status, data ou proprietário", async () => {

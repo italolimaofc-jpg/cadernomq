@@ -1,6 +1,6 @@
 import { readSharedAttempt, recordSharedAttempt, sharedAttemptEnabled } from "./shared-attempt";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { md5 } from 'js-md5';
 import type { Database } from '@/integrations/supabase/types';
 import { PAGE_SIZE, parsePublicSearch, cleanSearch, type PublicFilters, type BankStats } from './public-query';
@@ -75,6 +75,9 @@ type SelectionAnswer = Pick<AnswerRow, 'question_id' | 'correct'> & { detail: un
 
 function publicOrder(query: ReturnType<typeof publicQuestionsQuery>, sort: PublicFilters['sort']) {
   const column = sort.startsWith('ano-') ? 'ano' : sort === 'area' ? 'area' : sort === 'assunto' ? 'subject' : sort === 'instituicao' ? 'institution_filter' : 'created_at';
+  // created_at is NOT NULL; use the existing (created_at DESC, id) index.
+  // Explicit NULLS LAST on DESC prevents the index from satisfying the order.
+  if (column === 'created_at') return query.order('created_at', { ascending: false }).order('id');
   return query.order(column, { ascending: !['padrao', 'ano-desc', 'resp', 'random'].includes(sort), nullsFirst: false })
     .order('created_at', { ascending: false }).order('id');
 }
@@ -160,7 +163,40 @@ export async function fetchPublicExplanation(id: string, signal: AbortSignal) {
 
 const publicNavigationKey = (userId?: string) => ['public-navigation', userId] as const;
 
-export async function fetchPublicNavigation(filters: PublicFilters, userId: string, signal: AbortSignal) {
+const NAVIGATION_INDEX_BATCH = 10_000;
+type NavigationEntry = { id: string; correct: boolean | undefined };
+
+/** A confirmed answer changes the icon, not the order, for unfiltered status.
+ * Keep stable navigation entries available instead of re-downloading the entire
+ * catalog after each answer. Results whose membership/order depends on answers
+ * are still revalidated, as are requests that may have raced this write.
+ */
+export function updatePublicNavigationAfterAnswer(
+  client: QueryClient, userId: string, questionId: string, correct: boolean | undefined,
+) {
+  if (correct === undefined) {
+    void client.invalidateQueries({ queryKey: publicNavigationKey(userId) });
+    return;
+  }
+  for (const [key, entries] of client.getQueriesData<NavigationEntry[]>({ queryKey: publicNavigationKey(userId) })) {
+    const filters = key[2] as PublicFilters | undefined;
+    const stable = filters?.status === 'Todas' && filters.sort !== 'resp';
+    if (!stable || !entries || client.getQueryState(key)?.fetchStatus === 'fetching') {
+      void client.invalidateQueries({ queryKey: key, exact: true });
+      continue;
+    }
+    const index = entries.findIndex(entry => entry.id === questionId);
+    if (index >= 0 && entries[index]?.correct !== correct) {
+      const next = [...entries];
+      next[index] = { id: questionId, correct };
+      client.setQueryData(key, next);
+    }
+    // Revalidate on re-entry to the screen, including changes from other devices.
+    void client.invalidateQueries({ queryKey: key, exact: true, refetchType: 'none' });
+  }
+}
+
+export async function fetchPublicNavigation(filters: PublicFilters, userId: string, signal: AbortSignal): Promise<NavigationEntry[]> {
   const advanced = filters.sort === 'random' || filters.sort === 'resp' || filters.status !== 'Todas';
   if (advanced) {
     await requirePublicTagFilters(filters.tags, signal);
@@ -171,6 +207,40 @@ export async function fetchPublicNavigation(filters: PublicFilters, userId: stri
     }
     // The RPC compares the specific question as text.
     if (filters.q && !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(filters.q)) return [];
+  }
+
+  // A scalar JSON response bypasses the per-table row limit without loading
+  // statements, images, comments, or another account's answer history.
+  // Preserve the original navigation as a rollout fallback only if the RPC
+  // has not been installed yet; do not mask ordinary failures or partial data.
+  signal.throwIfAborted();
+  const compactFilters = {
+    ...filters,
+    ano: advanced ? filters.ano : filters.ano.map(year => String(Number(year))),
+    search: cleanSearch(filters.search),
+  };
+  const compact: NavigationEntry[] = [];
+  const seen = new Set<string>();
+  for (;;) {
+    const { data, error } = await supabase.rpc('public_question_navigation_index', {
+      p_user_id: userId, p_filters: compactFilters, p_offset: compact.length, p_limit: NAVIGATION_INDEX_BATCH,
+    }).abortSignal(signal);
+    signal.throwIfAborted();
+    if (error) {
+      if (!compact.length && (error.code === 'PGRST202' || error.code === '42883')) break;
+      throw error;
+    }
+    const rows: unknown = data;
+    if (!Array.isArray(rows) || rows.length > NAVIGATION_INDEX_BATCH) throw new Error('Índice de navegação inválido.');
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string'
+          || (row[1] !== null && typeof row[1] !== 'boolean') || seen.has(row[0])) {
+        throw new Error('O índice mudou durante a leitura. Tente novamente.');
+      }
+      seen.add(row[0]);
+      compact.push({ id: row[0], correct: row[1] === null ? undefined : row[1] });
+    }
+    if (rows.length < NAVIGATION_INDEX_BATCH) return compact;
   }
 
   async function readIds() {
@@ -437,6 +507,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     const detail = Object.keys(d).length ? d : null;
     const optimistic: Attempt = { selected, correct: g.correct, result: g.result, at, ...(detail ?? {}), ...(response ? { response } : {}) };
     setS((p) => ({ ...p, attempts: { ...p.attempts, [q.id]: optimistic } }));
+    let confirmedCorrect: boolean | undefined;
     if (shared) {
       try {
         await recordSharedAttempt({ userId: uid, bank: "public", questionId: q.id, selected, at, ms, gapH, type: q.tipo, response });
@@ -451,17 +522,21 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
       }
       const saved = await readSharedAttempt(uid, "public", q.id);
       if (activeVersion.current !== accountVersion || attemptsRef.current[q.id] !== optimistic) return;
-      if (saved) setS(p => ({ attempts: { ...p.attempts, [q.id]: saved } }));
+      if (saved) {
+        confirmedCorrect = saved.correct;
+        setS(p => ({ attempts: { ...p.attempts, [q.id]: saved } }));
+      }
     } else {
       const { error } = await supabase.from("user_answers").upsert({ question_id: q.id, bank: "public", selected, correct: g.correct, result: g.result, response: response ?? null, detail, answered_at: new Date().toISOString() }, { onConflict: "user_id,question_id,bank" });
       if (error) throw new Error('Não foi possível salvar a resposta.');
+      confirmedCorrect = g.correct;
     }
     qc.invalidateQueries({ queryKey: ['public-stats', uid] });
     void qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) });
     if (shared) {
       void qc.invalidateQueries({ queryKey: publicReviewKey(uid) });
       void qc.invalidateQueries({ queryKey: ["public-page", uid], refetchType: "none" });
-      void qc.invalidateQueries({ queryKey: publicNavigationKey(uid) });
+      updatePublicNavigationAfterAnswer(qc, uid, q.id, confirmedCorrect);
       return;
     }
     // Update the ranking for the question just saved without rereading all answers.
@@ -483,7 +558,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     }
     // Mark pages stale without refetching: answered questions stay in place.
     qc.invalidateQueries({ queryKey: ['public-page', uid], refetchType: 'none' });
-    void qc.invalidateQueries({ queryKey: publicNavigationKey(uid) });
+    updatePublicNavigationAfterAnswer(qc, uid, q.id, confirmedCorrect);
   }, [qc, uid, accountVersion]);
   const reset = useCallback(async (ids?: string[]) => {
     let qy = supabase.from("user_answers").delete().eq("bank", "public");
@@ -534,3 +609,4 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
 
   return { ready: !enabled || !!query.data, isAdmin: roles.data ?? false, questions: query.data?.questions ?? [], attempts, total: query.data?.total ?? 0, meta: meta.data ?? [], stats: stats.data, isFetching: query.isFetching, isPlaceholderData: query.isPlaceholderData, error: query.error ?? (readyIds === undefined ? meta.error : null), retry: query.refetch, refreshAfterImport: load, answer, reset, save, saveMany, remove, updateMany, removeMany };
 }
+

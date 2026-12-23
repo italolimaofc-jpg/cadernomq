@@ -138,21 +138,33 @@ function Painel() {
   } = useReviewConfig();
 
   const isPublic = bank === "publico";
-  const pubEvents = useDashboardPublicEvents(uid, isPublic);
-  const pubQueue = usePublicReviewTopics(uid, goal, isPublic);
+  const performanceVisible = isNativeShell || section !== "planejamento";
+  const detailsVisible = isNativeShell || section === "desempenho";
+  const pubEvents = useDashboardPublicEvents(uid, isPublic && performanceVisible);
+  const pubQueue = usePublicReviewTopics(uid, goal, isPublic && detailsVisible);
 
   const privateEvents = useMemo(
-    () => privatePerformanceEvents(priv.questions, priv.attempts),
-    [priv.questions, priv.attempts],
+    () =>
+      !isPublic && performanceVisible
+        ? privatePerformanceEvents(priv.questions, priv.attempts)
+        : [],
+    [isPublic, performanceVisible, priv.questions, priv.attempts],
   );
   const stats = useMemo(
-    () => buildPerformance(isPublic ? (pubEvents.data ?? []) : privateEvents, period),
-    [isPublic, pubEvents.data, privateEvents, period],
+    () =>
+      buildPerformance(
+        performanceVisible ? (isPublic ? (pubEvents.data ?? []) : privateEvents) : [],
+        period,
+      ),
+    [performanceVisible, isPublic, pubEvents.data, privateEvents, period],
   );
-  const compactSeries = useMemo(() => compactChart(stats.days), [stats.days]);
+  const compactSeries = useMemo(
+    () => (!isNativeShell && section === "hoje" ? compactChart(stats.days) : []),
+    [section, stats.days],
+  );
   const tagRows = useMemo(
     () =>
-      isPublic
+      isPublic || !detailsVisible
         ? undefined
         : buildPerformance(
             privateEvents.flatMap((e) => {
@@ -164,11 +176,14 @@ function Painel() {
             }),
             period,
           ).areas,
-    [isPublic, privateEvents, priv.tags, period],
+    [isPublic, detailsVisible, privateEvents, priv.tags, period],
   );
   const privateQueue = useMemo(
-    () => priv.questions.filter((q) => inReview(priv.attempts[q.id], goal)),
-    [priv.questions, priv.attempts, goal],
+    () =>
+      !isPublic && detailsVisible
+        ? priv.questions.filter((q) => inReview(priv.attempts[q.id], goal))
+        : [],
+    [isPublic, detailsVisible, priv.questions, priv.attempts, goal],
   );
   const pendingState = isPublic
     ? pubQueue.isError
