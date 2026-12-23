@@ -44,6 +44,7 @@ beforeAll(async()=>{
  await migrate("0050_media_share_validation");
  await migrate("0051_legacy_media_migration");
  await migrate("0052_legacy_media_job");
+ await migrate("0053_approved_shared_legacy_media");
  await db.exec("ALTER TABLE public.questions ADD COLUMN note text; CREATE TABLE public.other_reference(id uuid PRIMARY KEY, body text);");
 },30000);
 afterAll(async()=>{await db?.close()});
@@ -139,5 +140,47 @@ describe("executor temporário com manifesto fechado",()=>{
   const item=await service<{item:string;lease:string}>("SELECT public.caderno_media_job_claim($1)",[nextHash]);
   expect(await service("SELECT public.caderno_media_job_finish($1,$2,$3,'ok')",[nextHash,item.item,item.lease])).toEqual({status:"paused",completed:0,remaining:1});
   expect(await service("SELECT public.caderno_media_job_claim($1)",[nextHash])).toEqual({status:"paused"});
+ });
+});
+
+describe("migração autorizada entre contas",()=>{
+ it("exige manifesto exato e concessão limitada à conta já vinculada",async()=>{
+  await db.exec("RESET ROLE");
+  const targetOrigin="https://shared.example.com";
+  const sharedLink=legacy(60).replace(origin,targetOrigin);
+  const token="e".repeat(64);
+  await insertObject(60);
+  const original=await summary(A,60,html(sharedLink)), copy=await summary(B,60,html(sharedLink));
+  const fingerprint=await read<string>("SELECT encode(sha256(convert_to(caderno_media_internal.shared_legacy_manifest($1,$2)::text,'UTF8')),'hex')",[targetOrigin,A]);
+  await login(A);await expect(read("SELECT caderno_media_internal.start_shared_legacy_job($1,$2,$3,$4,1)",[targetOrigin,A,token,fingerprint])).rejects.toThrow();await db.exec("RESET ROLE");
+  await expect(read("SELECT caderno_media_internal.start_shared_legacy_job($1,$2,$3,$4,1)",[targetOrigin,A,token,hash])).rejects.toThrow("Manifesto mudou");
+  expect(await read<{count:number}>("SELECT caderno_media_internal.start_shared_legacy_job($1,$2,$3,$4,1)",[targetOrigin,A,token,fingerprint])).toMatchObject({count:1});
+  await db.exec("SET ROLE service_role");
+  const item=await read<{item:string;lease:string;path:string;destination:string;refs: {table:string;id:string;count:number;owner:string}[]}>("SELECT public.caderno_media_job_claim($1)",[token]);
+  expect(item.refs).toHaveLength(2);
+  expect(await read("SELECT public.caderno_media_job_digest($1,$2,$3,$4)",[token,item.item,item.lease,hash])).toBe(true);
+  expect(await read("SELECT public.caderno_media_legacy_reserve($1,$2,$3)",[item.path,item.destination,hash])).toBe(true);
+  await db.exec("RESET ROLE");await db.query("INSERT INTO storage.objects VALUES('question-images',$1,$2::jsonb)",[item.destination,JSON.stringify({mimetype:"image/png",size:12})]);
+  const other=await summary(C,60,html(sharedLink));
+  const forged=item.refs.map(r=>r.owner===B?{...r,id:other,owner:C}:r);
+  const apply=async(refs:unknown)=>{await db.exec("RESET ROLE;SET ROLE service_role");try{return await read("SELECT public.caderno_media_legacy_commit($1,$2,$3,$4,$5::jsonb)",[targetOrigin,item.path,item.destination,hash,JSON.stringify(refs)])}finally{await db.exec("RESET ROLE")}};
+  await expect(apply(forged)).rejects.toThrow("Vínculo alterado");
+  expect(await read("SELECT count(*)::int FROM caderno_media_internal.assets WHERE object_path=$1",[item.destination])).toBe(0);
+  // A changed account must abort even when it still holds the original URL.
+  await db.query("UPDATE summaries SET user_id=$1 WHERE id=$2",[C,copy]);
+  await expect(apply(item.refs)).rejects.toThrow("Vínculo alterado");
+  await db.query("UPDATE summaries SET user_id=$1 WHERE id=$2",[B,copy]);
+  expect(await apply(item.refs)).toEqual({status:"committed",rows:2});
+  const url=await read<string>("SELECT origin||'/api/media/'||id FROM caderno_media_internal.assets WHERE object_path=$1",[item.destination]);
+  expect(await read("SELECT content FROM summaries WHERE id=$1",[original])).toBe(html(url));
+  expect(await read("SELECT content FROM summaries WHERE id=$1",[copy])).toBe(html(url));
+  expect(await read("SELECT content FROM summaries WHERE id=$1",[other])).toBe(html(sharedLink));
+  expect(await read("SELECT caderno_media_internal.may_attach($1,$2)",[mediaId(url),B])).toBe(true);
+  expect(await read("SELECT caderno_media_internal.may_attach($1,$2)",[mediaId(url),C])).toBe(false);
+  expect(await resolve(url)).toBe(item.destination);
+  expect(await read("SELECT count(*)::int FROM storage.objects WHERE name=$1",[item.path])).toBe(1);
+  await db.exec("SET ROLE service_role");
+  expect(await read("SELECT public.caderno_media_job_finish($1,$2,$3,'ok')",[token,item.item,item.lease])).toEqual({status:"done",completed:1,remaining:0});
+  await db.exec("RESET ROLE");
  });
 });
