@@ -47,3 +47,5 @@
 - [x] Drawer acessível com foco restaurado, fechamento por Escape/clique externo e abertura de 280 ms respeitando movimento reduzido. Sem alteração no app nativo ou banco de dados.
 
 - Comunidade (web): caixa de entrada de grupos em lista ordenada por atividade, busca e não lidas; painel de conversa lado a lado no desktop e abertura individual no mobile. Fotos de grupos opcionais na criação e edição por administradores, com Storage privado e acesso autorizado pela participação/visibilidade. Material compartilhado, convites, metas e classificação preservados. Migração 0043 é necessária para fotos e prévias das mensagens; os campos existentes das RPCs permanecem compatíveis com o app.
+
+- Competições: duas metas diárias automáticas comuns aos membros de cada grupo (questões e flashcards), sorteio no servidor, bônus e progresso individuais; substitui criação manual. Migração 0044.

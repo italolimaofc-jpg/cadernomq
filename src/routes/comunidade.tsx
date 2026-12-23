@@ -29,6 +29,11 @@ export const Route = createFileRoute("/comunidade")({
   validateSearch: (s: Record<string, unknown>) => ({
     ...parseKitSearch(s),
     ...parseGroupSearch(s),
+    ...(s["deckTab"] === true ? { deckTab: true as const } : {}),
+    ...(typeof s["deckArea"] === "string" ? { deckArea: s["deckArea"].slice(0, 160) } : {}),
+    ...(typeof s["deckSubject"] === "string"
+      ? { deckSubject: s["deckSubject"].slice(0, 200) }
+      : {}),
   }),
   head: () => ({
     meta: [
@@ -68,11 +73,12 @@ function CommunityPage() {
 
 function CommunityCatalog({ userId }: { userId: string | null }) {
   const navigate = useNavigate();
-  const { kit, kitTab, group, groupTab, groupInvite, groupView } = useSearch({
-    from: "/comunidade",
-  });
+  const { kit, kitTab, group, groupTab, groupInvite, groupView, deckTab, deckArea, deckSubject } =
+    useSearch({
+      from: "/comunidade",
+    });
   const [materialTab, setTab] = useState<"summary" | "deck" | "notebook">("summary");
-  const tab = groupTab ? "groups" : kitTab || kit ? "kit" : materialTab;
+  const tab = groupTab ? "groups" : kitTab || kit ? "kit" : deckTab ? "deck" : materialTab;
   const materials = tab === "summary" || tab === "deck";
   const catalog = useSummaryCatalog(userId);
   const invalidateCatalog = useInvalidateSummaryCatalog(userId);
@@ -86,6 +92,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
         .select("id,name,description,area,subject,user_id,copies_count")
         .eq("is_public", true)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
         .limit(300)
         .abortSignal(signal);
       if (error) throw error;
@@ -104,8 +111,14 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
   const [q, setQ] = useState("");
   const [term, setTerm] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
-  const [area, setArea] = useState("");
-  const [subject, setSubject] = useState("");
+  const [area, setArea] = useState(deckTab ? (deckArea ?? "") : "");
+  const [subject, setSubject] = useState(deckTab ? (deckSubject ?? "") : "");
+  useEffect(() => {
+    if (deckTab) {
+      setArea(deckArea ?? "");
+      setSubject(deckSubject ?? "");
+    }
+  }, [deckTab, deckArea, deckSubject]);
   const [busy, setBusy] = useState<string | null>(null);
   const copying = useRef(false);
   const [preview, setPreview] = useState<PublicSummary | null>(null);
@@ -258,7 +271,8 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
     }
     if (value !== "summary" && value !== "deck" && value !== "notebook") return;
     setTab(value);
-    if (tab === "kit" || tab === "groups") void navigate({ to: "/comunidade", search: {} });
+    if (tab === "kit" || tab === "groups" || deckTab)
+      void navigate({ to: "/comunidade", search: {} });
     setArea("");
     setSubject("");
   }

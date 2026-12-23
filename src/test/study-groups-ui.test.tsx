@@ -10,6 +10,12 @@ import {
 } from "@/lib/study-groups";
 import { destinoInicialWeb } from "@/lib/entrada-web";
 
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<object>()),
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
 const M = vi.hoisted(() => ({ rpc: vi.fn(), kit: vi.fn() }));
 vi.mock("@/lib/study-groups", async (original) => ({
   ...(await original<object>()),
@@ -247,6 +253,17 @@ it("entra em um grupo público sem convite e exibe metas e classificação opcio
             progress: 10,
             bonus: 50,
           },
+          {
+            id: "f",
+            day: "2026-12-22",
+            kind: "deck",
+            area: "Pediatria",
+            subject: "Asma",
+            target: 15,
+            progress: 0,
+            bonus: 15,
+            source: "public",
+          },
         ],
       };
     if (name === "study_competition_ranking")
@@ -267,19 +284,9 @@ it("entra em um grupo público sem convite e exibe metas e classificação opcio
   await screen.findByText("Conversa do grupo");
   expect(M.rpc).toHaveBeenCalledWith("study_group_join_public", { p_group: g.id });
   fireEvent.click(screen.getByRole("button", { name: "Metas" }));
-  expect(await screen.findByText("Você completou 1 de 1 metas")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Nova meta" }));
-  const form = within(await screen.findByRole("dialog"));
-  fireEvent.change(form.getByLabelText("Área"), { target: { value: "Pediatria" } });
-  fireEvent.change(form.getByLabelText("Assunto"), { target: { value: "Asma" } });
-  fireEvent.click(form.getByRole("button", { name: "Publicar meta" }));
-  await waitFor(() =>
-    expect(M.rpc).toHaveBeenCalledWith(
-      "study_competition_create_goal",
-      expect.objectContaining({ p_area: "Pediatria", p_subject: "Asma", p_bonus: 50 }),
-    ),
-  );
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await screen.findByText("Você completou 1 de 2 metas")).toBeVisible();
+  expect(screen.getByText(/sorteadas automaticamente a cada dia/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Nova meta" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Classificação" }));
   expect(await screen.findByText("PÓDIO DA SEMANA")).toBeVisible();
   expect(screen.getByText("70 pontos")).toBeVisible();
