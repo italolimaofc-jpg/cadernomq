@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -10,22 +10,12 @@ import {
   Flame,
   Layers,
   Medal,
-  Plus,
   Target,
   Trophy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { groupRpc, type Group } from "@/lib/study-groups";
-import { usePublicQuestionMeta } from "@/lib/public-bank";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
-import { toast } from "sonner";
 
 type Period = "week" | "month" | "all";
 type GoalKind = "question" | "deck";
@@ -38,6 +28,7 @@ type Goal = {
   target: number;
   bonus: number;
   progress: number;
+  source?: "public" | "group" | "catalog" | "any" | null;
 };
 type Goals = { day: string; goals: Goal[] };
 type Ranked = {
@@ -113,8 +104,7 @@ export function StudyCompetition({
     staleTime: 5_000,
   });
   const [period, setPeriod] = useState<Period>("week"),
-    [page, setPage] = useState(0),
-    [creating, setCreating] = useState(false);
+    [page, setPage] = useState(0);
   const ranking = useQuery({
     queryKey: ["study-competition", owner, group.id, "rank", period, page],
     queryFn: ({ signal }) =>
@@ -142,11 +132,9 @@ export function StudyCompetition({
                 : "Seu progresso de hoje"}
             </p>
           </div>
-          {group.role !== "member" && goalQuery.data && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus /> Nova meta
-            </Button>
-          )}
+          <span className="chip inline-flex items-center gap-1">
+            <Clock3 className="size-3" /> Sorteio diário · Brasília
+          </span>
         </div>
         {goalQuery.isPending ? (
           <p role="status" className="status-panel">
@@ -175,28 +163,18 @@ export function StudyCompetition({
               </div>
               <Target className="hidden size-20 text-primary-text/50 sm:block" strokeWidth={1.25} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {goals.map((g) => (
-                <GoalCard key={g.id} goal={g} />
+                <GoalCard key={g.id} goal={g} groupId={group.id} />
               ))}
             </div>
             <div className="text-sm text-muted-foreground">
-              O bônus é concedido uma vez por meta e dia. Questões diferentes valem 2 pontos;
-              flashcards diferentes revisados valem 1 ponto. A contagem diária considera o horário
-              de Brasília e a chegada da resposta ao servidor.
+              As duas metas são sorteadas automaticamente a cada dia e são iguais para todos os
+              membros. O bônus é concedido uma vez por meta e dia. Questões diferentes valem 2
+              pontos; flashcards diferentes revisados valem 1 ponto. A contagem diária considera o
+              horário de Brasília e a chegada da resposta ao servidor.
             </div>
           </>
-        )}
-        {creating && goalQuery.data && (
-          <CreateGoal
-            group={group}
-            today={goalQuery.data.day}
-            close={() => setCreating(false)}
-            saved={async () => {
-              await goalQuery.refetch();
-              setCreating(false);
-            }}
-          />
         )}
       </div>
     );
@@ -386,7 +364,8 @@ function PodiumCard({ item, index }: { item: Ranked | undefined; index: number }
     </div>
   );
 }
-function GoalCard({ goal: g }: { goal: Goal }) {
+function GoalCard({ goal: g, groupId }: { goal: Goal; groupId: string }) {
+  const anyTopic = g.area === "*";
   const done = g.progress >= g.target;
   return (
     <article className="paper-card flex flex-col gap-3 p-4">
@@ -400,9 +379,11 @@ function GoalCard({ goal: g }: { goal: Goal }) {
           <p className="text-xs font-semibold tracking-wide text-muted-foreground">
             {g.kind === "question" ? "QUESTÕES" : "FLASHCARDS"}
           </p>
-          <h3 className="font-semibold break-words">{g.subject || g.area}</h3>
+          <h3 className="font-semibold break-words">
+            {anyTopic ? "Qualquer assunto" : g.subject || g.area}
+          </h3>
           <p className="text-xs text-muted-foreground break-words">
-            {g.subject ? g.area : "Qualquer assunto da área"}
+            {anyTopic ? "Estude qualquer área" : g.subject ? g.area : "Qualquer assunto da área"}
           </p>
         </div>
         <span
@@ -433,12 +414,18 @@ function GoalCard({ goal: g }: { goal: Goal }) {
                 {g.kind === "question" ? (
                   <Link
                     to="/banco-publico"
-                    search={{ area: [g.area], subject: g.subject ? [g.subject] : [] }}
+                    search={{
+                      area: anyTopic ? [] : [g.area],
+                      subject: g.subject ? [g.subject] : [],
+                    }}
                   >
                     Estudar <ArrowRight />
                   </Link>
                 ) : (
-                  <Link to="/flashcards" search={{ area: g.area, subject: g.subject }}>
+                  <Link
+                    to="/flashcards"
+                    search={{ area: anyTopic ? "" : g.area, subject: g.subject }}
+                  >
                     Estudar <ArrowRight />
                   </Link>
                 )}
@@ -446,193 +433,33 @@ function GoalCard({ goal: g }: { goal: Goal }) {
             </>
           )}
         </div>
+        {!done && g.kind === "deck" && g.source === "catalog" && (
+          <p className="text-xs text-muted-foreground">
+            Se ainda não tiver um baralho nesse tema, crie um na área de flashcards ou compartilhe
+            um com o grupo.
+          </p>
+        )}
+        {!done && g.kind === "deck" && g.source === "group" && (
+          <Button variant="ghost" size="sm" asChild>
+            <Link
+              to="/comunidade"
+              search={{ group: groupId, groupTab: true, groupView: "materials" }}
+            >
+              Ver baralhos do grupo
+            </Link>
+          </Button>
+        )}
+        {!done && g.kind === "deck" && g.source === "public" && (
+          <Button variant="ghost" size="sm" asChild>
+            <Link
+              to="/comunidade"
+              search={{ deckTab: true, deckArea: g.area, deckSubject: g.subject }}
+            >
+              Buscar baralhos da comunidade
+            </Link>
+          </Button>
+        )}
       </div>
     </article>
-  );
-}
-
-function CreateGoal({
-  group,
-  today,
-  close,
-  saved,
-}: {
-  group: Group;
-  today: string;
-  close: () => void;
-  saved: () => Promise<void>;
-}) {
-  const meta = usePublicQuestionMeta();
-  const [kind, setKind] = useState<GoalKind>("question"),
-    [area, setArea] = useState(""),
-    [subject, setSubject] = useState(""),
-    [target, setTarget] = useState(30),
-    [bonus, setBonus] = useState(50),
-    [day, setDay] = useState(today),
-    [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const areas = [
-    ...new Set((meta.data ?? []).filter((m) => m.kind === "area").map((m) => m.value)),
-  ].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const subjects = [
-    ...new Set(
-      (meta.data ?? [])
-        .filter((m) => m.kind === "subject" && m.parent === area)
-        .map((m) => m.value),
-    ),
-  ].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  async function submit() {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    try {
-      await groupRpc("study_competition_create_goal", {
-        p_group: group.id,
-        p_day: day,
-        p_kind: kind,
-        p_area: area,
-        p_subject: subject,
-        p_target: target,
-        p_bonus: bonus,
-      });
-      toast.success("Meta publicada.");
-      await saved();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível publicar a meta.");
-    } finally {
-      setBusy(false);
-      lock.current = false;
-    }
-  }
-  return (
-    <Dialog
-      open
-      onOpenChange={(v) => {
-        if (!v && !busy) close();
-      }}
-    >
-      <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-display text-2xl">Nova meta diária</DialogTitle>
-          <DialogDescription>
-            Defina uma atividade específica e quantos pontos ela vale.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <fieldset className="space-y-2">
-            <legend className="text-sm">Atividade</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(["question", "deck"] as const).map((k) => (
-                <label
-                  key={k}
-                  className={`flex items-center gap-2 rounded-xl border p-3 ${kind === k ? "border-ring bg-primary/5" : "border-border"}`}
-                >
-                  <input
-                    type="radio"
-                    name="activity"
-                    checked={kind === k}
-                    onChange={() => setKind(k)}
-                  />
-                  {k === "question" ? (
-                    <ClipboardList className="size-5" />
-                  ) : (
-                    <Layers className="size-5" />
-                  )}
-                  {k === "question" ? "Questões" : "Flashcards"}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label className="block text-sm space-y-1">
-            Área
-            <select
-              className="field"
-              value={area}
-              onChange={(e) => {
-                setArea(e.target.value);
-                setSubject("");
-              }}
-              required
-            >
-              <option value="">
-                {meta.isPending ? "Carregando áreas…" : "Selecione uma área"}
-              </option>
-              {areas.map((a) => (
-                <option key={a}>{a}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm space-y-1">
-            Assunto
-            <select
-              className="field"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              disabled={!area}
-            >
-              <option value="">Todos os assuntos</option>
-              {subjects.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block text-sm space-y-1">
-              Quantidade
-              <input
-                className="field"
-                type="number"
-                min={1}
-                max={300}
-                required
-                value={target}
-                onChange={(e) => setTarget(Number(e.target.value))}
-              />
-            </label>
-            <label className="block text-sm space-y-1">
-              Pontos de bônus
-              <input
-                className="field"
-                type="number"
-                min={1}
-                max={200}
-                required
-                value={bonus}
-                onChange={(e) => setBonus(Number(e.target.value))}
-              />
-            </label>
-          </div>
-          <label className="block text-sm space-y-1">
-            Data
-            <input
-              className="field"
-              type="date"
-              min={today}
-              value={day}
-              required
-              onChange={(e) => setDay(e.target.value)}
-            />
-          </label>
-          <p className="text-xs text-muted-foreground">
-            A meta publicada é fixa e termina às 23:59 no horário de Brasília. O bônus é único por
-            participante; não altera pontos de revisão anteriores.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={close}>
-              Cancelar
-            </Button>
-            <Button disabled={busy || !area || meta.isError} type="submit">
-              {busy ? "Publicando…" : "Publicar meta"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

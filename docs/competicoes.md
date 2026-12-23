@@ -18,3 +18,10 @@ Aplique `drizzle/migrations/0042_study_group_competitions.sql` **uma vez, integr
 5. Validar em 360 px, 768 px e desktop; verificar ausência de scroll horizontal na página, abas funcionais, teclado, loading e estados vazios.
 
 Sem execução desta migração no banco de produção nem publicação automática. Caso haja erro, a transação deve ser revertida integralmente e a causa identificada antes de reaplicar.
+
+## Atualização 0044: metas automáticas
+- Duas metas sorteadas uma vez por grupo e dia (Brasília), uma de questões e outra de flashcards; todos os integrantes recebem os mesmos objetivos e bônus, com progresso individual. Não há publicação manual.
+- O catálogo de questões e baralhos públicos disponíveis é consultado uma vez ao dia; os baralhos importáveis compartilhados no próprio grupo também podem ser sorteados. Se não houver baralhos disponíveis, o tema de flashcards é sorteado do catálogo oficial e o estudante pode criar um baralho correspondente. A meta só fica sem área se o catálogo estiver vazio.
+- Quantidades variam de 10 a 20, limitadas pelo material disponível quando pertinente; bônus de duas vezes o alvo de questões e uma vez o alvo de flashcards. Pontos normais e histórico anterior preservados.
+- O primeiro registro de estudo ou acesso às metas/classificação gera as duas metas do dia em uma transação, sem agendamento externo. O sorteio estável protege a classificação contra duplicação e não usa dados privados de outros participantes.
+- Aplique a migração 0044 completa antes de publicar o site. Ela interrompe com segurança se encontrar metas manuais atuais/futuras; metas históricas não são apagadas. A interface anterior não poderá criar novas metas manuais.
