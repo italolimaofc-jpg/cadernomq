@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ByokSchema } from "./byok";
+import { promptFlashcardsDocumento, promptFlashcardsErros } from "./flashcards-prompt";
 
 const CardsSchema = z.object({
   cards: z.array(
@@ -16,15 +17,6 @@ const CardsSchema = z.object({
 });
 
 export type GeneratedCard = z.infer<typeof CardsSchema>["cards"][number];
-
-const LEVELS = {
-  basico: "BÁSICO: definições, conceitos, classificações e características.",
-  intermediario: "INTERMEDIÁRIO: mecanismos fisiológicos, relações entre estruturas, processos fisiopatológicos e relações de causa e consequência.",
-  avancado: "AVANÇADO: raciocínio clínico, correlações anatomoclínicas, interpretação de mecanismos e integração de diferentes disciplinas.",
-} as const;
-
-const RULES =
-  "Regras: priorize o conteúdo do texto enviado; não invente informações; evite perguntas genéricas; crie cartões objetivos e didáticos; evite redundâncias; divida assuntos complexos em cartões menores; priorize conceitos relevantes para avaliações acadêmicas; produza respostas completas o suficiente para permitir compreensão; informe em 'page' a página de origem quando houver marcadores [[PÁGINA n]].";
 
 async function runCards(db: import("@supabase/supabase-js").SupabaseClient<import("@/integrations/supabase/types").Database>, feature: "generateFlashcards" | "generateFlashcardsFromErrors", byok: import("./byok").Byok | null | undefined, instructions: string, prompt: string): Promise<GeneratedCard[]> {
   const { runLlm, parseAiJson } = await import("./llm.server");
@@ -50,12 +42,10 @@ export const generateFlashcards = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
-  .handler(({ data, context }) =>
-    runCards(context.supabase, "generateFlashcards", data.byok,
-      `Você cria flashcards de estudo a partir de um documento. Gere exatamente ${data.count} cartões (frente = pergunta/termo/conceito, verso = resposta/explicação) sobre a disciplina "${data.area}" e o assunto "${data.subject}". Nível de profundidade: ${LEVELS[data.level]}. ${RULES}`,
-      data.text,
-    ),
-  );
+  .handler(({ data, context }) => {
+    const prompt = promptFlashcardsDocumento(data);
+    return runCards(context.supabase, "generateFlashcards", data.byok, prompt.system, prompt.user);
+  });
 
 /** Generates flashcards targeted at the student's weak subject, from their wrong questions. */
 export const generateFlashcardsFromErrors = createServerFn({ method: "POST" })
@@ -72,11 +62,6 @@ export const generateFlashcardsFromErrors = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(({ data, context }) => {
-    const material = data.questions
-      .map((q, i) => `Questão ${i + 1} (errada pelo estudante): ${q.statement}${q.explanation ? `\nComentário: ${q.explanation}` : ""}`)
-      .join("\n\n");
-    return runCards(context.supabase, "generateFlashcardsFromErrors", data.byok,
-      `Você cria flashcards de estudo direcionados às dificuldades de um estudante de "${data.area}", assunto "${data.subject}". Analise as questões que ele errou e os comentários disponíveis, identifique os conceitos necessários para compreender os erros e gere exatamente ${data.count} cartões (frente = pergunta/conceito, verso = explicação) que corrijam essas lacunas de conhecimento. Não crie cartões que apenas repitam as alternativas das questões. ${RULES}`,
-      material,
-    );
+    const prompt = promptFlashcardsErros(data);
+    return runCards(context.supabase, "generateFlashcardsFromErrors", data.byok, prompt.system, prompt.user);
   });

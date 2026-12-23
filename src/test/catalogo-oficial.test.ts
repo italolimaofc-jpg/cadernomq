@@ -1,38 +1,30 @@
+// @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sql, resposta } = vi.hoisted(() => {
-  const resposta = vi.fn();
-  const sql = { from: vi.fn(), select: vi.fn(), eq: vi.fn(), gt: vi.fn(),
-    order: vi.fn(), limit: vi.fn(), abortSignal: resposta };
-  for (const metodo of [sql.from, sql.select, sql.eq, sql.gt, sql.order, sql.limit])
-    metodo.mockReturnValue(sql);
-  return { sql, resposta };
-});
-vi.mock("../integrations/supabase/client.server", () => ({ supabaseAdmin: sql }));
+const { resposta } = vi.hoisted(() => ({ resposta: vi.fn() }));
+vi.mock("../lib/catalogo-publico.server", () => ({ buscarParesPublicos: resposta }));
 
 const preparar = async () => {
   const { default: server } = await import("../server");
   return (init?: RequestInit) => server.fetch(new Request("https://caderno.example/api/catalogo", init), {}, {});
 };
-const falha = () => resposta.mockResolvedValue({ error: new Error("offline"), data: null });
+const falha = () => resposta.mockRejectedValue(new Error("offline"));
 
 beforeEach(() => { vi.clearAllMocks(); vi.resetModules(); });
 afterEach(() => vi.useRealTimers());
 
 describe("catálogo oficial", () => {
   it("lê pares de áreas e assuntos oficiais sem expor contagens, questões ou dados de usuário", async () => {
-    resposta.mockResolvedValue({ data: [
+    resposta.mockResolvedValue([
       { parent: "Pediatria", value: "ITU", n: 43, segredo: "enunciado" },
       { parent: "Pediatria", value: "Infecções do trato urinário (ITU)" },
       { parent: "Endocrinologia", value: "Diabetes mellitus" },
-    ] });
+    ]);
     const solicitar = await preparar();
     const res = await solicitar();
     expect(res.headers.get("X-Catalogo-Fonte")).toBe("banco");
-    expect(sql.from).toHaveBeenCalledWith("question_filter_meta");
-    expect(sql.select).toHaveBeenCalledWith("parent,value");
-    expect(sql.eq).toHaveBeenCalledWith("kind", "subject");
-    expect(sql.gt).toHaveBeenCalledWith("n", 0);
+    expect(resposta).toHaveBeenCalledTimes(1);
+    expect(resposta).toHaveBeenCalledWith();
     const cat = await res.json();
     expect(Object.keys(cat)).toEqual(["versao", "areas", "instituicoes"]);
     expect(cat.areas).toEqual([
@@ -54,7 +46,7 @@ describe("catálogo oficial", () => {
 
   it("revalida pelo ETag e troca de versão só após a janela de cache", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    resposta.mockResolvedValue({ data: [{ parent: "Cardiologia", value: "Semiologia Cardíaca" }] });
+    resposta.mockResolvedValue([{ parent: "Cardiologia", value: "Semiologia Cardíaca" }]);
     const solicitar = await preparar();
     const etag = (await solicitar()).headers.get("ETag")!;
     const revalidado = await solicitar({ headers: { "If-None-Match": "W/" + etag } });
@@ -65,7 +57,7 @@ describe("catálogo oficial", () => {
     expect(await head.text()).toBe("");
     expect(head.headers.get("ETag")).toBe(etag);
     vi.advanceTimersByTime(300_001);
-    resposta.mockResolvedValue({ data: [{ parent: "Cardiologia", value: "Outro assunto" }] });
+    resposta.mockResolvedValue([{ parent: "Cardiologia", value: "Outro assunto" }]);
     expect((await solicitar()).headers.get("ETag")).not.toBe(etag);
     expect(resposta).toHaveBeenCalledTimes(2);
   });
