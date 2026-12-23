@@ -22,6 +22,7 @@ export type SharedKit = {
   title: string;
   description: string;
   author: string;
+  avatar_path?: string | null;
   items: KitItem[];
   existing_kit?: string | null;
 };

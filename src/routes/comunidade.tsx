@@ -1,3 +1,4 @@
+import { ProfileAvatar } from "@/components/ProfileIdentity";
 import { StudyGroups } from "@/components/StudyGroups";
 import { parseGroupSearch } from "@/lib/study-groups";
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
@@ -196,10 +197,12 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
     staleTime: 5 * 60_000,
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase
-        .rpc("community_authors", { p_ids: authorIds })
+        .rpc("community_authors_v2", { p_ids: authorIds })
         .abortSignal(signal);
       if (error) throw error;
-      return Object.fromEntries(data.map((a) => [a.id, a.display_name ?? "Estudante"]));
+      return Object.fromEntries(
+        data.map((a) => [a.id, { name: a.display_name ?? "Estudante", path: a.avatar_path }]),
+      );
     },
   });
 
@@ -266,7 +269,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
         <h1 className="study-title">Comunidade</h1>
         <p className="mt-2 text-muted-foreground">
           {tab === "groups"
-            ? "Meus grupos privados · apenas para participantes"
+            ? "Grupos de estudo · públicos e privados"
             : "Explorar materiais públicos compartilhados por outros estudantes."}
         </p>
       </header>
@@ -282,7 +285,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
               ["deck", "Baralhos da Comunidade"],
               ["notebook", "Cadernos"],
               ["kit", "Kits de estudo"],
-              ["groups", "Grupos privados"],
+              ["groups", "Grupos"],
             ] as const
           ).map(([kind, label]) => (
             <TabsTrigger
@@ -455,7 +458,15 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
                           {item.title}
                         </h2>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {authors[item.user_id] ?? "Estudante"} · {item.area} · {item.subject}
+                          <span className="inline-flex items-center gap-1.5">
+                            <ProfileAvatar
+                              name={authors[item.user_id]?.name ?? "Estudante"}
+                              path={authors[item.user_id]?.path}
+                              className="size-6"
+                            />
+                            {authors[item.user_id]?.name ?? "Estudante"}
+                          </span>{" "}
+                          · {item.area} · {item.subject}
                           {item.copies !== null
                             ? ` · ${item.copies} ${item.copies === 1 ? "cópia" : "cópias"}`
                             : ""}
@@ -572,7 +583,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
         {preview && (
           <>
             <p className="mb-4 break-words text-xs text-muted-foreground">
-              Prévia · {authors[preview.user_id] ?? "Estudante"} · {preview.area} ·{" "}
+              Prévia · {authors[preview.user_id]?.name ?? "Estudante"} · {preview.area} ·{" "}
               {preview.subject}
             </p>
             {detail.isError ? (

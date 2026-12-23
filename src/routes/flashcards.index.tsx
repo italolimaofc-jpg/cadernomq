@@ -23,6 +23,10 @@ import { FlashcardStats } from "@/components/FlashcardStats";
 import { generateFlashcardsFromErrors, type GeneratedCard } from "@/lib/flashcards.functions";
 
 export const Route = createFileRoute("/flashcards/")({
+  validateSearch: (s: Record<string, unknown>): { area?: string; subject?: string } => ({
+    ...(typeof s["area"] === "string" ? { area: s["area"].slice(0, 160) } : {}),
+    ...(typeof s["subject"] === "string" ? { subject: s["subject"].slice(0, 200) } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Flashcards — Caderno" },
@@ -73,8 +77,9 @@ function FlashcardsHome() {
   const dominados = cards.filter((c) => c.mastery === "dominado");
   const novos = cards.filter((c) => c.mastery === "novo");
   const [q, setQ] = useState("");
-  const [areaFilter, setAreaFilter] = useState("");
-  const [topicFilter, setTopicFilter] = useState("");
+  const goalFilters = Route.useSearch();
+  const [areaFilter, setAreaFilter] = useState(goalFilters.area ?? "");
+  const [topicFilter, setTopicFilter] = useState(goalFilters.subject ?? "");
   const [diff, setDiff] = useState("Todas");
   const [sort, setSort] = useState("recentes");
   const shown = useMemo(() => {
@@ -277,7 +282,9 @@ function FlashcardsHome() {
       <section className="space-y-3" aria-labelledby="flashcards-decks">
         <div className="flashcard-shelf-header flex min-w-0 flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="flashcards-decks" className="study-section-title">Baralhos</h2>
+            <h2 id="flashcards-decks" className="study-section-title">
+              Baralhos
+            </h2>
             {decksReady && (
               <p className="mt-1 text-sm text-muted-foreground">
                 {decks.length} {decks.length === 1 ? "baralho" : "baralhos"}
@@ -286,7 +293,11 @@ function FlashcardsHome() {
             )}
           </div>
           <div className="flashcard-shelf-actions flex min-w-0 flex-wrap items-center gap-2">
-            <Link to="/flashcards/novo" aria-label="Criar flashcards" className="btn-primary flashcard-shelf-action">
+            <Link
+              to="/flashcards/novo"
+              aria-label="Criar flashcards"
+              className="btn-primary flashcard-shelf-action"
+            >
               <Plus className="size-4 shrink-0" aria-hidden="true" />
               Criar flashcards
             </Link>
@@ -318,7 +329,10 @@ function FlashcardsHome() {
             <label className="flashcard-shelf-search">
               Buscar baralho
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
                 <input
                   className="field pl-9"
                   aria-label="Buscar baralho"
@@ -421,7 +435,9 @@ function FlashcardsHome() {
                 isDue(c.next_due ? Date.parse(c.next_due) : null, now),
               ).length;
               const target = { deckId: d.id, title: d.name };
-              const classification = [...new Set([d.area || "Sem vínculo", d.subject || "Sem vínculo"])];
+              const classification = [
+                ...new Set([d.area || "Sem vínculo", d.subject || "Sem vínculo"]),
+              ];
               return (
                 <li key={d.id} className="flashcard-shelf-row">
                   <StudyIconEditButton
@@ -462,7 +478,10 @@ function FlashcardsHome() {
                     {haveStats && (
                       <div className="flashcard-shelf-progress">
                         <p className="flex justify-between gap-2 text-xs text-muted-foreground">
-                          <span>Dominados</span><span className="text-success tabular-nums">{done}/{dc.length}</span>
+                          <span>Dominados</span>
+                          <span className="text-success tabular-nums">
+                            {done}/{dc.length}
+                          </span>
                         </p>
                         <div className="progress-track">
                           <div
@@ -472,7 +491,10 @@ function FlashcardsHome() {
                         </div>
                       </div>
                     )}
-                    <ChevronRight className="flashcard-shelf-chevron size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <ChevronRight
+                      className="flashcard-shelf-chevron size-4 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
                   </Link>
                 </li>
               );

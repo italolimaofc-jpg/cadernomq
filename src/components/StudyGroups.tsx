@@ -1,6 +1,8 @@
+import { StudyCompetition } from "@/components/StudyCompetition";
+import { ProfileAvatar } from "@/components/ProfileIdentity";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Lock, Plus, Users, Search, Send, Pin } from "lucide-react";
+import { ArrowLeft, Lock, Globe, Trophy, Plus, Users, Search, Send, Pin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,6 +18,9 @@ import {
   groupRpc,
   type Group,
   type GroupJoinMode,
+  type GroupVisibility,
+  type GroupViewTab,
+  type PublicGroup,
   type GroupMessage,
   type GroupMaterial,
   type Member,
@@ -28,19 +33,14 @@ import { prepareStudyKitImages } from "@/lib/shared-kit-images";
 import { toSummaryHtml } from "@/lib/summary-content";
 import { QuestionCard } from "@/components/QuestionCard";
 import { mapPublicQuestion } from "@/lib/public-bank";
-import {
-  grade,
-  incorporateGroupQuestion,
-  type Question,
-  type Attempt,
-} from "@/lib/store";
+import { grade, incorporateGroupQuestion, type Question, type Attempt } from "@/lib/store";
 import { refreshFlashcards } from "@/lib/flashcards";
 import { toast } from "sonner";
 
 type GroupView = {
   group?: string | undefined;
   groupInvite?: string | undefined;
-  groupView?: "materials" | undefined;
+  groupView?: GroupViewTab | undefined;
 };
 type Choice = {
   id: string;
@@ -51,9 +51,7 @@ type Choice = {
   kit?: StudyKit;
 };
 const errorText = (e: unknown) =>
-  e instanceof Error
-    ? e.message
-    : "Não foi possível concluir. Tente novamente.";
+  e instanceof Error ? e.message : "Não foi possível concluir. Tente novamente.";
 const dateLabel = (s: string) =>
   new Date(s).toLocaleString("pt-BR", {
     day: "2-digit",
@@ -142,9 +140,18 @@ function GroupCard({ g, open }: { g: Group; open: () => void }) {
       <span className="min-w-0 flex-1 space-y-2">
         <span className="block break-words font-display text-xl">{g.name}</span>
         <span className="chip inline-flex">
-          <Lock className="size-3 mr-1" />
-          Privado
+          {g.visibility === "public" ? (
+            <Globe className="size-3 mr-1" />
+          ) : (
+            <Lock className="size-3 mr-1" />
+          )}
+          {g.visibility === "public" ? "Público" : "Privado"}
         </span>
+        {g.competition_enabled && (
+          <span className="chip inline-flex border-ring/30 bg-brand-wine text-primary-text ml-1">
+            <Trophy className="size-3 mr-1" /> Competição
+          </span>
+        )}
         <span className="block break-words text-sm text-muted-foreground">
           {g.description || "Sala de estudos"}
         </span>
@@ -153,9 +160,7 @@ function GroupCard({ g, open }: { g: Group; open: () => void }) {
             <>
               {g.members} membros{" "}
               {g.unread > 0 && (
-                <span className="font-semibold text-primary-text">
-                  {g.unread} novas
-                </span>
+                <span className="font-semibold text-primary-text">{g.unread} novas</span>
               )}
             </>
           ) : (
@@ -177,13 +182,14 @@ export function StudyGroups({
   owner: string;
   group?: string | undefined;
   invite?: string | undefined;
-  view?: "materials" | undefined;
+  view?: GroupViewTab | undefined;
   change: (next: GroupView) => void;
 }) {
   const client = useQueryClient();
   const [newOpen, setNew] = useState(false),
     [invOpen, setInv] = useState(false),
     [search, setSearch] = useState("");
+  const [browse, setBrowse] = useState(false);
   const list = useQuery({
     queryKey: groupKey(owner),
     queryFn: ({ signal }) => groupRpc<Group[]>("study_group_list", {}, signal),
@@ -193,8 +199,7 @@ export function StudyGroups({
   const chosen = list.data?.find((g) => g.id === group && g.active);
   const refresh = () => client.invalidateQueries({ queryKey: groupKey(owner) });
   if (list.isPending) return <p role="status">Carregando grupos…</p>;
-  if (list.isError)
-    return <ErrorBox error={list.error} retry={() => void list.refetch()} />;
+  if (list.isError) return <ErrorBox error={list.error} retry={() => void list.refetch()} />;
   return (
     <div className="min-w-0 space-y-4">
       {chosen ? (
@@ -220,45 +225,66 @@ export function StudyGroups({
             <div>
               <h2 className="study-section-title">Meus grupos</h2>
               <p className="text-sm text-muted-foreground">
-                Salas privadas para conversar e organizar o estudo.
+                Converse, participe de comunidades públicas e organize seus estudos.
               </p>
             </div>
-            <Button onClick={() => setNew(true)}>
-              <Plus /> Criar grupo privado
-            </Button>
-          </div>
-          <label className="relative block">
-            <Search className="absolute start-3 top-3.5 size-4 text-muted-foreground" />
-            <input
-              className="field ps-9"
-              placeholder="Buscar meus grupos"
-              aria-label="Buscar meus grupos"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(list.data ?? [])
-              .filter((g) =>
-                g.name.toLowerCase().includes(search.toLowerCase()),
-              )
-              .map((g) => (
-                <GroupCard
-                  key={g.id}
-                  g={g}
-                  open={() => change({ group: g.id })}
-                />
-              ))}
-            <div className="paper-card space-y-3 p-4">
-              <h3 className="study-section-title">Tem um convite?</h3>
-              <p className="text-sm text-muted-foreground">
-                Entre em um grupo pelo link ou código de convite recebido.
-              </p>
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setInv(true)}>
                 Entrar com convite
               </Button>
+              <Button onClick={() => setNew(true)}>
+                <Plus /> Criar grupo
+              </Button>
             </div>
           </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Tipos de grupo">
+            <Button
+              variant={browse ? "ghost" : "secondary"}
+              aria-pressed={!browse}
+              onClick={() => setBrowse(false)}
+            >
+              Meus grupos
+            </Button>
+            <Button
+              variant={browse ? "secondary" : "ghost"}
+              aria-pressed={browse}
+              onClick={() => setBrowse(true)}
+            >
+              Explorar grupos públicos
+            </Button>
+          </div>
+          {!browse && (
+            <>
+              <label className="relative block">
+                <Search className="absolute start-3 top-3.5 size-4 text-muted-foreground" />
+                <input
+                  className="field ps-9"
+                  placeholder="Buscar meus grupos"
+                  aria-label="Buscar meus grupos"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(list.data ?? [])
+                  .filter((g) => g.name.toLowerCase().includes(search.toLowerCase()))
+                  .map((g) => (
+                    <GroupCard key={g.id} g={g} open={() => change({ group: g.id })} />
+                  ))}
+              </div>
+              {!list.data?.length && (
+                <p className="status-panel">Você ainda não participa de grupos.</p>
+              )}
+            </>
+          )}
+          <PublicGroups
+            owner={owner}
+            full={browse}
+            onJoin={async (id) => {
+              await refresh();
+              change({ group: id });
+            }}
+          />
         </>
       )}
       {newOpen && (
@@ -284,18 +310,135 @@ export function StudyGroups({
     </div>
   );
 }
+function PublicGroups({
+  owner,
+  full,
+  onJoin,
+}: {
+  owner: string;
+  full: boolean;
+  onJoin: (id: string) => Promise<void>;
+}) {
+  const [search, setSearch] = useState(""),
+    [page, setPage] = useState(0);
+  const op = useAction();
+  const list = useQuery({
+    queryKey: ["study-group-discover", owner, search, page],
+    queryFn: ({ signal }) =>
+      groupRpc<PublicGroup[]>(
+        "study_group_discover",
+        { p_search: search, p_offset: page * 24 },
+        signal,
+      ),
+    retry: false,
+    staleTime: 30_000,
+  });
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="study-section-title">Explore grupos públicos</h2>
+        <p className="text-sm text-muted-foreground">
+          Entre sem precisar de um convite. O chat e os materiais permanecem restritos aos membros.
+        </p>
+      </div>
+      {full && (
+        <input
+          type="search"
+          className="field"
+          placeholder="Buscar grupos públicos"
+          aria-label="Buscar grupos públicos"
+          maxLength={100}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+        />
+      )}
+      {list.isPending ? (
+        <p role="status">Carregando grupos públicos…</p>
+      ) : list.isError ? (
+        <p className="text-sm text-muted-foreground">
+          Não foi possível carregar grupos públicos.{" "}
+          <Button size="sm" variant="ghost" onClick={() => void list.refetch()}>
+            Tentar novamente
+          </Button>
+        </p>
+      ) : !list.data?.length ? (
+        <p className="status-panel">Nenhum grupo público disponível.</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {list.data.slice(0, full ? 24 : 4).map((g) => (
+            <article key={g.id} className="paper-card space-y-3 p-4">
+              <div className="flex gap-3">
+                <span className="rounded-xl bg-brand-wine p-3 text-primary-text">
+                  <Users className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-display text-xl break-words">{g.name}</h3>
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Globe className="size-3" /> Público · {g.members} membros
+                  </p>
+                </div>
+              </div>
+              <p className="break-words text-sm text-muted-foreground">
+                {g.description || "Grupo de estudo"}
+              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {g.competition_enabled ? (
+                  <span className="chip inline-flex bg-brand-wine text-primary-text">
+                    <Trophy className="mr-1 size-3" /> Competição
+                  </span>
+                ) : (
+                  <span className="chip">Estudo colaborativo</span>
+                )}
+                <Button
+                  size="sm"
+                  disabled={op.busy}
+                  onClick={() =>
+                    void op.run(async () => {
+                      await groupRpc("study_group_join_public", { p_group: g.id });
+                      await onJoin(g.id);
+                      toast.success("Você entrou no grupo!");
+                    })
+                  }
+                >
+                  Entrar
+                </Button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      {op.error && <ErrorBox error={op.error} />}
+      {full && (page > 0 || list.data?.length === 24) && (
+        <div className="flex justify-between">
+          <Button variant="outline" disabled={page === 0} onClick={() => setPage((v) => v - 1)}>
+            Anterior
+          </Button>
+          <Button
+            variant="outline"
+            disabled={list.data?.length !== 24}
+            onClick={() => setPage((v) => v + 1)}
+          >
+            Próxima
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 const joinModes = [
   {
     id: "approval",
     title: "Convite com aprovação",
-    description:
-      "O convidado solicita entrada; um administrador decide se o aceita.",
+    description: "O convidado solicita entrada; um administrador decide se o aceita.",
   },
   {
     id: "direct",
     title: "Convite direto",
-    description:
-      "Quem recebe um convite válido entra automaticamente, sem aprovação.",
+    description: "Quem recebe um convite válido entra automaticamente, sem aprovação.",
   },
 ] as const;
 
@@ -326,9 +469,7 @@ function JoinModeOptions({
           />
           <span className="min-w-0">
             <strong className="block text-sm">{mode.title}</strong>
-            <span className="block text-sm text-muted-foreground">
-              {mode.description}
-            </span>
+            <span className="block text-sm text-muted-foreground">{mode.description}</span>
           </span>
         </label>
       ))}
@@ -346,11 +487,13 @@ function CreateGroup({
   const [name, setName] = useState(""),
     [desc, setDesc] = useState(""),
     [joinMode, setJoinMode] = useState<GroupJoinMode>("approval");
+  const [visibility, setVisibility] = useState<GroupVisibility>("private");
+  const [competition, setCompetition] = useState(false);
   const op = useAction();
   return (
     <Modal
-      title="Criar grupo privado"
-      desc="Somente membros do grupo terão acesso ao chat e aos materiais."
+      title="Criar grupo"
+      desc="Escolha a visibilidade e se deseja ativar a competição."
       close={() => !op.busy && close()}
     >
       <form
@@ -359,11 +502,19 @@ function CreateGroup({
           e.preventDefault();
           void op.run(async () =>
             saved(
-              await groupRpc<string>("study_group_create_with_mode", {
-                p_name: name,
-                p_description: desc,
-                p_join_mode: joinMode,
-              }),
+              await groupRpc<string>(
+                visibility === "private" && !competition
+                  ? "study_group_create_with_mode"
+                  : "study_group_create_v2",
+                {
+                  p_name: name,
+                  p_description: desc,
+                  p_join_mode: joinMode,
+                  ...(visibility === "public" || competition
+                    ? { p_visibility: visibility, p_competition: competition }
+                    : {}),
+                },
+              ),
             ),
           );
         }}
@@ -387,23 +538,61 @@ function CreateGroup({
             onChange={(e) => setDesc(e.target.value)}
           />
         </label>
-        <JoinModeOptions
-          value={joinMode}
-          onChange={setJoinMode}
-          disabled={op.busy}
-        />
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Lock className="size-4 shrink-0" /> Ambos os modos mantêm o grupo
-          privado e exigem um convite válido.
-        </p>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Visibilidade</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(["public", "private"] as const).map((v) => (
+              <label
+                key={v}
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${visibility === v ? "border-ring bg-primary/5" : "border-border"}`}
+              >
+                <input
+                  type="radio"
+                  name="visibility"
+                  checked={visibility === v}
+                  onChange={() => setVisibility(v)}
+                  disabled={op.busy}
+                />
+                {v === "public" ? (
+                  <Globe className="size-5 text-primary-text" />
+                ) : (
+                  <Lock className="size-5 text-primary-text" />
+                )}
+                <span>
+                  <strong className="block">{v === "public" ? "Público" : "Privado"}</strong>
+                  <span className="text-xs text-muted-foreground">
+                    {v === "public" ? "Qualquer estudante pode entrar." : "Somente por convite."}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {visibility === "private" && (
+          <JoinModeOptions value={joinMode} onChange={setJoinMode} disabled={op.busy} />
+        )}
+        <label className="flex items-center gap-3 rounded-xl border border-border p-3">
+          <span className="rounded-lg bg-brand-wine p-2 text-primary-text">
+            <Trophy className="size-5" />
+          </span>
+          <span className="flex-1">
+            <strong className="block">Modo competição</strong>
+            <span className="text-sm text-muted-foreground">
+              Ativa metas diárias e classificação.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            className="size-5 accent-primary"
+            checked={competition}
+            onChange={(e) => setCompetition(e.target.checked)}
+            disabled={op.busy}
+          />
+        </label>
         {op.error && <ErrorBox error={op.error} />}
         <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={op.busy}
-            onClick={close}
-          >
+          <Button type="button" variant="outline" disabled={op.busy} onClick={close}>
             Cancelar
           </Button>
           <Button disabled={op.busy || !name.trim()} type="submit">
@@ -444,9 +633,7 @@ function JoinGroup({
         onSubmit={(e) => {
           e.preventDefault();
           void op.run(async () => {
-            setResult(
-              await groupRpc<string>("study_group_join", { p_token: token() }),
-            );
+            setResult(await groupRpc<string>("study_group_join", { p_token: token() }));
             await saved();
           });
         }}
@@ -454,12 +641,7 @@ function JoinGroup({
       >
         <label className="block space-y-1 text-sm">
           Link ou código do convite
-          <input
-            className="field"
-            value={raw}
-            onChange={(e) => setRaw(e.target.value)}
-            required
-          />
+          <input className="field" value={raw} onChange={(e) => setRaw(e.target.value)} required />
         </label>
         {result && (
           <p role="status" className="status-panel">
@@ -468,12 +650,7 @@ function JoinGroup({
         )}
         {op.error && <ErrorBox error={op.error} />}
         <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={op.busy}
-            onClick={close}
-          >
+          <Button type="button" variant="outline" disabled={op.busy} onClick={close}>
             Fechar
           </Button>
           <Button disabled={op.busy || !raw.trim()} type="submit">
@@ -500,9 +677,7 @@ function MembersPanel({
   const client = useQueryClient();
   const op = useAction();
   const [link, setLink] = useState("");
-  const [joinMode, setJoinMode] = useState<GroupJoinMode>(
-    g.join_mode ?? "approval",
-  );
+  const [joinMode, setJoinMode] = useState<GroupJoinMode>(g.join_mode ?? "approval");
   const [confirm, setConfirm] = useState<string>();
   const admin = g.role !== "member";
   const m = useQuery({
@@ -531,17 +706,43 @@ function MembersPanel({
       close={() => !op.busy && close()}
     >
       {g.role === "owner" && (
-        <div className="paper-card space-y-3 p-3">
-          <JoinModeOptions
-            value={joinMode}
-            onChange={setJoinMode}
+        <div className="paper-card p-3 flex items-center gap-3">
+          <Trophy className="size-5 text-primary-text" />
+          <div className="flex-1">
+            <p className="font-semibold">Modo competição</p>
+            <p className="text-xs text-muted-foreground">
+              Desative para esconder o ranking e pausar pontos. O histórico será preservado.
+            </p>
+          </div>
+          <input
+            aria-label="Modo competição"
+            type="checkbox"
+            role="switch"
+            className="size-5 accent-primary"
             disabled={op.busy}
+            checked={!!g.competition_enabled}
+            onChange={(e) => {
+              const enabled = e.target.checked;
+              void op.run(async () => {
+                await groupRpc("study_group_set_competition", {
+                  p_group: g.id,
+                  p_enabled: enabled,
+                });
+                await refresh();
+                toast.success(enabled ? "Competição ativada." : "Competição desativada.");
+              });
+            }}
           />
+        </div>
+      )}
+      {g.role === "owner" && g.visibility !== "public" && (
+        <div className="paper-card space-y-3 p-3">
+          <JoinModeOptions value={joinMode} onChange={setJoinMode} disabled={op.busy} />
           {joinMode !== (g.join_mode ?? "approval") && (
             <>
               <p className="text-sm text-muted-foreground">
-                A alteração revogará os convites existentes. Os pedidos
-                pendentes continuarão aguardando aprovação.
+                A alteração revogará os convites existentes. Os pedidos pendentes continuarão
+                aguardando aprovação.
               </p>
               <Button
                 disabled={op.busy}
@@ -563,7 +764,7 @@ function MembersPanel({
           )}
         </div>
       )}
-      {admin && (
+      {admin && g.visibility !== "public" && (
         <div className="paper-card space-y-2 p-3">
           <Button
             disabled={op.busy}
@@ -580,12 +781,7 @@ function MembersPanel({
           </Button>
           {link && (
             <div className="flex gap-2">
-              <input
-                readOnly
-                aria-label="Link do convite"
-                className="field"
-                value={link}
-              />
+              <input readOnly aria-label="Link do convite" className="field" value={link} />
               <Button
                 variant="outline"
                 onClick={() =>
@@ -636,7 +832,10 @@ function MembersPanel({
               className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2"
             >
               <div>
-                <strong>{x.name}</strong>
+                <div className="flex items-center gap-2">
+                  <ProfileAvatar name={x.name} path={x.avatar_path} className="size-7" />
+                  <strong>{x.name}</strong>
+                </div>
                 <p className="text-sm text-muted-foreground">
                   {!x.active
                     ? "Pedido de entrada"
@@ -653,11 +852,7 @@ function MembersPanel({
                 (g.role === "owner" || x.role !== "admin") && (
                   <div className="flex flex-wrap gap-1">
                     {!x.active ? (
-                      <Button
-                        disabled={op.busy}
-                        size="sm"
-                        onClick={() => manage("approve", x.id)}
-                      >
+                      <Button disabled={op.busy} size="sm" onClick={() => manage("approve", x.id)}>
                         Aprovar
                       </Button>
                     ) : null}
@@ -667,16 +862,9 @@ function MembersPanel({
                           variant="outline"
                           size="sm"
                           disabled={op.busy}
-                          onClick={() =>
-                            manage(
-                              x.role === "admin" ? "demote" : "promote",
-                              x.id,
-                            )
-                          }
+                          onClick={() => manage(x.role === "admin" ? "demote" : "promote", x.id)}
                         >
-                          {x.role === "admin"
-                            ? "Retirar admin"
-                            : "Tornar admin"}
+                          {x.role === "admin" ? "Retirar admin" : "Tornar admin"}
                         </Button>
                         <Button
                           variant="ghost"
@@ -687,11 +875,7 @@ function MembersPanel({
                         </Button>
                       </>
                     )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setConfirm("remove:" + x.id)}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => setConfirm("remove:" + x.id)}>
                       {x.active ? "Remover" : "Recusar"}
                     </Button>
                   </div>
@@ -707,7 +891,11 @@ function MembersPanel({
       )}
       {confirm && (
         <div className="status-panel space-y-2">
-          <p>Confirma esta alteração de acesso ao grupo?</p>
+          <p>
+            {confirm.startsWith("remove:") && g.visibility === "public"
+              ? "Remover este membro também impedirá sua entrada direta neste grupo público. Confirma?"
+              : "Confirma esta alteração de acesso ao grupo?"}
+          </p>
           <Button variant="outline" onClick={() => setConfirm(undefined)}>
             Cancelar
           </Button>{" "}
@@ -747,15 +935,13 @@ function GroupRoom({
   owner: string;
   g: Group;
   groups: Group[];
-  view?: "materials" | undefined;
+  view?: GroupViewTab | undefined;
   change: (next: GroupView) => void;
   refresh: () => Promise<unknown>;
 }) {
   const [members, setMembers] = useState(false),
     [picker, setPicker] = useState(false),
-    [preview, setPreview] = useState<{ id: string; title: string } | null>(
-      null,
-    );
+    [preview, setPreview] = useState<{ id: string; title: string } | null>(null);
   const client = useQueryClient();
   const refreshAll = async () => {
     await refresh();
@@ -776,53 +962,66 @@ function GroupRoom({
           <div>
             <h2 className="study-title break-words">{g.name}</h2>
             <p className="text-sm text-muted-foreground">
-              Grupo privado · {g.members} membros
+              Grupo {g.visibility === "public" ? "público" : "privado"} · {g.members} membros{" "}
+              {g.competition_enabled && (
+                <span className="chip ml-2 inline-flex bg-brand-wine text-primary-text">
+                  <Trophy className="mr-1 size-3" /> Competição ativa
+                </span>
+              )}
             </p>
           </div>
         </div>
         <div className="flex gap-2">
-          {g.role !== "member" && (
+          {g.role !== "member" && g.visibility !== "public" && (
             <Button variant="outline" onClick={() => setMembers(true)}>
               Convidar
             </Button>
           )}
           <Button variant="outline" onClick={() => setMembers(true)}>
-            Membros
+            {g.role === "owner" ? "Gerenciar" : "Membros"}
           </Button>
         </div>
       </header>
       <nav
         aria-label="Seções do grupo"
-        className="flex gap-2 border-b border-border"
+        className="flex gap-2 overflow-x-auto border-b border-border"
       >
-        {[
-          ["Conversa", undefined],
-          ["Materiais", "materials"],
-        ].map(([text, key]) => (
+        {(
+          [
+            ["Conversa", undefined],
+            ["Materiais", "materials"],
+            ...(g.competition_enabled
+              ? [
+                  ["Metas", "goals"],
+                  ["Classificação", "ranking"],
+                ]
+              : []),
+          ] as const
+        ).map(([text, key]) => (
           <button
             type="button"
             key={text}
             className={
-              "p-3 border-b-2 " +
-              (view === key
+              "shrink-0 whitespace-nowrap px-2 py-3 sm:px-3 border-b-2 " +
+              ((g.competition_enabled ? view : view === "materials" ? view : undefined) === key
                 ? "border-primary-text font-semibold"
                 : "border-transparent text-muted-foreground")
             }
-            onClick={() =>
-              change({ group: g.id, groupView: key as GroupView["groupView"] })
-            }
+            onClick={() => change({ group: g.id, groupView: key as GroupView["groupView"] })}
           >
             {text}
           </button>
         ))}
       </nav>
-      {view === "materials" ? (
-        <Materials
+      {g.competition_enabled && (view === "goals" || view === "ranking") ? (
+        <StudyCompetition
+          group={g}
           owner={owner}
-          g={g}
-          share={() => setPicker(true)}
-          open={setPreview}
+          tab={view}
+          onTab={(next) => change({ group: g.id, groupView: next })}
         />
+      ) : view === "materials" ? (
+        <Materials owner={owner} g={g} share={() => setPicker(true)} open={setPreview} />
       ) : (
         <div className="grid min-w-0 gap-3 lg:grid-cols-[200px_minmax(0,1fr)]">
           <aside className="paper-card hidden p-3 lg:block space-y-2">
@@ -920,9 +1119,7 @@ function Chat({
           (m) =>
             m.active &&
             m.id !== owner &&
-            m.name
-              .toLowerCase()
-              .startsWith((mentioning[1] ?? "").toLowerCase()),
+            m.name.toLowerCase().startsWith((mentioning[1] ?? "").toLowerCase()),
         )
         .slice(0, 5)
     : [];
@@ -963,13 +1160,7 @@ function Chat({
   }, [client, owner, g.id]);
   const latest = messages.data?.at(-1)?.seq;
   useEffect(() => {
-    if (
-      !before &&
-      !search &&
-      !pinned &&
-      latest &&
-      latest !== lastRead.current
-    ) {
+    if (!before && !search && !pinned && latest && latest !== lastRead.current) {
       lastRead.current = latest;
       bottom.current?.scrollIntoView?.({ block: "nearest" });
       void groupRpc("study_group_mark_read", {
@@ -981,8 +1172,7 @@ function Chat({
       );
     }
   }, [before, search, pinned, latest, g.id, refresh]);
-  const reload = () =>
-    client.invalidateQueries({ queryKey: ["study-group-room", owner, g.id] });
+  const reload = () => client.invalidateQueries({ queryKey: ["study-group-room", owner, g.id] });
   function send() {
     if (!body.trim()) return;
     void op.run(async () => {
@@ -1039,20 +1229,13 @@ function Chat({
       </div>
       <div className="min-h-[280px] max-h-[52dvh] overflow-auto p-3 sm:p-4 space-y-4">
         {messages.isError ? (
-          <ErrorBox
-            error={messages.error}
-            retry={() => void messages.refetch()}
-          />
+          <ErrorBox error={messages.error} retry={() => void messages.refetch()} />
         ) : messages.isPending ? (
           <p role="status">Carregando conversas…</p>
         ) : (
           <>
             {before !== null && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setBefore(null)}
-              >
+              <Button variant="outline" size="sm" onClick={() => setBefore(null)}>
                 Voltar às mais recentes
               </Button>
             )}
@@ -1066,45 +1249,31 @@ function Chat({
               </Button>
             )}
             {!messages.data?.length && (
-              <p className="status-panel">
-                Nenhuma mensagem {search ? "encontrada" : "ainda"}.
-              </p>
+              <p className="status-panel">Nenhuma mensagem {search ? "encontrada" : "ainda"}.</p>
             )}
             {messages.data?.map((m) => (
               <article key={m.seq} className="flex gap-3 min-w-0">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-wine text-xs font-semibold">
-                  {m.author.slice(0, 2).toUpperCase()}
-                </span>
+                <ProfileAvatar name={m.author} path={m.avatar_path} />
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap gap-2 items-baseline">
                     <strong>{m.author}</strong>
-                    <span className="text-xs text-muted-foreground">
-                      {dateLabel(m.created_at)}
-                    </span>
-                    {m.pinned && (
-                      <span className="text-xs text-primary-text">Fixada</span>
-                    )}
+                    <span className="text-xs text-muted-foreground">{dateLabel(m.created_at)}</span>
+                    {m.pinned && <span className="text-xs text-primary-text">Fixada</span>}
                   </p>
                   {m.reply_seq && (
                     <blockquote className="border-l-2 border-primary px-2 text-sm text-muted-foreground break-words">
                       {m.reply_body || "Material compartilhado"}
                     </blockquote>
                   )}
-                  {!!m.body && (
-                    <p className="whitespace-pre-wrap break-words">{m.body}</p>
-                  )}
+                  {!!m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
                   {m.material_id && (
                     <div className="paper-card mt-2 space-y-2 p-3">
                       <p className="text-sm text-primary-text">
                         {groupNames[m.material_kind ?? "kit"]} compartilhado
                       </p>
-                      <strong className="block break-words">
-                        {m.material_title}
-                      </strong>
+                      <strong className="block break-words">{m.material_title}</strong>
                       <p className="text-sm text-muted-foreground">
-                        {[m.material_area, m.material_subject]
-                          .filter(Boolean)
-                          .join(" · ")}
+                        {[m.material_area, m.material_subject].filter(Boolean).join(" · ")}
                       </p>
                       <Button
                         size="sm"
@@ -1115,18 +1284,12 @@ function Chat({
                           })
                         }
                       >
-                        {m.material_kind === "question"
-                          ? "Resolver questão"
-                          : "Abrir material"}
+                        {m.material_kind === "question" ? "Resolver questão" : "Abrir material"}
                       </Button>
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setReply(m)}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => setReply(m)}>
                       Responder
                     </Button>
                     {g.role !== "member" && (
@@ -1140,20 +1303,14 @@ function Chat({
                       </Button>
                     )}
                     {(m.sender_id === owner || g.role !== "member") && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setConfirm(m.seq)}
-                      >
+                      <Button variant="ghost" size="sm" onClick={() => setConfirm(m.seq)}>
                         Excluir
                       </Button>
                     )}
                     {confirm === m.seq && (
                       <>
                         <span className="text-xs">
-                          Excluir{" "}
-                          {m.material_id ? "mensagem e material" : "mensagem"}{" "}
-                          do grupo?
+                          Excluir {m.material_id ? "mensagem e material" : "mensagem"} do grupo?
                         </span>
                         <Button
                           variant="destructive"
@@ -1163,11 +1320,7 @@ function Chat({
                         >
                           Confirmar
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setConfirm(null)}
-                        >
+                        <Button size="sm" variant="outline" onClick={() => setConfirm(null)}>
                           Cancelar
                         </Button>
                       </>
@@ -1183,8 +1336,7 @@ function Chat({
       {reply && (
         <div className="border-t border-border p-2 text-sm flex justify-between">
           <span>
-            Respondendo a {reply.author}:{" "}
-            {reply.body.slice(0, 90) || "material"}
+            Respondendo a {reply.author}: {reply.body.slice(0, 90) || "material"}
           </span>
           <Button size="sm" variant="ghost" onClick={() => setReply(null)}>
             Cancelar
@@ -1203,9 +1355,7 @@ function Chat({
               variant="outline"
               size="sm"
               key={m.id}
-              onClick={() =>
-                setBody((v) => v.replace(/@[^@\s]*$/, "@" + m.name + " "))
-              }
+              onClick={() => setBody((v) => v.replace(/@[^@\s]*$/, "@" + m.name + " "))}
             >
               {m.name}
             </Button>
@@ -1329,7 +1479,8 @@ function Materials({
                 {[t.area, t.subject].filter(Boolean).join(" · ")}
               </p>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-muted-foreground flex items-center gap-2">
+                  <ProfileAvatar name={t.author} path={t.avatar_path} className="size-6" />{" "}
                   {t.author} · {dateLabel(t.created_at)}
                 </span>
                 <Button variant="outline" size="sm" onClick={() => open(t)}>
@@ -1342,11 +1493,7 @@ function Materials({
       )}
       {(page > 0 || q.data?.length === 24) && (
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            disabled={!page}
-            onClick={() => setPage((p) => p - 1)}
-          >
+          <Button variant="outline" disabled={!page} onClick={() => setPage((p) => p - 1)}>
             Anterior
           </Button>
           <Button
@@ -1417,11 +1564,7 @@ function SharePicker({
           kind: "private_question",
         }));
       }
-      const rows = await kitRpc(
-        "study_kit_find",
-        { p_kind: kind, p_search: term.trim() },
-        signal,
-      );
+      const rows = await kitRpc("study_kit_find", { p_kind: kind, p_search: term.trim() }, signal);
       return rows
         .filter((x) => x.available)
         .map((x) => ({
@@ -1532,9 +1675,7 @@ function SharePicker({
         )}
         <div className="max-h-44 overflow-auto space-y-1">
           {kind === "question" && term.trim().length < 3 ? (
-            <p className="text-sm text-muted-foreground">
-              Digite pelo menos 3 caracteres.
-            </p>
+            <p className="text-sm text-muted-foreground">Digite pelo menos 3 caracteres.</p>
           ) : q.isPending ? (
             <p role="status">Buscando…</p>
           ) : q.isError ? (
@@ -1547,9 +1688,7 @@ function SharePicker({
                 aria-pressed={choice?.id === x.id}
                 className={
                   "w-full rounded-lg border p-2 text-left break-words " +
-                  (choice?.id === x.id
-                    ? "border-primary bg-brand-wine"
-                    : "border-border")
+                  (choice?.id === x.id ? "border-primary bg-brand-wine" : "border-border")
                 }
                 onClick={() => select(x)}
               >
@@ -1573,20 +1712,11 @@ function SharePicker({
           />
         </label>
         <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-          />{" "}
-          Autorizo compartilhar o conteúdo e as mídias selecionadas com os
-          membros deste grupo.
+          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />{" "}
+          Autorizo compartilhar o conteúdo e as mídias selecionadas com os membros deste grupo.
         </label>
         <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={allow}
-            onChange={(e) => setAllow(e.target.checked)}
-          />{" "}
+          <input type="checkbox" checked={allow} onChange={(e) => setAllow(e.target.checked)} />{" "}
           Permitir que os membros copiem o material para seus acervos privados.
         </label>
       </fieldset>
@@ -1686,9 +1816,7 @@ function GroupDeck({ item }: { item: SharedItem }) {
   const source = sharedImage ?? c.image;
   const annotation = c.image_annotation;
   const percent = (n: unknown) =>
-    typeof n === "number" && Number.isFinite(n)
-      ? Math.max(0, Math.min(1, n)) * 100
-      : 0;
+    typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.min(1, n)) * 100 : 0;
   return (
     <div className="paper-card p-3 space-y-3">
       <p className="text-sm text-muted-foreground">
@@ -1706,17 +1834,10 @@ function GroupDeck({ item }: { item: SharedItem }) {
           }}
         />
         {source &&
-          (sharedImage ||
-            (back ? c.image_side !== "front" : c.image_side === "front")) &&
-          /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(
-            source,
-          ) && (
+          (sharedImage || (back ? c.image_side !== "front" : c.image_side === "front")) &&
+          /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(source) && (
             <div className="relative mx-auto w-fit max-w-full">
-              <img
-                src={source}
-                alt="Imagem do cartão"
-                className="block max-h-64 max-w-full"
-              />
+              <img src={source} alt="Imagem do cartão" className="block max-h-64 max-w-full" />
               {!back && annotation?.mask && (
                 <span
                   className="absolute rounded-sm border-2 border-primary bg-brand-wine"
@@ -1728,36 +1849,32 @@ function GroupDeck({ item }: { item: SharedItem }) {
                   }}
                 />
               )}
-              {!annotation?.maskOnly &&
-                annotation?.tip &&
-                annotation?.label && (
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 100 100"
-                    preserveAspectRatio="none"
-                    className="absolute inset-0 h-full w-full pointer-events-none"
-                  >
-                    <line
-                      x1={percent(annotation.label.x)}
-                      y1={percent(annotation.label.y)}
-                      x2={percent(annotation.tip.x)}
-                      y2={percent(annotation.tip.y)}
-                      stroke="#CB2537"
-                      strokeWidth="1.2"
-                    />
-                    <circle
-                      cx={percent(annotation.tip.x)}
-                      cy={percent(annotation.tip.y)}
-                      r="1.4"
-                      fill="#CB2537"
-                    />
-                  </svg>
-                )}
+              {!annotation?.maskOnly && annotation?.tip && annotation?.label && (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 h-full w-full pointer-events-none"
+                >
+                  <line
+                    x1={percent(annotation.label.x)}
+                    y1={percent(annotation.label.y)}
+                    x2={percent(annotation.tip.x)}
+                    y2={percent(annotation.tip.y)}
+                    stroke="#CB2537"
+                    strokeWidth="1.2"
+                  />
+                  <circle
+                    cx={percent(annotation.tip.x)}
+                    cy={percent(annotation.tip.y)}
+                    r="1.4"
+                    fill="#CB2537"
+                  />
+                </svg>
+              )}
             </div>
           )}
-        <span className="text-xs text-muted-foreground block mt-3">
-          Clique para virar
-        </span>
+        <span className="text-xs text-muted-foreground block mt-3">Clique para virar</span>
       </button>
       <div className="flex justify-between">
         <Button
@@ -1810,8 +1927,7 @@ function MaterialViewer({
     refetchOnWindowFocus: true,
     retry: false,
   });
-  const items =
-    (q.data?.payload as { items?: SharedItem[] } | undefined)?.items ?? [];
+  const items = (q.data?.payload as { items?: SharedItem[] } | undefined)?.items ?? [];
   const shown = items[selected];
   return (
     <Modal
@@ -1860,18 +1976,13 @@ function MaterialViewer({
           disabled={op.busy || copied}
           onClick={() =>
             void op.run(async () => {
-              const imported = await groupRpc<{ kind: string; id: string }>(
-                "study_group_import",
-                {
-                  p_group: g.id,
-                  p_id: item.id,
-                },
-              );
+              const imported = await groupRpc<{ kind: string; id: string }>("study_group_import", {
+                p_group: g.id,
+                p_id: item.id,
+              });
               setCopied(true);
               if (imported.kind === "question")
-                void incorporateGroupQuestion(owner, imported.id).catch(
-                  () => {},
-                );
+                void incorporateGroupQuestion(owner, imported.id).catch(() => {});
               if (imported.kind === "deck" || imported.kind === "kit")
                 void refreshFlashcards().catch(() => {});
               await Promise.all([

@@ -1,3 +1,4 @@
+import { ProfileAvatar, ProfileEditor } from "@/components/ProfileIdentity";
 import { takeGroupInviteAfterLogin } from "@/lib/study-groups";
 import { takeKitAfterLogin } from "@/lib/study-kits";
 import { destinoInicialWeb } from "@/lib/entrada-web";
@@ -6,7 +7,7 @@ import { usePageFocus } from "@/hooks/use-page-focus";
 import { StudyNav, CreateMenu } from "@/components/StudyNav";
 import { useExamMode } from "@/lib/exam-mode";
 import { isNativeShell } from "@/lib/platform";
-import { accountQueryKey, useAccountProfile, useAdminRole } from "@/lib/account";
+import { accountQueryKey, useAccountIdentity, useAdminRole } from "@/lib/account";
 import {
   BookOpenCheck,
   ChevronDown,
@@ -207,7 +208,8 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   const offline = useCadernoOffline();
   usePrepareCadernoOffline();
   useOfflineFlashcardSync(ready, session?.user.id ?? null, reportPendingOfflineReviews);
-  const { data: displayName } = useAccountProfile();
+  const { data: identity } = useAccountIdentity();
+  const displayName = identity?.display_name;
   const { data: isAdmin } = useAdminRole();
   const [accountOpen, setAccountOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -332,7 +334,11 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                       id="web-more-trigger"
                       aria-label="Menu da conta"
                     >
-                      <CircleUser className="size-5" aria-hidden="true" />
+                      <ProfileAvatar
+                        name={displayName ?? "Estudante"}
+                        path={identity?.avatar_path}
+                        className="size-7"
+                      />
                       <span className="hidden sm:inline">Conta</span>
                       <ChevronDown
                         className="hidden size-3.5 opacity-75 md:inline"
@@ -395,7 +401,10 @@ function App({ queryClient }: { queryClient: QueryClient }) {
         </nav>
       )}
       <Dialog open={accountOpen} onOpenChange={setAccountOpen}>
-        <DialogContent onCloseAutoFocus={restoreAccount} className="max-w-sm">
+        <DialogContent
+          onCloseAutoFocus={restoreAccount}
+          className="max-w-lg max-h-[90dvh] overflow-auto"
+        >
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Minha conta</DialogTitle>
             <DialogDescription>
@@ -404,6 +413,9 @@ function App({ queryClient }: { queryClient: QueryClient }) {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2.5">
+            {session?.user.id && !offline && identity && (
+              <ProfileEditor owner={session.user.id} identity={identity} />
+            )}
             {isAdmin && (
               <Button
                 asChild

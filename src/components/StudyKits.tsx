@@ -1,3 +1,4 @@
+import { ProfileAvatar } from "@/components/ProfileIdentity";
 import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { shareStudyKit } from "@/lib/shared-kit-images";
 import { StudyIconEditButton, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
@@ -56,11 +57,7 @@ function KitIconButton({
   onEdit: (trigger: HTMLButtonElement) => void;
 }) {
   return (
-    <StudyIconEditButton
-      icon={icon}
-      label={`Alterar ícone do kit: ${title}`}
-      onEdit={onEdit}
-    />
+    <StudyIconEditButton icon={icon} label={`Alterar ícone do kit: ${title}`} onEdit={onEdit} />
   );
 }
 
@@ -1164,7 +1161,11 @@ export function CommunityKits({
             <li className="paper-card min-w-0 space-y-2 p-4" key={k.id}>
               <h3 className="break-words font-display text-xl">{k.title}</h3>
               <p className="text-sm text-muted-foreground">
-                Por {k.author} · {kitCounts(k.items)}
+                <span className="inline-flex items-center gap-1.5">
+                  <ProfileAvatar name={k.author} path={k.avatar_path} className="size-6" /> Por{" "}
+                  {k.author}
+                </span>{" "}
+                · {kitCounts(k.items)}
               </p>
               <p className="line-clamp-2 break-words text-sm">{k.description}</p>
               <Button variant="outline" onClick={() => open(k.id)}>

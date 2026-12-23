@@ -1,13 +1,30 @@
+import { ProfileAvatar } from "@/components/ProfileIdentity";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, Eye } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { NotebookCover, notebookGalleryCardClass, notebookGalleryGridClass, notebookGalleryTitleClass } from "@/components/NotebookCover";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  COMMUNITY_NOTEBOOK_PAGE_SIZE, useCommunityNotebookCover, useCommunityNotebookPreview,
-  useCommunityNotebooks, useCopyCommunityNotebook, type CommunityNotebook,
+  NotebookCover,
+  notebookGalleryCardClass,
+  notebookGalleryGridClass,
+  notebookGalleryTitleClass,
+} from "@/components/NotebookCover";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  COMMUNITY_NOTEBOOK_PAGE_SIZE,
+  useCommunityNotebookCover,
+  useCommunityNotebookPreview,
+  useCommunityNotebooks,
+  useCopyCommunityNotebook,
+  type CommunityNotebook,
 } from "@/lib/notebook-community";
 import { questionCountLabel } from "@/lib/notebooks";
 import { cn } from "@/lib/utils";
@@ -26,7 +43,11 @@ export function CommunityNotebooks({ userId }: { userId: string }) {
 
   useEffect(() => {
     const term = search.trim();
-    const timer = setTimeout(() => setFilters(previous => previous.title === term ? previous : { title: term, page: 0 }), 250);
+    const timer = setTimeout(
+      () =>
+        setFilters((previous) => (previous.title === term ? previous : { title: term, page: 0 })),
+      250,
+    );
     return () => clearTimeout(timer);
   }, [search]);
 
@@ -54,39 +75,107 @@ export function CommunityNotebooks({ userId }: { userId: string }) {
     <section aria-label="Cadernos publicados" className="min-w-0 space-y-4">
       <label className="block min-w-0 max-w-md space-y-1 text-sm">
         <span>Buscar cadernos da Comunidade</span>
-        <input type="search" className="field w-full" placeholder="Título do caderno" maxLength={60}
-          value={search} onChange={event => setSearch(event.target.value)} />
+        <input
+          type="search"
+          className="field w-full"
+          placeholder="Título do caderno"
+          maxLength={60}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
       </label>
-      {query.isPending && <p role="status" className="status-panel">Carregando cadernos publicados…</p>}
-      {query.isError && <div role="alert" className="status-panel space-y-2">
-        <p>Não foi possível carregar os cadernos publicados.</p>
-        <Button type="button" variant="outline" className="min-h-11" onClick={() => void query.refetch()}>Tentar novamente</Button>
-      </div>}
-      {query.data && (query.data.items.length ? (
-        <ul className={notebookGalleryGridClass}>
-          {query.data.items.map(item => (
-            <CommunityNotebookCard key={item.id} userId={userId} item={item} copying={copying}
-              onCopy={() => void copy(item.id)} onPreview={trigger => { previewOpener.current = trigger; setPreview(item); }} />
-          ))}
-        </ul>
-      ) : <p role="status" className="status-panel">{title ? "Nenhum caderno encontrado." : "Nenhum caderno publicado nesta página."}</p>)}
+      {query.isPending && (
+        <p role="status" className="status-panel">
+          Carregando cadernos publicados…
+        </p>
+      )}
+      {query.isError && (
+        <div role="alert" className="status-panel space-y-2">
+          <p>Não foi possível carregar os cadernos publicados.</p>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => void query.refetch()}
+          >
+            Tentar novamente
+          </Button>
+        </div>
+      )}
+      {query.data &&
+        (query.data.items.length ? (
+          <ul className={notebookGalleryGridClass}>
+            {query.data.items.map((item) => (
+              <CommunityNotebookCard
+                key={item.id}
+                userId={userId}
+                item={item}
+                copying={copying}
+                onCopy={() => void copy(item.id)}
+                onPreview={(trigger) => {
+                  previewOpener.current = trigger;
+                  setPreview(item);
+                }}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p role="status" className="status-panel">
+            {title ? "Nenhum caderno encontrado." : "Nenhum caderno publicado nesta página."}
+          </p>
+        ))}
       {query.data && (pages > 1 || page > 0) && (
-        <nav className="flex flex-wrap items-center justify-between gap-2" aria-label="Páginas de cadernos publicados">
-          <Button type="button" variant="outline" className="min-h-11" disabled={page === 0}
-            onClick={() => setFilters({ title, page: page - 1 })}>Anterior</Button>
+        <nav
+          className="flex flex-wrap items-center justify-between gap-2"
+          aria-label="Páginas de cadernos publicados"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={page === 0}
+            onClick={() => setFilters({ title, page: page - 1 })}
+          >
+            Anterior
+          </Button>
           <span className="text-sm text-muted-foreground">Página {page + 1}</span>
-          <Button type="button" variant="outline" className="min-h-11" disabled={page + 1 >= pages}
-            onClick={() => setFilters({ title, page: page + 1 })}>Próxima</Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={page + 1 >= pages}
+            onClick={() => setFilters({ title, page: page + 1 })}
+          >
+            Próxima
+          </Button>
         </nav>
       )}
-      {preview && <CommunityNotebookPreview userId={userId} item={preview} copying={copying}
-        onCopy={() => void copy(preview.id)} onClose={() => setPreview(null)} onRestoreFocus={() => previewOpener.current?.focus()} />}
+      {preview && (
+        <CommunityNotebookPreview
+          userId={userId}
+          item={preview}
+          copying={copying}
+          onCopy={() => void copy(preview.id)}
+          onClose={() => setPreview(null)}
+          onRestoreFocus={() => previewOpener.current?.focus()}
+        />
+      )}
     </section>
   );
 }
 
-function CommunityNotebookCard({ userId, item, copying, onCopy, onPreview }: {
-  userId: string; item: CommunityNotebook; copying: string | null; onCopy: () => void; onPreview: (button: HTMLButtonElement) => void;
+function CommunityNotebookCard({
+  userId,
+  item,
+  copying,
+  onCopy,
+  onPreview,
+}: {
+  userId: string;
+  item: CommunityNotebook;
+  copying: string | null;
+  onCopy: () => void;
+  onPreview: (button: HTMLButtonElement) => void;
 }) {
   const cover = useCommunityNotebookCover(userId, item.id, item.hasCover);
   return (
@@ -97,18 +186,31 @@ function CommunityNotebookCard({ userId, item, copying, onCopy, onPreview }: {
           <div className="flex-1 space-y-2">
             <h2 className={notebookGalleryTitleClass}>{item.title}</h2>
             <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
-              <span className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">{item.author}</span>
+              <span className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere] inline-flex gap-1.5 items-center">
+                <ProfileAvatar name={item.author} path={item.avatar_path} className="size-6" />
+                {item.author}
+              </span>
               <span>{questionCountLabel(item.questionCount)}</span>
             </p>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border pt-3">
-            <Button type="button" variant="outline" className="min-h-11 min-w-0 max-w-full whitespace-normal" aria-haspopup="dialog"
-              aria-label={`Ver prévia de ${item.title}`} onClick={event => onPreview(event.currentTarget)}>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 min-w-0 max-w-full whitespace-normal"
+              aria-haspopup="dialog"
+              aria-label={`Ver prévia de ${item.title}`}
+              onClick={(event) => onPreview(event.currentTarget)}
+            >
               <Eye aria-hidden="true" /> Ver prévia
             </Button>
-            <Button type="button" variant="outline"
+            <Button
+              type="button"
+              variant="outline"
               className="min-h-11 min-w-0 max-w-full whitespace-normal border-ring/35 bg-accent text-left text-primary-text hover:border-ring hover:bg-accent hover:text-primary-text"
-              disabled={copying !== null} onClick={onCopy}>
+              disabled={copying !== null}
+              onClick={onCopy}
+            >
               <Copy aria-hidden="true" /> {copying === item.id ? "Copiando…" : "Copiar caderno"}
             </Button>
           </div>
@@ -118,38 +220,94 @@ function CommunityNotebookCard({ userId, item, copying, onCopy, onPreview }: {
   );
 }
 
-function CommunityNotebookPreview({ userId, item, copying, onCopy, onClose, onRestoreFocus }: {
-  userId: string; item: CommunityNotebook; copying: string | null; onCopy: () => void; onClose: () => void; onRestoreFocus: () => void;
+function CommunityNotebookPreview({
+  userId,
+  item,
+  copying,
+  onCopy,
+  onClose,
+  onRestoreFocus,
+}: {
+  userId: string;
+  item: CommunityNotebook;
+  copying: string | null;
+  onCopy: () => void;
+  onClose: () => void;
+  onRestoreFocus: () => void;
 }) {
   const query = useCommunityNotebookPreview(userId, item.id);
   const preview = query.data;
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-2xl" onCloseAutoFocus={event => { event.preventDefault(); onRestoreFocus(); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        className="max-w-2xl"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onRestoreFocus();
+        }}
+      >
         <DialogHeader>
-          <DialogTitle className="[overflow-wrap:anywhere]">{preview?.title ?? item.title}</DialogTitle>
-          <DialogDescription>Prévia dos enunciados do Banco Público · {item.author}</DialogDescription>
+          <DialogTitle className="[overflow-wrap:anywhere]">
+            {preview?.title ?? item.title}
+          </DialogTitle>
+          <DialogDescription>
+            Prévia dos enunciados do Banco Público · {item.author}
+          </DialogDescription>
         </DialogHeader>
-        {query.isPending ? <p role="status">Carregando prévia…</p> : query.isError ? <div role="alert" className="space-y-2">
-          <p>Não foi possível abrir a prévia.</p>
-          <Button type="button" variant="outline" className="min-h-11" onClick={() => void query.refetch()}>Tentar novamente</Button>
-        </div> : preview ? (
+        {query.isPending ? (
+          <p role="status">Carregando prévia…</p>
+        ) : query.isError ? (
+          <div role="alert" className="space-y-2">
+            <p>Não foi possível abrir a prévia.</p>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={() => void query.refetch()}
+            >
+              Tentar novamente
+            </Button>
+          </div>
+        ) : preview ? (
           <>
             <p className="text-sm text-muted-foreground">
-              {questionCountLabel(preview.questionCount)}{preview.questionCount > preview.questions.length && ` · Primeiras ${preview.questions.length} nesta prévia`}
+              {questionCountLabel(preview.questionCount)}
+              {preview.questionCount > preview.questions.length &&
+                ` · Primeiras ${preview.questions.length} nesta prévia`}
             </p>
             {preview.questions.length ? (
               <ol className="list-decimal space-y-3 ps-5 text-sm">
-                {preview.questions.map((statement, index) => <li key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{statement}</li>)}
+                {preview.questions.map((statement, index) => (
+                  <li key={index} className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    {statement}
+                  </li>
+                ))}
               </ol>
-            ) : <p className="text-sm text-muted-foreground">Este caderno foi publicado sem questões.</p>}
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Este caderno foi publicado sem questões.
+              </p>
+            )}
             <DialogFooter>
-              <Button type="button" className="min-h-11" disabled={copying !== null} onClick={onCopy}>
-                <Copy aria-hidden="true" /> {copying === item.id ? "Copiando…" : "Copiar para meu Caderno"}
+              <Button
+                type="button"
+                className="min-h-11"
+                disabled={copying !== null}
+                onClick={onCopy}
+              >
+                <Copy aria-hidden="true" />{" "}
+                {copying === item.id ? "Copiando…" : "Copiar para meu Caderno"}
               </Button>
             </DialogFooter>
           </>
-        ) : <p role="status">Caderno indisponível na Comunidade.</p>}
+        ) : (
+          <p role="status">Caderno indisponível na Comunidade.</p>
+        )}
       </DialogContent>
     </Dialog>
   );
