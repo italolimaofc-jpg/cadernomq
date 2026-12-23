@@ -564,14 +564,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      sync_question_attempt: {
-        Args: { p_user_id: string; p_event_id: string; p_question_id: string; p_bank: string; p_selected: string; p_answered_at: string; p_ms?: number | null; p_streak_cutoff?: number | null }
-        Returns: string
-      }
-      sync_extended_question_attempt: {
-        Args: { p_user_id: string; p_event_id: string; p_question_id: string; p_bank: string; p_selected: string; p_answered_at: string; p_response: string | null; p_ms?: number | null; p_streak_cutoff?: number | null }
-        Returns: string
-      }
+      caderno_media_register: { Args: { p_path: string }; Returns: string }
+      caderno_media_delivery: { Args: { p_id: string }; Returns: string | null }
       caderno_public_catalog: { Args: Record<PropertyKey, never>; Returns: Json }
       link_study_kit_pdf: { Args: { p_kit_id: string; p_pdf_id: string }; Returns: boolean }
       finalize_study_pdf: { Args: { p_id: string }; Returns: boolean }
