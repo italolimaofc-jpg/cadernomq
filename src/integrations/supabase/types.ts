@@ -566,6 +566,11 @@ export type Database = {
     Functions: {
       caderno_media_register: { Args: { p_path: string }; Returns: string }
       caderno_media_delivery: { Args: { p_id: string }; Returns: string | null }
+      caderno_media_job_claim: { Args: { p_token_hash: string }; Returns: Json }
+      caderno_media_job_digest: { Args: { p_token_hash: string; p_item: string; p_lease: string; p_sha256: string }; Returns: boolean }
+      caderno_media_job_finish: { Args: { p_token_hash: string; p_item: string; p_lease: string; p_code: string }; Returns: Json }
+      caderno_media_legacy_reserve: { Args: { p_old: string; p_new: string; p_sha256: string }; Returns: boolean }
+      caderno_media_legacy_commit: { Args: { p_origin: string; p_old: string; p_new: string; p_sha256: string; p_refs: Json }; Returns: Json }
       caderno_public_catalog: { Args: Record<PropertyKey, never>; Returns: Json }
       link_study_kit_pdf: { Args: { p_kit_id: string; p_pdf_id: string }; Returns: boolean }
       finalize_study_pdf: { Args: { p_id: string }; Returns: boolean }
