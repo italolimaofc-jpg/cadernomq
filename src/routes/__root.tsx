@@ -193,6 +193,10 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const path = useRouterState({select:r=>r.location.pathname});
+  if (path.replace(/\/$/,"") === "/colaborar-ia") {
+    return <QueryClientProvider client={queryClient}><Outlet /></QueryClientProvider>;
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <App queryClient={queryClient} />
@@ -389,7 +393,10 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                       </DropdownMenuItem>
                     )}
                     {isAdmin && (
-                      <DropdownMenuItem asChild><Link reloadDocument={offline} to="/monitoramento"><Activity aria-hidden="true" /> Monitoramento</Link></DropdownMenuItem>
+                      <>
+                <DropdownMenuItem asChild><Link reloadDocument={offline} to="/monitoramento"><Activity aria-hidden="true" /> Monitoramento</Link></DropdownMenuItem>
+                <DropdownMenuItem asChild><Link reloadDocument={offline} to="/colaboracao-ia"><ShieldCheck aria-hidden="true" /> Colaboração com IA</Link></DropdownMenuItem>
+                </>
                     )}
                     {isOwner && (
                       <DropdownMenuItem asChild>

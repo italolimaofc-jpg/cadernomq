@@ -15,9 +15,12 @@ import { Route as AdminsRouteImport } from './routes/admins'
 import { Route as AreaEstudoRouteImport } from './routes/area-estudo'
 import { Route as BancoPublicoRouteImport } from './routes/banco-publico'
 import { Route as CadernoRouteImport } from './routes/caderno'
+import { Route as ColaboracaoIaRouteImport } from './routes/colaboracao-ia'
+import { Route as ColaborarIaRouteImport } from './routes/colaborar-ia'
 import { Route as ComunidadeRouteImport } from './routes/comunidade'
 import { Route as ErrosRouteImport } from './routes/erros'
 import { Route as MeuBancoRouteImport } from './routes/meu-banco'
+import { Route as MonitoramentoRouteImport } from './routes/monitoramento'
 import { Route as PainelRouteImport } from './routes/painel'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RelatosRouteImport } from './routes/relatos'
@@ -64,6 +67,16 @@ const CadernoRoute = CadernoRouteImport.update({
   path: '/caderno',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ColaboracaoIaRoute = ColaboracaoIaRouteImport.update({
+  id: '/colaboracao-ia',
+  path: '/colaboracao-ia',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ColaborarIaRoute = ColaborarIaRouteImport.update({
+  id: '/colaborar-ia',
+  path: '/colaborar-ia',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ComunidadeRoute = ComunidadeRouteImport.update({
   id: '/comunidade',
   path: '/comunidade',
@@ -77,6 +90,11 @@ const ErrosRoute = ErrosRouteImport.update({
 const MeuBancoRoute = MeuBancoRouteImport.update({
   id: '/meu-banco',
   path: '/meu-banco',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MonitoramentoRoute = MonitoramentoRouteImport.update({
+  id: '/monitoramento',
+  path: '/monitoramento',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PainelRoute = PainelRouteImport.update({
@@ -162,9 +180,12 @@ export interface FileRoutesByFullPath {
   '/area-estudo': typeof AreaEstudoRouteWithChildren
   '/banco-publico': typeof BancoPublicoRoute
   '/caderno': typeof CadernoRoute
+  '/colaboracao-ia': typeof ColaboracaoIaRoute
+  '/colaborar-ia': typeof ColaborarIaRoute
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
   '/meu-banco': typeof MeuBancoRoute
+  '/monitoramento': typeof MonitoramentoRoute
   '/painel': typeof PainelRoute
   '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
@@ -187,9 +208,12 @@ export interface FileRoutesByTo {
   '/admins': typeof AdminsRoute
   '/banco-publico': typeof BancoPublicoRoute
   '/caderno': typeof CadernoRoute
+  '/colaboracao-ia': typeof ColaboracaoIaRoute
+  '/colaborar-ia': typeof ColaborarIaRoute
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
   '/meu-banco': typeof MeuBancoRoute
+  '/monitoramento': typeof MonitoramentoRoute
   '/painel': typeof PainelRoute
   '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
@@ -213,9 +237,12 @@ export interface FileRoutesById {
   '/area-estudo': typeof AreaEstudoRouteWithChildren
   '/banco-publico': typeof BancoPublicoRoute
   '/caderno': typeof CadernoRoute
+  '/colaboracao-ia': typeof ColaboracaoIaRoute
+  '/colaborar-ia': typeof ColaborarIaRoute
   '/comunidade': typeof ComunidadeRoute
   '/erros': typeof ErrosRoute
   '/meu-banco': typeof MeuBancoRoute
+  '/monitoramento': typeof MonitoramentoRoute
   '/painel': typeof PainelRoute
   '/privacidade': typeof PrivacidadeRoute
   '/relatos': typeof RelatosRoute
@@ -241,9 +268,12 @@ export interface FileRouteTypes {
     | '/area-estudo'
     | '/banco-publico'
     | '/caderno'
+    | '/colaboracao-ia'
+    | '/colaborar-ia'
     | '/comunidade'
     | '/erros'
     | '/meu-banco'
+    | '/monitoramento'
     | '/painel'
     | '/privacidade'
     | '/relatos'
@@ -266,9 +296,12 @@ export interface FileRouteTypes {
     | '/admins'
     | '/banco-publico'
     | '/caderno'
+    | '/colaboracao-ia'
+    | '/colaborar-ia'
     | '/comunidade'
     | '/erros'
     | '/meu-banco'
+    | '/monitoramento'
     | '/painel'
     | '/privacidade'
     | '/relatos'
@@ -291,9 +324,12 @@ export interface FileRouteTypes {
     | '/area-estudo'
     | '/banco-publico'
     | '/caderno'
+    | '/colaboracao-ia'
+    | '/colaborar-ia'
     | '/comunidade'
     | '/erros'
     | '/meu-banco'
+    | '/monitoramento'
     | '/painel'
     | '/privacidade'
     | '/relatos'
@@ -318,9 +354,12 @@ export interface RootRouteChildren {
   AreaEstudoRoute: typeof AreaEstudoRouteWithChildren
   BancoPublicoRoute: typeof BancoPublicoRoute
   CadernoRoute: typeof CadernoRoute
+  ColaboracaoIaRoute: typeof ColaboracaoIaRoute
+  ColaborarIaRoute: typeof ColaborarIaRoute
   ComunidadeRoute: typeof ComunidadeRoute
   ErrosRoute: typeof ErrosRoute
   MeuBancoRoute: typeof MeuBancoRoute
+  MonitoramentoRoute: typeof MonitoramentoRoute
   PainelRoute: typeof PainelRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   RelatosRoute: typeof RelatosRoute
@@ -378,6 +417,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CadernoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/colaboracao-ia': {
+      id: '/colaboracao-ia'
+      path: '/colaboracao-ia'
+      fullPath: '/colaboracao-ia'
+      preLoaderRoute: typeof ColaboracaoIaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/colaborar-ia': {
+      id: '/colaborar-ia'
+      path: '/colaborar-ia'
+      fullPath: '/colaborar-ia'
+      preLoaderRoute: typeof ColaborarIaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/comunidade': {
       id: '/comunidade'
       path: '/comunidade'
@@ -397,6 +450,13 @@ declare module '@tanstack/react-router' {
       path: '/meu-banco'
       fullPath: '/meu-banco'
       preLoaderRoute: typeof MeuBancoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/monitoramento': {
+      id: '/monitoramento'
+      path: '/monitoramento'
+      fullPath: '/monitoramento'
+      preLoaderRoute: typeof MonitoramentoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/painel': {
@@ -542,9 +602,12 @@ const rootRouteChildren: RootRouteChildren = {
   AreaEstudoRoute: AreaEstudoRouteWithChildren,
   BancoPublicoRoute: BancoPublicoRoute,
   CadernoRoute: CadernoRoute,
+  ColaboracaoIaRoute: ColaboracaoIaRoute,
+  ColaborarIaRoute: ColaborarIaRoute,
   ComunidadeRoute: ComunidadeRoute,
   ErrosRoute: ErrosRoute,
   MeuBancoRoute: MeuBancoRoute,
+  MonitoramentoRoute: MonitoramentoRoute,
   PainelRoute: PainelRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   RelatosRoute: RelatosRoute,

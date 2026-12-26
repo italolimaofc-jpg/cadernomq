@@ -584,6 +584,15 @@ export type Database = {
     Functions: {
       community_material_vote_counts: { Args: { p_kind: string; p_ids: string[] }; Returns: { material_id: string; likes: number; dislikes: number; my_vote: number }[] }
       community_material_vote_set: { Args: { p_kind: string; p_id: string; p_vote: number }; Returns: Json }
+      ai_collab_areas: { Args: Record<string, never>; Returns: Json }
+      ai_collab_create: { Args: { p_hash:string; p_label:string; p_area:string; p_count:number; p_hours:number }; Returns: Json }
+      ai_collab_list: { Args: Record<string, never>; Returns: Json }
+      ai_collab_details: { Args: { p_grant:string }; Returns: Json }
+      ai_collab_revoke: { Args: { p_grant:string }; Returns: Json }
+      ai_collab_decide: { Args: { p_grant:string; p_id:string; p_approve:boolean }; Returns: Json }
+      ai_collab_rollback: { Args: { p_grant:string }; Returns: Json }
+      ai_collab_read: { Args: { p_token:string }; Returns: Json }
+      ai_collab_submit: { Args: { p_token:string; p_items:Json }; Returns: Json }
       admin_server_metrics: { Args: Record<string, never>; Returns: Json }
       caderno_media_register: { Args: { p_path: string }; Returns: string }
       caderno_media_delivery: { Args: { p_id: string }; Returns: string | null }

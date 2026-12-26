@@ -192,7 +192,7 @@ describe("Área de Estudo privada", () => {
     );
   });
 
-  it("mantém meus materiais marcado e usa a cor primária na lista compacta apenas quando ativa", async () => {
+  it("mantém meus materiais marcado e usa um estado vinho na lista compacta sem tornar o controle ação principal", async () => {
     renderCatalog();
     const checkbox = await screen.findByRole("checkbox", { name: "Somente meus materiais" });
     expect(checkbox).toBeChecked();
@@ -204,7 +204,8 @@ describe("Área de Estudo privada", () => {
     expect(compact).not.toHaveClass("bg-primary");
     fireEvent.click(compact);
     expect(compact).toHaveAttribute("aria-pressed", "true");
-    expect(compact).toHaveClass("bg-primary");
+    expect(compact).not.toHaveClass("bg-primary");
+    expect(compact).toHaveClass("bg-card");
     expect(areas).toHaveClass("sm:grid-cols-2", "xl:grid-cols-4");
     fireEvent.click(compact);
     expect(compact).toHaveAttribute("aria-pressed", "false");

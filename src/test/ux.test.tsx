@@ -33,7 +33,7 @@ it("une fontes sem colidir especialidades", () => {
   ]);
 });
 it("delimita campos nos dois temas", () => {
-  const css = readFileSync("src/styles.css", "utf8");
+  const css = readFileSync("src/styles/tokens.css", "utf8");
   function lum(hex: string) {
     return hex.match(/../g)!.reduce((sum, p, i) => {
       const v = parseInt(p, 16) / 255;

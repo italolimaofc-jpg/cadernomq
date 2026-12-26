@@ -168,6 +168,7 @@ type MenuDestination =
   | "/flashcards/novo"
   | "/flashcards/ia"
   | "/privacidade"
+  | "/colaboracao-ia"
   | "/monitoramento"
   | "/relatos"
   | "/admins";
@@ -366,6 +367,7 @@ export function WebMenuDrawer({
                   menuLink({ label: "Erros reportados", icon: TriangleAlert, to: "/relatos" })}
                 {isAdmin &&
                   menuLink({ label: "Monitoramento", icon: Activity, to: "/monitoramento" })}
+                {isAdmin && menuLink({ label: "Colaboração com IA", icon: Sparkles, to: "/colaboracao-ia" })}
                 {isOwner &&
                   menuLink({ label: "Administradores", icon: ShieldCheck, to: "/admins" })}
               </section>
