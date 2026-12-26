@@ -69,6 +69,7 @@ import {
 } from "@/lib/flashcards-offline";
 import { toast } from "sonner";
 import { OfflineFlashcards, useCadernoOffline } from "@/components/OfflineFlashcards";
+import { AdminServerAlertNotifier } from "@/components/AdminServerAlerts";
 import { AndroidUpdateBanner } from "@/components/AndroidUpdateBanner";
 import { WebUpdateBanner } from "@/components/WebUpdateBanner";
 import { AndroidDownloadBanner } from "@/components/AndroidDownloadBanner";
@@ -583,6 +584,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
         ) : session ? (
           <Fragment key={accountVersion}>
             <ReturnToApp />
+            {isAdmin===true&&!offline&&<AdminServerAlertNotifier/>}
             <TutorialDialog
               suppressInvite={
                 exam ||

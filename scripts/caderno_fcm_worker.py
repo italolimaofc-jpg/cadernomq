@@ -51,9 +51,7 @@ class FCM:
         return self.access_token
 
     def send(self,row):
-        payload={"message":{"token":row["token"],"notification":{"title":"Caderno","body":"Você recebeu uma nova mensagem em um grupo de estudo."},
-            "data":{"kind":"group-message","recipientId":str(row["recipient_id"]),"groupId":str(row["group_id"]),"messageId":str(row["message_seq"])},
-            "android":{"priority":"HIGH","ttl":"600s","notification":{"channel_id":"mensagens-grupo","sound":"default","visibility":"PRIVATE","tag":"caderno-group-"+row["group_id"]}}}}
+        payload=notification_payload(row)
         req=request.Request("https://fcm.googleapis.com/v1/projects/"+self.key["project_id"]+"/messages:send",data=json.dumps(payload).encode(),headers={"Authorization":"Bearer "+self.token(),"Content-Type":"application/json"})
         try:
             with request.urlopen(req,timeout=15) as resp:return "ok" if resp.status==200 else "retry"
@@ -86,6 +84,63 @@ def run_once(fcm):
         else:sql("UPDATE caderno_push_internal.outbox SET next_attempt=now()+interval '60 seconds' WHERE id="+str(id)+";")
     return len(ids)
 
+# Administrative resource incidents use a separate outbox and re-check
+# current administrator status, account, token and session on every attempt.
+ALERT_ELIGIBLE = """
+caderno_monitor_internal.alert_deliveries o
+JOIN caderno_monitor_internal.alerts a ON a.id=o.alert_id
+JOIN caderno_push_internal.devices d ON d.installation=o.installation AND d.user_id=o.recipient_id
+JOIN auth.sessions s ON s.id=d.session_id AND s.user_id=d.user_id
+JOIN auth.users u ON u.id=d.user_id
+WHERE o.sent_at IS NULL AND u.deleted_at IS NULL AND NOT coalesce(u.is_anonymous,false)
+AND public.has_role(o.recipient_id,'admin'::public.app_role)
+AND d.last_seen>now()-interval '60 days' AND (s.not_after IS NULL OR s.not_after>now())
+AND o.created_at>now()-interval '15 minutes'
+AND EXISTS(SELECT 1 FROM caderno_push_internal.settings WHERE singleton AND enabled)
+"""
+
+def notification_payload(row):
+    if "alert_id" in row:
+        # The real value and history remain available exclusively in the admin
+        # panel. Existing Android releases already display generic push messages.
+        notices = {
+            "cpu": "A CPU do servidor atingiu 90%. Veja o monitoramento.",
+            "ram": "A RAM do servidor atingiu 90%. Veja o monitoramento.",
+            "temperature": "A CPU do servidor atingiu 85 °C. Veja o monitoramento.",
+        }
+        metric = row["metric"]
+        return {"message":{"token":row["token"],"notification":{"title":"Caderno · Aviso administrativo","body":notices[metric]},
+            "data":{"kind":"admin-server-alert","recipientId":str(row["recipient_id"]),"alertId":str(row["alert_id"])},
+            "android":{"priority":"HIGH","ttl":"600s","notification":{"channel_id":"mensagens-grupo","sound":"default","visibility":"PRIVATE","tag":"caderno-server-alert-"+str(row["alert_id"])}}}}
+    return {"message":{"token":row["token"],"notification":{"title":"Caderno","body":"Você recebeu uma nova mensagem em um grupo de estudo."},
+            "data":{"kind":"group-message","recipientId":str(row["recipient_id"]),"groupId":str(row["group_id"]),"messageId":str(row["message_seq"])},
+            "android":{"priority":"HIGH","ttl":"600s","notification":{"channel_id":"mensagens-grupo","sound":"default","visibility":"PRIVATE","tag":"caderno-group-"+row["group_id"]}}}}
+
+def run_alerts_once(fcm):
+    # Bound retries and expire pending deliveries; the incident stays visible in
+    # the monitoring history even without a device or with delivery unavailable.
+    sql("DELETE FROM caderno_monitor_internal.alert_deliveries WHERE sent_at IS NULL AND (created_at<=now()-interval '15 minutes' OR attempts>=5);")
+    ids=json.loads(sql("WITH c AS (SELECT o.id FROM "+ALERT_ELIGIBLE+" AND o.next_attempt<=now() AND o.attempts<5 ORDER BY o.id LIMIT 10 FOR UPDATE OF o SKIP LOCKED), claimed AS (UPDATE caderno_monitor_internal.alert_deliveries o SET attempts=attempts+1,next_attempt=now()+interval '90 seconds' FROM c WHERE o.id=c.id RETURNING o.id) SELECT coalesce(jsonb_agg(id),'[]'::jsonb) FROM claimed;"))
+    for raw in ids:
+        id=int(raw)
+        rows=json.loads(sql("SELECT coalesce(jsonb_agg(jsonb_build_object('id',o.id,'installation',o.installation,'recipient_id',o.recipient_id,'alert_id',a.id,'metric',a.metric,'token',d.token)),'[]'::jsonb) FROM "+ALERT_ELIGIBLE+" AND o.id="+str(id)+";"))
+        if not rows:
+            sql("DELETE FROM caderno_monitor_internal.alert_deliveries WHERE id="+str(id)+";")
+            continue
+        row=rows[0]
+        status=fcm.send(row)
+        if status=="unregistered":
+            installation=row["installation"]
+            if not re.fullmatch("[0-9a-f-]{36}",installation):raise RuntimeError("invalid installation")
+            fingerprint=hashlib.md5(row["token"].encode()).hexdigest()
+            sql("DELETE FROM caderno_push_internal.devices WHERE installation='"+installation+"'::uuid AND md5(token)='"+fingerprint+"';")
+        elif status=="ok":
+            sql("UPDATE caderno_monitor_internal.alert_deliveries SET sent_at=now() WHERE id="+str(id)+";")
+        else:
+            sql("UPDATE caderno_monitor_internal.alert_deliveries SET next_attempt=now()+interval '60 seconds' WHERE id="+str(id)+";")
+    return len(ids)
+
+
 def main():
     fcm=FCM(os.environ["CADERNO_FCM_KEY_FILE"])
     while True:
@@ -93,5 +148,9 @@ def main():
             n=run_once(fcm)
             if n:print("Notificações processadas: "+str(n),flush=True)
         except Exception:print("Envio temporariamente indisponível; nova tentativa em 20s.",flush=True);time.sleep(20)
+        try:
+            n=run_alerts_once(fcm)
+            if n:print("Avisos administrativos processados: "+str(n),flush=True)
+        except Exception:print("Avisos temporariamente indisponíveis.",flush=True)
         time.sleep(7)
 if __name__=="__main__":main()

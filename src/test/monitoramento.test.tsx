@@ -6,7 +6,7 @@ vi.mock("@/lib/account",()=>({accountQueryKey:()=>["account",1],useAdminRole:()=
 vi.mock("@/lib/store",()=>({useSession:()=>({session:{user:{id:"test-user"}},accountVersion:1})}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{}}));
 vi.mock("@tanstack/react-router",()=>({createFileRoute:()=>()=>({})}));
-vi.mock("@tanstack/react-query",()=>({useQuery:(options:{enabled:boolean})=>{f.enabled=options.enabled;return {data:f.data,isPending:false,isError:!!f.error,error:f.error,isFetching:false,refetch:vi.fn()}}}));
+vi.mock("@tanstack/react-query",()=>({useQuery:(options:{enabled:boolean;queryKey?:unknown[]})=>{if(options.queryKey?.includes("server-alerts"))return {data:[],isPending:false,isError:false,error:null,isFetching:false,refetch:vi.fn()};f.enabled=options.enabled;return {data:f.data,isPending:false,isError:!!f.error,error:f.error,isFetching:false,refetch:vi.fn()}}}));
 const sample={latest:{captured_at:new Date().toISOString(),metrics:{cpu_percent:18.5,logical_cpus:4,ram_total:8e9,ram_used:2e9,ram_available:6e9,ram_percent:25,swap_total:4e9,swap_used:1e6,disk_total:120e9,disk_available:100e9,disk_used:20e9,disk_percent:16.7,uptime_seconds:3600,load_1:0.5,users_total:15,users_new_24h:1,active_15m:2,active_24h:5,questions:27184,answers_24h:40,reviews_24h:50,messages_24h:3,db_bytes:326e6,db_connections:7,db_max_connections:100}},history:[]};
 beforeEach(()=>{f.role=false;f.pending=false;f.error=null;f.data=sample;});
 afterEach(cleanup);

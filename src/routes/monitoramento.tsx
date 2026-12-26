@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity, Cpu, Database, HardDrive, MemoryStick, RefreshCw, Server, Users, BookOpen, Layers, MessageCircle, Thermometer } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { ServerAlertsSection } from "@/components/AdminServerAlerts";
 import { accountQueryKey, useAdminRole } from "@/lib/account";
 import { useSession } from "@/lib/store";
 
@@ -106,6 +107,7 @@ export function Monitoramento() {
         <Usage icon={HardDrive} label="Armazenamento" value={bytes(m.disk_used)} percent={m.disk_percent} detail={bytes(m.disk_available)+" disponíveis de "+bytes(m.disk_total)}/>
       </section>
       <section className="paper-card space-y-4 p-4 sm:p-5" aria-label="Histórico de recursos"><div><h2 className="font-semibold">Última hora</h2><p className="text-xs text-muted-foreground">CPU, temperatura e RAM por amostra de um minuto.</p></div>{(metrics.data?.history.length??0)>0?<div className="grid gap-4 md:grid-cols-3"><History points={metrics.data!.history} k="cpu_percent" label="CPU"/><History points={metrics.data!.history} k="ram_percent" label="RAM"/><TemperatureHistory points={metrics.data!.history}/></div>:<p className="text-sm text-muted-foreground">Histórico ainda não disponível.</p>}</section>
+      <ServerAlertsSection/>
       <section aria-label="Usuários" className="space-y-3"><h2 className="font-semibold">Usuários e atividade</h2><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat icon={Users} label="Contas totais" value={fmt(m.users_total)} detail="Contas cadastradas, não excluídas"/>
         <Stat icon={Activity} label="Ativos · 15 min" value={fmt(m.active_15m)} detail="Pelo menos um evento registrado"/>

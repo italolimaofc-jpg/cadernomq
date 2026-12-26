@@ -601,6 +601,7 @@ export type Database = {
       ai_collab_rollback: { Args: { p_grant:string }; Returns: Json }
       ai_collab_read: { Args: { p_token:string }; Returns: Json }
       ai_collab_submit: { Args: { p_token:string; p_items:Json }; Returns: Json }
+      admin_server_alerts: { Args: Record<string, never>; Returns: Json }
       admin_server_metrics: { Args: Record<string, never>; Returns: Json }
       caderno_media_register: { Args: { p_path: string }; Returns: string }
       caderno_media_delivery: { Args: { p_id: string }; Returns: string | null }
