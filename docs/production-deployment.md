@@ -2,8 +2,8 @@
 
 ## Referência de produção
 
-- Site: imagem Docker `caderno-site:collaboration-all-20261226`.
-- Identificador da imagem: `sha256:6089cee419904d8677bd1f93e92997f55601ab1c498e8a773d6f4071d61c8a5d`.
+- Site: imagem Docker `caderno-site:collaboration-mass-20261226`.
+- Identificador da imagem: `sha256:910fa5120f951a2163820af5ef20dcde4293be0efe5520a134b3d0cf2399c39a`.
 - Banco: migrações de produção até `0071_ai_collaboration_all_questions.sql`.
 - Notificações: a implementação publicada usa `0060_group_push_notifications.sql`. A proposta anterior `0059_study_group_push.sql` permanece no histórico Git, mas não deve ser executada junto com a implementação de produção.
 - APK nativo distribuído: Caderno 1.0.13, versionCode 14 (repositório caderno-mobile).
