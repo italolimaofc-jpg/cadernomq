@@ -2,9 +2,9 @@
 
 ## Referência de produção
 
-- Site: imagem Docker `caderno-site:ai-collaboration-20261226`.
-- Identificador da imagem: `sha256:15c9f97183789c9e225d2f4f8d892ceac9e8832ccc3402e3240030e2f0d7c57c`.
-- Banco: migrações de produção até `0065_ai_collaboration.sql`.
+- Site: imagem Docker `caderno-site:ai-collaboration-filters-20261226`.
+- Identificador da imagem: `sha256:136949164d73c22a5c3d42eb80a4f69c5ec4126c1ea98deef42729ef39c4ff57`.
+- Banco: migrações de produção até `0067_ai_collaboration_admin_timeout.sql`.
 - Notificações: a implementação publicada usa `0060_group_push_notifications.sql`. A proposta anterior `0059_study_group_push.sql` permanece no histórico Git, mas não deve ser executada junto com a implementação de produção.
 - APK nativo distribuído: Caderno 1.0.13, versionCode 14 (repositório caderno-mobile).
 

@@ -27,6 +27,7 @@ beforeAll(async()=>{
  await db.query("INSERT INTO public.public_questions(statement,options,answer,area,subject) VALUES('Legacy',$1::jsonb,'A','Legacy','Old')",[opts]);
  oldGrant=await call("ai_collab_create",[hash(oldToken),"Legacy","Legacy",1,24]);
  await db.exec(readFileSync("drizzle/migrations/0066_ai_collaboration_filters.sql","utf8"));
+ await db.exec(readFileSync("drizzle/migrations/0067_ai_collaboration_admin_timeout.sql","utf8"));
  await db.query("INSERT INTO public.public_questions(statement,options,answer,area,subject) SELECT 'Q '||i,$1::jsonb,'A','Cardiologia','Arritmias' FROM generate_series(1,128) i",[opts]);
  await db.query("INSERT INTO public.public_questions(statement,options,answer,area,subject,explanation,images,tipo) VALUES ('Missing answer',$1::jsonb,'','Cardiologia','Hipertensão','Original','{}','fechada'),('Has comment',$1::jsonb,'B','Cardiologia','Hipertensão','Original','{}','fechada'),('Image',$1::jsonb,'A','Cardiologia','Arritmias',NULL,ARRAY['private/path'],'fechada'),('Discursive',$1::jsonb,'A','Cardiologia','Arritmias',NULL,'{}','discursiva'),('Outside',$1::jsonb,'A','Pediatria','Asma',NULL,'{}','fechada')",[opts]);
  missingId=(await db.query<{id:string}>("SELECT id FROM public.public_questions WHERE statement='Missing answer'")).rows[0]!.id;
