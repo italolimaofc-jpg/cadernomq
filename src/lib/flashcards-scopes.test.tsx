@@ -26,14 +26,17 @@ afterEach(() => {
 
 it("prioriza 13 baralhos e conta 2.034 cartões em três páginas sem ler conteúdo ou mídia", async () => {
   const decks = Array.from({ length: 13 }, (_, i) => ({ id: `deck-${i}` }));
-  const cards = Array.from({ length: 2034 }, (_, i) => ({ id: String(i).padStart(4, "0"), deck_id: `deck-${i % 13}` }));
+  const cards = Array.from({ length: 2034 }, (_, i) => ({
+    id: String(i).padStart(4, "0"),
+    deck_id: `deck-${i % 13}`,
+  }));
   const queries: URL[] = [];
-  mock.fetch.mockImplementation(async input => {
+  mock.fetch.mockImplementation(async (input) => {
     const url = new URL(String(input));
     queries.push(url);
     if (url.pathname.endsWith("/flashcard_decks")) return Response.json(decks);
     const cursor = url.searchParams.get("id")?.slice(3);
-    const offset = cursor ? cards.findIndex(card => card.id === cursor) + 1 : 0;
+    const offset = cursor ? cards.findIndex((card) => card.id === cursor) + 1 : 0;
     const count = Number(url.searchParams.get("limit"));
     return Response.json(cards.slice(offset, offset + count));
   });
@@ -43,10 +46,23 @@ it("prioriza 13 baralhos e conta 2.034 cartões em três páginas sem ler conte�
   expect(result.current.overview).toHaveLength(2034);
   expect(result.current.cards).toHaveLength(0);
   expect(queries[0]?.pathname).toMatch(/flashcard_decks$/);
-  expect(queries.slice(1).map(url => url.searchParams.get("id"))).toEqual([null, "gt.0999", "gt.1999"]);
-  expect(queries.slice(1).every(url => url.searchParams.get("user_id") === "eq.test-owner" && !url.searchParams.has("offset"))).toBe(true);
-  expect(result.current.overview.map(card => card.id)).toEqual(cards.map(card => card.id));
-  expect(queries.every(url => !/front|back|image/.test(url.searchParams.get("select") ?? ""))).toBe(true);
+  expect(queries.slice(1).map((url) => url.searchParams.get("id"))).toEqual([
+    null,
+    "gt.0999",
+    "gt.1999",
+  ]);
+  expect(
+    queries
+      .slice(1)
+      .every(
+        (url) =>
+          url.searchParams.get("user_id") === "eq.test-owner" && !url.searchParams.has("offset"),
+      ),
+  ).toBe(true);
+  expect(result.current.overview.map((card) => card.id)).toEqual(cards.map((card) => card.id));
+  expect(
+    queries.every((url) => !/front|back|image/.test(url.searchParams.get("select") ?? "")),
+  ).toBe(true);
 });
 
 it("restringe a navegação direta e a recuperação ao baralho solicitado e troca de conta", async () => {

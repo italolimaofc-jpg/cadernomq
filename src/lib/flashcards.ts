@@ -104,8 +104,13 @@ function readOverview(owner: string, signal: AbortSignal) {
     signal.throwIfAborted();
     let query = supabase.from("flashcards").select(OVERVIEW_FIELDS).eq("user_id", owner);
     if (lastId) query = query.gt("id", lastId);
-    const result = await query.order("id").limit(size).abortSignal(signal).returns<FlashcardOverview[]>();
-    if (lastId && result.data?.length && result.data[0].id <= lastId) {
+    const result = await query
+      .order("id")
+      .limit(size)
+      .abortSignal(signal)
+      .returns<FlashcardOverview[]>();
+    const first = result.data?.[0];
+    if (lastId && first && first.id <= lastId) {
       throw new Error("Não foi possível carregar os cartões.");
     }
     return result;

@@ -10,7 +10,7 @@ export async function readFlashcardPages<T extends { id: string }>(
 ) {
   const cards = new Map<string, T>();
   let lastId: string | undefined;
-  for (let offset = 0, size = initialSize; ; ) {
+  for (let offset = 0, size = initialSize; ;) {
     const { data, error, status } = await read(offset, size, lastId);
     if (error || !data) {
       if (size > 1 && canShrink(error, status)) {
@@ -21,7 +21,9 @@ export async function readFlashcardPages<T extends { id: string }>(
     }
     for (const card of data) cards.set(card.id, card);
     if (data.length < size) return [...cards.values()];
-    lastId = data[data.length - 1].id;
+    const last = data.at(-1);
+    if (!last) return [...cards.values()];
+    lastId = last.id;
     offset += data.length;
   }
 }

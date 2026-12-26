@@ -32,9 +32,11 @@ it("keeps the last successful ID on retry and stops on a short page", async () =
   const cards = Array.from({ length: 10 }, (_, i) => ({ id: String(i) }));
   const result = await readFlashcardPages((offset, size, lastId) => {
     requests.push(lastId);
-    return Promise.resolve(offset === 10 && size === 10
-      ? { data: null, error: { code: "57014" }, status: 500 }
-      : { data: cards.slice(offset, offset + size), error: null, status: 200 });
+    return Promise.resolve(
+      offset === 10 && size === 10
+        ? { data: null, error: { code: "57014" }, status: 500 }
+        : { data: cards.slice(offset, offset + size), error: null, status: 200 },
+    );
   }, 10);
   expect(requests).toEqual([undefined, "9", "9"]);
   expect(result).toEqual(cards);
