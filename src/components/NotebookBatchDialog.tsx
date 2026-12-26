@@ -472,6 +472,8 @@ function BatchFilterSummary({ filters }: { filters: BatchFilters }) {
     filters.images !== undefined && (filters.images ? "Com imagens" : "Sem imagens"),
     filters.comments !== undefined && (filters.comments ? "Com comentários" : "Sem comentários"),
     filters.search && "Busca por “" + filters.search + "”",
+    filters.origem && "Caderno / edição — " + filters.origem,
+    filters.modalidade?.length && "Modalidade — " + filters.modalidade.join(", "),
     filters.questionId && "Questão específica",
     filters.reviewGoal !== undefined && "Revisão de erros",
   ].filter(Boolean);

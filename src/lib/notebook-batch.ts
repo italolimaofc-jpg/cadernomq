@@ -33,6 +33,8 @@ type BatchFilterValues = {
   difficulties?: string[];
   tags?: string[];
   requiredTags?: string[];
+  modalidade?: string[];
+  origem?: string;
   statuses?: string[];
   sources?: string[];
   types?: string[];
@@ -121,6 +123,8 @@ export function publicNotebookFilters(filters: PublicFilters): BatchFilters {
     years: filters.ano.filter(year => /^\d{1,4}$/.test(year)),
     types: filters.tipo,
     requiredTags: filters.tags,
+    modalidade: filters.modalidade,
+    origem: filters.origem,
     statuses: status ? [status] : [],
     questionId: /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(filters.q) ? filters.q : undefined,
     search: search.length >= 3 ? search : undefined,

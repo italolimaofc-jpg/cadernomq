@@ -1,0 +1,18 @@
+# Incidência de provas no Painel → Planejamento
+
+Implementação da proposta aprovada em 26/12/2026, sem publicar a alteração até aprovação específica. Não altera registros de questões, comentários, respostas, tags ou taxonomia. A migração 0074 cria cache privado e funções agregadoras e acrescenta o filtro de origem às funções de leitura já existentes. A aba é carregada por lazy loading apenas no Planejamento, para não pesar no uso normal.
+
+## Semântica
+- Banco completo: questões únicas cadastradas, com filtros opcionais de área e modalidade. Por prova: instituição normalizada, ano, modalidade (incluindo especialidade de R+) e, quando a proveniência é identificável, caderno específico. Sem caderno selecionado, recorte inclui toda a edição, inclusive linhas de origem não específica.
+- Assunto = par (área, subject). Frequência = questões do assunto / questões do recorte. Subassuntos = tags cadastradas, agrupadas pela chave normalizada já usada no Banco Público (não inventa sinônimos), cada questão contada uma vez por tag; empates explícitos. Tags não são mutuamente exclusivas; não se somam como porcentagens de um todo.
+- `instituicao_original` pode conter várias origens separadas por ponto e vírgula. Comparação pelo token exato aparado evita juntar cadernos com o mesmo ano ou substrings coincidentes. Lista de cadernos expõe somente origens com identificação de ano, sem inferir dados ausentes. Se a origem for compartilhada, cada recorte individual conta o ID apenas uma vez.
+- Ver questões encaminha para Banco Público com os filtros exatos, incluindo eventual tag. Origem acompanha paginação, navegação, seleção, simulado e cadernos em lote. O checklist preserva o armazenamento e escopo por conta existentes.
+
+## Desempenho e permissões
+- RPCs agregadas retornam somente totais, rótulos e páginas de até 50 assuntos/tags. Não transferem enunciados, imagens, comentários ou histórico de uso. Taxas calculadas com denominador explícito. Seletores de metadados existentes, mais origens por edição. Não há varredura automática enquanto outra aba do Painel está ativa.
+- Cache server-side em `incidence_internal.cache`, no máximo 64 entradas por revisão; chave inclui filtro normalizado, tipo, geração/revisão do catálogo. Acertos não fazem escrita. Misses serializados por advisory lock para evitar avalanche; cliente reintenta falhas temporárias. Importações invalidam automaticamente a revisão; a aba consulta versão a cada minuto enquanto visível e após mutações locais.
+- Acesso exclusivamente autenticado à agregação de metadados do banco público; schema e tabela de cache inacessíveis ao cliente. Não altera RLS de questões ou cadernos. Funções de lista existentes preservam autorização e status de cada conta.
+
+## Publicação
+1. Backup e verificação da main e imagem atualmente em produção. Aplicar `0074_public_exam_incidence.sql` com proprietário autorizado das funções existentes; executar teste de leitura com usuário autenticado e anônimo, e conferir catálogo/revisão sem alterações. Cache criado vazio, sem reconstrução integral do banco.
+2. Build do site da revisão aprovada; checar incidência geral e caderno específico com o mesmo conjunto de IDs, navegação e checklist. Publicar somente após aprovação do usuário. Em falha, restaurar site anterior antes de aplicar `drizzle/rollback/0074_public_exam_incidence.sql`, que restaura funções anteriores e remove somente a nova estrutura de cache, sem apagar dados do catálogo.

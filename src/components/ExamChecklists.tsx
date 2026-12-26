@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import {
-  PANEL_PLAN_EVENT, PANEL_PLAN_KEY, addChecklistTopics, addPlannedExam, checklistStorageKey,
+  CHECKLIST_EVENT, PANEL_PLAN_EVENT, PANEL_PLAN_KEY, addChecklistTopics, addPlannedExam, checklistStorageKey,
   readChecklist, readPanelPlan, type PlannedExam, type TopicItem,
 } from "@/lib/exam-checklists";
 
@@ -26,8 +26,10 @@ function ExamTopicList({ owner, examId }: { owner: string; examId: string }) {
     };
     const onStorage = (event: StorageEvent) => { if (event.key === key || event.key === null) load(); };
     load();
+    const onChecklist = (event: Event) => { if ((event as CustomEvent<string>).detail === key) load(); };
+    window.addEventListener(CHECKLIST_EVENT, onChecklist);
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return () => { window.removeEventListener("storage", onStorage); window.removeEventListener(CHECKLIST_EVENT,onChecklist); };
   }, [owner, examId, key]);
 
   function change(update: (list: TopicItem[]) => TopicItem[]) {

@@ -36,6 +36,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 const ExamChecklists = lazy(() => import("@/components/ExamChecklists"));
+const ExamIncidencePanel = lazy(() => import("@/components/ExamIncidencePanel"));
 const DashboardPerformanceChart = lazy(() => import("@/components/DashboardPerformanceChart"));
 
 export const Route = createFileRoute("/painel")({
@@ -664,6 +665,7 @@ function Painel() {
             )}
           </section>
 
+          {uid && <Suspense fallback={<p role="status" className="py-4 text-sm text-muted-foreground">Carregando incidência de provas.</p>}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
           {uid && (
             <section
               aria-labelledby="planning-checklists-heading"

@@ -3,6 +3,7 @@ export type PanelPlan = { q: number; made: number; studied: number; target: stri
 export type TopicItem = { id: string; text: string; done: boolean };
 export const PANEL_PLAN_KEY = "painel-plan";
 export const PANEL_PLAN_EVENT = "caderno:panel-plan";
+export const CHECKLIST_EVENT = "caderno:exam-checklist";
 export const PLAN_DEFAULT: PanelPlan = { q: 30, made: 10, studied: 20, target: "", exam: "", planned: [], exams: [] };
 const MAX_TOPICS = 200;
 const MAX_CHARS = 140;
@@ -56,4 +57,15 @@ export function addPlannedExam(owner: string, name: string, date: string) {
     return { exams: [...cfg.exams, { id, name: clean, date, owner }], exam: "", target: "" };
   });
   return id;
+}
+
+export function addTopicToChecklist(owner: string, examId: string, topic: string) {
+  if (!readPanelPlan(localStorage).exams.some(e => e.id === examId && (!e.owner || e.owner === owner))) throw Error("Escolha uma prova válida do seu planejamento.");
+  const previous = readChecklist(localStorage,owner,examId);
+  const next = addChecklistTopics(previous,topic,()=>crypto.randomUUID());
+  if (next.length===previous.length) return false;
+  const key=checklistStorageKey(owner,examId);
+  localStorage.setItem(key,JSON.stringify(next));
+  window.dispatchEvent(new CustomEvent(CHECKLIST_EVENT,{detail:key}));
+  return true;
 }

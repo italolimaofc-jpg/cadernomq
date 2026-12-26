@@ -585,6 +585,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      public_catalog_version: { Args: Record<PropertyKey, never>; Returns: Json }
+      public_incidence_rank: { Args: { p_instituicao?: string; p_ano?: number; p_modalidade?: string; p_origem?: string; p_area?: string; p_offset?: number; p_limit?: number }; Returns: Json }
+      public_incidence_tags: { Args: { p_subject_area: string; p_subject: string; p_instituicao?: string; p_ano?: number; p_modalidade?: string; p_origem?: string; p_area?: string; p_offset?: number; p_limit?: number }; Returns: Json }
+      public_incidence_options: { Args: { p_instituicao: string; p_ano?: number; p_modalidade?: string }; Returns: Json }
       community_material_vote_counts: { Args: { p_kind: string; p_ids: string[] }; Returns: { material_id: string; likes: number; dislikes: number; my_vote: number }[] }
       community_material_vote_set: { Args: { p_kind: string; p_id: string; p_vote: number }; Returns: Json }
       set_public_question_attention: { Args: { p_id:string; p_attention:boolean }; Returns: boolean }

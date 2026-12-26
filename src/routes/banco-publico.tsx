@@ -333,6 +333,7 @@ function BancoPublico() {
       value,
       remove: () => toggleField("banca", value),
     })),
+    ...(sp.origem ? [{key:"origem",label:"Caderno / edição",value:sp.origem,remove:()=>update({origem:""})}] : []),
     ...modalidade.map((value) => ({ key: "modalidade:"+value, label: "Modalidade", value: modalityLabel(value), remove: () => setFacet("modalidade", modalidade.filter(t=>t!==value)) })),
     ...tipo.map((value) => ({
       key: `tipo:${value}`,
@@ -374,7 +375,7 @@ function BancoPublico() {
       : []),
   ];
   const moreFilters =
-    banca.length + tipo.length + ano.length + modalidade.length + tags.length + Number(status !== STATUS[0]);
+    banca.length + tipo.length + ano.length + modalidade.length + tags.length + Number(!!sp.origem) + Number(status !== STATUS[0]);
   const clearFilters = () => {
     searchInput.current?.focus();
     setSearch("");
@@ -384,6 +385,7 @@ function BancoPublico() {
       subject: [],
       banca: [],
       modalidade: [],
+      origem: "",
       tipo: [],
       ano: [],
       tags: [],
@@ -412,6 +414,7 @@ function BancoPublico() {
           subjects: subject,
           institutions: banca,
           modalidade,
+          ...(sp.origem ? { origem: sp.origem } : {}),
           years: ano,
           tags,
           unanswered: status === "Não respondidas",

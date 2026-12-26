@@ -70,6 +70,7 @@ function publicQuestionsQuery(columns: "*" | "id" | typeof PUBLIC_LIST_COLUMNS, 
   if (modality) query = query.or(modality);
   if (filters.ano.length) query = query.in('ano', filters.ano.map(Number));
   if (filters.tipo.length) query = query.in('tipo', filters.tipo);
+  if (filters.origem) query = query.filter('public_question_origins', 'cs', '{"' + filters.origem.replace(/["\\]/g, "\\$&") + '"}');
   if (filters.tags.length) query = query.contains('tag_keys', publicTagArrayFilter(filters.tags));
   if (filters.q) query = query.eq('id', filters.q);
   const term = cleanSearch(filters.search);
@@ -204,6 +205,7 @@ export function updatePublicNavigationAfterAnswer(
 }
 
 export async function fetchPublicNavigation(filters: PublicFilters, userId: string, signal: AbortSignal): Promise<NavigationEntry[]> {
+  await requirePublicOriginFilter(filters.origem,signal);
   const advanced = filters.sort === 'random' || filters.sort === 'resp' || filters.status !== 'Todas';
   if (advanced) {
     await requirePublicTagFilters(filters.tags, signal);
@@ -350,6 +352,7 @@ export async function fetchPublicPage(
     return { questions, attempts, total };
   }
   // Advanced order/status runs in PostgreSQL. Data API never receives an unbounded bank read.
+  await requirePublicOriginFilter(filters.origem,signal);
   await requirePublicTagFilters(filters.tags, signal);
   signal?.throwIfAborted();
   const query = supabase.rpc('public_questions_page', { p_filters: filters, p_offset: filters.page * PAGE_SIZE, p_limit: PAGE_SIZE });
@@ -369,6 +372,13 @@ export async function fetchQuestionsByIds(ids: string[]): Promise<PublicQuestion
   const byId = new Map((data ?? []).map(r => [r.id, mapPublicQuestion(r)]));
   return ids.flatMap(id => { const q = byId.get(id); return q ? [q] : []; });
 }
+async function requirePublicOriginFilter(origin:string|undefined,signal?:AbortSignal) {
+  if(!origin) return;
+  // An older JSON-RPC could silently ignore an unknown filter. Probe the computed field first.
+  const probe=supabase.from('public_questions').select('id').filter('public_question_origins','cs','{"'+origin.replace(/["\\]/g,"\\$&")+'"}').limit(0);
+  const {error}=await (signal?probe.abortSignal(signal):probe);
+  if(error) throw new Error('Não foi possível verificar o caderno específico. Atualize e tente novamente.');
+}
 async function requirePublicTagFilters(tags: string[], signal?: AbortSignal) {
   if (!tags.length) return;
   // Older RPCs accept the JSON filter object and silently ignore unknown keys.
@@ -379,6 +389,7 @@ async function requirePublicTagFilters(tags: string[], signal?: AbortSignal) {
   throw new Error('Não foi possível verificar o filtro de tags.');
 }
 export async function pickSimulado(filters: PublicFilters, n: number, unanswered = false) {
+  await requirePublicOriginFilter(filters.origem);
   await requirePublicTagFilters(filters.tags);
   const { data, error } = await supabase.rpc('simulado_pick_ids', { p_filters: filters, p_n: Math.min(200, Math.max(1, n)), p_unanswered: unanswered });
   if (error) throw new Error('Não foi possível sortear as questões.');
@@ -392,6 +403,7 @@ export function usePublicSimuladoTotal(filters: PublicFilters, enabled: boolean)
     staleTime: 60_000,
     queryFn: async () => {
       await requirePublicTagFilters(filters.tags);
+      await requirePublicOriginFilter(filters.origem);
       const { data, error } = await supabase.rpc('public_questions_page', { p_filters: filters, p_limit: 1 });
       if (error) throw new Error('Não foi possível contar as questões do simulado.');
       return Number((data as { total: number }).total);
@@ -491,7 +503,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     });
     attemptsRef.current = next.attempts;
   };
-  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: publicNavigationKey(uid) }), qc.invalidateQueries({ queryKey: ['public-question-explanation', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] }), qc.invalidateQueries({ queryKey: publicReviewKey(uid) }), qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) })]); }, [qc, uid]);
+  const load = useCallback(async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['public-page', uid] }), qc.invalidateQueries({ queryKey: publicNavigationKey(uid) }), qc.invalidateQueries({ queryKey: ['public-question-explanation', uid] }), qc.invalidateQueries({ queryKey: ['public-meta', uid] }), qc.invalidateQueries({ queryKey: ['incidence-version', uid] }), qc.invalidateQueries({ queryKey: ['public-stats', uid] }), qc.invalidateQueries({ queryKey: ['public-tags', uid] }), qc.invalidateQueries({ queryKey: publicReviewKey(uid) }), qc.invalidateQueries({ queryKey: dashboardPublicEventsKey(uid) })]); }, [qc, uid]);
   useEffect(() => {
     if (!enabled || !uid || readyIds !== undefined || !query.data || (filters.page + 1) * PAGE_SIZE >= query.data.total || query.isPlaceholderData) return;
     const next = { ...filters, page: filters.page + 1 };

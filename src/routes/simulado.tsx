@@ -91,6 +91,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
   const [institutions, setInstitutions] = useState<string[]>(initial?.institutions ?? []);
   const [years, setYears] = useState<string[]>(initial?.years ?? []);
   const [modalidade,setModalidade] = useState<string[]>(initial?.modalidade ?? []);
+  const [origem,setOrigem] = useState<string>(initial?.origem ?? "");
   const [draft, setDraft] = useState<SimuladoDraft | null>(null);
   const [saved, setSaved] = useState<SimuladoDraft[]>([]);
   const [storageError, setStorageError] = useState(false);
@@ -214,11 +215,12 @@ function SimuladoAccount({ owner }: { owner: string }) {
     banca: institutions,
     ano: years,
     modalidade: bank==="publico" ? modalidade : [],
+    origem: bank==="publico" ? origem : "",
     tags,
     status: unanswered ? "Não respondidas" : "Todas",
   });
   const countRemotely =
-    bank === "publico" && !!(tags.length || institutions.length || years.length || modalidade.length || unanswered);
+    bank === "publico" && !!(tags.length || institutions.length || years.length || modalidade.length || origem || unanswered);
   const remoteTotal = usePublicSimuladoTotal(filters, countRemotely);
   const available = countRemotely
     ? (remoteTotal.data ?? 0)
@@ -559,6 +561,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
                   setInstitutions([]);
                   setYears([]);
                   setModalidade([]);
+                  setOrigem("");
                   if (value === "privado" && tags.length) setTags([]);
                 }}
               >
@@ -600,6 +603,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
               onClear={() => setYears([])}
             />
           </div>
+          {bank==="publico" && origem && <div className="flex items-center gap-2 rounded-md border border-border p-2 text-sm"><span className="min-w-0 flex-1 break-words">Caderno / edição: {origem}</span><button type="button" className="quiet-action" onClick={()=>setOrigem("")} aria-label="Remover caderno específico"><X size={16}/></button></div>}
           {bank==="publico" && <ModalityPicker meta={pub.meta} selected={modalidade} onChange={setModalidade}/>}
           {bank === "privado" &&
             !privateUnavailable &&

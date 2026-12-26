@@ -8,6 +8,7 @@ export const publicSearchSchema = z.object({
   banca: z.array(z.string()).catch([]), ano: z.array(z.string()).catch([]), tipo: z.array(z.string()).catch([]),
   modalidade: z.array(z.string()).catch([]).transform(values=>[...new Set(values.filter(v=>Object.hasOwn(MODALIDADE_LABELS,v) || (v.startsWith("r_mais:") && v.length>7 && v.length<=300)))].slice(0,100)),
   tags: z.array(z.string()).catch([]).transform(parsePublicTags),
+  origem: z.string().trim().max(600).optional().catch(undefined),
   status: z.enum(['Todas', 'Não respondidas', 'Respondidas', 'Acertadas', 'Erradas', 'review']).catch('Todas'),
   sort: z.enum(['padrao', 'ano-desc', 'ano-asc', 'resp', 'instituicao', 'area', 'assunto', 'random']).catch('padrao'),
   search: z.string().catch(''), q: z.string().catch(''), seed: z.string().catch(''), goal: z.number().int().min(1).max(5).catch(1),

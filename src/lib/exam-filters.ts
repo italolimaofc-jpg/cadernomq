@@ -6,6 +6,7 @@ export type ExamFilters = {
   years: string[];
   tags: string[];
   modalidade?: string[];
+  origem?: string;
   unanswered: boolean;
 };
 let transfer: { owner: string; filters: ExamFilters } | undefined;
