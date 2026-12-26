@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { RotateCcw, Trash2 } from "lucide-react";
 import {
   AlertDialog,
@@ -15,15 +15,23 @@ export function ConfirmAction({
   scope,
   action,
   presentation = "default",
+  controlledOpen,
+  onControlledOpenChange,
+  returnFocus,
 }: {
   label: string;
   scope: string;
   action: () => Promise<unknown>;
   presentation?: "default" | "admin" | "admin-delete";
+  controlledOpen?: boolean;
+  onControlledOpenChange?: (open: boolean) => void;
+  returnFocus?: RefObject<HTMLButtonElement | null>;
 }) {
-  const [open, setOpen] = useState(false),
+  const [localOpen, setLocalOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onControlledOpenChange ?? setLocalOpen;
   return (
     <AlertDialog
       open={open}
@@ -34,14 +42,14 @@ export function ConfirmAction({
         }
       }}
     >
-      <AlertDialogTrigger
+      {controlledOpen === undefined && <AlertDialogTrigger
         className={presentation !== "default" ? "public-admin-reset" : "quiet-action underline"}
       >
         {presentation === "admin" && <RotateCcw className="size-4" aria-hidden="true" />}
         {presentation === "admin-delete" && <Trash2 className="size-4" aria-hidden="true" />}
         {label}
-      </AlertDialogTrigger>
-      <AlertDialogContent>
+      </AlertDialogTrigger>}
+      <AlertDialogContent onCloseAutoFocus={returnFocus ? (event) => { event.preventDefault(); returnFocus.current?.focus(); } : undefined}>
         <AlertDialogHeader>
           <AlertDialogTitle>{label}?</AlertDialogTitle>
           <AlertDialogDescription>{scope} Esta ação não pode ser desfeita.</AlertDialogDescription>

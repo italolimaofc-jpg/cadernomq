@@ -13,7 +13,7 @@ import {
 } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Check, Layers, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Check, Layers, Minus, Pencil, Search, Sparkles, X } from "lucide-react";
 import { HighlightZone, Marked, hasSelection } from "./Highlighter";
 import { TextWithTables } from "./RichText";
 import { QuestionComment } from "./QuestionComment";
@@ -21,6 +21,8 @@ import { QuestionCommentContent } from "./QuestionCommentContent";
 import { ReportButton } from "./ReportButton";
 import { QuestionImages } from "./QuestionImages";
 import { nativeFeedback } from "@/lib/native";
+import { isNativeShell } from "@/lib/platform";
+import { QuestionActionMenu, type ConfirmQuestionAction, type AttentionQuestionAction } from "./QuestionActionMenu";
 
 const QuestionToCard = lazy(() =>
   import("./QuestionToCard").then(({ QuestionToCard }) => ({ default: QuestionToCard })),
@@ -94,6 +96,9 @@ export function QuestionCard({
   selected: checked,
   onSelect,
   onEdit,
+  redo,
+  remove,
+  attention,
   highlights,
   onHighlights,
   reportable,
@@ -122,6 +127,9 @@ export function QuestionCard({
   selected?: boolean;
   onSelect?: (v: boolean) => void;
   onEdit?: () => void;
+  redo?: ConfirmQuestionAction | undefined;
+  remove?: ConfirmQuestionAction | undefined;
+  attention?: AttentionQuestionAction | undefined;
   highlights?: string[];
   onHighlights?: (h: string[]) => void;
   reportable?: boolean;
@@ -212,10 +220,10 @@ export function QuestionCard({
     ) : (
       render(q.explanation)
     );
-  const headerActions = (onEdit || notebookAction) && (
+  const headerActions = (onEdit || notebookAction || (!isNativeShell && (!restrictedStudy || redo || remove || attention || (fresh && done)))) && (
     <div className={cn("ml-auto flex", studyLayout && "shrink-0 self-start")}>
       {notebookAction}
-      {onEdit && (
+      {isNativeShell && onEdit && (
         <Button
           variant="ghost"
           size="icon"
@@ -225,6 +233,23 @@ export function QuestionCard({
         >
           <Pencil />
         </Button>
+      )}
+      {!isNativeShell && (
+        <QuestionActionMenu
+          key={q.id}
+          questionId={q.id}
+          statement={q.statement}
+          trigger={deepenButton}
+          onEdit={onEdit}
+          redo={redo}
+          retry={fresh && done ? () => setLocal(null) : undefined}
+          remove={remove}
+          attention={attention}
+          onFlashcard={card ? undefined : () => setCard(true)}
+          onDeepen={() => setDeep(true)}
+          reportable={reportable}
+          allowTools={!restrictedStudy}
+        />
       )}
     </div>
   );
@@ -258,6 +283,7 @@ export function QuestionCard({
             <span>{type}</span>
             {q.difficulty && <span>{q.difficulty}</span>}
             {publicMetadata}
+            {attention?.required && <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-warning"><AlertTriangle className="size-3.5" aria-hidden="true" /> Atenção</span>}
           </div>
         </header>
       ) : (
@@ -289,6 +315,7 @@ export function QuestionCard({
             {headerActions}
           </div>
           {publicMetadata && <div className="mt-2">{publicMetadata}</div>}
+          {attention?.required && <div className="mt-2"><span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-warning"><AlertTriangle className="size-3.5" aria-hidden="true" /> Atenção</span></div>}
         </header>
       )}
       <HighlightZone key={q.id} hl={hl} onChange={hide ? undefined : onHighlights}>
@@ -434,7 +461,7 @@ export function QuestionCard({
               }
             </QuestionComment>
           )}
-          {fresh && (
+          {isNativeShell && fresh && (
             <button
               className="mt-3 text-primary-text underline underline-offset-4"
               onClick={() => setLocal(null)}
@@ -450,7 +477,7 @@ export function QuestionCard({
           {onTags && <TagEditor tags={tags ?? []} onTags={onTags} />}
           {onNote && <NoteBox note={note ?? ""} onNote={onNote} />}
           {publicActions}
-          {!restrictedStudy && (
+          {isNativeShell && !restrictedStudy && (
             <div
               className={cn(
                 "mt-4 flex flex-wrap items-center gap-1 border-t border-border pt-2",

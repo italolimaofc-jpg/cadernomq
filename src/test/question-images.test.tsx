@@ -161,7 +161,8 @@ it("recolhe o comentário sem ocultar o gabarito e reinicia a abertura ao tentar
   expect(screen.queryByText(question.explanation!)).not.toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("Resposta correta: A");
   fireEvent.click(screen.getByRole("button", { name: "Mostrar comentários" }));
-  fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "Mais ações da questão" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Refazer questão" }));
   fireEvent.click(screen.getByRole("button", { name: /Primeira/ }));
   expect(screen.getByRole("button", { name: "Mostrar comentários" })).toHaveAttribute(
     "aria-expanded",

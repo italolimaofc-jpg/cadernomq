@@ -279,6 +279,7 @@ export type Database = {
         Row: {
           ano: number | null
           answer: string
+          attention_required: boolean
           area: string
           banca: string | null
           created_at: string
@@ -304,6 +305,7 @@ export type Database = {
         Insert: {
           ano?: number | null
           answer: string
+          attention_required?: boolean
           area?: string
           banca?: string | null
           created_at?: string
@@ -328,6 +330,7 @@ export type Database = {
         Update: {
           ano?: number | null
           answer?: string
+          attention_required?: boolean
           area?: string
           banca?: string | null
           created_at?: string
@@ -584,6 +587,11 @@ export type Database = {
     Functions: {
       community_material_vote_counts: { Args: { p_kind: string; p_ids: string[] }; Returns: { material_id: string; likes: number; dislikes: number; my_vote: number }[] }
       community_material_vote_set: { Args: { p_kind: string; p_id: string; p_vote: number }; Returns: Json }
+      set_public_question_attention: { Args: { p_id:string; p_attention:boolean }; Returns: boolean }
+      ai_collab_facets: { Args: { p_area:string|null; p_subject:string|null; p_answer:string; p_comment:string; p_attention:string }; Returns: Json }
+      ai_collab_create_filtered: { Args: { p_hash:string; p_label:string; p_area:string|null; p_subject:string|null; p_answer:string; p_comment:string; p_attention:string; p_count:number|null; p_hours:number }; Returns: Json }
+      ai_collab_read_page: { Args: { p_token:string; p_after:string|null; p_limit:number }; Returns: Json }
+      ai_collab_details_page: { Args: { p_grant:string; p_after:string|null; p_limit:number }; Returns: Json }
       ai_collab_areas: { Args: Record<string, never>; Returns: Json }
       ai_collab_create: { Args: { p_hash:string; p_label:string; p_area:string; p_count:number; p_hours:number }; Returns: Json }
       ai_collab_list: { Args: Record<string, never>; Returns: Json }

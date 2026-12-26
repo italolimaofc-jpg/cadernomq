@@ -998,7 +998,7 @@ function BancoPublico() {
         <span>{[q.instituicao, q.ano, q.modalidade ? modalityLabel(q.modalidade==="r_mais" && q.especialidade_prova ? "r_mais:"+q.especialidade_prova : q.modalidade) : null].filter(Boolean).join(" · ")}</span>
       ) : null;
     const actions =
-      isAdmin || q.tags.length > 0 || attempt ? (
+      q.tags.length > 0 || (isNativeShell && (isAdmin || attempt)) ? (
         <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-2 text-sm">
           {q.tags.map((tag) => {
             const key = publicTagKey(tag);
@@ -1019,7 +1019,7 @@ function BancoPublico() {
               </button>
             );
           })}
-          {attempt && (
+          {isNativeShell && attempt && (
             <ConfirmAction
               label="Refazer"
               scope="Limpar o progresso de uma questão do Banco Público."
@@ -1029,7 +1029,7 @@ function BancoPublico() {
               }}
             />
           )}
-          {isAdmin && (
+          {isNativeShell && isAdmin && (
             <span className="ms-auto flex gap-2">
               <Button
                 variant="ghost"
@@ -1106,6 +1106,26 @@ function BancoPublico() {
             layout="study"
             publicMetadata={metadata}
             publicActions={actions}
+            {...(!isNativeShell && attempt && {
+              redo: {
+                scope: "Limpar o progresso de uma questão do Banco Público.",
+                run: async () => {
+                  await bank.reset([q.id]);
+                  setRound((r) => r + 1);
+                },
+              },
+            })}
+            {...(!isNativeShell && isAdmin && {
+              onEdit: () => setEditing(q),
+              remove: {
+                scope: "Excluir uma questão do Banco Público para todos os usuários. " + q.statement.slice(0, 120),
+                run: () => bank.remove(q.id),
+              },
+              attention: {
+                required: q.attention_required === true,
+                set: (required: boolean) => bank.setAttention(q.id, required),
+              },
+            })}
           />
         )}
       </div>

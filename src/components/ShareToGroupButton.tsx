@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { kitRpc, type KitItem } from "@/lib/study-kits";
 import { toast } from "sonner";
 
 type Props = { kind: ShareKind; id: string; title: string; className?: string | undefined };
-export function ShareToGroupButton(props: Props) {
+export function useShareToGroup() {
   const [open, setOpen] = useState<string | null>(null);
   async function start() {
     const { data, error } = await supabase.auth.getSession();
@@ -26,6 +26,10 @@ export function ShareToGroupButton(props: Props) {
     }
     setOpen(data.session.user.id);
   }
+  return { open, start, close: () => setOpen(null) };
+}
+export function ShareToGroupButton(props: Props) {
+  const { open, start, close } = useShareToGroup();
   return (
     <>
       <Button
@@ -37,17 +41,18 @@ export function ShareToGroupButton(props: Props) {
       >
         <Users className="size-4" /> Compartilhar no grupo
       </Button>
-      {open && <ShareDialog key={open} {...props} owner={open} close={() => setOpen(null)} />}
+      {open && <ShareDialog key={open} {...props} owner={open} close={close} />}
     </>
   );
 }
-function ShareDialog({
+export function ShareDialog({
   kind,
   id,
   title,
   owner,
   close,
-}: Props & { owner: string; close: () => void }) {
+  returnFocus,
+}: Props & { owner: string; close: () => void; returnFocus?: RefObject<HTMLButtonElement | null> }) {
   const [group, setGroup] = useState(""),
     [body, setBody] = useState(""),
     [consent, setConsent] = useState(false),
@@ -124,7 +129,7 @@ function ShareDialog({
         if (!v && !busy) close();
       }}
     >
-      <DialogContent className="z-[110] max-h-[90dvh] overflow-auto">
+      <DialogContent className="z-[110] max-h-[90dvh] overflow-auto" onCloseAutoFocus={returnFocus ? (event) => { event.preventDefault(); returnFocus.current?.focus(); } : undefined}>
         <DialogHeader>
           <DialogTitle>Compartilhar no grupo</DialogTitle>
           <DialogDescription>
