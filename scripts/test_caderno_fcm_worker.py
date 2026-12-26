@@ -22,7 +22,7 @@ class ResourceAlertsWorkerTests(unittest.TestCase):
         with patch("caderno_fcm_worker.sql",side_effect=["","[1,2]","[]","",json.dumps([row]),""]) as sql:
             self.assertEqual(run_alerts_once(fcm),2)
         fcm.send.assert_called_once_with(row)
-        self.assertIn("public.has_role(o.recipient_id,'admin'",ALERT_ELIGIBLE)
+        self.assertIn("public.user_roles ur WHERE ur.user_id=o.recipient_id AND ur.role='admin'",ALERT_ELIGIBLE)
         self.assertIn("JOIN auth.sessions",ALERT_ELIGIBLE)
         self.assertIn("sent_at=now()",sql.call_args_list[-1].args[0])
 

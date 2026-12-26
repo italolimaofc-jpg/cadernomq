@@ -93,7 +93,7 @@ JOIN caderno_push_internal.devices d ON d.installation=o.installation AND d.user
 JOIN auth.sessions s ON s.id=d.session_id AND s.user_id=d.user_id
 JOIN auth.users u ON u.id=d.user_id
 WHERE o.sent_at IS NULL AND u.deleted_at IS NULL AND NOT coalesce(u.is_anonymous,false)
-AND public.has_role(o.recipient_id,'admin'::public.app_role)
+AND EXISTS(SELECT 1 FROM public.user_roles ur WHERE ur.user_id=o.recipient_id AND ur.role='admin'::public.app_role)
 AND d.last_seen>now()-interval '60 days' AND (s.not_after IS NULL OR s.not_after>now())
 AND o.created_at>now()-interval '15 minutes'
 AND EXISTS(SELECT 1 FROM caderno_push_internal.settings WHERE singleton AND enabled)

@@ -3,8 +3,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll,afterAll,expect,it } from "vitest";
 const db=new PGlite();
 const admin1="00000000-0000-0000-0000-000000000001",admin2="00000000-0000-0000-0000-000000000002",regular="00000000-0000-0000-0000-000000000003";
+const baseTime=Date.now(); let sampleNo=0;
 async function sample(cpu:number,ram:number,temp:number|null){
- await db.query("INSERT INTO caderno_monitor_internal.samples(snapshot) VALUES($1::jsonb)",[JSON.stringify({cpu_percent:cpu,ram_percent:ram,cpu_temp_c:temp})]);
+ await db.query("INSERT INTO caderno_monitor_internal.samples(captured_at,snapshot) VALUES($1::timestamptz,$2::jsonb)",[new Date(baseTime+1000*(++sampleNo)).toISOString(),JSON.stringify({cpu_percent:cpu,ram_percent:ram,cpu_temp_c:temp})]);
 }
 async function count(table:string,condition="true"){return (await db.query<{n:number}>(`SELECT count(*)::int n FROM caderno_monitor_internal.${table} WHERE ${condition}`)).rows[0]!.n;}
 beforeAll(async()=>{
@@ -13,7 +14,7 @@ beforeAll(async()=>{
  CREATE TYPE public.app_role AS ENUM('admin','user');
  CREATE TABLE public.user_roles(user_id uuid,role public.app_role);
  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.uid',true),'')::uuid $$;
- CREATE FUNCTION public.has_role(uuid,public.app_role) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=$1 AND role=$2) $$;
+ CREATE FUNCTION public.has_role(uuid,public.app_role) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT auth.uid() IS NOT NULL AND EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=$1 AND role=$2) $$;
  CREATE TABLE auth.users(id uuid PRIMARY KEY,deleted_at timestamptz,is_anonymous boolean DEFAULT false);
  CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid,not_after timestamptz);
  CREATE SCHEMA caderno_push_internal;
@@ -29,6 +30,7 @@ beforeAll(async()=>{
  `);
  await db.exec(readFileSync("drizzle/migrations/0061_admin_server_monitor.sql","utf8"));
  await db.exec(readFileSync("drizzle/migrations/0069_admin_resource_alerts.sql","utf8"));
+ await db.exec(readFileSync("drizzle/migrations/0070_admin_resource_alerts_background_role.sql","utf8"));
 },30000);
 afterAll(()=>db.close());
 it("dispara cada limite, deduplica por ocorrência, conserva pico e distingue recuperação",async()=>{
