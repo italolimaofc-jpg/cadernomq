@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Cpu, Database, HardDrive, MemoryStick, RefreshCw, Server, Users, BookOpen, Layers, MessageCircle } from "lucide-react";
+import { Activity, Cpu, Database, HardDrive, MemoryStick, RefreshCw, Server, Users, BookOpen, Layers, MessageCircle, Thermometer } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { accountQueryKey, useAdminRole } from "@/lib/account";
@@ -12,23 +12,25 @@ export const Route = createFileRoute("/monitoramento")({
 });
 
 type Metrics = {
-  cpu_percent: number; logical_cpus: number; ram_total: number; ram_used: number; ram_available: number; ram_percent: number;
+  cpu_temp_c?: number | null; cpu_temp_critical_c?: number | null; cpu_percent: number; logical_cpus: number; ram_total: number; ram_used: number; ram_available: number; ram_percent: number;
   swap_total: number; swap_used: number; disk_total: number; disk_available: number; disk_used: number; disk_percent: number;
   uptime_seconds: number; load_1: number; users_total: number; users_new_24h: number; active_15m: number; active_24h: number;
   questions: number; answers_24h: number; reviews_24h: number; messages_24h: number; db_bytes: number; db_connections: number; db_max_connections: number;
 };
 type Sample = { captured_at: string; metrics: Metrics };
-type Point = { captured_at: string; cpu_percent: number; ram_percent: number };
+type Point = { captured_at: string; cpu_percent: number; ram_percent: number; cpu_temp_c?: number | null };
 type Payload = { latest: Sample | null; history: Point[] };
 const keys: (keyof Metrics)[] = ["cpu_percent","logical_cpus","ram_total","ram_used","ram_available","ram_percent","swap_total","swap_used","disk_total","disk_available","disk_used","disk_percent","uptime_seconds","load_1","users_total","users_new_24h","active_15m","active_24h","questions","answers_24h","reviews_24h","messages_24h","db_bytes","db_connections","db_max_connections"];
 const validNumber = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0;
+const validTemperature = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= -20 && n <= 150;
+const celsius = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:1})+" °C";
 const validTime = (v: unknown) => typeof v === "string" && Number.isFinite(Date.parse(v));
 export function readMonitorPayload(payload: unknown): Payload {
   if (!payload || typeof payload !== "object" || !("latest" in payload) || !("history" in payload)) throw new Error("Resposta inválida");
   const raw = payload as Payload;
   if (raw.latest !== null && (!raw.latest || !validTime(raw.latest.captured_at) || !raw.latest.metrics || keys.some((k) => !validNumber(raw.latest!.metrics[k])))) throw new Error("Amostra inválida");
   if (!Array.isArray(raw.history) || raw.history.some(p => !p || !validTime(p.captured_at) || !validNumber(p.cpu_percent) || !validNumber(p.ram_percent))) throw new Error("Histórico inválido");
-  return raw;
+  return {latest:raw.latest?{...raw.latest,metrics:{...raw.latest.metrics,cpu_temp_c:validTemperature(raw.latest.metrics.cpu_temp_c)?raw.latest.metrics.cpu_temp_c:null,cpu_temp_critical_c:validTemperature(raw.latest.metrics.cpu_temp_critical_c)&&raw.latest.metrics.cpu_temp_critical_c>=50?raw.latest.metrics.cpu_temp_critical_c:null}}:null,history:raw.history.map(p=>({...p,cpu_temp_c:validTemperature(p.cpu_temp_c)?p.cpu_temp_c:null}))};
 }
 const fmt = (n: number) => new Intl.NumberFormat("pt-BR").format(n);
 const pct = (n: number) => new Intl.NumberFormat("pt-BR",{ maximumFractionDigits: 1 }).format(n) + "%";
@@ -53,6 +55,27 @@ function History({points,k,label}: {points:Point[];k:"cpu_percent"|"ram_percent"
       {points.map(p=><div key={p.captured_at} title={new Date(p.captured_at).toLocaleTimeString("pt-BR")+" · "+pct(p[k])} className={"min-w-0 flex-1 rounded-t-sm "+(k==="cpu_percent"?"bg-primary":"bg-emerald-500/70")} style={{height:Math.max(2,Math.min(100,p[k]))+"%"}} />)}
     </div></div>;
 }
+function Temperature({value,critical}: {value:number|null|undefined;critical:number|null|undefined}) {
+  const actual=validTemperature(value);
+  const threshold=validTemperature(critical)?critical:null;
+  const near=actual&&threshold!==null&&value>=threshold-10;
+  return <article className="paper-card space-y-3 p-4 sm:p-5">
+    <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Thermometer size={18} aria-hidden="true"/>Temperatura da CPU</div>
+    <strong className={"block text-3xl font-semibold tabular-nums "+(near?"text-amber-500":"")}>{actual?celsius(value):"Indisponível"}</strong>
+    <p className="text-xs text-muted-foreground">{actual?"Maior leitura dos sensores da CPU.":"Sensor sem leitura válida. A próxima coleta tentará novamente."}{actual&&threshold!==null?" Limite crítico do sensor: "+celsius(threshold)+".":""}</p>
+    {near&&<p role="status" className="text-xs font-medium text-amber-500">Temperatura próxima do limite crítico.</p>}
+  </article>;
+}
+function TemperatureHistory({points}: {points:Point[]}) {
+  const observed=points.filter(p=>validTemperature(p.cpu_temp_c));
+  if(!observed.length)return <div className="min-w-0 space-y-2"><div className="text-xs text-muted-foreground">Temperatura da CPU</div><p className="text-sm text-muted-foreground">Aguardando leituras de temperatura.</p></div>;
+  const max=Math.max(100,Math.ceil(Math.max(...observed.map(p=>p.cpu_temp_c!))/10)*10);
+  return <div className="min-w-0 space-y-2"><div className="flex items-center justify-between text-xs text-muted-foreground"><span>Temperatura da CPU</span><span>0–{max} °C</span></div>
+    <div className="flex h-24 items-end gap-0.5 rounded-md bg-muted/30 p-2" role="img" aria-label={"Temperatura da CPU: histórico da última hora, "+observed.length+" amostras válidas"}>
+      {points.map(p=>validTemperature(p.cpu_temp_c)?<div key={p.captured_at} title={new Date(p.captured_at).toLocaleTimeString("pt-BR")+" · "+celsius(p.cpu_temp_c)} className="min-w-0 flex-1 rounded-t-sm bg-amber-500/80" style={{height:Math.max(2,Math.min(100,p.cpu_temp_c/max*100))+"%"}}/>:<div key={p.captured_at} className="min-w-0 flex-1" title="Sem leitura"/>)}
+    </div></div>;
+}
+
 export function Monitoramento() {
   const {data:isAdmin,isPending,isError}=useAdminRole();
   const { session, accountVersion }=useSession();
@@ -76,12 +99,13 @@ export function Monitoramento() {
     {!m && !metrics.isPending && !metrics.isError && <div role="status" className="paper-card p-6">Aguardando primeira coleta de métricas.</div>}
     {latest && m && <>
       <div role="status" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className={"h-2.5 w-2.5 rounded-full "+(stale||metrics.isError?"bg-amber-500":"bg-emerald-500")}/>{stale||metrics.isError?"Dados desatualizados":"Coleta recente"}<span>· Última amostra: {new Date(latest.captured_at).toLocaleString("pt-BR")}</span><span>· Coleta a cada minuto</span></div>
-      <section aria-label="Recursos do servidor" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <section aria-label="Recursos do servidor" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Usage icon={Cpu} label="CPU" value={pct(m.cpu_percent)} percent={m.cpu_percent} detail={fmt(m.logical_cpus)+" threads · carga média "+m.load_1.toLocaleString("pt-BR")}/>
+        <Temperature value={m.cpu_temp_c} critical={m.cpu_temp_critical_c}/>
         <Usage icon={MemoryStick} label="Memória RAM" value={bytes(m.ram_used)} percent={m.ram_percent} detail={bytes(m.ram_available)+" disponíveis de "+bytes(m.ram_total)}/>
         <Usage icon={HardDrive} label="Armazenamento" value={bytes(m.disk_used)} percent={m.disk_percent} detail={bytes(m.disk_available)+" disponíveis de "+bytes(m.disk_total)}/>
       </section>
-      <section className="paper-card space-y-4 p-4 sm:p-5" aria-label="Histórico de recursos"><div><h2 className="font-semibold">Última hora</h2><p className="text-xs text-muted-foreground">CPU e RAM por amostra de um minuto.</p></div>{(metrics.data?.history.length??0)>0?<div className="grid gap-4 md:grid-cols-2"><History points={metrics.data!.history} k="cpu_percent" label="CPU"/><History points={metrics.data!.history} k="ram_percent" label="RAM"/></div>:<p className="text-sm text-muted-foreground">Histórico ainda não disponível.</p>}</section>
+      <section className="paper-card space-y-4 p-4 sm:p-5" aria-label="Histórico de recursos"><div><h2 className="font-semibold">Última hora</h2><p className="text-xs text-muted-foreground">CPU, temperatura e RAM por amostra de um minuto.</p></div>{(metrics.data?.history.length??0)>0?<div className="grid gap-4 md:grid-cols-3"><History points={metrics.data!.history} k="cpu_percent" label="CPU"/><History points={metrics.data!.history} k="ram_percent" label="RAM"/><TemperatureHistory points={metrics.data!.history}/></div>:<p className="text-sm text-muted-foreground">Histórico ainda não disponível.</p>}</section>
       <section aria-label="Usuários" className="space-y-3"><h2 className="font-semibold">Usuários e atividade</h2><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat icon={Users} label="Contas totais" value={fmt(m.users_total)} detail="Contas cadastradas, não excluídas"/>
         <Stat icon={Activity} label="Ativos · 15 min" value={fmt(m.active_15m)} detail="Pelo menos um evento registrado"/>

@@ -8,6 +8,51 @@ def cpu_read():
     if len(values)!=8: raise ValueError('cpu')
     return sum(values), values[3]+values[4]
 
+def read_millidegrees(path):
+    """Kernel hwmon/thermal sensor readings are in millidegrees Celsius."""
+    try:
+        celsius = int(path.read_text().strip()) / 1000
+        return round(celsius, 1) if -20 <= celsius <= 150 else None
+    except (OSError, ValueError):
+        return None
+
+
+def cpu_temperature(hwmon_root=Path('/sys/class/hwmon'), thermal_root=Path('/sys/class/thermal')):
+    """Highest actual CPU sensor reading, not ACPI ambient or disk temperature."""
+    readings = []
+    try:
+        for monitor in hwmon_root.glob('hwmon*'):
+            try:
+                name = (monitor / 'name').read_text().strip()
+            except OSError:
+                continue
+            if name not in ('coretemp', 'k10temp', 'zenpower', 'cpu_thermal'):
+                continue
+            for input_path in monitor.glob('temp*_input'):
+                value = read_millidegrees(input_path)
+                if value is None:
+                    continue
+                critical = read_millidegrees(input_path.with_name(input_path.name.replace('_input', '_crit')))
+                if critical is not None and not 50 <= critical <= 150:
+                    critical = None
+                readings.append((value, critical))
+        if not readings:
+            # Only zones explicitly identified as CPU, not generic ACPI zones.
+            for zone in thermal_root.glob('thermal_zone*'):
+                try:
+                    kind = (zone / 'type').read_text().strip()
+                except OSError:
+                    continue
+                if kind in ('x86_pkg_temp', 'cpu-thermal', 'cpu_thermal', 'cpu-thermal-zone'):
+                    value = read_millidegrees(zone / 'temp')
+                    if value is not None:
+                        readings.append((value, None))
+    except OSError:
+        pass
+    return max(readings, key=lambda pair: pair[0]) if readings else (None, None)
+
+
+
 def collect():
     t0,i0=cpu_read()
     time.sleep(1)
@@ -19,7 +64,9 @@ def collect():
     dtotal=disk.f_blocks*disk.f_frsize
     dfree=disk.f_bavail*disk.f_frsize
     mem=m['MemTotal']; avail=m['MemAvailable']
+    temp, critical = cpu_temperature()
     return {'cpu_percent':round(cpu,1),'logical_cpus':os.cpu_count(),
+            'cpu_temp_c':temp,'cpu_temp_critical_c':critical,
             'ram_total':mem,'ram_used':mem-avail,'ram_available':avail,
             'ram_percent':round(100*(mem-avail)/mem,1),
             'swap_total':m['SwapTotal'],'swap_used':m['SwapTotal']-m['SwapFree'],

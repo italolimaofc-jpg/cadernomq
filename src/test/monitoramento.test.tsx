@@ -15,4 +15,23 @@ describe("monitoramento administrativo",()=>{
  it("mostra métricas reais e a explicação de ativos ao administrador",()=>{f.role=true;render(<Monitoramento/>);expect(f.enabled).toBe(true);expect(screen.getByRole("heading",{name:"Monitoramento"})).toBeInTheDocument();expect(screen.getByText("Contas totais")).toBeInTheDocument();expect(screen.getByText("15")).toBeInTheDocument();expect(screen.getByText(/Não é uma contagem/)).toBeInTheDocument()});
  it("não exibe cache anterior quando autorização é revogada",()=>{f.role=true;f.error={code:"42501"};render(<Monitoramento/>);expect(screen.getByRole("alert")).toHaveTextContent("Acesso restrito");expect(screen.queryByText("Contas totais")).not.toBeInTheDocument()});
  it("valida forma, tempo e métricas numéricas",()=>{expect(readMonitorPayload(sample).latest?.metrics.users_total).toBe(15);expect(readMonitorPayload({latest:null,history:[]})).toEqual({latest:null,history:[]});expect(()=>readMonitorPayload({latest:{captured_at:"bad",metrics:sample.latest.metrics},history:[]})).toThrow();expect(()=>readMonitorPayload({latest:{captured_at:new Date().toISOString(),metrics:{cpu_percent:"10"}},history:[]})).toThrow()});
+
+ it("exibe temperatura real, limite do sensor e histórico sem tratar temperatura como percentual",()=>{
+   f.role=true;f.data={latest:{...sample.latest,metrics:{...sample.latest.metrics,cpu_temp_c:57.5,cpu_temp_critical_c:105}},history:[{captured_at:new Date().toISOString(),cpu_percent:18.5,ram_percent:25,cpu_temp_c:57.5}]};
+   render(<Monitoramento/>);
+   expect(screen.getByText("57,5 °C")).toBeInTheDocument();
+   expect(screen.getByText(/Limite crítico do sensor: 105 °C/)).toBeInTheDocument();
+   expect(screen.getByRole("img",{name:/Temperatura da CPU: histórico/})).toBeInTheDocument();
+ });
+ it("mantém o painel funcional quando não há sensor ou o histórico é antigo",()=>{
+   f.role=true;f.data={latest:{...sample.latest,metrics:{...sample.latest.metrics,cpu_temp_c:null,cpu_temp_critical_c:null}},history:[{captured_at:new Date().toISOString(),cpu_percent:20,ram_percent:25}]};
+   render(<Monitoramento/>);
+   expect(screen.getByText("Indisponível")).toBeInTheDocument();
+   expect(screen.getByText("Aguardando leituras de temperatura.")).toBeInTheDocument();
+   expect(screen.getByText("Contas totais")).toBeInTheDocument();
+ });
+ it("ignora leitura inválida sem descartar as demais métricas",()=>{
+   const value=readMonitorPayload({latest:{...sample.latest,metrics:{...sample.latest.metrics,cpu_temp_c:999,cpu_temp_critical_c:"erro"}},history:[]});
+   expect(value.latest?.metrics.cpu_temp_c).toBeNull();expect(value.latest?.metrics.cpu_temp_critical_c).toBeNull();expect(value.latest?.metrics.users_total).toBe(15);
+ });
 });
