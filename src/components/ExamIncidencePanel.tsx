@@ -5,9 +5,10 @@ import { ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Hash, Layers3, 
 import { toast } from "sonner";
 import { usePublicQuestionMeta } from "@/lib/public-bank";
 import { modalityLabel, modalityTokens } from "@/lib/exam-taxonomy";
-import { addTopicToChecklist, PANEL_PLAN_EVENT, readPanelPlan, type PlannedExam } from "@/lib/exam-checklists";
+import { addChecklistTopics, addPlannedExam, addTopicToChecklist, PANEL_PLAN_EVENT, readPanelPlan, type PlannedExam } from "@/lib/exam-checklists";
 import { emptyIncidenceScope, incidenceBankFilters, incidenceNumber as fmt, incidencePercent as pct, incidenceRetry, incidenceRowKey, incidenceVersionKey, loadIncidenceOptions, loadIncidenceRank, loadIncidenceTags, loadIncidenceVersion, type IncidenceRow, type IncidenceScope } from "@/lib/public-incidence";
 import { cn } from "@/lib/utils";
+import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "@/components/ui/dialog";
 
 const SUMMARY_LIMIT=6, FULL_LIMIT=25, TAG_LIMIT=8;
 const SORT=(a:string,b:string)=>a.localeCompare(b,"pt-BR");
@@ -21,11 +22,69 @@ function Metric({icon:Icon,label,value}:{icon:typeof BookOpen;label:string;value
 function Pager({offset,limit,total,change,label}:{offset:number;limit:number;total:number;change:(n:number)=>void;label:string}) {
   return <div className="flex items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground" aria-label={label}><span>{fmt(offset+1)}–{fmt(Math.min(total,offset+limit))} de {fmt(total)}</span><div className="flex gap-1"><button type="button" className="study-toggle min-h-11" disabled={offset===0} onClick={()=>change(Math.max(0,offset-limit))} aria-label="Página anterior"><ChevronLeft size={16}/></button><button type="button" className="study-toggle min-h-11" disabled={offset+limit>=total} onClick={()=>change(offset+limit)} aria-label="Próxima página"><ChevronRight size={16}/></button></div></div>;
 }
-function ChecklistAction({owner,row}:{owner:string;row:IncidenceRow}) {
-  const [exams,setExams]=useState<PlannedExam[]>([]),[selected,setSelected]=useState(""),[open,setOpen]=useState(false);
-  useEffect(()=>{const load=()=>{try {setExams(readPanelPlan(localStorage).exams.filter(e=>!e.owner||e.owner===owner));} catch{setExams([]);}};load();window.addEventListener(PANEL_PLAN_EVENT,load);window.addEventListener("storage",load);return ()=>{window.removeEventListener(PANEL_PLAN_EVENT,load);window.removeEventListener("storage",load);};},[owner]);
-  function add(id:string) {try {const added=addTopicToChecklist(owner,id,row.subject);toast[added?"success":"info"](added?"Assunto adicionado ao checklist.":"Este assunto já está no checklist.");setOpen(false);} catch(e){toast.error(e instanceof Error?e.message:"Não foi possível adicionar o assunto.");}}
-  return <div className="min-w-0"><button className="quiet-action inline-flex min-h-11 w-full items-center justify-center gap-2 text-sm" type="button" onClick={()=>{if(exams.length===1){add(exams[0]!.id);return;}setSelected("");setOpen(v=>!v);}} aria-expanded={open}><Plus size={16}/> Checklist</button>{open&&<div className="mt-2 space-y-2 rounded-lg border border-border bg-card p-3">{!exams.length?<p className="text-xs text-muted-foreground">Cadastre uma prova na seção <button className="text-primary-text underline" type="button" onClick={()=>document.getElementById("planning-checklists-heading")?.scrollIntoView({block:"center",behavior:"smooth"})}>Checklist de provas</button> para adicionar assuntos.</p>:<><label className="text-xs text-muted-foreground">Prova do seu planejamento<select className="field mt-1 min-h-11 w-full" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Selecione</option>{exams.map(e=><option key={e.id} value={e.id}>{e.name} · {e.date.split("-").reverse().join("/")}</option>)}</select></label><button className="btn-primary min-h-11 w-full" type="button" disabled={!selected} onClick={()=>add(selected)}>Adicionar assunto</button></>}</div>}</div>;
+function ChecklistAction({owner,row,rows}:{owner:string;row:IncidenceRow;rows:IncidenceRow[]}) {
+  const [exams,setExams]=useState<PlannedExam[]>([]);
+  const [selected,setSelected]=useState("");
+  const [topic,setTopic]=useState("");
+  const [mode,setMode]=useState<"existing"|"new">("existing");
+  const [open,setOpen]=useState(false);
+  const [name,setName]=useState("");
+  const [date,setDate]=useState("");
+  const [error,setError]=useState("");
+  const available=rows.some(r=>incidenceRowKey(r)===topic);
+  function load() {
+    return readPanelPlan(localStorage).exams.filter(e=>!e.owner||e.owner===owner).sort((a,b)=>b.date.localeCompare(a.date));
+  }
+  useEffect(()=>{
+    if(!open)return;
+    function refresh(){try{setExams(load());}catch{setError("Não foi possível ler suas provas neste aparelho.");}}
+    window.addEventListener(PANEL_PLAN_EVENT,refresh);
+    window.addEventListener("storage",refresh);
+    return()=>{window.removeEventListener(PANEL_PLAN_EVENT,refresh);window.removeEventListener("storage",refresh);};
+  },[open,owner]);
+  function changeOpen(next:boolean) {
+    if(next){
+      setTopic(incidenceRowKey(row));setName("");setDate("");setError("");
+      try{const list=load();setExams(list);setSelected(list[0]?.id??"");setMode(list.length?"existing":"new");}
+      catch{setExams([]);setSelected("");setMode("new");setError("Não foi possível ler suas provas neste aparelho.");}
+    }
+    setOpen(next);
+  }
+  function submit(event:React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const chosen=rows.find(r=>incidenceRowKey(r)===topic);
+    if(!chosen){setError("Escolha um assunto do painel.");return;}
+    try {
+      let id=selected;
+      if(mode==="new"){
+        // Validate the topic before creating the exam; if saving the item fails, retry with the newly created exam.
+        addChecklistTopics([],chosen.subject,()=>crypto.randomUUID());
+        id=addPlannedExam(owner,name,date);
+        setSelected(id);setMode("existing");setExams(load());
+      }
+      if(!id)throw Error("Escolha uma prova.");
+      const added=addTopicToChecklist(owner,id,chosen.subject);
+      toast[added?"success":"info"](added?"Assunto adicionado ao checklist.":"Este assunto já está no checklist.");
+      setOpen(false);
+    }catch(e){setError(e instanceof Error?e.message:"Não foi possível adicionar o assunto.");}
+  }
+  const canSubmit=available&&(mode==="existing"?exams.some(e=>e.id===selected):!!name.trim()&&!!date);
+  return <Dialog open={open} onOpenChange={changeOpen}>
+    <DialogTrigger asChild><button className="quiet-action inline-flex min-h-11 w-full items-center justify-center gap-2 text-sm" type="button"><Plus size={16}/> Checklist</button></DialogTrigger>
+    <DialogContent className="min-w-0">
+      <DialogHeader><DialogTitle>Adicionar ao checklist</DialogTitle><DialogDescription>Escolha um assunto deste ranking e a prova em que deseja estudá-lo.</DialogDescription></DialogHeader>
+      <form onSubmit={submit} data-caderno-update-block={mode==="new"&&(name.trim()||date)?"":undefined} className="min-w-0 space-y-4">
+        <label className="block min-w-0 space-y-1 text-sm font-medium">Assunto<select className="field min-h-11 w-full min-w-0" value={topic} onChange={e=>{setTopic(e.target.value);setError("");}} required><option value="">Selecione</option>{rows.map(r=><option key={incidenceRowKey(r)} value={incidenceRowKey(r)}>{r.subject} · {r.area}</option>)}</select></label>
+        <div role="group" aria-label="Destino do assunto" className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-[var(--canvas-inset)] p-1">
+          <button type="button" className="study-toggle min-h-11 text-sm" aria-pressed={mode==="existing"} disabled={!exams.length} onClick={()=>{setMode("existing");setError("");}}>Prova existente</button>
+          <button type="button" className="study-toggle min-h-11 text-sm" aria-pressed={mode==="new"} onClick={()=>{setMode("new");setError("");}}>Nova prova</button>
+        </div>
+        {mode==="existing"?<label className="block min-w-0 space-y-1 text-sm font-medium">Prova<select className="field min-h-11 w-full min-w-0" value={selected} onChange={e=>{setSelected(e.target.value);setError("");}} required><option value="">Selecione</option>{exams.map(e=><option key={e.id} value={e.id}>{e.name} · {e.date.split("-").reverse().join("/")}</option>)}</select></label>:<div className="grid min-w-0 gap-3"><label className="block min-w-0 space-y-1 text-sm font-medium">Nome da prova<input className="field min-h-11 w-full" required maxLength={100} value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: P1 de Pediatria"/></label><label className="block min-w-0 space-y-1 text-sm font-medium">Data da prova<input className="field min-h-11 w-full" type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label></div>}
+        {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+        <DialogFooter><DialogClose asChild><button type="button" className="quiet-action min-h-11">Cancelar</button></DialogClose><button type="submit" className="btn-primary min-h-11" disabled={!canSubmit}>Adicionar assunto</button></DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }
 export default function ExamIncidencePanel({owner}:{owner:string}) {
   const [mode,setMode]=useState<"all"|"exam">("all");
@@ -81,7 +140,7 @@ export default function ExamIncidencePanel({owner}:{owner:string}) {
           {row&&<aside className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-[var(--canvas-inset)] p-4 sm:p-5" aria-label="Subassuntos do assunto selecionado"><div><p className="text-[10px] font-semibold uppercase tracking-widest text-primary-text">Subassuntos · tags</p><h3 className="mt-2 break-words font-display text-2xl font-semibold">{row.subject}</h3><p className="mt-1 text-sm text-muted-foreground">{row.area}</p></div><p className="flex flex-wrap items-baseline gap-2 border-b border-border pb-3"><strong className="text-3xl font-semibold tabular-nums">{fmt(row.total)}</strong><span className="text-xs text-muted-foreground">questões deste assunto</span></p>
             <div><div className="mb-2 flex flex-wrap items-center justify-between gap-1"><h4 className="text-sm font-semibold">Tags mais frequentes</h4><span className="text-[10px] text-muted-foreground">Questões · % do assunto</span></div>{detail.isPending?<p role="status" className="text-xs text-muted-foreground">Calculando tags…</p>:detail.isError?<button className="quiet-action text-xs" type="button" onClick={()=>void detail.refetch()}>Tentar carregar tags novamente</button>:!detail.data?.tags.length?<p className="text-xs text-muted-foreground">Nenhuma tag cadastrada neste recorte.</p>:<div className="space-y-1">{detail.data.tags.map(t=><button key={t.key} type="button" aria-pressed={selectedTag===t.tag} onClick={()=>setSelectedTag(v=>v===t.tag?undefined:t.tag)} className={cn("w-full rounded-md border border-transparent px-1 py-2 text-left hover:bg-muted/40",selectedTag===t.tag&&"border-[var(--wine-light)] bg-[var(--wine-deep)]")}><div className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 break-words font-medium">{t.tag}{selectedTag===t.tag&&<Check className="ml-1 inline size-3 text-primary-text"/>}</span><span className="shrink-0 text-xs text-muted-foreground tabular-nums">{fmt(t.total)} · {pct(t.total,row.total)}</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-[var(--rose)] transition-[width]" style={{width:`${100*t.total/Math.max(1,topTag)}%`}}/></div></button>)}</div>}
             {detail.data&&detail.data.tagCount>TAG_LIMIT&&<button type="button" className="quiet-action mt-2 text-xs text-primary-text" onClick={()=>{setTagExpanded(v=>!v);setTagOffset(0);}}>{tagExpanded?"Ver resumo das tags":"Ver todas as tags"}</button>}{tagExpanded&&detail.data&&detail.data.tagCount>tagLimit&&<Pager offset={tagOffset} limit={tagLimit} total={detail.data.tagCount} label="Páginas de tags" change={n=>{setTagOffset(n);setSelectedTag(undefined);}}/>}</div>
-            <p className="text-xs leading-relaxed text-muted-foreground">Contagem de questões únicas com cada tag. Tags podem coexistir na mesma questão. Selecione uma tag para filtrar o botão de questões.</p><div className="mt-auto grid gap-2 sm:grid-cols-2"><Link className="btn-primary inline-flex min-h-11 items-center justify-center gap-1 px-2 text-xs" to="/banco-publico" search={incidenceBankFilters(activeScope,row,selectedTag)}>{selectedTag?"Ver questões da tag":"Ver questões"}<ArrowRight size={15}/></Link><ChecklistAction owner={owner} row={row}/></div></aside>}
+            <p className="text-xs leading-relaxed text-muted-foreground">Contagem de questões únicas com cada tag. Tags podem coexistir na mesma questão. Selecione uma tag para filtrar o botão de questões.</p><div className="mt-auto grid gap-2 sm:grid-cols-2"><Link className="btn-primary inline-flex min-h-11 items-center justify-center gap-1 px-2 text-xs" to="/banco-publico" search={incidenceBankFilters(activeScope,row,selectedTag)}>{selectedTag?"Ver questões da tag":"Ver questões"}<ArrowRight size={15}/></Link><ChecklistAction owner={owner} row={row} rows={rank.data?.rows??[]}/></div></aside>}
         </div>}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Fonte: questões cadastradas no Caderno.</span><span>Percentuais do recorte selecionado; barras relativas ao maior valor exibido.</span></div>
       </>}

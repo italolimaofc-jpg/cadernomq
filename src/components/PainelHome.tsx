@@ -1,5 +1,5 @@
 import { isNativeShell } from "@/lib/platform";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Settings2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Question, Attempt } from "@/lib/store";
@@ -12,7 +12,7 @@ import { PANEL_PLAN_KEY, PANEL_PLAN_EVENT, PLAN_DEFAULT, addPlannedExam, readPan
 
 const dk = (t: number | Date) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export function PainelHome({ questions, attempts, owner }: { questions: Question[]; attempts: Record<string, Attempt>; owner?: string }) {
+export function PainelHome({ questions, attempts, owner, calendarAside }: { questions: Question[]; attempts: Record<string, Attempt>; owner?: string; calendarAside?: ReactNode }) {
   const { data: displayName } = useAccountProfile();
   const publicStats = usePublicStats();
   const { overview: cards } = useFlashcards("overview");
@@ -137,13 +137,14 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
         )}
       </div>
 
-      <div className={isNativeShell ? "paper-card" : "border-t border-border pt-4"}>
+      <div className={cn("min-w-0", calendarAside && "grid gap-6 lg:grid-cols-2 lg:items-start")}>
+      <div className={isNativeShell ? "paper-card" : "min-w-0 border-t border-border pt-4"}>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={isNativeShell ? "flex w-full items-center justify-between gap-2 p-4 text-left" : "flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left"}>
           {isNativeShell ? <span className="font-medium">📅 Rumo à prova</span> : <span className="flex items-center gap-3 font-display text-lg font-semibold"><img src="/editorial/ilustracao-calendario.png" width={52} height={52} className="editorial-inline-art" alt="" /> Próxima prova</span>}
           <span className="truncate text-xs text-muted-foreground">{nextEx ? `${nextEx.name}: ${left === 0 ? "hoje" : `faltam ${left} dias`}${exams.length > 1 ? ` · ${exams.length} provas` : ""}` : "Calendário e planejamento"} {open ? "▲" : "▼"}</span>
         </button>
         {open && (
-          <div className={isNativeShell ? "px-4 pb-4" : "mx-auto w-full max-w-[28rem] pt-2"}>
+          <div className={isNativeShell ? "px-4 pb-4" : cn("mx-auto w-full max-w-[28rem] pt-2", calendarAside && "lg:ms-0 lg:me-auto")}>
             <div className="mb-2 flex items-center justify-between">
               <button className="chip" aria-label="Mês anterior" onClick={() => setMo(new Date(mo.getFullYear(), mo.getMonth() - 1, 1))}>‹</button>
               <span className="text-sm font-medium capitalize">{mo.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</span>
@@ -200,6 +201,8 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
             </div>
           </div>
         )}
+      </div>
+      {calendarAside}
       </div>
     </div>
   );

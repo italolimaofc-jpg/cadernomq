@@ -1,9 +1,9 @@
-import { render,screen,fireEvent,waitFor,cleanup } from "@testing-library/react";
+import { render,screen,fireEvent,waitFor,cleanup,within } from "@testing-library/react";
 import { QueryClient,QueryClientProvider } from "@tanstack/react-query";
 import { afterEach,beforeEach,expect,it,vi } from "vitest";
 import ExamIncidencePanel from "@/components/ExamIncidencePanel";
-import { addPlannedExam,readChecklist,addTopicToChecklist } from "@/lib/exam-checklists";
-import { incidenceBankFilters,emptyIncidenceScope } from "@/lib/public-incidence";
+import { addPlannedExam,readPanelPlan,readChecklist,addTopicToChecklist } from "@/lib/exam-checklists";
+import { incidenceBankFilters,emptyIncidenceScope,incidenceRowKey } from "@/lib/public-incidence";
 const f=vi.hoisted(()=>({calls:[] as [string,unknown][],refetch:vi.fn(),success:vi.fn()}));
 vi.mock("@/lib/public-bank",()=>({usePublicQuestionMeta:()=>({data:[{kind:"area",value:"Clínica",parent:"",n:3},{kind:"institution",value:"SES-PE",parent:"",n:3}],isPending:false,isError:false,refetch:f.refetch})}));
 vi.mock("sonner",()=>({toast:{success:f.success,info:vi.fn(),error:vi.fn()}}));
@@ -29,10 +29,37 @@ it("mostra ranking, detalhes e acesso à questão com tag e escopo exato",async(
  fireEvent.click(await screen.findByRole("button",{name:/Terapia 2 · 100%/}));const link=await screen.findByRole("link",{name:/Ver questões da tag/});
  expect(JSON.parse(link.getAttribute("data-search")!)).toMatchObject({area:["Clínica"],subject:["Asma"],banca:["SES-PE"],ano:["2024"],modalidade:["acesso_direto"],origem:"SES-PE 2024.I Grupo 01",tags:["Terapia"]});
 });
-it("adiciona assunto ao checklist correto e não duplica ou acessa outro perfil",async()=>{
+it("abre o modal, permite escolher assunto e prova existente, sem gravar antes de confirmar",async()=>{
  const id=addPlannedExam("fixture","Prova de Clínica","2027-02-01");const other=addPlannedExam("other","Outra prova","2027-02-02");setup();
- fireEvent.click(await screen.findByRole("button",{name:"Checklist"}));expect(readChecklist(localStorage,"fixture",id)).toHaveLength(1);expect(readChecklist(localStorage,"fixture",id)[0]?.text).toBe("Asma");
- expect(addTopicToChecklist("fixture",id,"asma")).toBe(false);expect(()=>addTopicToChecklist("fixture",other,"Sono")).toThrow();expect(f.success).toHaveBeenCalled();
+ fireEvent.click(await screen.findByRole("button",{name:"Checklist"}));
+ const dialog=within(screen.getByRole("dialog",{name:"Adicionar ao checklist"}));
+ expect(readChecklist(localStorage,"fixture",id)).toHaveLength(0);
+ expect(dialog.queryByRole("option",{name:/Outra prova/})).not.toBeInTheDocument();
+ fireEvent.change(dialog.getByLabelText("Assunto"),{target:{value:incidenceRowKey({area:"Clínica",subject:"Sono"})}});
+ fireEvent.click(dialog.getByRole("button",{name:"Adicionar assunto"}));
+ expect(readChecklist(localStorage,"fixture",id)[0]?.text).toBe("Sono");
+ expect(addTopicToChecklist("fixture",id,"sono")).toBe(false);
+ expect(()=>addTopicToChecklist("fixture",other,"Sono")).toThrow();
+ expect(f.success).toHaveBeenCalled();
+});
+it("cadastro de nova prova e assunto no mesmo modal; cancelar não grava nada",async()=>{
+ setup();
+ fireEvent.click(await screen.findByRole("button",{name:"Checklist"}));
+ let dialog=within(screen.getByRole("dialog",{name:"Adicionar ao checklist"}));
+ expect(dialog.getByRole("button",{name:"Prova existente"})).toBeDisabled();
+ fireEvent.change(dialog.getByLabelText("Nome da prova"),{target:{value:"P1 de Pediatria"}});
+ fireEvent.change(dialog.getByLabelText("Data da prova"),{target:{value:"2027-03-05"}});
+ fireEvent.click(dialog.getByRole("button",{name:"Cancelar"}));
+ expect(readPanelPlan(localStorage).exams).toEqual([]);
+ fireEvent.click(await screen.findByRole("button",{name:"Checklist"}));
+ dialog=within(screen.getByRole("dialog",{name:"Adicionar ao checklist"}));
+ fireEvent.change(dialog.getByLabelText("Nome da prova"),{target:{value:"P1 de Pediatria"}});
+ fireEvent.change(dialog.getByLabelText("Data da prova"),{target:{value:"2027-03-05"}});
+ fireEvent.click(dialog.getByRole("button",{name:"Adicionar assunto"}));
+ const [exam]=readPanelPlan(localStorage).exams;
+ expect(exam).toMatchObject({name:"P1 de Pediatria",date:"2027-03-05",owner:"fixture"});
+ expect(readChecklist(localStorage,"fixture",exam!.id)[0]?.text).toBe("Asma");
+ expect(f.success).toHaveBeenCalled();
 });
 it("preserva a seleção de tag sem exigir modalidade e sem expor o banco completo ao navegador",()=>{
  expect(incidenceBankFilters({...emptyIncidenceScope,area:"Clínica"},{area:"Clínica",subject:"Asma"},"Terapia")).toMatchObject({area:["Clínica"],subject:["Asma"],tags:["Terapia"],banca:[]});

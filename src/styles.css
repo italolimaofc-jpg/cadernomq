@@ -1749,7 +1749,7 @@ body {font-family:var(--font-body);font-size:15px;line-height:21px}
 .material-symbols-outlined {font-family:"Material Symbols Outlined";font-weight:400;font-style:normal;font-size:22px;line-height:1;letter-spacing:normal;text-transform:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;word-wrap:normal;direction:ltr;font-feature-settings:"liga";font-variation-settings:"FILL" 0,"wght" 400,"GRAD" 0,"opsz" 24;flex:none;overflow:hidden;width:24px;height:24px}
 html:not(.native-app) .topbar-shell {background:var(--background);backdrop-filter:none}
 html:not(.native-app) .editorial-wordmark {display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-size:23px;font-weight:600;white-space:nowrap;color:var(--foreground);line-height:1.2}
-html:not(.native-app) .editorial-wordmark img {width:32px;height:32px;object-fit:contain;content:normal}
+html:not(.native-app) .editorial-brand-mark {width:28px;height:28px;flex:none;display:block;color:var(--brand-red);background:transparent}
 .editorial-logo-dot {color:var(--brand-red)}
 html:not(.native-app) .caderno-wordmark:has(.editorial-wordmark) .legacy-wordmark {display:none}
 html:not(.native-app) :is(.page-title,.study-title) {font:600 28px/36px var(--font-display);letter-spacing:normal}
@@ -1829,8 +1829,9 @@ html:not(.native-app) .fc-review-complement {border-inline-start:var(--bookmark-
 @media(max-width:767px) {
   html:not(.native-app) main.app-container {padding-inline:var(--sp-5)}
   html:not(.native-app):has(.flashcard-review-focus) main.app-container {padding-inline:0}
-  html:not(.native-app) .editorial-wordmark {font-size:20px;gap:4px}
-  html:not(.native-app) .editorial-wordmark img {width:26px;height:26px}
+  html:not(.native-app) .topbar > .caderno-wordmark {margin-inline-end:auto;flex:0 0 auto;justify-content:flex-start}
+  html:not(.native-app) .editorial-wordmark {font-size:20px;gap:6px}
+  html:not(.native-app) .editorial-brand-mark {width:26px;height:26px}
   html:not(.native-app) .topbar .web-nav-controls {gap:0}
   html:not(.native-app) .topbar .web-direct-link {min-width:36px;min-height:48px;padding:4px}
   html:not(.native-app) :is(.field,.auth-input,.btn-primary,.study-back-link,.quiet-action,.study-toggle) {min-height:var(--touch-min)}

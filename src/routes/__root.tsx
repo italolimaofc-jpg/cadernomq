@@ -5,7 +5,7 @@ import { destinoInicialWeb } from "@/lib/entrada-web";
 import { bootReading, ReadingSettings } from "@/components/ReadingSettings";
 import { usePageFocus } from "@/hooks/use-page-focus";
 import { StudyNav, CreateMenu } from "@/components/StudyNav";
-import { WebPrimaryNav, WebMenuDrawer, WebQuickLinks } from "@/components/WebStudyNavigation";
+import { WebPrimaryNav, WebMenuDrawer, WebQuickLinks, WebBrandWordmark } from "@/components/WebStudyNavigation";
 import { useExamMode } from "@/lib/exam-mode";
 import { isNativeShell } from "@/lib/platform";
 import { accountQueryKey, useAccountIdentity, useAdminRole } from "@/lib/account";
@@ -327,7 +327,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
               height={45}
               className="legacy-wordmark h-auto w-[clamp(7rem,15vw,8.25rem)] shrink-0"
             />
-            {!isNativeShell && <span className="editorial-wordmark" aria-hidden="true"><img src="/editorial/icone-marca.webp" width={32} height={32} alt="" /><span>Caderno<span className="editorial-logo-dot">.</span></span></span>}
+            {!isNativeShell && <WebBrandWordmark />}
           </Link>
           {!recovering && (session || offline) && (
             <>

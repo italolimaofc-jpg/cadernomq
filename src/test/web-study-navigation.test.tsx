@@ -1,7 +1,7 @@
 import { forwardRef, type ReactNode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { WebMenuDrawer, WebPrimaryNav, WebQuickLinks } from "@/components/WebStudyNavigation";
+import { WebMenuDrawer, WebPrimaryNav, WebQuickLinks, WebBrandWordmark } from "@/components/WebStudyNavigation";
 
 const fixture = vi.hoisted(() => ({
   location: {
@@ -67,6 +67,15 @@ function mountDrawer(overrides: Partial<Parameters<typeof WebMenuDrawer>[0]> = {
   return props;
 }
 describe("navegação direta na web", () => {
+  it("restaura a marca linear sem fundo e mantém texto e símbolo no mesmo grupo", () => {
+    const { container } = render(<WebBrandWordmark />);
+    const mark = container.querySelector(".editorial-wordmark")!;
+    expect(mark.querySelector("img")).toBeNull();
+    expect(mark.querySelector(".editorial-brand-mark")).toHaveAttribute("fill", "none");
+    expect(mark.querySelector(".editorial-brand-mark")).toHaveAttribute("stroke", "currentColor");
+    expect(mark.textContent).toBe("Caderno.");
+    expect(mark.children).toHaveLength(2);
+  });
   it.each([false, true])(
     "mantem quatro links principais e atalhos diretos (mobile=%s)",
     (mobile) => {

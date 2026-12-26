@@ -50,6 +50,18 @@ const directLinks = [
   { label: "Comunidade", icon: UsersRound, glyph: "groups", to: "/comunidade" },
 ] as const;
 
+// Keep the original outline mark and the word together, independent of raster-image layout rules.
+export function WebBrandWordmark() {
+  return (
+    <span className="editorial-wordmark" aria-hidden="true">
+      <svg className="editorial-brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.55} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 20.25 C10.45 18.55 8.4 17.9 5.9 18.1 L2.8 18.32 Q1.9 18.39 1.9 17.45 V5.78 Q1.9 4.86 2.82 4.79 L6.05 4.57 C8.52 4.4 10.55 5.08 12 6.65 C13.45 5.08 15.48 4.4 17.95 4.57 L21.18 4.79 Q22.1 4.86 22.1 5.78 V17.45 Q22.1 18.39 21.2 18.32 L18.1 18.1 C15.6 17.9 13.55 18.55 12 20.25 Z M12 6.65 V20.25" />
+      </svg>
+      <span>Caderno<span className="editorial-logo-dot">.</span></span>
+    </span>
+  );
+}
+
 export function MaterialSymbol({
   name,
   fallback: Fallback,

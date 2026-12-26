@@ -415,6 +415,15 @@ function Painel() {
       </div>
     );
 
+  const planningChecklists = uid ? (
+    <section aria-labelledby="planning-checklists-heading" className="min-w-0 space-y-3 border-t border-border pt-4 lg:border-s lg:ps-6">
+      <h2 id="planning-checklists-heading" className="study-section-title">Checklist de provas</h2>
+      <Suspense fallback={<p className="py-4 text-sm text-muted-foreground" role="status">Carregando checklists.</p>}>
+        <ExamChecklists key={uid} owner={uid} />
+      </Suspense>
+    </section>
+  ) : null;
+
   return (
     <div className="mx-auto min-w-0 max-w-6xl dashboard-page space-y-6 pb-8 sm:space-y-8" data-dashboard-section={section}>
       <header className="space-y-4 border-b border-border pb-4">
@@ -656,35 +665,18 @@ function Painel() {
                 questions={priv.questions}
                 attempts={priv.attempts}
                 {...(uid ? { owner: uid } : {})}
+                calendarAside={planningChecklists}
               />
             ) : (
-              <PrivateBankStatus
-                status={priv.bankStatus}
-                className="py-4 text-sm text-muted-foreground"
-              />
+              <>
+                <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
+                {planningChecklists}
+              </>
             )}
           </section>
 
           {uid && <Suspense fallback={<p role="status" className="py-4 text-sm text-muted-foreground">Carregando incidência de provas.</p>}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
-          {uid && (
-            <section
-              aria-labelledby="planning-checklists-heading"
-              className="space-y-3 border-t border-border pt-6"
-            >
-              <h2 id="planning-checklists-heading" className="study-section-title">
-                Checklist de provas
-              </h2>
-              <Suspense
-                fallback={
-                  <p className="py-4 text-sm text-muted-foreground" role="status">
-                    Carregando checklists…
-                  </p>
-                }
-              >
-                <ExamChecklists key={uid} owner={uid} />
-              </Suspense>
-            </section>
-          )}
+
         </div>
       )}
     </div>
