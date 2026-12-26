@@ -6,7 +6,7 @@ A migração `0068_admin_server_temperature.sql` amplia apenas o retorno de hist
 
 ## Publicação
 1. Verificar o backup e a versão atual do servidor.
-2. Preparar a imagem do site com a revisão aprovada. Aplicar a migração 0068, mantendo as mesmas permissões administrativas.
+2. Preparar a imagem do site com a revisão aprovada. Aplicar a migração 0068 como proprietário original da RPC (supabase_admin no servidor atual), mantendo as mesmas permissões administrativas.
 3. Atualizar o coletor executado pelo cron existente no host (`/home/italo/caderno-monitor/caderno_monitor.py`), mantendo um backup do script anterior; copiar de forma atômica, preservar permissão e usar o mesmo `flock` da coleta. Não criar outro cron.
 4. Executar uma coleta com o bloqueio existente e verificar o campo numérico de temperatura na última amostra. Confirmar a RPC administrativa e o histórico, sem expor valores a usuários comuns.
 5. Publicar o site e registrar o commit correspondente no GitHub. Em caso de falha, reativar o script/imagem anteriores; a migração é retrocompatível.
