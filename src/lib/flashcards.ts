@@ -98,10 +98,17 @@ function readCards(owner: string, scope: Exclude<Scope, "decks" | "overview">, s
 }
 
 function readOverview(owner: string, signal: AbortSignal) {
-  return readFlashcardPages<FlashcardOverview>((offset, size) => {
+  // Only this projection has a unique, immutable sort key. Keep deck and
+  // review ordering intact, and retry a smaller page from the same cursor.
+  return readFlashcardPages<FlashcardOverview>(async (_offset, size, lastId) => {
     signal.throwIfAborted();
-    return supabase.from("flashcards").select(OVERVIEW_FIELDS).eq("user_id", owner)
-      .order("id").range(offset, offset + size - 1).abortSignal(signal).returns<FlashcardOverview[]>();
+    let query = supabase.from("flashcards").select(OVERVIEW_FIELDS).eq("user_id", owner);
+    if (lastId) query = query.gt("id", lastId);
+    const result = await query.order("id").limit(size).abortSignal(signal).returns<FlashcardOverview[]>();
+    if (lastId && result.data?.length && result.data[0].id <= lastId) {
+      throw new Error("Não foi possível carregar os cartões.");
+    }
+    return result;
   }, 1000);
 }
 
