@@ -21,7 +21,7 @@ it("abre o lote pelo fragmento, retira o token da URL e envia JSON sem conta",as
  f.logged=false;f.rpc.mockImplementation(async(name:string)=>name==="ai_collab_read_page"?sample:{applied:1,already_applied:0});
  window.history.replaceState(null,"","/colaborar-ia#"+token);render(<PortalIA/>);
  expect(await screen.findByText("IA piloto")).toBeInTheDocument();expect(window.location.hash).toBe("");expect(f.rpc).toHaveBeenCalledWith("ai_collab_read_page",token,{p_after:null,p_limit:50},expect.anything());
- fireEvent.click(screen.getByText("Baixar questões JSON"));expect(f.download).toHaveBeenCalledWith("questoes-caderno-ia.json",[question]);
+ fireEvent.click(screen.getByText("Baixar questões JSON"));await waitFor(()=>expect(f.download).toHaveBeenCalledWith("questoes-caderno-ia.json",[question]));
  fireEvent.change(screen.getByRole("textbox",{name:"Comentários em JSON"}),{target:{value:JSON.stringify([{id,explicacao:"comentário válido"}])}});
  fireEvent.click(screen.getByText("Validar e enviar comentários"));
  await waitFor(()=>expect(f.rpc).toHaveBeenCalledWith("ai_collab_submit",token,[{id,explicacao:"comentário válido"}]));
@@ -79,7 +79,7 @@ it("navega em lotes acima de 50 e volta à primeira página após enviar",async(
  await screen.findByText(/Página 2/);
  expect(f.rpc).toHaveBeenCalledWith("ai_collab_read_page",token,{p_after:id,p_limit:50},expect.anything());
  fireEvent.click(screen.getByRole("button",{name:"Baixar questões JSON"}));
- expect(f.download).toHaveBeenCalledWith("questoes-caderno-ia.json",[second]);
+ await waitFor(()=>expect(f.download).toHaveBeenCalledWith("questoes-caderno-ia.json",[second]));
  fireEvent.change(screen.getByRole("textbox",{name:"Comentários em JSON"}),{target:{value:JSON.stringify([{id:secondId,explicacao:"revisão",resposta_proposta:"B",justificativa:"Motivo"}])}});
  fireEvent.click(screen.getByText("Validar e enviar comentários"));
  await screen.findByText(/50 questões pendentes/);
@@ -104,4 +104,25 @@ it("carrega todo o histórico administrativo por páginas, inclusive propostas d
  expect(await screen.findByText(/Dislipidemias/)).toBeInTheDocument();
  expect(f.db).toHaveBeenCalledWith("ai_collab_details_page",{p_grant:"grant",p_after:id,p_limit:50});
  expect(screen.queryByText("Carregar mais questões do histórico")).not.toBeInTheDocument();
+});
+
+it("baixa imagens somente quando solicitadas e mantém o JSON completo na exportação",async()=>{
+ const withImage={...question,tipo:"discursiva",imagens_count:2,resposta:""};
+ f.rpc.mockImplementation(async(name:string,_token:string,args:{p_index?:number})=>{
+   if(name==="ai_collab_image")return {indice:args.p_index,imagem:"data:image/png;base64,"+(args.p_index===1?"AAAA":"BBBB")};
+   return {...sample,questions:[withImage]};
+ });
+ window.history.replaceState(null,"","/colaborar-ia#"+token);render(<PortalIA/>);
+ await screen.findByText("IA piloto");
+ expect(f.rpc.mock.calls.some(c=>c[0]==="ai_collab_image")).toBe(false);
+ fireEvent.click(screen.getByText("Baixar questões JSON"));
+ await waitFor(()=>expect(f.download).toHaveBeenCalledWith("questoes-caderno-ia.json",[{...withImage,imagens:["data:image/png;base64,AAAA","data:image/png;base64,BBBB"]}]));
+ expect(f.rpc).toHaveBeenCalledWith("ai_collab_image",token,{p_id:id,p_index:1},expect.anything());
+ expect(f.rpc).toHaveBeenCalledWith("ai_collab_image",token,{p_id:id,p_index:2},expect.anything());
+ expect(screen.getByText(/Imagens carregadas|Esta página contém questões com imagens/)).toBeInTheDocument();
+});
+it("aceita gabaritos certos/errados e sequências V/F sem permitir campos extras",()=>{
+ expect(parseSubmission(JSON.stringify([{id,explicacao:"texto",resposta_proposta:"VFFV",justificativa:"Análise"}]))).toHaveLength(1);
+ expect(parseSubmission(JSON.stringify([{id,explicacao:"texto",resposta_proposta:"F",justificativa:"Análise"}]))).toHaveLength(1);
+ expect(()=>parseSubmission(JSON.stringify([{id,explicacao:"texto",resposta_proposta:"VZ",justificativa:"Análise"}]))).toThrow();
 });

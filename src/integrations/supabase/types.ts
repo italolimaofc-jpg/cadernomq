@@ -590,6 +590,7 @@ export type Database = {
       set_public_question_attention: { Args: { p_id:string; p_attention:boolean }; Returns: boolean }
       ai_collab_facets: { Args: { p_area:string|null; p_subject:string|null; p_answer:string; p_comment:string; p_attention:string }; Returns: Json }
       ai_collab_create_filtered: { Args: { p_hash:string; p_label:string; p_area:string|null; p_subject:string|null; p_answer:string; p_comment:string; p_attention:string; p_count:number|null; p_hours:number }; Returns: Json }
+      ai_collab_image: { Args: { p_token:string; p_id:string; p_index:number }; Returns: Json }
       ai_collab_read_page: { Args: { p_token:string; p_after:string|null; p_limit:number }; Returns: Json }
       ai_collab_details_page: { Args: { p_grant:string; p_after:string|null; p_limit:number }; Returns: Json }
       ai_collab_areas: { Args: Record<string, never>; Returns: Json }
