@@ -6,7 +6,7 @@
 - Identificador da imagem: `sha256:3f0be6bdcbb145cd5c9c3cd078c567af6abc8a7e4a99b704de53632faec0cccc`.
 - Banco: migrações de produção até `0073_catalog_media_cursors.sql`.
 - Notificações: a implementação publicada usa `0060_group_push_notifications.sql`. A proposta anterior `0059_study_group_push.sql` permanece no histórico Git, mas não deve ser executada junto com a implementação de produção.
-- APK nativo distribuído: Caderno 1.0.13, versionCode 14 (repositório caderno-mobile).
+- APK nativo distribuído: Caderno 1.0.14, versionCode 15 (repositório caderno-mobile).
 
 ## Regra de publicação
 
