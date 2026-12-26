@@ -2,8 +2,8 @@
 
 ## Referência de produção
 
-- Site: imagem Docker `caderno-site:perf-etapa2-20261226`.
-- Identificador da imagem: `sha256:3f0be6bdcbb145cd5c9c3cd078c567af6abc8a7e4a99b704de53632faec0cccc`.
+- Site: imagem Docker `caderno-site:monitor-rede-20261226`.
+- Identificador da imagem: `sha256:b9263dd25522a877661af5526da22ba2c1110ec1539dd85674a633fe549d75b4`.
 - Banco: migrações de produção até `0073_catalog_media_cursors.sql`.
 - Notificações: a implementação publicada usa `0060_group_push_notifications.sql`. A proposta anterior `0059_study_group_push.sql` permanece no histórico Git, mas não deve ser executada junto com a implementação de produção.
 - APK nativo distribuído: Caderno 1.0.14, versionCode 15 (repositório caderno-mobile).
