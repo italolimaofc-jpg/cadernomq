@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PortalIA } from "@/routes/colaborar-ia";
 import { ColaboracaoIA } from "@/routes/colaboracao-ia";
-import { parseSubmission } from "@/lib/ai-collaboration";
+import { parseSubmission, splitSubmission, MAX_BATCH_BYTES } from "@/lib/ai-collaboration";
 const f=vi.hoisted(()=>({rpc:vi.fn(),download:vi.fn(),admin:false,logged:true,db:vi.fn()}));
 vi.mock("@tanstack/react-router",()=>({createFileRoute:()=>()=>({})}));
 vi.mock("@/lib/account",()=>({useAdminRole:()=>({data:f.admin,isPending:false,isError:false})}));
@@ -24,7 +24,7 @@ it("abre o lote pelo fragmento, retira o token da URL e envia JSON sem conta",as
  fireEvent.click(screen.getByText("Baixar questões JSON"));await waitFor(()=>expect(f.download).toHaveBeenCalledWith("questoes-caderno-ia.json",[question]));
  fireEvent.change(screen.getByRole("textbox",{name:"Comentários em JSON"}),{target:{value:JSON.stringify([{id,explicacao:"comentário válido"}])}});
  fireEvent.click(screen.getByText("Validar e enviar comentários"));
- await waitFor(()=>expect(f.rpc).toHaveBeenCalledWith("ai_collab_submit",token,[{id,explicacao:"comentário válido"}]));
+ await waitFor(()=>expect(f.rpc).toHaveBeenCalledWith("ai_collab_submit",token,[{id,explicacao:"comentário válido"}],expect.anything()));
  await screen.findByText(/1 comentários gravados/);
 });
 it("rejeita resposta com campos inesperados ou ID repetido antes do envio",()=>{
@@ -125,4 +125,105 @@ it("aceita gabaritos certos/errados e sequências V/F sem permitir campos extras
  expect(parseSubmission(JSON.stringify([{id,explicacao:"texto",resposta_proposta:"VFFV",justificativa:"Análise"}]))).toHaveLength(1);
  expect(parseSubmission(JSON.stringify([{id,explicacao:"texto",resposta_proposta:"F",justificativa:"Análise"}]))).toHaveLength(1);
  expect(()=>parseSubmission(JSON.stringify([{id,explicacao:"texto",resposta_proposta:"VZ",justificativa:"Análise"}]))).toThrow();
+});
+
+const makeItems=(count:number,explanation="Comentario de teste")=>Array.from({length:count},(_,i)=>({id:"00000000-0000-4000-8000-"+(i+1).toString(16).padStart(12,"0"),explicacao:explanation}));
+it("divide mil comentarios em lotes internos e preserva todos os IDs",()=>{
+ const items=makeItems(1000);
+ const batches=splitSubmission(parseSubmission(JSON.stringify(items)));
+ expect(batches).toHaveLength(20);
+ expect(batches.every(b=>b.length<=50)).toBe(true);
+ expect(batches.flat()).toEqual(items);
+});
+it("divide pelo tamanho UTF-8 antes de atingir 50 itens",()=>{
+ const items=makeItems(80,"ação ".repeat(8500));
+ const batches=splitSubmission(parseSubmission(JSON.stringify(items)));
+ expect(batches.length).toBeGreaterThan(2);
+ expect(batches.every(b=>new TextEncoder().encode(JSON.stringify(b)).length<=MAX_BATCH_BYTES-10000)).toBe(true);
+ expect(batches.flat()).toEqual(items);
+ expect(()=>splitSubmission(makeItems(1,"x".repeat(MAX_BATCH_BYTES)))).toThrow(/excede/);
+});
+it("rejeita duplicidade em paginas diferentes",()=>{
+ const items=makeItems(101);items[100]={...items[0]!};
+ expect(()=>parseSubmission(JSON.stringify(items))).toThrow(/repetido/);
+});
+it("envia comentarios de varias paginas sequencialmente",async()=>{
+ const items=makeItems(125);let active=0,maxActive=0;
+ f.rpc.mockImplementation(async(name:string,_token:string,args:unknown)=>{
+   if(name==="ai_collab_read_page")return {...sample,remaining:125};
+   if(name==="ai_collab_submit"){active++;maxActive=Math.max(active,maxActive);await Promise.resolve();active--;return {applied:(args as unknown[]).length,already_applied:0};}
+   throw new Error("Unexpected RPC");
+ });
+ window.history.replaceState(null,"","/colaborar-ia#"+token);render(<PortalIA/>);
+ await screen.findByText("IA piloto");
+ fireEvent.change(screen.getByRole("textbox",{name:"Comentários em JSON"}),{target:{value:JSON.stringify(items)}});
+ fireEvent.click(screen.getByText("Validar e enviar comentários"));
+ await screen.findByText(/125 comentários gravados/);
+ const calls=f.rpc.mock.calls.filter(c=>c[0]==="ai_collab_submit");
+ expect(calls.map(c=>c[2].length)).toEqual([50,50,25]);
+ expect(calls.flatMap(c=>c[2])).toEqual(items);expect(maxActive).toBe(1);
+});
+it("mantem confirmados, baixa pendentes e retoma o lote nao confirmado",async()=>{
+ const items=makeItems(125);let attempts=0;
+ f.rpc.mockImplementation(async(name:string,_token:string,args:unknown)=>{
+   if(name==="ai_collab_read_page")return {...sample,remaining:125};
+   if(name==="ai_collab_submit"){attempts++;if(attempts===2)throw new Error("Falha de conexão");return {applied:(args as unknown[]).length,already_applied:0};}
+   throw new Error("Unexpected RPC");
+ });
+ window.history.replaceState(null,"","/colaborar-ia#"+token);render(<PortalIA/>);
+ await screen.findByText("IA piloto");fireEvent.change(screen.getByRole("textbox",{name:"Comentários em JSON"}),{target:{value:JSON.stringify(items)}});
+ fireEvent.click(screen.getByText("Validar e enviar comentários"));
+ await screen.findByText(/50 de 125 confirmados/);await screen.findByText(/Falha de conexão/);
+ expect(f.rpc.mock.calls.filter(c=>c[0]==="ai_collab_submit")).toHaveLength(2);
+ fireEvent.click(screen.getByText("Baixar comentários pendentes"));expect(f.download).toHaveBeenCalledWith("comentarios-caderno-pendentes.json",items.slice(50));
+ fireEvent.click(screen.getByText("Retomar envio"));await screen.findByText(/125 comentários gravados/);
+ const calls=f.rpc.mock.calls.filter(c=>c[0]==="ai_collab_submit");
+ expect(calls.map(c=>c[2].length)).toEqual([50,50,50,25]);expect(calls[2]![2]).toEqual(calls[1]![2]);
+});
+it("preserva pendentes se a confirmacao do servidor for incompleta",async()=>{
+ const items=makeItems(60);
+ f.rpc.mockImplementation(async(name:string)=>name==="ai_collab_read_page"?{...sample,remaining:60}:{applied:2,already_applied:0});
+ window.history.replaceState(null,"","/colaborar-ia#"+token);render(<PortalIA/>);
+ await screen.findByText("IA piloto");fireEvent.change(screen.getByRole("textbox",{name:"Comentários em JSON"}),{target:{value:JSON.stringify(items)}});
+ fireEvent.click(screen.getByText("Validar e enviar comentários"));await screen.findByText(/Não foi possível confirmar o último lote/);
+ expect(screen.getByText(/0 de 60 confirmados/)).toBeInTheDocument();
+ fireEvent.click(screen.getByText("Baixar comentários pendentes"));expect(f.download).toHaveBeenCalledWith("comentarios-caderno-pendentes.json",items);
+});
+it("pausa depois da confirmacao do lote atual",async()=>{
+ const items=makeItems(75);let resolveReceipt:(v:{applied:number;already_applied:number})=>void=()=>{};let calls=0;
+ f.rpc.mockImplementation(async(name:string,_token:string,args:unknown)=>{
+   if(name==="ai_collab_read_page")return {...sample,remaining:75};
+   if(name==="ai_collab_submit"){calls++;if(calls===1)return new Promise(resolve=>{resolveReceipt=resolve;});return {applied:(args as unknown[]).length,already_applied:0};}
+   throw new Error("Unexpected RPC");
+ });
+ window.history.replaceState(null,"","/colaborar-ia#"+token);render(<PortalIA/>);
+ await screen.findByText("IA piloto");fireEvent.change(screen.getByRole("textbox",{name:"Comentários em JSON"}),{target:{value:JSON.stringify(items)}});
+ fireEvent.click(screen.getByText("Validar e enviar comentários"));await waitFor(()=>expect(calls).toBe(1));
+ fireEvent.click(screen.getByText("Pausar envio"));resolveReceipt({applied:50,already_applied:0});await screen.findByText(/Envio pausado/);expect(calls).toBe(1);
+ fireEvent.click(screen.getByText("Retomar envio"));await screen.findByText(/75 comentários gravados/);expect(calls).toBe(2);
+});
+
+it("aceita arquivo JSON maior que o limite de um lote sem exibir todo o texto",async()=>{
+ const items=makeItems(120,"Comentário ".repeat(1500));
+ const json=JSON.stringify(items);
+ expect(new TextEncoder().encode(json).length).toBeGreaterThan(MAX_BATCH_BYTES);
+ const file=new File([json],"comentarios-extensos.json",{type:"application/json"});
+ Object.defineProperty(file,"text",{value:async()=>json});
+ f.rpc.mockImplementation(async(name:string,_token:string,args:unknown)=>name==="ai_collab_read_page"?{...sample,remaining:120}:{applied:(args as unknown[]).length,already_applied:0});
+ window.history.replaceState(null,"","/colaborar-ia#"+token);render(<PortalIA/>);
+ await screen.findByText("IA piloto");
+ fireEvent.change(screen.getByLabelText("Selecionar arquivo JSON"),{target:{files:[file]}});
+ await screen.findByText(/comentarios-extensos.json/);
+ expect(screen.queryByRole("textbox",{name:"Comentários em JSON"})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByText("Validar e enviar comentários"));
+ await screen.findByText(/120 comentários gravados/);
+ const calls=f.rpc.mock.calls.filter(c=>c[0]==="ai_collab_submit");
+ expect(calls.length).toBeGreaterThan(1);
+ expect(calls.flatMap(c=>c[2])).toEqual(items);
+ expect(calls.every(c=>c[2].length<=50&&new TextEncoder().encode(JSON.stringify(c[2])).length<MAX_BATCH_BYTES)).toBe(true);
+});
+it("padroniza os titulos equivalentes em Markdown sem modificar o texto do comentario",()=>{
+ const original="## Resumo do conteúdo\n\nResumo.\n\n## Resolução\nConteúdo clínico.\n## Pontos-chave para prova\nDicas.\n## Atenção\nNota.\n## Fontes consultadas\nReferências.";
+ const expected=original.replace(/^## (.+)$/gm,"**$1**");
+ expect(parseSubmission(JSON.stringify([{id,explicacao:original}]))[0]!.explicacao).toEqual(expected);
 });

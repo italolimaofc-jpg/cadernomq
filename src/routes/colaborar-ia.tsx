@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ShieldCheck, Download, Copy, Upload, CheckCircle2, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
-import { INSTRUCOES_IA, MAX_BATCH_BYTES, PAGE_SIZE, type AcessoIA, type QuestaoIA, parseSubmission, portalRpc, downloadJson, tokenPattern } from "@/lib/ai-collaboration";
+import { INSTRUCOES_IA, PAGE_SIZE, type AcessoIA, type QuestaoIA, type RespostaIA, type SubmissionReceipt, parseSubmission, splitSubmission, validateSubmissionReceipt, portalRpc, downloadJson, tokenPattern } from "@/lib/ai-collaboration";
 export const Route=createFileRoute("/colaborar-ia")({
  head:()=>({meta:[{title:"Colaboração com IA | Caderno"},{name:"robots",content:"noindex,nofollow"},{name:"referrer",content:"no-referrer"}]}),
  component:PortalIA,
 });
+type SubmissionDraft={items:RespostaIA[];offset:number;applied:number;alreadyApplied:number};
 export function PortalIA(){
  const [imagePage,setImagePage]=useState<QuestaoIA[]|null>(null),[imageProgress,setImageProgress]=useState("");
  const imageRequest=useRef<AbortController|null>(null);
@@ -15,6 +16,20 @@ export function PortalIA(){
  const activeToken=useRef("");
  const cursor=history[history.length-1]??null;
  const [content,setContent]=useState("");const [busy,setBusy]=useState(false);const [err,setErr]=useState("");const [notice,setNotice]=useState("");
+ const [file,setFile]=useState<File|null>(null);
+ const [draft,setDraft]=useState<SubmissionDraft|null>(null);
+ const [submitting,setSubmitting]=useState(false),[pauseRequested,setPauseRequested]=useState(false);
+ const submissionRequest=useRef<AbortController|null>(null);
+ const pauseSubmission=useRef(false);
+ useEffect(()=>()=>submissionRequest.current?.abort(),[]);
+ function resetSubmission(){setContent("");setFile(null);setDraft(null);setPauseRequested(false);}
+ function hasDraft(){return !!(draft||file||content.trim());}
+ useEffect(()=>{
+   if(!draft&&!file&&!content.trim())return;
+   const handle=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+   window.addEventListener("beforeunload",handle);
+   return ()=>window.removeEventListener("beforeunload",handle);
+ },[draft,file,content]);
  useEffect(()=>{
    const raw=window.location.hash.replace(/^#/,"");
    if(tokenPattern.test(raw)){activeToken.current=raw;setToken(raw);window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);}
@@ -28,8 +43,9 @@ export function PortalIA(){
  useEffect(()=>{
    if(!access)return;
    const remaining=Date.parse(access.expires_at)-Date.now();
-   if(remaining<=0){imageRequest.current?.abort();setImagePage(null);setAccess(null);activeToken.current="";setToken("");setHistory([null]);setContent("");setErr("Este acesso expirou.");return;}
-   const timeout=setTimeout(()=>{imageRequest.current?.abort();setImagePage(null);setAccess(null);activeToken.current="";setToken("");setHistory([null]);setContent("");setErr("Este acesso expirou.");},remaining);
+   function expire(){imageRequest.current?.abort();submissionRequest.current?.abort();setImagePage(null);setAccess(null);activeToken.current="";setToken("");setHistory([null]);setErr("Este acesso expirou. Os comentários ainda não confirmados podem ser baixados.");}
+   if(remaining<=0){expire();return;}
+   const timeout=setTimeout(expire,remaining);
    return ()=>clearTimeout(timeout);
  },[access]);
  async function copy(value:string){try{await navigator.clipboard.writeText(value);setNotice("Copiado.");}catch{setNotice("Selecione e copie o texto manualmente.");}}
@@ -64,31 +80,72 @@ export function PortalIA(){
  }
 
  async function submit(){
-   setErr("");setNotice("");setBusy(true);
+   if(!access||busy||submissionRequest.current)return;
+   const controller=new AbortController();
+   submissionRequest.current=controller;pauseSubmission.current=false;setPauseRequested(false);
+   setErr("");setNotice("");setBusy(true);setSubmitting(true);
+   let current:SubmissionDraft|null=draft;
    try{
-     const items=parseSubmission(content);
-     if(!access||!items.every(item=>access.questions.some(q=>q.id.toLowerCase()===item.id.toLowerCase())))throw new Error("Envie somente IDs da página exibida. Use Recarregar para consultar as questões pendentes.");
-     const v=await portalRpc<{applied:number;already_applied:number}>("ai_collab_submit",token,items);
-     if(activeToken.current!==token)return;
-     setNotice(v.applied+" comentários gravados; "+v.already_applied+" já processados. Propostas de gabarito aguardam decisão administrativa.");
-     setContent("");
-     setImagePage(null);setAccess(null);setHistory([null]);setRevision(v=>v+1);
-   }catch(e){if(activeToken.current===token)setErr(e instanceof Error?e.message:"Falha no envio.");}finally{if(activeToken.current===token)setBusy(false);}
+     if(!current){
+       const items=parseSubmission(file?await file.text():content);
+       current={items,offset:0,applied:0,alreadyApplied:0};
+     }
+     if(controller.signal.aborted||activeToken.current!==token)return;
+     const batches=splitSubmission(current.items.slice(current.offset));
+     setDraft(current);
+     for(const batch of batches){
+       if(controller.signal.aborted||activeToken.current!==token||pauseSubmission.current)break;
+       // The RPC validates all IDs against the temporary reservation, not just
+       // the page being displayed, and has idempotent retries for this grant.
+       const receipt=validateSubmissionReceipt(await portalRpc<SubmissionReceipt>("ai_collab_submit",token,batch,controller.signal),batch.length);
+       if(controller.signal.aborted||activeToken.current!==token)return;
+       current={...current,offset:current.offset+batch.length,applied:current.applied+receipt.applied,alreadyApplied:current.alreadyApplied+receipt.already_applied};
+       setDraft(current);
+     }
+     if(controller.signal.aborted||activeToken.current!==token)return;
+     if(current.offset===current.items.length){
+       setNotice(current.applied+" comentários gravados; "+current.alreadyApplied+" já processados. Propostas de gabarito aguardam decisão administrativa.");
+       resetSubmission();
+       setImagePage(null);setAccess(null);setHistory([null]);setRevision(v=>v+1);
+     }else{
+       setNotice("Envio pausado. "+current.offset+" comentários confirmados; "+(current.items.length-current.offset)+" ainda pendentes. Retome quando quiser.");
+     }
+   }catch(e){
+     if(!controller.signal.aborted&&activeToken.current===token){
+       const message=e instanceof Error?e.message:"Falha no envio.";
+       setErr(current&&current.offset>0?message+" Os "+current.offset+" comentários já confirmados foram preservados. Retome ou baixe os pendentes.":message);
+     }
+   }finally{
+     if(submissionRequest.current===controller){submissionRequest.current=null;setSubmitting(false);setBusy(false);setPauseRequested(false);}
+   }
+ }
+ function downloadPending(){
+   if(draft)downloadJson("comentarios-caderno-pendentes.json",draft.items.slice(draft.offset));
+   else if(content.trim()){
+     try{downloadJson("comentarios-caderno-pendentes.json",parseSubmission(content));}
+     catch{setErr("O JSON não foi validado. Copie o texto para corrigir.");}
+   }
+ }
+ function editPending(){
+   if(!draft||submitting)return;
+   setContent(JSON.stringify(draft.items.slice(draft.offset)));
+   setFile(null);setDraft(null);setErr("");setNotice("");
  }
  function navigate(next:(string|null)[]){
    if(busy)return;
-   if(content.trim()&&!window.confirm("Descartar o JSON ainda não enviado e trocar de página?"))return;
-   setContent("");setNotice("");setImagePage(null);setAccess(null);setHistory(next);setRevision(v=>v+1);
+   if(hasDraft()&&!window.confirm("Descartar os comentários ainda não enviados e trocar de página?"))return;
+   resetSubmission();setNotice("");setImagePage(null);setAccess(null);setHistory(next);setRevision(v=>v+1);
  }
  function reload(){
    if(busy)return;
-   if(content.trim()&&!window.confirm("Descartar o JSON ainda não enviado e recarregar as questões pendentes?"))return;
-   setContent("");setImagePage(null);setAccess(null);setHistory([null]);setRevision(v=>v+1);
+   if(hasDraft()&&!window.confirm("Descartar os comentários ainda não enviados e recarregar as questões pendentes?"))return;
+   resetSubmission();setImagePage(null);setAccess(null);setHistory([null]);setRevision(v=>v+1);
  }
  return <main className="mx-auto max-w-4xl min-h-screen p-4 sm:p-8 space-y-5">
    <header className="flex items-center gap-3"><img src="/editorial/icone-marca.webp" alt="Caderno" className="size-12 rounded-xl"/><div><div className="text-xs uppercase tracking-widest text-muted-foreground">Caderno · acesso temporário</div><h1 className="page-title">Colaboração com IA</h1></div><ShieldCheck className="ml-auto text-primary" aria-hidden="true"/></header>
-   {!access&&<section className="paper-card p-5 space-y-3"><h2 className="font-semibold">Acesso ao lote</h2><p className="text-sm text-muted-foreground">Abra o link fornecido pelo administrador ou informe seu código temporário. Não é necessário entrar na sua conta.</p><label className="block text-sm" htmlFor="ia-token">Código de acesso</label><input id="ia-token" type="password" autoComplete="off" spellCheck={false} value={token} onChange={e=>{const value=e.target.value.trim();activeToken.current=value;setToken(value);setImagePage(null);setHistory([null]);setContent("");setNotice("");}} className="w-full rounded-md border bg-background p-3" placeholder="Código de 64 caracteres"/>{busy&&<p role="status">Verificando acesso...</p>}{tokenPattern.test(token)&&!busy&&<button className="chip" onClick={reload}><RefreshCw size={16}/> Recarregar</button>}</section>}
+   {!access&&<section className="paper-card p-5 space-y-3"><h2 className="font-semibold">Acesso ao lote</h2><p className="text-sm text-muted-foreground">Abra o link fornecido pelo administrador ou informe seu código temporário. Não é necessário entrar na sua conta.</p><label className="block text-sm" htmlFor="ia-token">Código de acesso</label><input id="ia-token" type="password" autoComplete="off" spellCheck={false} value={token} onChange={e=>{const value=e.target.value.trim();activeToken.current=value;setToken(value);setImagePage(null);setHistory([null]);resetSubmission();setNotice("");}} className="w-full rounded-md border bg-background p-3" placeholder="Código de 64 caracteres"/>{busy&&<p role="status">Verificando acesso...</p>}{tokenPattern.test(token)&&!busy&&<button className="chip" onClick={reload}><RefreshCw size={16}/> Recarregar</button>}</section>}
    {err&&<p role="alert" className="paper-card border-destructive p-4 text-destructive">{err}</p>}
+   {!access&&draft&&draft.offset<draft.items.length&&<section className="paper-card p-4 space-y-2"><p className="text-sm">Há {draft.items.length-draft.offset} comentários não confirmados deste envio.</p><button className="chip" onClick={downloadPending}><Download size={16}/> Baixar comentários pendentes</button></section>}
    {notice&&<p role="status" className="paper-card p-4 flex gap-2"><CheckCircle2 className="size-5 text-green-600 shrink-0"/>{notice}</p>}
    {access&&<>
      <section className="paper-card p-5 space-y-3"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="text-lg font-semibold">{access.label}</h2><p className="text-sm text-muted-foreground">{access.area} · {access.remaining.toLocaleString("pt-BR")} questões pendentes</p></div><span className="chip">Expira: {new Date(access.expires_at).toLocaleString("pt-BR")}</span></div><p className="text-sm">Este acesso permite escrever ou revisar comentários de questões de todos os tipos, com ou sem imagens, e propor gabaritos ausentes ou incorretos. Não permite editar enunciados, alternativas, dados de usuários ou aplicar gabaritos automaticamente.</p>
@@ -109,12 +166,22 @@ export function PortalIA(){
        <details><summary className="cursor-pointer text-sm font-medium">Instruções de transcrição e revisão</summary><p className="text-sm whitespace-pre-wrap mt-3">{INSTRUCOES_IA}</p></details>
        <details><summary className="cursor-pointer text-sm font-medium">Visualizar JSON da página</summary><pre className="text-xs mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(access.questions,null,2)}</pre></details>
      </section>
-     <section className="paper-card p-5 space-y-3"><h2 className="font-semibold">Enviar comentários</h2><p className="text-sm text-muted-foreground">Cole ou carregue o JSON da página exibida. Cada envio de até 50 questões (1,1 MB) é validado integralmente antes da gravação. Após enviar, a primeira página ainda pendente aparece novamente.</p>
-       <label className="chip cursor-pointer inline-flex"><Upload size={16}/> Selecionar arquivo JSON<input type="file" accept=".json,application/json" className="sr-only" onChange={async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;if(f.size>MAX_BATCH_BYTES){setErr("Arquivo muito grande.");return;}setContent(await f.text());setErr("");}}/></label>
-       <textarea aria-label="Comentários em JSON" className="w-full min-h-48 border rounded-md bg-background p-3 font-mono text-xs" value={content} onChange={e=>setContent(e.target.value)} placeholder='[{"id":"…","explicacao":"…"}]'/>
-       <button disabled={!content.trim()||busy||!access.questions.length} className="rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-50" onClick={()=>void submit()}>{busy?"Processando…":"Validar e enviar comentários"}</button>
+     <section className="paper-card p-5 space-y-3"><h2 className="font-semibold">Enviar comentários</h2><p className="text-sm text-muted-foreground">Cole ou carregue um único arquivo JSON com comentários de qualquer página deste mesmo acesso. O Caderno divide automaticamente o envio em lotes seguros, valida cada lote no servidor e mostra o progresso. Se houver falha, os lotes já confirmados permanecem gravados.</p>
+       <label className="chip cursor-pointer inline-flex"><Upload size={16}/> Selecionar arquivo JSON<input type="file" accept=".json,application/json" disabled={busy||!!draft} className="sr-only" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;setFile(f);setContent("");setErr("");setNotice("");}}/></label>
+       {file&&<div className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm"><span className="break-all">{file.name} · {(file.size/1024/1024).toLocaleString("pt-BR",{maximumFractionDigits:2})} MB</span><button className="chip shrink-0" disabled={busy||!!draft} onClick={()=>setFile(null)}>Remover arquivo</button></div>}
+       {!file&&<textarea aria-label="Comentários em JSON" disabled={busy||!!draft} className="w-full min-h-48 border rounded-md bg-background p-3 font-mono text-xs" value={content} onChange={e=>setContent(e.target.value)} placeholder='[{"id":".","explicacao":"."}]'/>}
+       {draft&&<div className="space-y-2" role="status" aria-live="polite">
+         <div className="flex justify-between flex-wrap gap-2 text-sm"><span>{draft.offset.toLocaleString("pt-BR")} de {draft.items.length.toLocaleString("pt-BR")} confirmados</span><span>{Math.floor(draft.offset/draft.items.length*100)}%</span></div>
+         <progress aria-label="Progresso do envio de comentários" className="block w-full accent-primary" max={draft.items.length} value={draft.offset}/>
+         <p className="text-xs text-muted-foreground">{draft.applied.toLocaleString("pt-BR")} gravados · {draft.alreadyApplied.toLocaleString("pt-BR")} já processados · {(draft.items.length-draft.offset).toLocaleString("pt-BR")} pendentes</p>
+       </div>}
+       <div className="flex flex-wrap items-center gap-2">
+         <button disabled={(!draft&&!file&&!content.trim())||busy} className="rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-50" onClick={()=>void submit()}>{submitting?"Enviando comentários...":draft?"Retomar envio":"Validar e enviar comentários"}</button>
+         {submitting&&<button className="chip" disabled={pauseRequested} onClick={()=>{pauseSubmission.current=true;setPauseRequested(true);}}>{pauseRequested?"Pausando após o lote atual...":"Pausar envio"}</button>}
+         {draft&&!submitting&&<><button className="chip" onClick={downloadPending}><Download size={16}/> Baixar comentários pendentes</button><button className="chip" onClick={editPending}>Editar pendentes</button></>}
+       </div>
      </section>
-     <button disabled={busy} onClick={()=>{activeToken.current="";setToken("");setImagePage(null);setAccess(null);setHistory([null]);setContent("");setErr("");setNotice("");}} className="underline text-sm text-muted-foreground">Encerrar acesso neste navegador</button>
+     <button disabled={busy} onClick={()=>{if(hasDraft()&&!window.confirm("Descartar os comentários ainda não enviados e encerrar o acesso?"))return;activeToken.current="";setToken("");setImagePage(null);setAccess(null);setHistory([null]);resetSubmission();setErr("");setNotice("");}} className="underline text-sm text-muted-foreground">Encerrar acesso neste navegador</button>
    </>}
  </main>;
 }

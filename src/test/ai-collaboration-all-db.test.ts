@@ -8,7 +8,7 @@ const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
 const comment="**Resumo do conteúdo**\n"+Array.from({length:6},(_,i)=>"Parágrafo "+i+": explicação científica adequada e suficientemente detalhada.").join("\n\n")+"\n\n**Resolução**\nResposta fundamentada.\n\n**Pontos-chave para prova**\nRevisar conceitos.\n\n**Fontes consultadas**\nhttps://www.gov.br/saude";
 const photo="data:image/png;base64,AAAA";
 type Q={id:string;tipo:string;resposta:string;imagens_count:number;image_presentation:unknown;imagens?:unknown};
-type Result={id?:string;reserved?:number;available?:number;questions?:Q[];imagem?:string;indice?:number;[key:string]:unknown};
+type Result={id?:string;reserved?:number;available?:number;questions?:Q[];imagem?:string;indice?:number;next_cursor?:string|null;remaining?:number;[key:string]:unknown};
 const call=async(f:string,params:unknown[]=[]) => (await db.query<{r:Result}>(`SELECT public.${f}(${params.map((_,i)=>"$"+(i+1)).join(",")}) AS r`,params)).rows[0]!.r;
 let qs:Q[],grant:Result,other:Q;
 beforeAll(async()=>{
@@ -77,4 +77,35 @@ it("valida propostas segundo tipo, aplica comentários mas gabaritos só após a
  await db.exec("SET ROLE anon");
  await expect(call("ai_collab_image",[otherToken,other.id,1])).rejects.toMatchObject({code:"42501"});
  await db.exec("RESET ROLE");
+});
+
+it("grava 130 comentarios em lotes internos com isolamento, falha atomica e retomada",async()=>{
+ const bulkToken="c".repeat(64);
+ await db.exec("RESET ROLE");
+ await db.query(`INSERT INTO public.public_questions(statement,tipo,answer,options,area,subject)
+ SELECT 'Sintetica '||g,'fechada','A','[{"letter":"A","text":"opcao"}]'::jsonb,'Teste em massa','Teste' FROM generate_series(1,130) g`);
+ await db.exec("SET ROLE authenticated; SET test.admin='yes'");
+ const bulk=await call("ai_collab_create_filtered",[hash(bulkToken),"massa","Teste em massa",null,"all","all","all",null,24]);
+ expect(bulk.reserved).toBe(130);
+ await db.exec("RESET ROLE; SET ROLE anon");
+ const items:{id:string;explicacao:string}[]=[];
+ let cursor:string|null=null;
+ do{
+   const page=await call("ai_collab_read_page",[bulkToken,cursor,50]);
+   items.push(...page.questions!.map(q=>({id:q.id,explicacao:comment})));
+   cursor=typeof page.next_cursor==="string"?page.next_cursor:null;
+ }while(cursor);
+ expect(items).toHaveLength(130);
+ const write=(batch:unknown[])=>call("ai_collab_submit",[bulkToken,JSON.stringify(batch)]);
+ await expect(write(items.slice(0,51))).rejects.toMatchObject({code:"22023"});
+ expect(await write(items.slice(0,50))).toEqual({applied:50,already_applied:0});
+ await expect(write([...items.slice(50,99),{id:other.id,explicacao:comment}])).rejects.toMatchObject({code:"42501"});
+ expect((await call("ai_collab_read_page",[bulkToken,null,50])).remaining).toBe(80);
+ expect(await write(items.slice(50,100))).toEqual({applied:50,already_applied:0});
+ expect(await write(items.slice(50,100))).toEqual({applied:0,already_applied:50});
+ expect(await write(items.slice(100))).toEqual({applied:30,already_applied:0});
+ expect((await call("ai_collab_read_page",[bulkToken,null,50])).remaining).toBe(0);
+ await db.exec("RESET ROLE");
+ expect((await db.query("SELECT count(*)::int AS n FROM public.public_questions WHERE area='Teste em massa' AND explanation=$1 AND answer='A'",[comment])).rows[0]).toEqual({n:130});
+ expect((await db.query("SELECT explanation FROM public.public_questions WHERE id=$1",[other.id])).rows[0]).toEqual({explanation:null});
 });
