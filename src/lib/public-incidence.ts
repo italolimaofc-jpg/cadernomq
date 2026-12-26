@@ -3,7 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { parsePublicSearch } from "@/lib/public-query";
 
 const count = z.number().int().nonnegative();
-const version = z.object({ generation:z.string(), revision:z.string() });
+const version = z.object({ generation:z.string(), revision:z.string(), incidenceGeneration:z.string().optional(), incidenceRevision:z.string().optional() });
+export const incidenceResultVersion=(v:z.infer<typeof version>)=>`${v.incidenceGeneration??v.generation}/${v.incidenceRevision??v.revision}`;
 export const catalogVersionSchema = z.object({ geracao:z.string(), revisao:z.string() });
 export const incidenceRankSchema = version.extend({ total:count, tagged:count, classified:count, subjects:count,
   rows:z.array(z.object({ area:z.string(), subject:z.string(), total:count, topTag:z.string().nullable(), tagTotal:count.nullable(), ties:count })) });
@@ -25,10 +26,10 @@ export const incidencePercent=(value:number,total:number)=>total ? (100*value/to
 export const incidenceNumber=(value:number)=>value.toLocaleString("pt-BR");
 export const incidenceRowKey=(row:Pick<IncidenceRow,"area"|"subject">)=>JSON.stringify([row.area,row.subject]);
 export function incidenceRetry(failureCount:number,error:unknown) {
-  return failureCount<3 && !!error && typeof error==="object" && "code" in error && ["55P03","40001"].includes(String(error.code));
+  return failureCount<3 && !!error && typeof error==="object" && "code" in error && ["55P03","40001","57014","PGRST003"].includes(String(error.code));
 }
 export async function loadIncidenceVersion(signal:AbortSignal) {
-  const {data,error}=await supabase.rpc("public_catalog_version").abortSignal(signal);if(error)throw error;
+  const {data,error}=await supabase.rpc("public_incidence_version").abortSignal(signal);if(error)throw error;
   return catalogVersionSchema.parse(data);
 }
 export async function loadIncidenceRank(s:IncidenceScope,offset:number,limit:number,signal:AbortSignal) {

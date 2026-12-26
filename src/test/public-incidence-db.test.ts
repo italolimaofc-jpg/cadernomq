@@ -13,7 +13,7 @@ beforeAll(async()=>{
  CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb); CREATE TABLE storage.objects(name text,bucket_id text);
  CREATE FUNCTION storage.foldername(text) RETURNS text[] LANGUAGE sql AS $$ SELECT string_to_array($1,'/') $$;
  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.uid',true),'')::uuid $$;`);
- for(const n of ["0000_profiles_and_questions","0001_add_area","0002_question_images","0004_difficulty_highlights","0005_public_bank_roles_answers","0006_public_instituicao_tipo","0007_detailed_answers_vf","0012_question_bank_scale","0014_indexed_bank_filter_path","0018_public_question_tags","0021_question_notebooks","0027_notebook_bulk_questions","0039_public_catalog_delta","0063_public_exam_taxonomy","0074_public_exam_incidence"]) await db.exec(readFileSync(`drizzle/migrations/${n}.sql`,"utf8"));
+ for(const n of ["0000_profiles_and_questions","0001_add_area","0002_question_images","0004_difficulty_highlights","0005_public_bank_roles_answers","0006_public_instituicao_tipo","0007_detailed_answers_vf","0012_question_bank_scale","0014_indexed_bank_filter_path","0018_public_question_tags","0021_question_notebooks","0027_notebook_bulk_questions","0039_public_catalog_delta","0063_public_exam_taxonomy","0074_public_exam_incidence","0075_incidence_performance"]) await db.exec(readFileSync(`drizzle/migrations/${n}.sql`,"utf8"));
  await db.query("INSERT INTO auth.users(id,email) VALUES($1,'fixture@example.org')",[uid]);
  await db.query(`INSERT INTO public.public_questions(created_by,area,subject,statement,answer,tipo,instituicao,ano,modalidade,instituicao_original,tags) VALUES
  ($1,'Clínica','Asma','A','A','fechada','SES-PE',2024,'acesso_direto','SES-PE 2024.I Grupo 01; SES-PE 2024.II Grupo 01',ARRAY['DRGE','drge','Terapia']),
@@ -37,9 +37,50 @@ it("separa área/assunto, caderno exato, modalidade e tags duplicadas/empatadas"
  expect(await read("SELECT public.simulado_pick_ids($1::jsonb,30,false) v",[f])).toHaveLength(2);
  const candidates=await db.query("SELECT id FROM public.notebook_batch_candidates(auth.uid(),NULL,false,$1::jsonb)",[JSON.stringify({banks:["public"],areas:["Clínica"],subjects:["Asma"],institutions:["SES-PE"],years:["2024"],modalidade:["acesso_direto"],origem:origin})]);expect(candidates.rows).toHaveLength(2);
 });
+it("mantém revisão de incidência após editar comentário e muda quando tags ou taxonomia mudam",async()=>{
+ const before=await read("SELECT public.public_incidence_rank() v");
+ const rev=await read("SELECT public.public_incidence_version() v");
+ expect(before.incidenceRevision).toBe(rev.revisao);expect(before.incidenceGeneration).toBe(rev.geracao);
+ await db.exec("RESET ROLE");
+ await db.query("UPDATE public.public_questions SET explanation='Revisado' WHERE statement='A'");
+ await db.exec("SET ROLE authenticated");
+ const comments=await read("SELECT public.public_incidence_rank() v");
+ expect(comments.revision).not.toBe(before.revision);
+ expect(comments.incidenceRevision).toBe(before.incidenceRevision);
+ expect(comments.rows).toEqual(before.rows);
+ await db.exec("RESET ROLE");
+ await db.query("UPDATE public.public_questions SET tags=ARRAY['Novo assunto'] WHERE statement='A'");
+ await db.exec("SET ROLE authenticated");
+ const changed=await read("SELECT public.public_incidence_rank() v");
+ expect(changed.incidenceRevision).not.toBe(before.incidenceRevision);
+ expect(changed.total).toBe(before.total);
+ await db.exec("RESET ROLE");
+ await db.query("UPDATE public.public_questions SET tags=ARRAY['DRGE','drge','Terapia'] WHERE statement='A'");
+ await db.query("UPDATE public.public_questions SET especialidade_prova='Cardiologia' WHERE statement='E'");
+ await db.exec("SET ROLE authenticated");
+ const specific=await read("SELECT public.public_incidence_rank('SES-PE',2024,'r_mais:Cardiologia') v");
+ expect(specific.total).toBe(1);
+ const modeOptions=await read("SELECT public.public_incidence_options('SES-PE',2024,'r_mais:Cardiologia') v");
+ expect(modeOptions.origins).toEqual([origin]);
+ expect(await read("SELECT public.public_incidence_rank('SES-PE',2024,'r_mais') v")).toMatchObject({total:1});
+ await expect(db.query("SELECT * FROM incidence_internal.revision")).rejects.toMatchObject({code:"42501"});
+});
 it("invalida cache por revisão após inserir e bloqueia acesso anônimo e acesso ao cache",async()=>{
  const before=await read("SELECT public.public_incidence_rank() v");await expect(db.query("SELECT * FROM incidence_internal.cache")).rejects.toMatchObject({code:"42501"});await db.exec("RESET ROLE");
  await db.query("INSERT INTO public.public_questions(created_by,area,subject,statement,answer,instituicao,ano,tipo) VALUES($1,'Clínica','Asma','G','A','UFPE',2024,'fechada')",[uid]);await db.exec("SET ROLE authenticated");
- const after=await read("SELECT public.public_incidence_rank() v");expect(after.total).toBe(before.total+1);expect(after.revision).not.toBe(before.revision);
+ const after=await read("SELECT public.public_incidence_rank() v");expect(after.total).toBe(before.total+1);expect(after.revision).not.toBe(before.revision);expect(after.incidenceRevision).not.toBe(before.incidenceRevision);
  await db.exec("RESET ROLE; SET ROLE anon");await expect(db.query("SELECT public.public_incidence_rank()")).rejects.toMatchObject({code:"42501"});await db.exec("RESET ROLE; SET ROLE authenticated");await db.query("SELECT set_config('test.uid','',false)");await expect(db.query("SELECT public.public_incidence_rank()")).rejects.toMatchObject({code:"42501"});
+});
+it("rollback específico e reaplicação preservam questões e semântica",async()=>{
+ await db.exec("RESET ROLE");
+ await db.query("SELECT set_config('test.uid',$1,false)",[uid]);
+ const count=await read("SELECT count(*)::int v FROM public.public_questions");
+ await db.exec(readFileSync("drizzle/rollback/0075_incidence_performance.sql","utf8"));
+ expect(await read("SELECT count(*)::int v FROM public.public_questions")).toBe(count);
+ await db.exec("SET ROLE authenticated");
+ expect((await read("SELECT public.public_incidence_rank() v")).total).toBe(count);
+ await db.exec("RESET ROLE");
+ await db.exec(readFileSync("drizzle/migrations/0075_incidence_performance.sql","utf8"));
+ await db.exec("SET ROLE authenticated");
+ expect((await read("SELECT public.public_incidence_rank() v")).total).toBe(count);
 });

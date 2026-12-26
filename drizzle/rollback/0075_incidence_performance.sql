@@ -1,0 +1,62 @@
+BEGIN;
+SET LOCAL lock_timeout='5s';
+DROP TRIGGER incidence_revision_insert ON public.public_questions;
+DROP TRIGGER incidence_revision_delete ON public.public_questions;
+DROP TRIGGER incidence_revision_update ON public.public_questions;
+DROP TRIGGER incidence_revision_truncate ON public.public_questions;
+CREATE OR REPLACE FUNCTION incidence_internal.compute(s jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path='' AS $$
+DECLARE result jsonb;
+BEGIN
+  IF s->>'kind'='tags' THEN
+    WITH base AS MATERIALIZED (SELECT q.id,q.tags,q.tag_keys FROM public.public_questions q WHERE incidence_internal.matches(q,s) AND q.area=s->>'subject_area' AND q.subject=s->>'subject'),
+    tags AS (SELECT t.key,min(t.label COLLATE "C") label,count(DISTINCT b.id)::int total FROM base b CROSS JOIN LATERAL unnest(b.tags,b.tag_keys) t(label,key) WHERE nullif(t.key,'') IS NOT NULL GROUP BY t.key)
+    SELECT jsonb_build_object('total',(SELECT count(*)::int FROM base),'tags',coalesce(jsonb_agg(jsonb_build_object('tag',label,'key',key,'total',total) ORDER BY total DESC,label COLLATE "C"),'[]'::jsonb)) INTO result FROM tags;
+  ELSIF s->>'kind'='options' THEN
+    WITH base AS MATERIALIZED (SELECT q.institution_filter instituicao,q.ano,q.modalidade,q.especialidade_prova,q.instituicao_original FROM public.public_questions q WHERE s->>'instituicao' IS NULL OR q.institution_filter=s->>'instituicao'),
+    season AS MATERIALIZED (SELECT * FROM base WHERE s->>'ano' IS NULL OR ano=(s->>'ano')::integer),
+    selected AS MATERIALIZED (SELECT * FROM season WHERE s->>'modalidade' IS NULL OR public.exam_modalidade_matches(modalidade,especialidade_prova,jsonb_build_object('modalidade',jsonb_build_array(s->>'modalidade')))),
+    origins AS (SELECT DISTINCT origin FROM selected CROSS JOIN LATERAL unnest(public.proof_origin_tokens(instituicao_original)) origin WHERE s->>'instituicao' IS NOT NULL AND s->>'ano' IS NOT NULL AND length(origin)<=600 AND origin ~ '[0-9]{4}' AND public.public_tag_key(origin)<>public.public_tag_key(instituicao)),
+    modes AS (SELECT DISTINCT coalesce(modalidade,'nao_identificada') token FROM season UNION SELECT DISTINCT 'r_mais:'||especialidade_prova FROM season WHERE modalidade='r_mais' AND especialidade_prova IS NOT NULL)
+    SELECT jsonb_build_object('years',coalesce((SELECT jsonb_agg(ano ORDER BY ano DESC) FROM (SELECT DISTINCT ano FROM base WHERE ano IS NOT NULL) y),'[]'::jsonb),'modalities',coalesce((SELECT jsonb_agg(token ORDER BY token) FROM modes),'[]'::jsonb),'origins',coalesce((SELECT jsonb_agg(origin ORDER BY origin) FROM origins),'[]'::jsonb)) INTO result;
+  ELSE
+    WITH base AS MATERIALIZED (SELECT q.id,q.area,q.subject,q.tags,q.tag_keys FROM public.public_questions q WHERE incidence_internal.matches(q,s)),
+    totals AS (SELECT area,subject,count(*)::int total FROM base WHERE nullif(btrim(area),'') IS NOT NULL AND nullif(btrim(subject),'') IS NOT NULL GROUP BY area,subject),
+    tag_counts AS (SELECT b.area,b.subject,t.key,min(t.label COLLATE "C") label,count(DISTINCT b.id)::int total FROM base b CROSS JOIN LATERAL unnest(b.tags,b.tag_keys) t(label,key) WHERE nullif(t.key,'') IS NOT NULL GROUP BY b.area,b.subject,t.key),
+    ranked AS (SELECT *,dense_rank() OVER(PARTITION BY area,subject ORDER BY total DESC) position FROM tag_counts),
+    best AS (SELECT area,subject,min(label COLLATE "C") label,max(total) total,count(*)::int ties FROM ranked WHERE position=1 GROUP BY area,subject)
+    SELECT jsonb_build_object('total',(SELECT count(*)::int FROM base),'tagged',(SELECT count(*)::int FROM base WHERE cardinality(tags)>0),'classified',coalesce(sum(t.total),0),'subjects',count(*)::int,'rows',coalesce(jsonb_agg(jsonb_build_object('area',t.area,'subject',t.subject,'total',t.total,'topTag',b.label,'tagTotal',b.total,'ties',coalesce(b.ties,0)) ORDER BY t.total DESC,t.area COLLATE "C",t.subject COLLATE "C"),'[]'::jsonb)) INTO result FROM totals t LEFT JOIN best b USING(area,subject);
+  END IF;
+  RETURN result;
+END $$;
+
+CREATE OR REPLACE FUNCTION incidence_internal.cached(s jsonb) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $$
+DECLARE g uuid; r bigint; k text; found_payload jsonb; fresh jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE insufficient_privilege; END IF;
+  SELECT generation,revision INTO STRICT g,r FROM public.public_catalog_revision WHERE singleton;
+  k:=md5(s::text||'/'||g::text||'/'||r::text);
+  SELECT payload INTO found_payload FROM incidence_internal.cache WHERE key=k AND scope=s AND generation=g AND revision=r;
+  IF found_payload IS NOT NULL THEN RETURN found_payload||jsonb_build_object('revision',r::text,'generation',g::text); END IF;
+  -- Serialize cache misses, never repeatedly aggregate on each browser request.
+  IF NOT pg_try_advisory_xact_lock(740074::bigint) THEN RAISE EXCEPTION 'INCIDENCE_BUSY' USING ERRCODE='55P03'; END IF;
+  SELECT payload INTO found_payload FROM incidence_internal.cache WHERE key=k AND scope=s AND generation=g AND revision=r;
+  IF found_payload IS NOT NULL THEN RETURN found_payload||jsonb_build_object('revision',r::text,'generation',g::text); END IF;
+  fresh:=incidence_internal.compute(s);
+  -- Import may commit while aggregating. Discard stale cache rather than silently reuse it.
+  IF NOT EXISTS(SELECT 1 FROM public.public_catalog_revision WHERE singleton AND generation=g AND revision=r) THEN RAISE EXCEPTION 'INCIDENCE_CHANGED' USING ERRCODE='40001'; END IF;
+  DELETE FROM incidence_internal.cache WHERE generation<>g OR revision<>r;
+  DELETE FROM incidence_internal.cache WHERE key IN (SELECT c.key FROM incidence_internal.cache c ORDER BY created_at DESC,c.key OFFSET 63);
+  INSERT INTO incidence_internal.cache(key,scope,generation,revision,payload) VALUES(k,s,g,r,fresh) ON CONFLICT(key) DO NOTHING;
+  RETURN fresh||jsonb_build_object('revision',r::text,'generation',g::text);
+END $$;
+
+
+DROP FUNCTION public.public_incidence_version();
+DROP FUNCTION incidence_internal.with_versions(jsonb,uuid,bigint);
+DROP FUNCTION incidence_internal.capture();
+DROP TABLE incidence_internal.revision;
+DELETE FROM incidence_internal.cache;
+NOTIFY pgrst,'reload schema';
+COMMIT;

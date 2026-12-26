@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Hash, Layers3, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { usePublicQuestionMeta } from "@/lib/public-bank";
 import { modalityLabel, modalityTokens } from "@/lib/exam-taxonomy";
 import { addChecklistTopics, addPlannedExam, addTopicToChecklist, PANEL_PLAN_EVENT, readPanelPlan, type PlannedExam } from "@/lib/exam-checklists";
-import { emptyIncidenceScope, incidenceBankFilters, incidenceNumber as fmt, incidencePercent as pct, incidenceRetry, incidenceRowKey, incidenceVersionKey, loadIncidenceOptions, loadIncidenceRank, loadIncidenceTags, loadIncidenceVersion, type IncidenceRow, type IncidenceScope } from "@/lib/public-incidence";
+import { emptyIncidenceScope, incidenceBankFilters, incidenceNumber as fmt, incidencePercent as pct, incidenceRetry, incidenceResultVersion, incidenceRowKey, incidenceVersionKey, loadIncidenceOptions, loadIncidenceRank, loadIncidenceTags, loadIncidenceVersion, type IncidenceRow, type IncidenceScope } from "@/lib/public-incidence";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "@/components/ui/dialog";
 
@@ -87,6 +87,7 @@ function ChecklistAction({owner,row,rows}:{owner:string;row:IncidenceRow;rows:In
   </Dialog>;
 }
 export default function ExamIncidencePanel({owner}:{owner:string}) {
+  const queryClient=useQueryClient();
   const [mode,setMode]=useState<"all"|"exam">("all");
   const [scope,setScope]=useState<IncidenceScope>(emptyIncidenceScope);
   const [expanded,setExpanded]=useState(false),[offset,setOffset]=useState(0),[selection,setSelection]=useState(""),[tagOffset,setTagOffset]=useState(0),[selectedTag,setSelectedTag]=useState<string>();
@@ -99,25 +100,54 @@ export default function ExamIncidencePanel({owner}:{owner:string}) {
   const institutions=useMemo(()=>choices([...new Set((meta.data??[]).filter(m=>m.kind==="institution").map(m=>m.value))].sort(SORT)),[meta.data]);
   const version=useQuery({queryKey:incidenceVersionKey(owner),queryFn:({signal})=>loadIncidenceVersion(signal),enabled:!!owner,staleTime:30_000,refetchInterval:60_000,refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:false});
   const revision=version.data?`${version.data.geracao}/${version.data.revisao}`:"";
-  const previousRevision=useRef("");
-  useEffect(()=>{if(revision&&previousRevision.current&&previousRevision.current!==revision)void meta.refetch();previousRevision.current=revision;},[revision,meta.refetch]);
-  const options=useQuery({queryKey:["incidence-options",owner,revision,scope.institution,scope.year,scope.modality],queryFn:({signal})=>loadIncidenceOptions(scope,signal),enabled:!!revision&&mode==="exam"&&!!scope.institution,staleTime:5*60_000,retry:incidenceRetry,retryDelay:failure=>1000*2**failure});
+  const observedRevision=useRef("");
+  const mismatchSeen=useRef("");
+  const retryDelay=(failure:number)=>500*2**failure;
+  const options=useQuery({queryKey:["incidence-options",owner,scope.institution,scope.year,scope.modality],queryFn:({signal})=>loadIncidenceOptions(scope,signal),enabled:!!revision&&mode==="exam"&&!!scope.institution,staleTime:5*60_000,retry:incidenceRetry,retryDelay,refetchOnWindowFocus:false});
   const modalities=(mode==="exam"&&scope.institution?(options.data?.modalities??[]):modalityTokens(meta.data??[])).map(v=>({value:v,label:modalityLabel(v)}));
-  const rank=useQuery({queryKey:["incidence-rank",owner,revision,activeScope,offset,limit],queryFn:({signal})=>loadIncidenceRank(activeScope,offset,limit,signal),enabled:!!revision&&(mode==="all"||!!scope.institution),staleTime:5*60_000,retry:incidenceRetry,retryDelay:failure=>1000*2**failure});
+  const rank=useQuery({queryKey:["incidence-rank",owner,activeScope,offset,limit],queryFn:({signal})=>loadIncidenceRank(activeScope,offset,limit,signal),enabled:!!revision&&(mode==="all"||!!scope.institution),staleTime:5*60_000,retry:incidenceRetry,retryDelay,refetchOnWindowFocus:false});
   const row=rank.data?.rows.find(r=>incidenceRowKey(r)===selection)??rank.data?.rows[0];
   const tagLimit=tagExpanded?25:TAG_LIMIT;
-  const detail=useQuery({queryKey:["incidence-tags",owner,revision,activeScope,row?.area,row?.subject,tagOffset,tagLimit],queryFn:({signal})=>loadIncidenceTags(activeScope,row!,tagOffset,tagLimit,signal),enabled:!!revision&&!!row,staleTime:5*60_000,retry:incidenceRetry,retryDelay:failure=>1000*2**failure});
-  // A revision mismatch can happen if an import commits between the version and aggregation.
-  useEffect(()=>{if(revision&&[rank.data,detail.data,options.data].some(v=>v&&`${v.generation}/${v.revision}`!==revision))void version.refetch();},[rank.data,detail.data,options.data,revision,version.refetch]);
+  // Rank completes first on a cold recorte. The selected tag request never races that initial scan.
+  const detail=useQuery({queryKey:["incidence-tags",owner,activeScope,row?.area,row?.subject,tagOffset,tagLimit],queryFn:({signal})=>loadIncidenceTags(activeScope,row!,tagOffset,tagLimit,signal),enabled:!!revision&&!!row&&!!rank.data&&!rank.isFetching,staleTime:5*60_000,retry:incidenceRetry,retryDelay,refetchOnWindowFocus:false});
+  // Stable query keys retain results for the SAME filters on refresh/failure. No stale
+  // values from a different institution, year, area or page appear under the new filter.
+  useEffect(()=>{
+    if(!revision||observedRevision.current===revision)return;
+    const previous=observedRevision.current;observedRevision.current=revision;
+    const stale=[rank.data,options.data,detail.data].some(v=>v&&incidenceResultVersion(v)!==revision);
+    if(previous||stale){
+      void meta.refetch();
+      for(const kind of ["incidence-rank","incidence-options","incidence-tags"])void queryClient.invalidateQueries({queryKey:[kind,owner]},{cancelRefetch:false});
+    }
+  },[revision,owner,queryClient,meta.refetch,rank.data,options.data,detail.data]);
+  useEffect(()=>{
+    if(!revision)return;
+    const newest=[rank,options,detail].find(q=>q.isSuccess&&q.data&&q.dataUpdatedAt>version.dataUpdatedAt&&incidenceResultVersion(q.data)!==revision);
+    if(newest?.data){
+      const key=revision+"/"+incidenceResultVersion(newest.data);
+      if(mismatchSeen.current!==key){mismatchSeen.current=key;void version.refetch();}
+    }
+  },[revision,rank.dataUpdatedAt,options.dataUpdatedAt,detail.dataUpdatedAt,version.dataUpdatedAt,version.refetch]);
   const rowKey=row?incidenceRowKey(row):"";
   useEffect(()=>{setSelectedTag(undefined);setTagOffset(0);setTagExpanded(false);},[rowKey]);
-  const error=version.isError||rank.isError||options.isError||meta.isError;
+  const error=version.isError||rank.isError||(mode==="exam"&&!!scope.institution&&options.isError)||meta.isError;
   const needsInstitution=mode==="exam"&&!scope.institution;
   const max=rank.data?.rows[0]?.total??1;
   const topTag=detail.data?.tags[0]?.total??1;
-  const canShow=!!rank.data&&!rank.isError&&!version.isError&&!needsInstitution;
+  const canShow=!!rank.data&&!needsInstitution;
+  const updating=version.isFetching||rank.isFetching||detail.isFetching||(mode==="exam"&&!!scope.institution&&options.isFetching);
+  const stale=!!rank.data&&(!revision||incidenceResultVersion(rank.data)!==revision||error);
+  const detailStale=!!detail.data&&(!revision||incidenceResultVersion(detail.data)!==revision||detail.isError);
+  async function refresh(){
+    await version.refetch({cancelRefetch:false});
+    if(mode==="exam"&&scope.institution)await options.refetch({cancelRefetch:false});
+    if(!needsInstitution)await rank.refetch({cancelRefetch:false});
+    if(row)await detail.refetch({cancelRefetch:false});
+    void meta.refetch();
+  }
   return <section className="min-w-0 space-y-4 border-t border-border pt-6" aria-labelledby="incidence-heading">
-    <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 id="incidence-heading" className="study-section-title">Incidência de provas</h2><p className="mt-1 text-sm text-muted-foreground">Descubra o que mais cai e priorize seu planejamento por assunto e subassunto.</p></div><span className="chip text-xs font-medium text-primary-text">Banco Público</span></div>
+    <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 id="incidence-heading" className="study-section-title">Incidência de provas</h2><p className="mt-1 text-sm text-muted-foreground">Descubra o que mais cai e priorize seu planejamento por assunto e subassunto.</p></div><div className="flex flex-wrap items-center gap-2"><span className="chip text-xs font-medium text-primary-text">Banco Público</span><div className="flex min-h-11 items-center gap-2 rounded-xl border border-border bg-[var(--canvas-inset)] px-3 text-xs text-muted-foreground" role="status"><span className={cn("size-2 rounded-full",updating?"bg-primary animate-pulse":stale||error?"bg-amber-400":canShow?"bg-success":"bg-muted-foreground")}/>{updating?"Atualizando dados…":stale?"Último resultado":error?"Falha na atualização":canShow?"Dados atualizados":"Escolha o recorte"}<button type="button" className="quiet-action inline-flex min-h-11 items-center gap-1" onClick={()=>void refresh()} disabled={updating} aria-label="Atualizar incidência"><RotateCcw size={15}/> Atualizar</button></div></div></div>
     <div className="paper-card space-y-4 p-3 sm:p-5">
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3"><div role="group" aria-label="Recorte da incidência" className="flex w-full max-w-sm gap-1 rounded-lg border border-border bg-[var(--canvas-inset)] p-1 sm:w-auto"><button type="button" className="study-toggle min-w-0 flex-1 px-2 text-sm" aria-pressed={mode==="all"} onClick={()=>{setMode("all");changeScope(emptyIncidenceScope);}}>Banco completo</button><button type="button" className="study-toggle min-w-0 flex-1 px-2 text-sm" aria-pressed={mode==="exam"} onClick={()=>{setMode("exam");changeScope(emptyIncidenceScope);}}>Prova específica</button></div><div className="grid flex-1 grid-cols-1 gap-2 sm:max-w-md sm:grid-cols-2">{mode==="all"&&<SelectField label="Modalidade" value={scope.modality} onChange={v=>changeScope({modality:v})} options={modalities} placeholder="Todas" disabled={meta.isPending}/>}<SelectField label="Área" value={scope.area} onChange={v=>changeScope({area:v})} options={areas} placeholder="Todas as áreas" disabled={meta.isPending}/></div></div>
       {mode==="exam"&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_.7fr_1.2fr_1.75fr]">
@@ -127,9 +157,9 @@ export default function ExamIncidencePanel({owner}:{owner:string}) {
         <SelectField label="Caderno / edição" value={scope.origin} onChange={v=>changeScope({origin:v})} options={choices(options.data?.origins??[])} placeholder={!scope.year?"Selecione o ano":options.isPending?"Carregando…":!options.data?.origins.length?"Origem não identificada":"Todas as fontes da edição"} disabled={!scope.year||options.isPending||!options.data?.origins.length}/>
       </div>}
       {mode==="exam"&&scope.institution&&scope.year&&!scope.origin&&<p className="text-xs text-muted-foreground">Sem um caderno selecionado, o ranking reúne as questões da instituição e ano, incluindo as de origem menos específica.</p>}
-      {error&&<div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 text-sm text-muted-foreground">Não foi possível carregar a incidência. <button type="button" className="quiet-action inline-flex items-center gap-2" onClick={()=>{void version.refetch();if(!needsInstitution)void rank.refetch();if(mode==="exam"&&scope.institution)void options.refetch();void meta.refetch();}}><RotateCcw size={15}/> Tentar novamente</button></div>}
+      {error&&<div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 text-sm text-muted-foreground">{canShow?"Não foi possível atualizar. Exibindo o último resultado deste recorte.":"Não foi possível carregar a incidência."} <button type="button" className="quiet-action inline-flex items-center gap-2" onClick={()=>void refresh()}><RotateCcw size={15}/> Tentar novamente</button></div>}
       {needsInstitution&&!error&&<p className="rounded-lg border border-border p-5 text-center text-sm text-muted-foreground">Selecione a instituição para consultar suas provas.</p>}
-      {!needsInstitution&&!error&&(version.isPending||rank.isPending)&&<p role="status" className="rounded-lg border border-border p-5 text-center text-sm text-muted-foreground">Calculando a incidência das questões…</p>}
+      {!needsInstitution&&!error&&!canShow&&(version.isPending||rank.isPending)&&<p role="status" className="rounded-lg border border-border p-5 text-center text-sm text-muted-foreground">Calculando a incidência das questões…</p>}
       {canShow&&rank.data&&<>
         <div className="grid gap-2 sm:grid-cols-3"><Metric icon={BookOpen} label="Questões analisadas" value={fmt(rank.data.total)}/><Metric icon={Layers3} label="Assuntos distintos" value={fmt(rank.data.subjects)}/><Metric icon={Hash} label="Com pelo menos uma tag" value={pct(rank.data.tagged,rank.data.total)}/></div>
         {rank.data.subjects===0?<p className="rounded-xl border border-border p-6 text-center text-sm text-muted-foreground">Nenhum assunto encontrado neste recorte.</p>:<div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
@@ -138,7 +168,7 @@ export default function ExamIncidencePanel({owner}:{owner:string}) {
             {expanded&&rank.data.subjects>limit&&<Pager offset={offset} limit={limit} total={rank.data.subjects} label="Páginas de assuntos" change={n=>{setOffset(n);setSelection("");setTagOffset(0);setSelectedTag(undefined);setTagExpanded(false);}}/>}
           </div>
           {row&&<aside className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-[var(--canvas-inset)] p-4 sm:p-5" aria-label="Subassuntos do assunto selecionado"><div><p className="text-[10px] font-semibold uppercase tracking-widest text-primary-text">Subassuntos · tags</p><h3 className="mt-2 break-words font-display text-2xl font-semibold">{row.subject}</h3><p className="mt-1 text-sm text-muted-foreground">{row.area}</p></div><p className="flex flex-wrap items-baseline gap-2 border-b border-border pb-3"><strong className="text-3xl font-semibold tabular-nums">{fmt(row.total)}</strong><span className="text-xs text-muted-foreground">questões deste assunto</span></p>
-            <div><div className="mb-2 flex flex-wrap items-center justify-between gap-1"><h4 className="text-sm font-semibold">Tags mais frequentes</h4><span className="text-[10px] text-muted-foreground">Questões · % do assunto</span></div>{detail.isPending?<p role="status" className="text-xs text-muted-foreground">Calculando tags…</p>:detail.isError?<button className="quiet-action text-xs" type="button" onClick={()=>void detail.refetch()}>Tentar carregar tags novamente</button>:!detail.data?.tags.length?<p className="text-xs text-muted-foreground">Nenhuma tag cadastrada neste recorte.</p>:<div className="space-y-1">{detail.data.tags.map(t=><button key={t.key} type="button" aria-pressed={selectedTag===t.tag} onClick={()=>setSelectedTag(v=>v===t.tag?undefined:t.tag)} className={cn("w-full rounded-md border border-transparent px-1 py-2 text-left hover:bg-muted/40",selectedTag===t.tag&&"border-[var(--wine-light)] bg-[var(--wine-deep)]")}><div className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 break-words font-medium">{t.tag}{selectedTag===t.tag&&<Check className="ml-1 inline size-3 text-primary-text"/>}</span><span className="shrink-0 text-xs text-muted-foreground tabular-nums">{fmt(t.total)} · {pct(t.total,row.total)}</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-[var(--rose)] transition-[width]" style={{width:`${100*t.total/Math.max(1,topTag)}%`}}/></div></button>)}</div>}
+            <div><div className="mb-2 flex flex-wrap items-center justify-between gap-1"><h4 className="text-sm font-semibold">Tags mais frequentes</h4><span className="text-[10px] text-muted-foreground">Questões · % do assunto</span></div>{detail.isPending?<p role="status" className="text-xs text-muted-foreground">Calculando tags…</p>:detail.isError?<button className="quiet-action text-xs" type="button" onClick={()=>void detail.refetch()}>Tentar carregar tags novamente</button>:!detail.data?.tags.length?<p className="text-xs text-muted-foreground">Nenhuma tag cadastrada neste recorte.</p>:<div className="space-y-1">{detail.data.tags.map(t=><button key={t.key} type="button" aria-pressed={selectedTag===t.tag} onClick={()=>setSelectedTag(v=>v===t.tag?undefined:t.tag)} className={cn("w-full rounded-md border border-transparent px-1 py-2 text-left hover:bg-muted/40",selectedTag===t.tag&&"border-[var(--wine-light)] bg-[var(--wine-deep)]")}><div className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 break-words font-medium">{t.tag}{selectedTag===t.tag&&<Check className="ml-1 inline size-3 text-primary-text"/>}</span><span className="shrink-0 text-xs text-muted-foreground tabular-nums">{fmt(t.total)} · {pct(t.total,detail.data!.total)}</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-[var(--rose)] transition-[width]" style={{width:`${100*t.total/Math.max(1,topTag)}%`}}/></div></button>)}</div>}
             {detail.data&&detail.data.tagCount>TAG_LIMIT&&<button type="button" className="quiet-action mt-2 text-xs text-primary-text" onClick={()=>{setTagExpanded(v=>!v);setTagOffset(0);}}>{tagExpanded?"Ver resumo das tags":"Ver todas as tags"}</button>}{tagExpanded&&detail.data&&detail.data.tagCount>tagLimit&&<Pager offset={tagOffset} limit={tagLimit} total={detail.data.tagCount} label="Páginas de tags" change={n=>{setTagOffset(n);setSelectedTag(undefined);}}/>}</div>
             <p className="text-xs leading-relaxed text-muted-foreground">Contagem de questões únicas com cada tag. Tags podem coexistir na mesma questão. Selecione uma tag para filtrar o botão de questões.</p><div className="mt-auto grid gap-2 sm:grid-cols-2"><Link className="btn-primary inline-flex min-h-11 items-center justify-center gap-1 px-2 text-xs" to="/banco-publico" search={incidenceBankFilters(activeScope,row,selectedTag)}>{selectedTag?"Ver questões da tag":"Ver questões"}<ArrowRight size={15}/></Link><ChecklistAction owner={owner} row={row} rows={rank.data?.rows??[]}/></div></aside>}
         </div>}

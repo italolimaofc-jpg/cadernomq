@@ -1885,3 +1885,22 @@ html:not(.native-app) .question-study-heading .question-study-subject {margin:0}
   html:not(.native-app) .topbar > .web-primary-desktop {justify-self:center;min-width:0}
   html:not(.native-app) .topbar:has(> .web-primary-desktop) > .web-nav-controls {justify-self:end}
 }
+/* Planning: matching calendar and checklist panels, without changing the native shell. */
+html:not(.native-app) .planning-card {background:var(--card);border:1px solid var(--border);border-radius:1rem;padding:clamp(.875rem,1.55vw,1.25rem)}
+html:not(.native-app) .planning-card-heading {display:flex;align-items:center;justify-content:flex-start;gap:.75rem;min-height:64px;padding-bottom:.875rem;border-bottom:1px solid var(--border)}
+html:not(.native-app) button.planning-card-heading {justify-content:space-between}
+html:not(.native-app) .planning-card-heading .study-section-title {line-height:1.2}
+html:not(.native-app) .planning-card-content {padding-top:1rem}
+html:not(.native-app) .planning-calendar-day {height:clamp(2.75rem,4vw,3.125rem)}
+html:not(.native-app) .planning-calendar-day.heat-0 {background-color:var(--canvas-inset);opacity:1;color:var(--muted-foreground)}
+html:not(.native-app) .planning-card-heading .editorial-inline-art {width:44px;height:44px}
+html:not(.native-app) .planning-topic-list {max-height:22rem;overflow:auto;overscroll-behavior:contain}
+html:not(.native-app) .planning-topic-item {background:var(--canvas-inset);border:1px solid var(--border);border-radius:.625rem;padding-inline:.625rem .125rem}
+html:not(.native-app) .planning-topic-form {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.4rem}
+html:not(.native-app) .planning-topic-form [role='status'] {grid-column:1/-1}
+@media(max-width:380px) {
+ html:not(.native-app) .planning-card {padding:.7rem}
+ html:not(.native-app) .planning-card-heading .editorial-inline-art {width:36px;height:36px}
+ html:not(.native-app) .planning-card-heading {gap:.45rem}
+ html:not(.native-app) .planning-card-heading .study-section-title {font-size:20px}
+}

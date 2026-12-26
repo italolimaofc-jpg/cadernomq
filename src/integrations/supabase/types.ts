@@ -586,6 +586,7 @@ export type Database = {
     }
     Functions: {
       public_catalog_version: { Args: Record<PropertyKey, never>; Returns: Json }
+      public_incidence_version: { Args: Record<PropertyKey, never>; Returns: Json }
       public_incidence_rank: { Args: { p_instituicao?: string; p_ano?: number; p_modalidade?: string; p_origem?: string; p_area?: string; p_offset?: number; p_limit?: number }; Returns: Json }
       public_incidence_tags: { Args: { p_subject_area: string; p_subject: string; p_instituicao?: string; p_ano?: number; p_modalidade?: string; p_origem?: string; p_area?: string; p_offset?: number; p_limit?: number }; Returns: Json }
       public_incidence_options: { Args: { p_instituicao: string; p_ano?: number; p_modalidade?: string }; Returns: Json }

@@ -137,14 +137,14 @@ export function PainelHome({ questions, attempts, owner, calendarAside }: { ques
         )}
       </div>
 
-      <div className={cn("min-w-0", calendarAside && "grid gap-6 lg:grid-cols-2 lg:items-start")}>
-      <div className={isNativeShell ? "paper-card" : "min-w-0 border-t border-border pt-4"}>
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={isNativeShell ? "flex w-full items-center justify-between gap-2 p-4 text-left" : "flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left"}>
-          {isNativeShell ? <span className="font-medium">📅 Rumo à prova</span> : <span className="flex items-center gap-3 font-display text-lg font-semibold"><img src="/editorial/ilustracao-calendario.png" width={52} height={52} className="editorial-inline-art" alt="" /> Próxima prova</span>}
-          <span className="truncate text-xs text-muted-foreground">{nextEx ? `${nextEx.name}: ${left === 0 ? "hoje" : `faltam ${left} dias`}${exams.length > 1 ? ` · ${exams.length} provas` : ""}` : "Calendário e planejamento"} {open ? "▲" : "▼"}</span>
+      <div className={cn("min-w-0", calendarAside && "planning-layout grid gap-4 lg:grid-cols-2 lg:items-stretch")}>
+      <div className={isNativeShell ? "paper-card" : calendarAside ? "planning-card min-w-0" : "min-w-0 border-t border-border pt-4"}>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={isNativeShell ? "flex w-full items-center justify-between gap-2 p-4 text-left" : calendarAside ? "planning-card-heading min-h-11 w-full text-left" : "flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left"}>
+          {isNativeShell ? <span className="font-medium">📅 Rumo à prova</span> : <span className="flex min-w-0 items-center gap-3 font-display text-lg font-semibold"><img src="/editorial/ilustracao-calendario.png" width={52} height={52} className="editorial-inline-art shrink-0" alt="" /><span className="min-w-0"><span className="block">Próxima prova</span>{calendarAside&&<span className="mt-1 block break-words font-body text-xs font-normal text-muted-foreground">{nextEx?`${nextEx.name} · ${new Date(nextEx.date+"T00:00").toLocaleDateString("pt-BR")}`:"Calendário e planejamento"}</span>}</span></span>}
+          {calendarAside ? <span className="flex shrink-0 items-center gap-2">{nextEx&&<span className="rounded-full border border-[var(--wine-light)] bg-[var(--brand-wine)] px-2.5 py-1 text-xs font-medium text-primary-text">{left===0?"Hoje":`${left} dias`}</span>}<span className="text-xs text-muted-foreground" aria-hidden="true">{open?"▴":"▾"}</span></span>:<span className="truncate text-xs text-muted-foreground">{nextEx ? `${nextEx.name}: ${left===0?"hoje":`faltam ${left} dias`}${exams.length>1?` · ${exams.length} provas`:""}` : "Calendário e planejamento"} {open ? "▲" : "▼"}</span>}
         </button>
         {open && (
-          <div className={isNativeShell ? "px-4 pb-4" : cn("mx-auto w-full max-w-[28rem] pt-2", calendarAside && "lg:ms-0 lg:me-auto")}>
+          <div className={isNativeShell ? "px-4 pb-4" : calendarAside ? "planning-card-content min-w-0" : "mx-auto w-full max-w-[28rem] pt-2"}>
             <div className="mb-2 flex items-center justify-between">
               <button className="chip" aria-label="Mês anterior" onClick={() => setMo(new Date(mo.getFullYear(), mo.getMonth() - 1, 1))}>‹</button>
               <span className="text-sm font-medium capitalize">{mo.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</span>
@@ -158,7 +158,7 @@ export function PainelHome({ questions, attempts, owner, calendarAside }: { ques
                 return (
                   <button key={k} onClick={() => setSel(k)}
                     className={cn(
-                      "aspect-square w-full min-w-0 rounded-md border border-border text-[11px]",
+                      calendarAside ? "planning-calendar-day w-full min-w-0 rounded-lg border border-border text-sm" : "aspect-square w-full min-w-0 rounded-md border border-border text-[11px]",
                       `heat-${lvl(p)}`,
                       sel === k && "ring-2 ring-ring",
                       k === today && "ring-1 ring-ring",
@@ -175,6 +175,7 @@ export function PainelHome({ questions, attempts, owner, calendarAside }: { ques
                 );
               })}
             </div>
+            {calendarAside&&!sel&&<div className="mt-3 rounded-lg border border-border bg-[var(--canvas-inset)] px-3 py-2 text-xs text-muted-foreground"><p className="font-medium text-foreground">Selecione um dia do calendário</p><p className="mt-1">Veja a atividade, as provas e o planejamento.</p></div>}
             {sel && (() => { const i = days.get(sel), fut = sel > today, d = new Date(sel + "T00:00"); return (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-sm">
                 <div className="min-w-0"><p className="font-medium capitalize">{d.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}{examOn(sel).map((e) => ` · ${e.name}`).join("")}</p>

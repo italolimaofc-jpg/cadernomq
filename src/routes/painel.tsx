@@ -416,10 +416,10 @@ function Painel() {
     );
 
   const planningChecklists = uid ? (
-    <section aria-labelledby="planning-checklists-heading" className="min-w-0 space-y-3 border-t border-border pt-4 lg:border-s lg:ps-6">
-      <h2 id="planning-checklists-heading" className="study-section-title">Checklist de provas</h2>
+    <section aria-labelledby="planning-checklists-heading" className="planning-card min-w-0">
+      <div className="planning-card-heading"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--brand-wine)] text-primary-text"><ClipboardList className="size-5" aria-hidden="true"/></span><div className="min-w-0"><h2 id="planning-checklists-heading" className="study-section-title">Checklist de provas</h2><p className="mt-1 text-xs text-muted-foreground">Organize os assuntos da sua prova.</p></div></div>
       <Suspense fallback={<p className="py-4 text-sm text-muted-foreground" role="status">Carregando checklists.</p>}>
-        <ExamChecklists key={uid} owner={uid} />
+        <ExamChecklists key={uid} owner={uid} planning />
       </Suspense>
     </section>
   ) : null;
