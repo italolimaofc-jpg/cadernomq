@@ -53,10 +53,71 @@ def cpu_temperature(hwmon_root=Path('/sys/class/hwmon'), thermal_root=Path('/sys
 
 
 
+def read_net_int(path):
+    try:
+        return int(path.read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def default_interface(route_path):
+    """IPv4 gateway with the lowest metric (Linux main routing table)."""
+    try:
+        routes = []
+        for row in route_path.read_text().splitlines()[1:]:
+            fields = row.split()
+            if len(fields) >= 8 and fields[1] == '00000000' and fields[7] == '00000000' and int(fields[3], 16) & 3 == 3:
+                routes.append((int(fields[6]), fields[0]))
+        return min(routes)[1] if routes else None
+    except (OSError, ValueError):
+        return None
+
+
+def network_snapshot(net_root=Path('/sys/class/net'), route_path=Path('/proc/net/route')):
+    """Physical link and active default-route counters. No addresses or SSIDs stored."""
+    active = default_interface(route_path)
+    records = {}
+    try:
+        interfaces = list(net_root.iterdir())
+    except OSError:
+        interfaces = []
+    for interface in interfaces:
+        wifi = (interface/'wireless').is_dir() or (interface/'phy80211').exists()
+        wired = not wifi and (interface/'device').exists() and read_net_int(interface/'type') == 1
+        if not (wifi or wired):
+            continue
+        records[interface.name] = {
+            'kind': 'wifi' if wifi else 'ethernet',
+            'connected': read_net_int(interface/'carrier') == 1,
+            'speed': read_net_int(interface/'speed') if wired else None,
+            'rx': read_net_int(interface/'statistics/rx_bytes'),
+            'tx': read_net_int(interface/'statistics/tx_bytes'),
+        }
+    current = records.get(active)
+    primary = current['kind'] if current and current['connected'] else 'other' if active else 'none'
+    speed = current.get('speed') if current and current['connected'] else None
+    return {'primary': primary, 'ethernet_connected': any(v['kind']=='ethernet' and v['connected'] for v in records.values()),
+            'wifi_connected': any(v['kind']=='wifi' and v['connected'] for v in records.values()),
+            'link_mbps': speed if speed is not None and 0 < speed <= 1000000 else None,
+            '_active': active, '_rx': current.get('rx') if current else None, '_tx': current.get('tx') if current else None}
+
+
+def network_metrics(before, after, elapsed):
+    """Rates over the existing CPU sample window; route changes/reset counters are unknown."""
+    out = {k: v for k, v in after.items() if not k.startswith('_')}
+    for name, key in (('rx_mbps','_rx'), ('tx_mbps','_tx')):
+        a, b = before.get(key), after.get(key)
+        out[name] = round((b-a)*8/elapsed/1_000_000, 3) if elapsed > 0 and before.get('_active') == after.get('_active') and before.get('primary') == after.get('primary') and after.get('primary') in ('ethernet','wifi') and a is not None and b is not None and b >= a >= 0 else None
+    return out
+
 def collect():
+    before=network_snapshot()
+    start=time.monotonic()
     t0,i0=cpu_read()
     time.sleep(1)
     t1,i1=cpu_read()
+    after=network_snapshot()
+    network=network_metrics(before,after,time.monotonic()-start)
     total=t1-t0
     cpu=max(0.0,min(100.0,100*(1-(i1-i0)/total))) if total>0 else 0.0
     m={k.rstrip(':'):int(v[0])*1024 for line in Path('/proc/meminfo').read_text().splitlines() if len((v:=line.split()[1:]))>=1 and (k:=line.split()[0]) in ('MemTotal:','MemAvailable:','SwapTotal:','SwapFree:')}
@@ -66,7 +127,7 @@ def collect():
     mem=m['MemTotal']; avail=m['MemAvailable']
     temp, critical = cpu_temperature()
     return {'cpu_percent':round(cpu,1),'logical_cpus':os.cpu_count(),
-            'cpu_temp_c':temp,'cpu_temp_critical_c':critical,
+            'cpu_temp_c':temp,'cpu_temp_critical_c':critical,'network':network,
             'ram_total':mem,'ram_used':mem-avail,'ram_available':avail,
             'ram_percent':round(100*(mem-avail)/mem,1),
             'swap_total':m['SwapTotal'],'swap_used':m['SwapTotal']-m['SwapFree'],
@@ -76,7 +137,7 @@ def collect():
             'load_1':round(os.getloadavg()[0],2)}
 
 def store_sample(host):
-    # Host-only numeric JSON; single quoted SQL literal escaped, no externally supplied fields.
+    # Host-only metrics JSON; single quoted SQL literal escaped, no externally supplied fields.
     value=json.dumps(host,allow_nan=False,separators=(',',':')).replace("'","''")
     sql="""BEGIN;
 SET LOCAL statement_timeout = '12s';

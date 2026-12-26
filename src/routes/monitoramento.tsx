@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Cpu, Database, HardDrive, MemoryStick, RefreshCw, Server, Users, BookOpen, Layers, MessageCircle, Thermometer } from "lucide-react";
+import { Activity, Cpu, Database, HardDrive, MemoryStick, RefreshCw, Server, Users, BookOpen, Layers, MessageCircle, Thermometer, Network, Wifi, ArrowDown, ArrowUp } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ServerAlertsSection } from "@/components/AdminServerAlerts";
@@ -12,7 +12,16 @@ export const Route = createFileRoute("/monitoramento")({
   component: Monitoramento,
 });
 
+type ConnectionMetrics = {
+  primary: "ethernet" | "wifi" | "other" | "none";
+  ethernet_connected: boolean;
+  wifi_connected: boolean;
+  link_mbps: number | null;
+  rx_mbps: number | null;
+  tx_mbps: number | null;
+};
 type Metrics = {
+  network?: ConnectionMetrics | null;
   cpu_temp_c?: number | null; cpu_temp_critical_c?: number | null; cpu_percent: number; logical_cpus: number; ram_total: number; ram_used: number; ram_available: number; ram_percent: number;
   swap_total: number; swap_used: number; disk_total: number; disk_available: number; disk_used: number; disk_percent: number;
   uptime_seconds: number; load_1: number; users_total: number; users_new_24h: number; active_15m: number; active_24h: number;
@@ -26,12 +35,22 @@ const validNumber = (n: unknown) => typeof n === "number" && Number.isFinite(n) 
 const validTemperature = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= -20 && n <= 150;
 const celsius = (n:number) => n.toLocaleString("pt-BR",{maximumFractionDigits:1})+" °C";
 const validTime = (v: unknown) => typeof v === "string" && Number.isFinite(Date.parse(v));
+function readConnection(value: unknown): ConnectionMetrics | null {
+  if (!value || typeof value !== "object") return null;
+  const n = value as Partial<Record<keyof ConnectionMetrics, unknown>>;
+  if (n.primary !== "ethernet" && n.primary !== "wifi" && n.primary !== "other" && n.primary !== "none") return null;
+  if (typeof n.ethernet_connected !== "boolean" || typeof n.wifi_connected !== "boolean") return null;
+  const rate = (v: unknown) => typeof v === "number" && validNumber(v) ? v : null;
+  const speed = rate(n.link_mbps);
+  return {primary:n.primary, ethernet_connected:n.ethernet_connected, wifi_connected:n.wifi_connected,
+    link_mbps:speed !== null && speed > 0 ? speed : null, rx_mbps:rate(n.rx_mbps), tx_mbps:rate(n.tx_mbps)};
+}
 export function readMonitorPayload(payload: unknown): Payload {
   if (!payload || typeof payload !== "object" || !("latest" in payload) || !("history" in payload)) throw new Error("Resposta inválida");
   const raw = payload as Payload;
   if (raw.latest !== null && (!raw.latest || !validTime(raw.latest.captured_at) || !raw.latest.metrics || keys.some((k) => !validNumber(raw.latest!.metrics[k])))) throw new Error("Amostra inválida");
   if (!Array.isArray(raw.history) || raw.history.some(p => !p || !validTime(p.captured_at) || !validNumber(p.cpu_percent) || !validNumber(p.ram_percent))) throw new Error("Histórico inválido");
-  return {latest:raw.latest?{...raw.latest,metrics:{...raw.latest.metrics,cpu_temp_c:validTemperature(raw.latest.metrics.cpu_temp_c)?raw.latest.metrics.cpu_temp_c:null,cpu_temp_critical_c:validTemperature(raw.latest.metrics.cpu_temp_critical_c)&&raw.latest.metrics.cpu_temp_critical_c>=50?raw.latest.metrics.cpu_temp_critical_c:null}}:null,history:raw.history.map(p=>({...p,cpu_temp_c:validTemperature(p.cpu_temp_c)?p.cpu_temp_c:null}))};
+  return {latest:raw.latest?{...raw.latest,metrics:{...raw.latest.metrics,network:readConnection(raw.latest.metrics.network),cpu_temp_c:validTemperature(raw.latest.metrics.cpu_temp_c)?raw.latest.metrics.cpu_temp_c:null,cpu_temp_critical_c:validTemperature(raw.latest.metrics.cpu_temp_critical_c)&&raw.latest.metrics.cpu_temp_critical_c>=50?raw.latest.metrics.cpu_temp_critical_c:null}}:null,history:raw.history.map(p=>({...p,cpu_temp_c:validTemperature(p.cpu_temp_c)?p.cpu_temp_c:null}))};
 }
 const fmt = (n: number) => new Intl.NumberFormat("pt-BR").format(n);
 const pct = (n: number) => new Intl.NumberFormat("pt-BR",{ maximumFractionDigits: 1 }).format(n) + "%";
@@ -77,6 +96,23 @@ function TemperatureHistory({points}: {points:Point[]}) {
     </div></div>;
 }
 
+const mbps = (n: number | null) => n === null ? "Sem leitura" : n.toLocaleString("pt-BR",{maximumFractionDigits:3})+" Mbps";
+const linkSpeed = (n: number | null) => n === null ? "Sem leitura" : n >= 1000 ? (n/1000).toLocaleString("pt-BR",{maximumFractionDigits:2})+" Gbps" : mbps(n);
+function Connection({network}: {network:ConnectionMetrics|null|undefined}) {
+  const n=network;
+  return <section aria-label="Conexão do servidor" className="space-y-3">
+    <div><h2 className="font-semibold">Conexão do servidor</h2><p className="text-xs text-muted-foreground">Rede principal e tráfego medido na coleta de um minuto.</p></div>
+    {!n ? <p className="paper-card p-4 text-sm text-muted-foreground">Aguardando dados de conexão.</p> : <>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat icon={n.primary==="wifi"?Wifi:Network} label="Conexão principal" value={n.primary==="ethernet"?"Ethernet":n.primary==="wifi"?"Wi-Fi":n.primary==="other"?"Outra rede":"Sem rota"} detail={"Ethernet: "+(n.ethernet_connected?"conectado":"desconectado")+" · Wi-Fi: "+(n.wifi_connected?"conectado":"desconectado")}/>
+        <Stat icon={Network} label="Velocidade do link" value={linkSpeed(n.link_mbps)} detail="Velocidade negociada da rede cabeada, não da internet"/>
+        <Stat icon={ArrowDown} label="Recebimento" value={mbps(n.rx_mbps)} detail="Tráfego recebido durante a amostra de 1 segundo"/>
+        <Stat icon={ArrowUp} label="Envio" value={mbps(n.tx_mbps)} detail="Tráfego enviado durante a amostra de 1 segundo"/>
+      </div>
+      {n.primary==="wifi" && !n.ethernet_connected && <p role="status" className="text-xs text-amber-600">O servidor está usando o Wi-Fi; a conexão cabeada está sem sinal.</p>}
+    </>}
+  </section>;
+}
 export function Monitoramento() {
   const {data:isAdmin,isPending,isError}=useAdminRole();
   const { session, accountVersion }=useSession();
@@ -107,6 +143,7 @@ export function Monitoramento() {
         <Usage icon={HardDrive} label="Armazenamento" value={bytes(m.disk_used)} percent={m.disk_percent} detail={bytes(m.disk_available)+" disponíveis de "+bytes(m.disk_total)}/>
       </section>
       <section className="paper-card space-y-4 p-4 sm:p-5" aria-label="Histórico de recursos"><div><h2 className="font-semibold">Última hora</h2><p className="text-xs text-muted-foreground">CPU, temperatura e RAM por amostra de um minuto.</p></div>{(metrics.data?.history.length??0)>0?<div className="grid gap-4 md:grid-cols-3"><History points={metrics.data!.history} k="cpu_percent" label="CPU"/><History points={metrics.data!.history} k="ram_percent" label="RAM"/><TemperatureHistory points={metrics.data!.history}/></div>:<p className="text-sm text-muted-foreground">Histórico ainda não disponível.</p>}</section>
+      <Connection network={m.network}/>
       <ServerAlertsSection/>
       <section aria-label="Usuários" className="space-y-3"><h2 className="font-semibold">Usuários e atividade</h2><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat icon={Users} label="Contas totais" value={fmt(m.users_total)} detail="Contas cadastradas, não excluídas"/>

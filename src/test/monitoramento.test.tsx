@@ -34,4 +34,17 @@ describe("monitoramento administrativo",()=>{
    const value=readMonitorPayload({latest:{...sample.latest,metrics:{...sample.latest.metrics,cpu_temp_c:999,cpu_temp_critical_c:"erro"}},history:[]});
    expect(value.latest?.metrics.cpu_temp_c).toBeNull();expect(value.latest?.metrics.cpu_temp_critical_c).toBeNull();expect(value.latest?.metrics.users_total).toBe(15);
  });
+ it("apresenta Ethernet, Wi-Fi reserva, velocidade negociada e tráfego apenas a admins",()=>{
+   const network={primary:"ethernet",ethernet_connected:true,wifi_connected:true,link_mbps:1000,rx_mbps:8.125,tx_mbps:0};
+   f.data=readMonitorPayload({latest:{...sample.latest,metrics:{...sample.latest.metrics,network}},history:[]});
+   render(<Monitoramento/>);expect(screen.queryByRole("region",{name:"Conexão do servidor"})).not.toBeInTheDocument();cleanup();
+   f.role=true;render(<Monitoramento/>);expect(screen.getByRole("region",{name:"Conexão do servidor"})).toBeInTheDocument();
+   expect(screen.getByText("1 Gbps")).toBeInTheDocument();expect(screen.getByText("8,125 Mbps")).toBeInTheDocument();expect(screen.getByText("0 Mbps")).toBeInTheDocument();
+   expect(screen.getByText("Ethernet: conectado · Wi-Fi: conectado")).toBeInTheDocument();
+ });
+ it("exibe fallback Wi-Fi e tolera amostras antigas, ausentes ou inválidas",()=>{
+   f.role=true;f.data=readMonitorPayload({latest:{...sample.latest,metrics:{...sample.latest.metrics,network:{primary:"wifi",ethernet_connected:false,wifi_connected:true,link_mbps:-1,rx_mbps:null,tx_mbps:"erro"}}},history:[]});
+   render(<Monitoramento/>);expect(screen.getByText(/conexão cabeada está sem sinal/)).toBeInTheDocument();expect(screen.getAllByText("Sem leitura")).toHaveLength(3);cleanup();
+   f.data=readMonitorPayload(sample);render(<Monitoramento/>);expect(screen.getByText("Aguardando dados de conexão.")).toBeInTheDocument();expect(screen.getByText("Contas totais")).toBeInTheDocument();
+ });
 });
