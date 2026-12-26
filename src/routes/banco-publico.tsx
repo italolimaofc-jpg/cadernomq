@@ -1,3 +1,5 @@
+import { ModalityPicker } from "@/components/ModalityPicker";
+import { modalityLabel, MODALIDADE_LABELS, type Modalidade, type ExamTaxonomy } from "@/lib/exam-taxonomy";
 import { prepareExam } from "@/lib/exam-filters";
 import { ConfirmAction } from "@/components/ConfirmAction";
 import { isNativeShell } from "@/lib/platform";
@@ -9,7 +11,7 @@ import { Link, createFileRoute, type SearchSchemaInput } from "@tanstack/react-r
 import { SwipeList } from "@/components/SwipeList";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ChevronDown, Pencil, Search, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Pencil, Plus, Search, ShieldCheck, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PAGE_SIZE, parsePublicSearch, type PublicFilters } from "@/lib/public-query";
 import {
@@ -23,8 +25,9 @@ import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import {
   findPublicImportIdentities,
-  findPublicImportMatches,
+  getPublicVersions,
   replacePublicImported,
+  replacePublicImportedMany,
 } from "@/lib/public-duplicate-review";
 import { JsonImporter } from "@/components/JsonImporter";
 import { InsertTableButton } from "@/components/RichText";
@@ -78,7 +81,7 @@ const PSORTS = {
 
 const STATUS = ["Todas", "Não respondidas", "Respondidas", "Acertadas", "Erradas"] as const;
 
-type FacetField = "area" | "subject" | "banca" | "tipo" | "ano";
+type FacetField = "area" | "subject" | "banca" | "tipo" | "ano" | "modalidade";
 
 function BancoPublico() {
   const sp = Route.useSearch();
@@ -88,6 +91,7 @@ function BancoPublico() {
   const { highlights, setHighlights, hasLegacy, importLegacy } = usePublicHighlights(userId, true);
   const { questions, attempts, isAdmin } = bank;
   const { area, subject, banca, tipo, ano, tags, status, sort, page, q } = sp;
+  const modalidade = sp.modalidade ?? [];
   const update = (patch: Partial<typeof sp>) => {
     if (Object.keys(patch).some((key) => key !== "page")) clearSelection();
     void navigate({ search: (prev) => ({ ...prev, ...patch, page: patch.page ?? 0 }) });
@@ -329,6 +333,7 @@ function BancoPublico() {
       value,
       remove: () => toggleField("banca", value),
     })),
+    ...modalidade.map((value) => ({ key: "modalidade:"+value, label: "Modalidade", value: modalityLabel(value), remove: () => setFacet("modalidade", modalidade.filter(t=>t!==value)) })),
     ...tipo.map((value) => ({
       key: `tipo:${value}`,
       label: "Tipo",
@@ -369,7 +374,7 @@ function BancoPublico() {
       : []),
   ];
   const moreFilters =
-    banca.length + tipo.length + ano.length + tags.length + Number(status !== STATUS[0]);
+    banca.length + tipo.length + ano.length + modalidade.length + tags.length + Number(status !== STATUS[0]);
   const clearFilters = () => {
     searchInput.current?.focus();
     setSearch("");
@@ -378,6 +383,7 @@ function BancoPublico() {
       area: [],
       subject: [],
       banca: [],
+      modalidade: [],
       tipo: [],
       ano: [],
       tags: [],
@@ -405,6 +411,7 @@ function BancoPublico() {
           areas: area,
           subjects: subject,
           institutions: banca,
+          modalidade,
           years: ano,
           tags,
           unanswered: status === "Não respondidas",
@@ -437,6 +444,7 @@ function BancoPublico() {
         </dl>
       </header>
 
+
       {hasLegacy && (
         <div className="status-panel flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm">Há grifos antigos sem conta associada neste dispositivo.</p>
@@ -445,7 +453,70 @@ function BancoPublico() {
           </Button>
         </div>
       )}
-      {(isAdmin || done > 0) && (
+      {isAdmin && !isNativeShell ? (
+        <details className="public-admin-tools">
+          <summary className="public-admin-summary">
+            <span className="public-admin-accent-icon"><SlidersHorizontal aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-2xl font-semibold">Gerenciar Banco Público</span>
+              <span className="mt-1 block text-sm text-muted-foreground">Organize e mantenha o banco de questões atualizado.</span>
+            </span>
+            <span className="public-admin-badge"><ShieldCheck aria-hidden="true" className="size-3.5" /> Administrador</span>
+            <ChevronDown aria-hidden="true" className="public-admin-collapse size-4" />
+          </summary>
+          <div className="public-admin-content">
+            <p className="public-admin-section-label">Ações rápidas</p>
+            <div className="public-admin-quick">
+              <button type="button" className="public-admin-action" aria-label="Adicionar questão" onClick={() => setEditing("new")}>
+                <span className="public-admin-action-icon"><Plus aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1 text-start">
+                  <span className="block font-semibold">Adicionar questão</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">Criar uma nova questão manualmente.</span>
+                </span>
+                <ChevronRight aria-hidden="true" className="public-admin-action-chevron" />
+              </button>
+              <DuplicateChecker presentation="admin" onDone={() => {
+                void bank.retry();
+                setRound((r) => r + 1);
+              }} />
+            </div>
+            <p className="public-admin-section-label">Importação em lote</p>
+            <JsonImporter
+              presentation="admin"
+              publicTags
+              title="Importar questões por JSON"
+              loadExisting={findPublicImportIdentities}
+              loadSavedVersions={getPublicVersions}
+              recheckExisting={findPublicImportIdentities}
+              onReplace={replacePublicImported}
+              onReplaceMany={replacePublicImportedMany}
+              onWritesSettled={bank.refreshAfterImport}
+              onImport={async (items) => {
+                await bank.saveMany(
+                  items.map((q) => ({ ...q, images: q.images ?? [] })),
+                  { refresh: false },
+                );
+              }}
+            />
+            {done > 0 && (
+              <div className="public-admin-sensitive">
+                <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                  <AlertTriangle aria-hidden="true" className="size-4 shrink-0" /> Progresso pessoal · ação irreversível
+                </span>
+                <ConfirmAction
+                  presentation="admin"
+                  label="Resetar progresso"
+                  scope={"Apagar seu progresso em " + done + " questões do Banco Público, independentemente dos filtros."}
+                  action={async () => {
+                    await bank.reset();
+                    setRound((r) => r + 1);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        </details>
+      ) : (isAdmin || done > 0) && (
         <details open={isNativeShell || undefined} className="bank-tools">
           <summary className="web-only quiet-action">
             <SlidersHorizontal aria-hidden="true" className="size-4" />
@@ -489,9 +560,11 @@ function BancoPublico() {
               <JsonImporter
                 publicTags
                 title="Importar questões por JSON"
-                loadExisting={findPublicImportMatches}
+                loadExisting={findPublicImportIdentities}
+              loadSavedVersions={getPublicVersions}
                 recheckExisting={findPublicImportIdentities}
                 onReplace={replacePublicImported}
+              onReplaceMany={replacePublicImportedMany}
                 onWritesSettled={bank.refreshAfterImport}
                 onImport={async (items) => {
                   await bank.saveMany(
@@ -536,7 +609,7 @@ function BancoPublico() {
                       id="public-search"
                       ref={searchInput}
                       className="field block ps-9 pe-12"
-                      placeholder="Buscar no enunciado…"
+                      placeholder="Buscar…"
                       value={search}
                       onChange={(e) => {
                         clearSelection();
@@ -644,6 +717,7 @@ function BancoPublico() {
                     onChange={(value) => toggleField("banca", value)}
                     onClear={() => setFacet("banca", [])}
                   />
+                  <ModalityPicker meta={bank.meta} selected={modalidade} onChange={(values)=>setFacet("modalidade",values)} />
                   <FacetPicker
                     label="Ano"
                     options={metaValues("ano").reverse()}
@@ -920,8 +994,8 @@ function BancoPublico() {
       />
     );
     const metadata =
-      q.instituicao || q.ano ? (
-        <span>{[q.instituicao, q.ano].filter(Boolean).join(" · ")}</span>
+      q.instituicao || q.ano || q.modalidade ? (
+        <span>{[q.instituicao, q.ano, q.modalidade ? modalityLabel(q.modalidade==="r_mais" && q.especialidade_prova ? "r_mais:"+q.especialidade_prova : q.modalidade) : null].filter(Boolean).join(" · ")}</span>
       ) : null;
     const actions =
       isAdmin || q.tags.length > 0 || attempt ? (
@@ -1053,6 +1127,7 @@ function PublicForm({
     area: q?.area ?? "",
     subject: q?.subject ?? "",
     instituicao: q?.instituicao ?? "",
+    modalidade: q?.modalidade ?? "", especialidade_prova: q?.especialidade_prova ?? "", subtipo_prova: q?.subtipo_prova ?? "",
     ano: q?.ano ? String(q.ano) : "",
     statement: q?.statement ?? "",
     explanation: q?.explanation ?? "",
@@ -1094,6 +1169,9 @@ function PublicForm({
           area: f.area.trim() || "Geral",
           subject: f.subject.trim(),
           instituicao: f.instituicao.trim() || null,
+          modalidade: (f.modalidade as Modalidade) || null,
+          especialidade_prova: f.modalidade==="r_mais" ? f.especialidade_prova.trim() || null : null,
+          subtipo_prova: f.modalidade==="r_mais" ? (f.subtipo_prova as ExamTaxonomy["subtipo_prova"]) || null : null,
           ano: f.ano ? Number(f.ano) : null,
           statement: f.statement.trim(),
           answer: built.answer?.toUpperCase() ?? null,
@@ -1149,6 +1227,19 @@ function PublicForm({
           onChange={(e) => setF({ ...f, ano: e.target.value })}
         />
       </div>
+      <label className="grid gap-1 text-sm">Modalidade
+        <select aria-label="Modalidade" className={inp} value={f.modalidade} onChange={e=>setF({...f,modalidade:e.target.value as Modalidade,especialidade_prova:"",subtipo_prova:""})}>
+          <option value="">Não identificada</option>
+          {Object.entries(MODALIDADE_LABELS).filter(([k])=>k!=="nao_identificada").map(([k,v])=><option value={k} key={k}>{k==="r_mais"?"R+":v}</option>)}
+        </select>
+      </label>
+      {f.modalidade==="r_mais" && <div className="grid gap-2 sm:grid-cols-2">
+        <input aria-label="Especialidade da prova R+" placeholder="Especialidade R+" className={inp} value={f.especialidade_prova} onChange={e=>setF({...f,especialidade_prova:e.target.value})}/>
+        <select aria-label="Subtipo da prova R+" className={inp} value={f.subtipo_prova} onChange={e=>setF({...f,subtipo_prova:e.target.value as NonNullable<ExamTaxonomy["subtipo_prova"]>})}>
+          <option value="">Subtipo não identificado</option><option value="pre_requisito">Pré-requisito</option><option value="ano_adicional">Ano adicional</option><option value="area_atuacao">Área de atuação</option>
+        </select>
+      </div>}
+      {q?.instituicao_original && <p className="text-xs text-muted-foreground">Instituição original: {q.instituicao_original}</p>}
       <PublicTagPicker tags={tags} onChange={setTags} editable disabled={busy} />
       <textarea
         className={inp}

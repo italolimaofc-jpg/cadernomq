@@ -1,6 +1,6 @@
 import type { Attempt, Question } from "./store";
 
-export type DashboardPeriod = 7 | 30 | 90 | 0;
+export type DashboardPeriod = 7 | 30 | 84 | 90 | 0;
 
 export type DashboardEvent = {
   questionId: string;

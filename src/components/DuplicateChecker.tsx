@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { ChevronRight, FileSearch } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { SavedDuplicateReview, type DuplicatePairGroup } from "./SavedDuplicateReview";
@@ -7,7 +8,7 @@ import { fingerprint } from "@/lib/duplicates";
 import type { StoredVersion } from "@/lib/duplicate-review";
 
 type Group = { keep_id: string; remove_ids: string[] };
-export function DuplicateChecker({ onDone }: { onDone: () => void }) {
+export function DuplicateChecker({ onDone, presentation = "default" }: { onDone: () => void; presentation?: "default" | "admin" }) {
   const [busy, setBusy] = useState(false);
   const [groups, setGroups] = useState<DuplicatePairGroup[] | null>(null);
   const close = useCallback(() => setGroups(null), []);
@@ -34,7 +35,16 @@ export function DuplicateChecker({ onDone }: { onDone: () => void }) {
     onDone();
   }
   return <>
-    <button className="chip min-h-10" disabled={busy || !!groups} onClick={() => void check()}>{busy ? "Verificando…" : "Verificar repetidas"}</button>
+    {presentation === "admin" ? (
+      <button type="button" className="public-admin-action" aria-label={busy ? "Verificando…" : "Verificar repetidas"} disabled={busy || !!groups} onClick={() => void check()}>
+        <span className="public-admin-action-icon"><FileSearch aria-hidden="true" /></span>
+        <span className="min-w-0 flex-1 text-start">
+          <span className="block font-semibold">{busy ? "Verificando…" : "Verificar repetidas"}</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">Localizar questões duplicadas no banco.</span>
+        </span>
+        <ChevronRight className="public-admin-action-chevron" aria-hidden="true" />
+      </button>
+    ) : <button className="chip min-h-10" disabled={busy || !!groups} onClick={() => void check()}>{busy ? "Verificando…" : "Verificar repetidas"}</button>}
     {groups && <SavedDuplicateReview input={groups} load={getPublicVersions} remove={remove} close={close} />}
   </>;
 }

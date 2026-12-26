@@ -1,3 +1,4 @@
+import { MODALIDADE_LABELS } from "./exam-taxonomy";
 import { z } from 'zod';
 import { parsePublicTags } from './public-tags';
 export const PAGE_SIZE = 25;
@@ -5,6 +6,7 @@ export const publicSearchSchema = z.object({
   page: z.coerce.number().int().min(0).catch(0),
   area: z.array(z.string()).catch([]), subject: z.array(z.string()).catch([]),
   banca: z.array(z.string()).catch([]), ano: z.array(z.string()).catch([]), tipo: z.array(z.string()).catch([]),
+  modalidade: z.array(z.string()).catch([]).transform(values=>[...new Set(values.filter(v=>Object.hasOwn(MODALIDADE_LABELS,v) || (v.startsWith("r_mais:") && v.length>7 && v.length<=300)))].slice(0,100)),
   tags: z.array(z.string()).catch([]).transform(parsePublicTags),
   status: z.enum(['Todas', 'Não respondidas', 'Respondidas', 'Acertadas', 'Erradas', 'review']).catch('Todas'),
   sort: z.enum(['padrao', 'ano-desc', 'ano-asc', 'resp', 'instituicao', 'area', 'assunto', 'random']).catch('padrao'),

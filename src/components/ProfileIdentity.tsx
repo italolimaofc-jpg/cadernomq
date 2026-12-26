@@ -9,7 +9,7 @@ import { convertSquarePhoto } from "@/lib/identity-image";
 
 const bucket = "caderno-profile-avatars";
 const validPath = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/i;
-export type ProfileIdentity = { display_name: string | null; avatar_path?: string | null };
+export type ProfileIdentity = { display_name: string | null; avatar_path?: string | null; bio?: string; is_public?: boolean };
 
 function profileInitials(name: string) {
   return (
@@ -112,6 +112,8 @@ function ProfileForm({
 }) {
   const client = useQueryClient();
   const [name, setName] = useState(identity.display_name ?? "");
+  const [bio, setBio] = useState(identity.bio ?? "");
+  const [isPublic, setIsPublic] = useState(identity.is_public ?? false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [remove, setRemove] = useState(false);
   const [preview, setPreview] = useState("");
@@ -146,10 +148,12 @@ function ProfileForm({
         uploaded = path;
         next = path;
       }
-      await groupRpc("caderno_profile_save", {
+      await groupRpc("caderno_profile_save_details", {
         p_user: owner,
         p_display_name: name.trim(),
         p_avatar_path: next,
+        p_bio: bio.trim(),
+        p_is_public: isPublic,
       });
       committed = true;
       if (
@@ -268,6 +272,15 @@ function ProfileForm({
       <p className="text-xs text-muted-foreground">
         Seu nome e foto aparecem na Comunidade e nos grupos. O login e o histórico não mudam.
       </p>
+      <label className="block space-y-1 text-sm">
+        Bio
+        <textarea className="field w-full min-h-20" value={bio} maxLength={280} onChange={e => setBio(e.target.value)} disabled={busy} placeholder="Conte um pouco sobre você" />
+        <span className="block text-xs text-muted-foreground">{bio.length}/280</span>
+      </label>
+      <label className="flex items-center justify-between gap-3 rounded-xl border border-border p-3">
+        <span><strong className="block text-sm">Perfil público</strong><span className="text-xs text-muted-foreground">Exibe bio, estatísticas e grupos visíveis aos membros. Grupos privados só aparecem para quem também participa deles.</span></span>
+        <input type="checkbox" checked={isPublic} onChange={e => setIsPublic(e.target.checked)} disabled={busy} aria-label="Perfil público" />
+      </label>
       <div className="flex gap-2 justify-end">
         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
           Cancelar

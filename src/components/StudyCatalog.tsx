@@ -3,8 +3,8 @@ import { StudyKitShelf } from "@/components/StudyKits";
 import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconId, StudyCatalogIconTarget } from "@/lib/study-icons";
 import { UNLINKED_LABEL } from "@/lib/study-material-link";
-import { readLastStudyTopic, saveLastStudyTopic } from "@/lib/dashboard-today";
-import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { readLastStudyTopic, saveLastStudyTopic, isScheduledCardDue } from "@/lib/dashboard-today";
+import { getRouteApi, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import {
@@ -15,7 +15,6 @@ import {
   FileArchive,
   FileText,
   MessageSquare,
-  GraduationCap,
   Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -138,6 +137,8 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     novoResumo,
   } = studyRoute.useSearch();
   const insideKit = !areaSlug && !!userId && !!studyKit;
+  const locationHash = useLocation({ select: (location) => location.hash });
+  const showKits = !areaSlug && !!userId && (insideKit || locationHash === "kits-de-estudo");
   const navigate = useNavigate();
   const [previousTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
   const sources = useStudyMaterialCatalog();
@@ -173,11 +174,11 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     enabled: !!userId,
     staleTime: 0,
     queryFn: async ({ signal }) => {
-      const cards: { deck_id: string }[] = [];
+      const cards: { deck_id: string; next_due: string | null }[] = [];
       for (let offset = 0; ; offset += 500) {
         const { data, error } = await supabase
           .from("flashcards")
-          .select("deck_id")
+          .select("deck_id,next_due")
           .eq("user_id", userId!)
           .order("id")
           .range(offset, offset + 499)
@@ -598,7 +599,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         >
           <FileArchive aria-hidden="true" /> Importar resumo (.zip)
         </Button>
-        <Button ref={newSummary} className="min-h-11" disabled={!!zipStatus} onClick={openNew}>
+        <Button ref={newSummary} variant={!areaSlug ? "outline" : "default"} className="min-h-11" disabled={!!zipStatus} onClick={openNew}>
           {localDraft
             ? "Continuar rascunho"
             : !areaSlug && !areas.length
@@ -693,7 +694,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
             />
           )}
           <h1 ref={heading} tabIndex={-1} className="study-title min-w-0 break-words">
-            {activeSubject?.name ?? activeArea?.name ?? "Área de Estudo"}
+            {activeSubject?.name ?? activeArea?.name ?? "Área de Estudos"}
           </h1>
         </div>
         {!areaSlug && (
@@ -704,221 +705,280 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
       </header>
 
       {!areaSlug && (
-        <nav aria-label="Seções da Área de Estudo" className="flex flex-wrap items-center gap-2">
-          <span
-            aria-current="page"
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-primary-text/30 bg-brand-wine px-4 py-1.5 text-sm font-medium"
+        <>
+          <nav aria-label="Atalhos da Área de Estudo" className="flex flex-wrap justify-between gap-2">
+            <Link to="/flashcards/novo" className="btn-primary">+ Novo baralho</Link>
+            <Button asChild variant="ghost" className="min-h-11">
+              <Link to="/comunidade">
+                <Users aria-hidden="true" /> Comunidade
+              </Link>
+            </Button>
+          </nav>
+          <div
+            role="group"
+            aria-label="Seções da Área de Estudo"
+            className="dashboard-section-tabs"
           >
-            <GraduationCap aria-hidden="true" className="size-4" /> Catálogo de estudo
-          </span>
-          <Button asChild variant="ghost" className="min-h-11">
-            <Link to="/comunidade">
-              <Users aria-hidden="true" /> Comunidade
-            </Link>
-          </Button>
-        </nav>
-      )}
-      {!areaSlug && (
-        <section className="web-only hero-wine-surface study-catalog-hero flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
-          <img
-            src="/study-desk.webp"
-            alt=""
-            className="order-last select-none object-contain sm:order-first"
-          />
-          <div className="min-w-0">
-            <h2 className="study-section-title">
-              {lastTopicExists ? "Retomar assunto" : "Estudar por assunto"}
-            </h2>
-            <p className="my-2 text-sm">
-              {lastTopicExists
-                ? [previousTopic.area, previousTopic.subject].join(" · ")
-                : "Escolha uma área e um assunto para reunir seus materiais."}
-            </p>
-            {lastTopicExists && (
-              <Button asChild className="min-h-11">
-                <Link
-                  to="/area-estudo/$area/$assunto"
-                  params={{
-                    area: studySlug(previousTopic.area),
-                    assunto: studySlug(previousTopic.subject),
-                  }}
-                  search={{ tab: previousTopic.tab }}
-                >
-                  Continuar
-                </Link>
-              </Button>
-            )}
+            <button
+              type="button"
+              className="study-toggle"
+              aria-pressed={!showKits}
+              onClick={() =>
+                void navigate({
+                  to: "/area-estudo",
+                  search: {},
+                  hash: "",
+                  resetScroll: false,
+                  hashScrollIntoView: false,
+                })
+              }
+            >
+              Conteúdos por assunto
+            </button>
+            <button
+              type="button"
+              className="study-toggle"
+              aria-pressed={showKits}
+              disabled={!userId}
+              onClick={() =>
+                void navigate({
+                  to: "/area-estudo",
+                  search: {},
+                  hash: "kits-de-estudo",
+                  resetScroll: false,
+                  hashScrollIntoView: false,
+                })
+              }
+            >
+              Kits de estudo
+            </button>
           </div>
-        </section>
+        </>
       )}
-
-      {loading &&
-        userId &&
-        (!areas.length ? <StudySkeleton /> : <p role="status">Atualizando conteúdos…</p>)}
-      {resourceError && (
-        <div role="alert" className="status-panel space-y-3">
-          <p>Não foi possível carregar todos os conteúdos.</p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              sources.retry();
-              if (catalog.isError) void catalog.refetch();
-              if (deckQuery.isError) void deckQuery.refetch();
-              if (cardsQuery.isError) void cardsQuery.refetch();
-            }}
-          >
-            Tentar novamente
-          </Button>
-        </div>
-      )}
-      {!loading &&
-        !resourceError &&
-        areaSlug &&
-        (!activeArea || (subjectSlug && !activeSubject)) && (
-          <section className="status-panel space-y-3">
-            <p>
-              {!activeArea
-                ? "Área não encontrada nos seus materiais."
-                : "Assunto não encontrado nesta área."}
-            </p>
+      <div hidden={showKits} className="space-y-5">
+        {!areaSlug && (
+          <section className="web-only paper-card study-catalog-hero flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
+            <img
+              src="/editorial/ilustracao-caderno-aberto.png" width={180} height={180}
+              alt=""
+              className="order-last select-none object-contain sm:order-first"
+            />
+            <div className="min-w-0">
+              <h2 className="study-section-title">
+                {lastTopicExists ? "Retomar assunto" : "Estudar por assunto"}
+              </h2>
+              <p className="my-2 text-sm">
+                {lastTopicExists
+                  ? [previousTopic.area, previousTopic.subject].join(" · ")
+                  : "Escolha uma área e um assunto para reunir seus materiais."}
+              </p>
+              {lastTopicExists && (
+                <Button asChild className="min-h-11">
+                  <Link
+                    to="/area-estudo/$area/$assunto"
+                    params={{
+                      area: studySlug(previousTopic.area),
+                      assunto: studySlug(previousTopic.subject),
+                    }}
+                    search={{ tab: previousTopic.tab }}
+                  >
+                    Continuar
+                  </Link>
+                </Button>
+              )}
+            </div>
           </section>
         )}
-      {!areaSlug && <h2 className="study-section-title">Conteúdos por assunto</h2>}
-      {!subjectSlug && (
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-0 grow">
-            Buscar área ou assunto
-            <input
-              className="field"
-              type="search"
-              value={term}
-              onChange={(e) => setTerm(e.target.value)}
-            />
-          </label>
-          <label className="flex min-h-11 items-center gap-2">
-            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-            Somente meus materiais
-          </label>
-          <Button variant="outline" aria-pressed={compact} onClick={() => setCompact(!compact)}>
-            Lista compacta
-          </Button>
-          <span role="status">{loading ? "Atualizando…" : visibleRows.length + " resultados"}</span>
-          {(!visibleRows.length ||
-            !areas.some((a) => a.privateCount || a.summaries || a.flashcards)) && (
-            <Link className="underline" to="/banco-publico">
-              Explorar Banco Público
-            </Link>
-          )}
-        </div>
-      )}
-      {(!loading || !!sources.publicTopics?.length || !!sources.privateTopics?.length) &&
-        !subjectSlug &&
-        (!areaSlug || activeArea) && (
-          <ul
-            aria-label={areaSlug ? "Assuntos" : "Áreas"}
-            className={
-              compact
-                ? "grid gap-1"
-                : "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-            }
-          >
-            {visibleRows.map((row) => {
-              const target =
-                activeArea && areaSlug
-                  ? { area: activeArea.name, subject: row.name }
-                  : { area: row.name };
-              const contents = (
-                <MaterialCardContent
-                  name={row.name}
-                  counts={[
-                    sources.publicTopics ? (row.publicCount ?? 0) + " públicas" : "",
-                    sources.privateTopics ? (row.privateCount ?? 0) + " privadas" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  summaries={catalog.data ? row.summaries : undefined}
-                  flashcards={deckQuery.data && cardsQuery.data ? row.flashcards : undefined}
-                />
-              );
-              const linkClass =
-                "min-w-0 rounded-xl after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
-              return (
-                <li key={row.name} className="min-w-0">
-                  <Card className="relative grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 p-4 transition-colors hover:border-ring/50 hover:bg-muted">
-                    <StudyIconControl
-                      target={target}
-                      icon={iconPrefs.resolve(target)}
-                      onEdit={userId ? editIcon : undefined}
-                    />
-                    {areaSlug ? (
-                      <Link
-                        className={linkClass}
-                        to="/area-estudo/$area/$assunto"
-                        params={{ area: areaSlug, assunto: studySlug(row.name) }}
-                      >
-                        {contents}
-                      </Link>
-                    ) : (
-                      <Link
-                        className={linkClass}
-                        to="/area-estudo/$area"
-                        params={{ area: studySlug(row.name) }}
-                      >
-                        {contents}
-                      </Link>
-                    )}
-                  </Card>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      {!loading &&
-        !resourceError &&
-        !subjectSlug &&
-        (!areaSlug && !areas.length ? (
-          <div className="status-panel">
-            Você ainda não tem resumos ou flashcards. Crie seu primeiro resumo para começar.
-          </div>
-        ) : activeArea && !activeArea.subjects.length ? (
-          <div className="status-panel">
-            Você ainda não tem materiais organizados por assunto nesta área.
-          </div>
-        ) : null)}
 
-      {!subjectSlug && (!areaSlug || activeArea) && (
-        <section aria-label="Ações de estudo" className="space-y-3">
-          <h2 className="study-section-title">Seus materiais</h2>
-          {summaryActions}
-        </section>
-      )}
+        {loading &&
+          userId &&
+          (!areas.length ? <StudySkeleton /> : <p role="status">Atualizando conteúdos…</p>)}
+        {resourceError && (
+          <div role="alert" className="status-panel space-y-3">
+            <p>Não foi possível carregar todos os conteúdos.</p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                sources.retry();
+                if (catalog.isError) void catalog.refetch();
+                if (deckQuery.isError) void deckQuery.refetch();
+                if (cardsQuery.isError) void cardsQuery.refetch();
+              }}
+            >
+              Tentar novamente
+            </Button>
+          </div>
+        )}
+        {!loading &&
+          !resourceError &&
+          areaSlug &&
+          (!activeArea || (subjectSlug && !activeSubject)) && (
+            <section className="status-panel space-y-3">
+              <p>
+                {!activeArea
+                  ? "Área não encontrada nos seus materiais."
+                  : "Assunto não encontrado nesta área."}
+              </p>
+            </section>
+          )}
+        {!areaSlug && (
+          <div className="editorial-study-sections">
+            <Link to="/area-estudo" hash="materiais-estudo" className="editorial-material-entry"><img src="/editorial/ilustracao-caderno-aberto.png" width={64} height={64} alt="" /><span>Resumos</span></Link>
+            <Link to="/flashcards" className="editorial-material-entry"><img src="/editorial/ilustracao-flashcards.png" width={64} height={64} alt="" /><span>Flashcards</span>{cardsQuery.data && <small>{cardsQuery.data.filter((item) => isScheduledCardDue(item.next_due)).length} pendentes</small>}</Link>
+            <Link to="/area-estudo" hash="kits-de-estudo" className="editorial-material-entry"><img src="/editorial/ilustracao-caderno-aberto.png" width={64} height={64} alt="" /><span>Kits</span></Link>
+          </div>
+        )}
+        {!areaSlug && <h2 className="study-section-title">Minhas áreas</h2>}
+        {!subjectSlug && (
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="min-w-0 grow">
+              Buscar área ou assunto
+              <input
+                className="field"
+                type="search"
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+              />
+            </label>
+            <label className="flex min-h-11 items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                checked={mine}
+                onChange={(e) => setMine(e.target.checked)}
+              />
+              Somente meus materiais
+            </label>
+            <Button
+              variant="outline"
+              aria-pressed={compact}
+              onClick={() => setCompact(!compact)}
+            >
+              Lista compacta
+            </Button>
+            <span role="status">
+              {loading ? "Atualizando…" : visibleRows.length + " resultados"}
+            </span>
+            {(!visibleRows.length ||
+              !areas.some((a) => a.privateCount || a.summaries || a.flashcards)) && (
+              <Link className="underline" to="/banco-publico">
+                Explorar Banco Público
+              </Link>
+            )}
+          </div>
+        )}
+        {(!loading || !!sources.publicTopics?.length || !!sources.privateTopics?.length) &&
+          !subjectSlug &&
+          (!areaSlug || activeArea) && (
+            <ul
+              aria-label={areaSlug ? "Assuntos" : "Áreas"}
+              className={
+                compact
+                  ? "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                  : "grid gap-1"
+              }
+            >
+              {visibleRows.map((row) => {
+                const target =
+                  activeArea && areaSlug
+                    ? { area: activeArea.name, subject: row.name }
+                    : { area: row.name };
+                const contents = (
+                  <MaterialCardContent
+                    name={row.name}
+                    counts={[
+                      sources.publicTopics ? (row.publicCount ?? 0) + " públicas" : "",
+                      sources.privateTopics ? (row.privateCount ?? 0) + " privadas" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    summaries={catalog.data ? row.summaries : undefined}
+                    flashcards={deckQuery.data && cardsQuery.data ? row.flashcards : undefined}
+                  />
+                );
+                const linkClass =
+                  "min-w-0 rounded-xl after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
+                return (
+                  <li key={row.name} className="min-w-0">
+                    <Card className="study-catalog-row relative grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 p-4 transition-colors hover:border-ring/50 hover:bg-muted">
+                      <StudyIconControl
+                        target={target}
+                        icon={iconPrefs.resolve(target)}
+                        onEdit={userId ? editIcon : undefined}
+                      />
+                      {areaSlug ? (
+                        <Link
+                          className={linkClass}
+                          to="/area-estudo/$area/$assunto"
+                          params={{ area: areaSlug, assunto: studySlug(row.name) }}
+                        >
+                          {contents}
+                        </Link>
+                      ) : (
+                        <Link
+                          className={linkClass}
+                          to="/area-estudo/$area"
+                          params={{ area: studySlug(row.name) }}
+                        >
+                          {contents}
+                        </Link>
+                      )}
+                    </Card>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        {!loading &&
+          !resourceError &&
+          !subjectSlug &&
+          (!areaSlug && !areas.length ? (
+            <div className="status-panel">
+              Você ainda não tem resumos ou flashcards. Crie seu primeiro resumo para começar.
+            </div>
+          ) : activeArea && !activeArea.subjects.length ? (
+            <div className="status-panel">
+              Você ainda não tem materiais organizados por assunto nesta área.
+            </div>
+          ) : null)}
+
+        {!subjectSlug && (!areaSlug || activeArea) && (
+          <section id="materiais-estudo" aria-label="Ações de estudo" className="space-y-3">
+            <h2 className="study-section-title">Seus materiais</h2>
+            {summaryActions}
+          </section>
+        )}
+      </div>
     </>
   );
 
   return (
     <div className="mx-auto min-w-0 max-w-5xl study-catalog space-y-5">
-      {!insideKit && gallery}
+      {gallery}
       {!areaSlug && userId && (
-        <StudyKitShelf
-          userId={userId}
-          view={{ studyKit, kitView, kitTopic }}
-          onView={(search, replace = false) => {
-            void navigate({
-              to: "/area-estudo",
-              search,
-              replace,
-              ...(!search.studyKit ? { hash: "kits-de-estudo" } : {}),
-              resetScroll: !replace,
-            });
-          }}
-          openSummary={(item, trigger) => {
-            opener.current = trigger;
-            setSelectedSummary({ id: item.id, title: item.title });
-            setEditing(null);
-            setFullscreen(false);
-            setOutlineOpen(false);
-          }}
-        />
+        <div hidden={!showKits}>
+          <StudyKitShelf
+            userId={userId}
+            view={{ studyKit, kitView, kitTopic }}
+            onView={(search, replace = false) => {
+              void navigate({
+                to: "/area-estudo",
+                search,
+                replace,
+                hash: search.studyKit ? "" : "kits-de-estudo",
+                hashScrollIntoView: false,
+                resetScroll: !replace,
+              });
+            }}
+            openSummary={(item, trigger) => {
+              opener.current = trigger;
+              setSelectedSummary({ id: item.id, title: item.title });
+              setEditing(null);
+              setFullscreen(false);
+              setOutlineOpen(false);
+            }}
+          />
+        </div>
       )}
 
       {(!loading || !!selectedTab) && validTopic && (

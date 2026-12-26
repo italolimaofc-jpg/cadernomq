@@ -249,6 +249,8 @@ export type Database = {
       }
       profiles: {
         Row: {
+          bio: string
+          is_public: boolean
           created_at: string
           display_name: string | null
           avatar_path: string | null
@@ -256,12 +258,16 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bio?: string
+          is_public?: boolean
           created_at?: string
           display_name?: string | null
           avatar_path?: string | null
           id: string
         }
         Update: {
+          bio?: string
+          is_public?: boolean
           created_at?: string
           display_name?: string | null
           avatar_path?: string | null
@@ -281,6 +287,10 @@ export type Database = {
           id: string
           image_presentation: NonNullable<Json>
           images: string[]
+          modalidade?: string | null
+          especialidade_prova?: string | null
+          subtipo_prova?: string | null
+          instituicao_original?: string | null
           instituicao: string | null
           institution_filter: string | null
           options: NonNullable<Json>
@@ -302,6 +312,10 @@ export type Database = {
           id?: string
           image_presentation?: NonNullable<Json>
           images?: string[]
+          modalidade?: string | null
+          especialidade_prova?: string | null
+          subtipo_prova?: string | null
+          instituicao_original?: string | null
           instituicao?: string | null
           institution_filter?: never
           options?: NonNullable<Json>
@@ -322,6 +336,10 @@ export type Database = {
           id?: string
           image_presentation?: NonNullable<Json>
           images?: string[]
+          modalidade?: string | null
+          especialidade_prova?: string | null
+          subtipo_prova?: string | null
+          instituicao_original?: string | null
           instituicao?: string | null
           institution_filter?: never
           options?: NonNullable<Json>
@@ -564,6 +582,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      community_material_vote_counts: { Args: { p_kind: string; p_ids: string[] }; Returns: { material_id: string; likes: number; dislikes: number; my_vote: number }[] }
+      community_material_vote_set: { Args: { p_kind: string; p_id: string; p_vote: number }; Returns: Json }
+      admin_server_metrics: { Args: Record<string, never>; Returns: Json }
       caderno_media_register: { Args: { p_path: string }; Returns: string }
       caderno_media_delivery: { Args: { p_id: string }; Returns: string | null }
       caderno_media_retire_prepare_probe: { Args: { p_token_hash: string; p_item: string; p_lease: string; p_url: string }; Returns: boolean }
@@ -586,6 +607,10 @@ export type Database = {
       submit_daily_question: {
         Args: { p_day: string; p_question_id: string; p_answer: string; p_streak_cutoff?: number }
         Returns: Json
+      }
+      public_json_import_replace_batch_v1: {
+        Args: { p_items: Json }
+        Returns: { updated: number; unchanged: number }[]
       }
       public_json_import_candidates_v1: {
         Args: { p_keys: string[]; p_after?: string }

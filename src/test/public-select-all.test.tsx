@@ -66,10 +66,10 @@ vi.mock("@/components/QuestionCard", async (importOriginal) => ({
     <input type="checkbox" checked={selected} readOnly aria-label="Questão" />
   ),
 }));
-vi.mock("@/components/JsonImporter", () => ({ JsonImporter: () => null }));
+vi.mock("@/components/JsonImporter", () => ({ JsonImporter: ({ presentation }: { presentation?: string }) => <div data-testid="public-importer" data-presentation={presentation} /> }));
 vi.mock("@/components/PublicTagPicker", () => ({ PublicTagPicker: () => null }));
 vi.mock("@/components/SaveQuestionToNotebook", () => ({ SaveQuestionToNotebook: () => null }));
-vi.mock("@/components/DuplicateChecker", () => ({ DuplicateChecker: () => null }));
+vi.mock("@/components/DuplicateChecker", () => ({ DuplicateChecker: ({ presentation }: { presentation?: string }) => <div data-testid="public-duplicates" data-presentation={presentation} /> }));
 
 describe("Selecionar todos no Banco Público", () => {
   const Page = Route.options.component!;
@@ -140,6 +140,24 @@ describe("Selecionar todos no Banco Público", () => {
       finish(["first"]);
     });
     expect(screen.queryByRole("button", { name: "Salvar em caderno" })).not.toBeInTheDocument();
+  });
+
+  it("restringe o novo painel administrativo ao administrador", () => {
+    const { rerender, container } = render(<Page />);
+    expect(container.querySelector(".public-admin-tools")).toBeNull();
+    expect(screen.queryByTestId("public-importer")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("public-duplicates")).not.toBeInTheDocument();
+    state.isAdmin = true;
+    rerender(<Page />);
+    const panel = container.querySelector<HTMLDetailsElement>(".public-admin-tools");
+    expect(panel).not.toBeNull();
+    panel!.open = true;
+    expect(screen.getByRole("button", { name: "Adicionar questão" })).toBeInTheDocument();
+    expect(screen.getByTestId("public-importer")).toHaveAttribute("data-presentation", "admin");
+    expect(screen.getByTestId("public-duplicates")).toHaveAttribute("data-presentation", "admin");
+    state.isAdmin = false;
+    rerender(<Page />);
+    expect(container.querySelector(".public-admin-tools")).toBeNull();
   });
 
   it("mantém o fluxo original de administradores", () => {

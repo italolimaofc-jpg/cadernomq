@@ -139,7 +139,7 @@ export function PainelHome({ questions, attempts, owner }: { questions: Question
 
       <div className={isNativeShell ? "paper-card" : "border-t border-border pt-4"}>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={isNativeShell ? "flex w-full items-center justify-between gap-2 p-4 text-left" : "flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left"}>
-          {isNativeShell ? <span className="font-medium">📅 Rumo à prova</span> : <span className="font-display text-lg font-semibold">Rumo à prova</span>}
+          {isNativeShell ? <span className="font-medium">📅 Rumo à prova</span> : <span className="flex items-center gap-3 font-display text-lg font-semibold"><img src="/editorial/ilustracao-calendario.png" width={52} height={52} className="editorial-inline-art" alt="" /> Próxima prova</span>}
           <span className="truncate text-xs text-muted-foreground">{nextEx ? `${nextEx.name}: ${left === 0 ? "hoje" : `faltam ${left} dias`}${exams.length > 1 ? ` · ${exams.length} provas` : ""}` : "Calendário e planejamento"} {open ? "▲" : "▼"}</span>
         </button>
         {open && (

@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { isNativeShell } from "@/lib/platform";
 import {
   Bar,
@@ -78,7 +78,6 @@ export default function DashboardPerformanceChart({ chart, formatDate }: Props) 
 }
 
 function WebPerformanceChart({ chart, formatDate }: Props) {
-  const volumeGradient = useId();
   const container = useRef<HTMLDivElement>(null);
   const [fase, setFase] = useState<"aguardando" | "entrou" | "pronto">("aguardando");
 
@@ -125,12 +124,6 @@ function WebPerformanceChart({ chart, formatDate }: Props) {
       <div className="h-44 min-w-0 sm:h-52">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={chart} margin={{ top: 8, right: 4, bottom: 2, left: -6 }}>
-            <defs>
-              <linearGradient id={volumeGradient} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--chart-volume)" />
-                <stop offset="100%" stopColor="var(--chart-volume-end)" />
-              </linearGradient>
-            </defs>
             <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.85} strokeDasharray="3 5" />
             <XAxis
               dataKey="date"
@@ -173,13 +166,13 @@ function WebPerformanceChart({ chart, formatDate }: Props) {
               yAxisId="volume"
               dataKey="total"
               name="Questões respondidas"
-              fill={`url(#${volumeGradient})`}
+              fill="var(--chart-base)"
               maxBarSize={32}
               radius={[5, 5, 0, 0]}
               isAnimationActive={false}
             >
               {chart.map(({ date }, index) => (
-                <Cell key={date} style={{ "--chart-bar-delay": `${Math.round(220 * index / Math.max(1, chart.length - 1))}ms` } as CSSProperties} />
+                <Cell key={date} fill={index === chart.length - 1 ? "var(--chart-vivid)" : "var(--chart-base)"} style={{ "--chart-bar-delay": `${Math.round(220 * index / Math.max(1, chart.length - 1))}ms` } as CSSProperties} />
               ))}
             </Bar>
             <Line

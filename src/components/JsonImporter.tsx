@@ -1,29 +1,35 @@
-import { useId, useRef, useState } from "react";
+import type { ExamTaxonomy } from "@/lib/exam-taxonomy";
+import { useEffect, useId, useRef, useState } from "react";
+import { Download, FileJson, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { JSON_TEMPLATE, parseQuestionsJson, parseQuestionsMeta } from "@/lib/json-import";
 import { MAX_PUBLIC_TAG_LENGTH, MAX_PUBLIC_TAGS } from "@/lib/public-tags";
 import { questionType } from "@/lib/store";
+import { fingerprint } from "@/lib/duplicates";
 import { reviewGroups, type StoredVersion } from "@/lib/duplicate-review";
 import type { NewQuestion } from "@/lib/extract.functions";
 import { Button } from "@/components/ui/button";
 import { DuplicateComparison } from "./DuplicateComparison";
 
-export type ImportItem = NewQuestion & { instituicao: string | null; ano: number | null };
+export type ImportItem = NewQuestion & ExamTaxonomy & { instituicao: string | null; ano: number | null };
 type Group = ReturnType<typeof reviewGroups<ImportItem>>[number];
 type Comparison = { group: number; challenger: number };
 type BatchFeedback = { applied: number; skipped: number };
 type Props = {
   onImport: (items: ImportItem[], fileName: string) => Promise<unknown>;
   onReplace?: (saved: StoredVersion, incoming: ImportItem) => Promise<void>;
+  onReplaceMany?: (items: { saved: StoredVersion; incoming: ImportItem }[], onProgress: (updated: number, unchanged: number) => void) => Promise<void>;
   existing?: StoredVersion[];
   loadExisting?: (incoming: ImportItem[]) => Promise<StoredVersion[]>;
+  loadSavedVersions?: (ids: string[]) => Promise<StoredVersion[]>;
   recheckExisting?: (incoming: ImportItem[]) => Promise<StoredVersion[]>;
   onWritesSettled?: () => Promise<void>;
   title?: string;
   publicTags?: boolean;
+  presentation?: "default" | "admin";
 };
 
-export function JsonImporter({ onImport, onReplace, existing = [], loadExisting, recheckExisting = loadExisting, onWritesSettled, title = "Importar arquivo JSON", publicTags = false }: Props) {
+export function JsonImporter({ onImport, onReplace, onReplaceMany, existing = [], loadExisting, loadSavedVersions, recheckExisting = loadExisting, onWritesSettled, title = "Importar arquivo JSON", publicTags = false, presentation = "default" }: Props) {
   const batchSelectId = useId();
   const input = useRef<HTMLInputElement>(null);
   const running = useRef(false);
@@ -37,10 +43,12 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState("");
   const [saving, setSaving] = useState(false);
+  const [savedDetails, setSavedDetails] = useState<StoredVersion | null>(null);
 
   async function onFile(file: File) {
     setFailure("");
     setPreview(null);
+    setSavedDetails(null);
     setStep(null);
     setWinners({});
     setChoice(null);
@@ -50,7 +58,7 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
     try {
       const raw = await file.text();
       const qs = parseQuestionsJson(raw, { publicTags });
-      const meta = parseQuestionsMeta(raw);
+      const meta = parseQuestionsMeta(raw, publicTags);
       const items = qs.map((q, i) => ({ ...q, ...(meta[i] ?? { instituicao: null, ano: null }) }));
       const groups = reviewGroups(items, loadExisting ? await loadExisting(items) : existing);
       const pairs = groups.flatMap((entry, group) => entry.incoming.flatMap((_, challenger) =>
@@ -74,8 +82,27 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
   const candidate = group && challenge
     ? challenge.challenger === current ? (group.saved ? -1 : 0) : challenge.challenger
     : -1;
-  const left = group ? current < 0 ? group.saved : group.incoming[current] : null;
-  const right = group ? candidate < 0 ? group.saved : group.incoming[candidate] : null;
+  const needsDetails = !!loadSavedVersions && !!group?.saved && (current < 0 || candidate < 0);
+  const savedVersion = needsDetails && savedDetails?.id === group?.saved?.id ? savedDetails : group?.saved;
+  const pendingDetails = needsDetails && savedDetails?.id !== group?.saved?.id;
+  useEffect(() => {
+    if (!pendingDetails || !loadSavedVersions || !group?.saved) return;
+    let active = true;
+    const expected = group.saved;
+    void loadSavedVersions([expected.id]).then(([row]) => {
+      if (!active) return;
+      if (!row || fingerprint(row) !== fingerprint(expected)) throw new Error("A versão do banco mudou. Abra o arquivo novamente.");
+      setSavedDetails(row);
+    }).catch((error: unknown) => {
+      if (active) {
+        setStep(null);
+        toast.error(error instanceof Error ? error.message : "Não foi possível carregar a comparação.");
+      }
+    });
+    return () => { active = false; };
+  }, [pendingDetails, loadSavedVersions, group?.saved]);
+  const left = group ? current < 0 ? savedVersion : group.incoming[current] : null;
+  const right = group ? candidate < 0 ? savedVersion : group.incoming[candidate] : null;
 
   const duplicateGroups = preview?.groups.filter((g) => g.saved || g.incoming.length > 1) ?? [];
   const canKeepBank = duplicateGroups.some((g) => g.saved);
@@ -137,9 +164,11 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
     setFailure("");
     let phase = "atualização das questões existentes";
     let replaced = 0;
+    let unchanged = 0;
     let writeAttempted = false;
     try {
       const fresh: ImportItem[] = [];
+      const replacements: { saved: StoredVersion; incoming: ImportItem }[] = [];
       for (const [i, g] of preview.groups.entries()) {
         const victor = selected(g, i);
         if (victor < 0) continue;
@@ -148,9 +177,18 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
         if (g.saved) {
           if (!onReplace) continue;
           writeAttempted = true;
-          await onReplace(g.saved, item);
-          replaced++;
+          if (onReplaceMany) replacements.push({ saved: g.saved, incoming: item });
+          else {
+            await onReplace(g.saved, item);
+            replaced++;
+          }
         } else fresh.push(item);
+      }
+      if (replacements.length && onReplaceMany) {
+        await onReplaceMany(replacements, (updated, same) => {
+          replaced += updated;
+          unchanged += same;
+        });
       }
       // A cancelled or partially completed attempt can be retried without inserting two copies.
       phase = "conferência das questões novas";
@@ -163,7 +201,7 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
         phase = "gravação das questões novas";
         await onImport(toInsert, preview.name);
       }
-      toast.success(`${toInsert.length} nova(s) · ${replaced} versão(ões) atualizada(s)`);
+      toast.success(`${toInsert.length} nova(s) · ${replaced} versão(ões) atualizada(s)${unchanged ? ` · ${unchanged} sem alterações` : ""}`);
       setPreview(null);
     } catch (err) {
       setFailure(`Importação interrompida durante a ${phase}. Atualizações confirmadas nesta tentativa: ${replaced}. ` +
@@ -191,23 +229,46 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
 
   const newItems = preview?.groups.flatMap((g, i) => g.saved ? [] : [g.incoming[selected(g, i)]!]) ?? [];
   const replacements = preview?.groups.filter((g, i) => g.saved && selected(g, i) >= 0).length ?? 0;
-  return <div className="paper-card min-w-0 space-y-3 p-4 sm:p-6">
-    <h2 className="font-display text-2xl">{title}</h2>
-    <p className="text-sm text-muted-foreground">Envie a lista de questões. Você poderá comparar as versões antes de salvar.</p>
-    {publicTags && <p className="text-sm text-muted-foreground">Opcional: inclua <code>tags</code> em cada questão, até {MAX_PUBLIC_TAGS} textos de {MAX_PUBLIC_TAG_LENGTH} caracteres.</p>}
-    <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
-    <div className="flex flex-wrap gap-2">
-      <button type="button" className="btn-primary" disabled={saving || loading} onClick={() => input.current?.click()}>{loading ? "Verificando repetidas…" : "Enviar JSON"}</button>
-      <button type="button" className="chip" onClick={downloadTemplate}>Baixar modelo .json</button>
+  const admin = presentation === "admin";
+  const fileActions = (
+    <div className={admin ? "public-admin-import-actions" : "flex flex-wrap gap-2"}>
+      <button type="button" className={admin ? "public-admin-upload" : "btn-primary"} disabled={saving || loading} onClick={() => input.current?.click()}>
+        {admin && <Upload className="size-4" aria-hidden="true" />}
+        {loading ? "Verificando repetidas…" : "Enviar JSON"}
+      </button>
+      <button type="button" className={admin ? "public-admin-download" : "chip"} onClick={downloadTemplate}>
+        {admin && <Download className="size-4" aria-hidden="true" />}
+        Baixar modelo .json
+      </button>
     </div>
+  );
+  return <div className={admin ? "public-admin-import min-w-0" : "paper-card min-w-0 space-y-3 p-4 sm:p-6"}>
+    {admin ? (
+      <div className="public-admin-import-header">
+        <span className="public-admin-accent-icon"><FileJson aria-hidden="true" /></span>
+        <div className="public-admin-import-copy min-w-0 flex-1">
+          <h2 className="font-display text-xl font-semibold">{title}</h2>
+          <p className="text-sm text-muted-foreground">Compare as versões antes de salvar.</p>
+          {publicTags && <p className="text-xs text-muted-foreground">Até {MAX_PUBLIC_TAGS} tags por questão, com {MAX_PUBLIC_TAG_LENGTH} caracteres cada.</p>}
+        </div>
+        {fileActions}
+      </div>
+    ) : <>
+      <h2 className="font-display text-2xl">{title}</h2>
+      <p className="text-sm text-muted-foreground">Envie a lista de questões. Você poderá comparar as versões antes de salvar.</p>
+      {publicTags && <p className="text-sm text-muted-foreground">Opcional: inclua <code>tags</code> em cada questão, até {MAX_PUBLIC_TAGS} textos de {MAX_PUBLIC_TAG_LENGTH} caracteres.</p>}
+      {fileActions}
+    </>}
+    <input ref={input} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
     {failure && <p role="alert" className="rounded-lg border border-destructive p-3 text-sm">{failure}</p>}
-    {preview && <div className="space-y-3 border-t border-border pt-3">
+    {preview && <div className="mt-3 space-y-3 border-t border-border pt-3">
       <p className="text-sm"><strong>{newItems.length}</strong> {newItems.length === 1 ? "questão nova" : "questões novas"} em <em className="[overflow-wrap:anywhere]">{preview.name}</em> · {replacements} {replacements === 1 ? "substituição escolhida" : "substituições escolhidas"}</p>
       {comparisons.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">
         <span>{comparisons.length} {comparisons.length === 1 ? "comparação" : "comparações"} de repetidas. Sem escolha, mantemos a versão já salva ou a primeira do arquivo.</span>
         <button type="button" className="chip" disabled={saving} onClick={() => { setChoice(null); setStep(0); }}>Comparar repetidas</button>
       </div>}
-      {step === null && batchControls}
+      {(step === null || pendingDetails) && batchControls}
+      {pendingDetails && <p role="status" className="text-sm text-muted-foreground">Carregando a comparação… <button type="button" className="chip" onClick={() => setStep(null)}>Fechar comparação</button></p>}
       {batchFeedback && <p role="status" className="text-sm text-muted-foreground">
         Escolha em lote aplicada a {batchFeedback.applied} grupos.
         {batchFeedback.skipped > 0 && ` ${batchFeedback.skipped} sem essa versão mantiveram a escolha anterior.`}
@@ -225,7 +286,7 @@ export function JsonImporter({ onImport, onReplace, existing = [], loadExisting,
         <button type="button" className="chip" disabled={saving} onClick={() => setPreview(null)}>Cancelar</button>
       </div>
     </div>}
-    {left && right && step !== null && <DuplicateComparison key={step} left={left} right={right}
+    {left && right && step !== null && !pendingDetails && <DuplicateComparison key={step} left={left} right={right}
       labels={[current < 0 ? "A versão do banco" : `A versão ${current + 1} do arquivo`, candidate < 0 ? "A versão do banco" : `A versão ${candidate + 1} do arquivo`]}
       choice={choice} onChoose={setChoice} onClose={() => setStep(null)}
       summary={`${step + 1} de ${comparisons.length}. A escolha vale só na prévia. “Confirmar importação” grava no banco.`}

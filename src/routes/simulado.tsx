@@ -1,3 +1,4 @@
+import { ModalityPicker } from "@/components/ModalityPicker";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { preparedExam, clearPreparedExam } from "@/lib/exam-filters";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
@@ -89,6 +90,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
   const [count, setCount] = useState(10);
   const [institutions, setInstitutions] = useState<string[]>(initial?.institutions ?? []);
   const [years, setYears] = useState<string[]>(initial?.years ?? []);
+  const [modalidade,setModalidade] = useState<string[]>(initial?.modalidade ?? []);
   const [draft, setDraft] = useState<SimuladoDraft | null>(null);
   const [saved, setSaved] = useState<SimuladoDraft[]>([]);
   const [storageError, setStorageError] = useState(false);
@@ -211,11 +213,12 @@ function SimuladoAccount({ owner }: { owner: string }) {
     subject: subjects,
     banca: institutions,
     ano: years,
+    modalidade: bank==="publico" ? modalidade : [],
     tags,
     status: unanswered ? "Não respondidas" : "Todas",
   });
   const countRemotely =
-    bank === "publico" && !!(tags.length || institutions.length || years.length || unanswered);
+    bank === "publico" && !!(tags.length || institutions.length || years.length || modalidade.length || unanswered);
   const remoteTotal = usePublicSimuladoTotal(filters, countRemotely);
   const available = countRemotely
     ? (remoteTotal.data ?? 0)
@@ -555,6 +558,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
                   setSubjects([]);
                   setInstitutions([]);
                   setYears([]);
+                  setModalidade([]);
                   if (value === "privado" && tags.length) setTags([]);
                 }}
               >
@@ -596,6 +600,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
               onClear={() => setYears([])}
             />
           </div>
+          {bank==="publico" && <ModalityPicker meta={pub.meta} selected={modalidade} onChange={setModalidade}/>}
           {bank === "privado" &&
             !privateUnavailable &&
             (!allInstitutions.length || !allYears.length) && (
@@ -669,6 +674,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
               onChange={(e) => setCount(Number(e.target.value))}
             />
           </div>
+
           {bank === "privado" && priv.bankStatus !== "ready" ? (
             <div id="exam-availability">
               <PrivateBankStatus
@@ -685,6 +691,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
                   : `${available.toLocaleString("pt-BR")} ${available === 1 ? "questão disponível" : "questões disponíveis"}`}
             </p>
           )}
+
           {bank === "privado" && !privateUnavailable && !priv.questions.length && (
             <button className="quiet-action" onClick={() => setBank("publico")}>
               Meu Banco vazio · Usar Banco Público

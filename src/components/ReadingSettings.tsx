@@ -1,6 +1,6 @@
 import { useState } from "react";
 const choices = {
-  theme: ["Sistema", "Claro", "Escuro"],
+  theme: ["Escuro", "Sistema", "Claro"],
   reading: ["Normal", "Grande", "Maior"],
   density: ["Confortável", "Compacta"],
   motion: ["Sistema", "Reduzido"],

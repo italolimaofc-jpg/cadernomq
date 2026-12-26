@@ -1,3 +1,5 @@
+import { MaterialVotes } from "@/components/MaterialVotes";
+import { useCommunityVotes } from "@/lib/community-votes";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
 import { StudyGroups } from "@/components/StudyGroups";
 import { parseGroupSearch } from "@/lib/study-groups";
@@ -200,6 +202,12 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
       : (decks.data ?? []).filter(
           (i) => matchesTopic(i) && (i.title + " " + i.extra).toLowerCase().includes(term),
         );
+  const votes = useCommunityVotes(
+    userId,
+    tab === "deck" ? "deck" : "summary",
+    shown.map((item) => item.id),
+    materials,
+  );
   const total = tab === "summary" ? matchingSummaries.length : shown.length;
   const searchPending =
     tab === "summary" && !!term && topicSummaries.length > 0 && searchExcerpts.isPending;
@@ -300,7 +308,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
 
       <Tabs value={tab} onValueChange={selectTab} className="space-y-4">
         <TabsList
-          className="grid w-full grid-cols-2 overflow-visible sm:flex"
+          className="community-section-tabs grid w-full grid-cols-2 overflow-visible sm:flex"
           aria-label="Materiais da comunidade"
         >
           {(
@@ -501,7 +509,8 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
                           </p>
                         )}
                       </div>
-                      <div className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <MaterialVotes id={item.id} title={item.title} votes={votes} />
                         {item.kind === "summary" && (
                           <Button
                             type="button"

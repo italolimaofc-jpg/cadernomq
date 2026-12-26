@@ -14,7 +14,7 @@ export function useAccountIdentity() {
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("display_name,avatar_path")
+        .select("display_name,avatar_path,bio,is_public")
         .eq("id", id!)
         .abortSignal(signal)
         .maybeSingle();
@@ -27,9 +27,9 @@ export function useAccountIdentity() {
           .abortSignal(signal)
           .maybeSingle();
         if (old.error) throw old.error;
-        return { display_name: old.data?.display_name ?? null, avatar_path: null };
+        return { display_name: old.data?.display_name ?? null, avatar_path: null, bio: "", is_public: false };
       }
-      return { display_name: data?.display_name ?? null, avatar_path: data?.avatar_path ?? null };
+      return { display_name: data?.display_name ?? null, avatar_path: data?.avatar_path ?? null, bio: data?.bio ?? "", is_public: data?.is_public ?? false };
     },
   });
 }

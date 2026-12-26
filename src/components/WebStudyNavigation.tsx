@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
+  Activity,
   LayoutDashboard,
   BookOpen,
   BookMarked,
@@ -33,17 +34,75 @@ import {
 import { ProfileAvatar } from "@/components/ProfileIdentity";
 
 const primary = [
-  { label: "Painel", icon: LayoutDashboard, to: "/painel", mobile: ["Painel"] },
-  { label: "Banco Público", icon: BookOpen, to: "/banco-publico", mobile: ["Banco", "Público"] },
-  { label: "Meu Banco", icon: BookMarked, to: "/meu-banco", mobile: ["Meu", "Banco"] },
-  { label: "Comunidade", icon: UsersRound, to: "/comunidade", mobile: ["Comunidade"] },
+  { label: "Painel", icon: LayoutDashboard, glyph: "home", to: "/painel", mobile: ["Painel"] },
+  { label: "Banco", icon: BookOpen, glyph: "description", to: "/banco-publico", mobile: ["Banco"] },
+  { label: "Cadernos", icon: Book, glyph: "book", to: "/caderno", mobile: ["Cadernos"] },
   {
-    label: "Área de Estudo",
+    label: "Área de Estudos",
     icon: GraduationCap,
+    glyph: "school",
     to: "/area-estudo",
-    mobile: ["Área de", "Estudo"],
+    mobile: ["Área de", "Estudos"],
   },
 ] as const;
+const directLinks = [
+  { label: "Meu Banco", icon: BookMarked, glyph: "bookmark", to: "/meu-banco" },
+  { label: "Comunidade", icon: UsersRound, glyph: "groups", to: "/comunidade" },
+] as const;
+
+export function MaterialSymbol({
+  name,
+  fallback: Fallback,
+}: {
+  name: string;
+  fallback: LucideIcon;
+}) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (!document.fonts) return;
+    void document.fonts.ready
+      .then(() => document.fonts.load('24px "Material Symbols Outlined"', name))
+      .then((fonts) => {
+        if (alive) setReady(fonts.length > 0);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [name]);
+  return ready ? (
+    <span aria-hidden="true" className="material-symbols-outlined">
+      {name}
+    </span>
+  ) : (
+    <Fallback aria-hidden="true" className="size-6" strokeWidth={1.75} />
+  );
+}
+
+export function WebQuickLinks({ offline }: { offline: boolean }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  return (
+    <div className="web-direct-links" aria-label="Acesso rápido">
+      {directLinks.filter(({ to }) => to !== "/meu-banco").map(({ label, glyph, to, icon }) => (
+        <Link
+          key={to}
+          to={to}
+          reloadDocument={offline}
+          preload={false}
+          className="nav-link web-direct-link"
+          aria-label={label}
+          title={label}
+          aria-current={matchesPath(pathname, to) ? "page" : undefined}
+          data-status={matchesPath(pathname, to) ? "active" : undefined}
+        >
+          <MaterialSymbol name={glyph} fallback={icon} />
+          <span className="web-direct-label">{label}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
 
 function matchesPath(path: string, target: string) {
   const current = path.replace(/\/$/, "") || "/";
@@ -61,8 +120,10 @@ export function WebPrimaryNav({ mobile = false, offline }: { mobile?: boolean; o
       className={mobile ? "web-primary-mobile contents" : "web-primary-desktop"}
       data-web-primary={mobile ? "mobile" : "desktop"}
     >
-      {primary.map(({ label, icon: Icon, to, mobile: lines }) => {
-        const active = matchesPath(pathname, to);
+      {primary.map(({ label, glyph, to, mobile: lines, icon }) => {
+        const active =
+          matchesPath(pathname, to) ||
+          (to === "/banco-publico" && matchesPath(pathname, "/meu-banco"));
         return (
           <Link
             key={to}
@@ -76,7 +137,7 @@ export function WebPrimaryNav({ mobile = false, offline }: { mobile?: boolean; o
             aria-label={label}
             aria-current={active ? "page" : undefined}
           >
-            <Icon aria-hidden="true" />
+            <MaterialSymbol name={glyph} fallback={icon} />
             {mobile ? (
               <span className="web-primary-mobile-label">
                 {lines.map((line) => (
@@ -107,6 +168,7 @@ type MenuDestination =
   | "/flashcards/novo"
   | "/flashcards/ia"
   | "/privacidade"
+  | "/monitoramento"
   | "/relatos"
   | "/admins";
 type Entry = {
@@ -281,7 +343,7 @@ export function WebMenuDrawer({
             )}
             <section className="web-menu-section" aria-labelledby="web-menu-primary">
               <h3 id="web-menu-primary">Navegação principal</h3>
-              {primary.map(menuLink)}
+              {[...primary, ...directLinks].map(menuLink)}
             </section>
             <section className="web-menu-section" aria-labelledby="web-menu-account">
               <h3 id="web-menu-account">Conta e suporte</h3>
@@ -302,6 +364,8 @@ export function WebMenuDrawer({
                   })}
                 {isAdmin &&
                   menuLink({ label: "Erros reportados", icon: TriangleAlert, to: "/relatos" })}
+                {isAdmin &&
+                  menuLink({ label: "Monitoramento", icon: Activity, to: "/monitoramento" })}
                 {isOwner &&
                   menuLink({ label: "Administradores", icon: ShieldCheck, to: "/admins" })}
               </section>

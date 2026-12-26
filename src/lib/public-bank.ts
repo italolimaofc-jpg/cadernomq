@@ -1,3 +1,4 @@
+import { modalityOr, type ExamTaxonomy, type Modalidade } from "./exam-taxonomy";
 import { readSharedAttempt, recordSharedAttempt, sharedAttemptEnabled } from "./shared-attempt";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -13,7 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAdminRole } from "./account";
 import { pushHist, grade, questionType, TIPO_DB, useSession, type Attempt, type Question } from "./store";
 
-export type PublicQuestion = Question & { instituicao: string | null; ano: number | null; tipo: string; tags: string[]; explanationDeferred?: true };
+export type PublicQuestion = Question & ExamTaxonomy & { instituicao: string | null; ano: number | null; tipo: string; tags: string[]; explanationDeferred?: true };
 export type PublicInput = Omit<PublicQuestion, "id" | "source" | "difficulty" | "tipo" | "tags" | "explanationDeferred"> & { tags?: string[] };
 
 /** Only inserts new questions. RLS continues to enforce the administrator role. */
@@ -27,6 +28,10 @@ export async function insertPublicQuestions(inputs: PublicInput[]) {
     answer: input.answer ?? "",
     explanation: input.explanation,
     instituicao: input.instituicao,
+    ...(input.modalidade === undefined ? {} : { modalidade: input.modalidade }),
+    ...(input.especialidade_prova === undefined ? {} : { especialidade_prova: input.especialidade_prova }),
+    ...(input.subtipo_prova === undefined ? {} : { subtipo_prova: input.subtipo_prova }),
+    ...(input.instituicao_original === undefined ? {} : { instituicao_original: input.instituicao_original }),
     ano: input.ano,
     images: input.images ?? [],
     tipo: TIPO_DB[questionType(input)],
@@ -48,19 +53,21 @@ type Meta = { kind: string; value: string; parent: string; n: number };
 type DbRow = Omit<Database['public']['Tables']['public_questions']['Row'], 'tags' | 'tag_keys' | 'image_presentation' | 'explanation'> & { tags?: string[]; image_presentation?: unknown; explanation?: string | null };
 type AnswerRow = Database['public']['Tables']['user_answers']['Row'];
 export function mapPublicQuestion(r: DbRow): PublicQuestion {
-  return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation ?? null, images: r.images ?? [], imagePresentation: parseQuestionImagePresentation(r.image_presentation, r.images?.length ?? 0), instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo, tags: r.tags ?? [] };
+  return { id: r.id, source: r.instituicao ?? r.banca ?? 'Banco Público', area: r.area, subject: r.subject, statement: r.statement, options: r.options as Question['options'], answer: r.answer, explanation: r.explanation ?? null, images: r.images ?? [], imagePresentation: parseQuestionImagePresentation(r.image_presentation, r.images?.length ?? 0), instituicao: r.instituicao ?? r.banca, ano: r.ano, tipo: r.tipo, tags: r.tags ?? [], modalidade: (r.modalidade as Modalidade | null | undefined) ?? null, especialidade_prova: r.especialidade_prova ?? null, subtipo_prova: (r.subtipo_prova as ExamTaxonomy['subtipo_prova']) ?? null, instituicao_original: r.instituicao_original ?? null };
 }
 function mapAttempt(a: AnswerRow): Attempt {
   return { selected: a.selected, correct: a.correct, at: Date.parse(a.answered_at), ...(a.response ? { response: a.response } : {}), ...(a.result ? { result: a.result as NonNullable<Attempt['result']> } : {}), ...((a.detail as object | null) ?? {}) };
 }
 export type PublicPage = { questions: PublicQuestion[]; attempts: Record<string, Attempt>; total: number };
-const PUBLIC_LIST_COLUMNS = 'id,banca,instituicao,ano,area,subject,statement,options,answer,images,image_presentation,tipo,tags';
+const PUBLIC_LIST_COLUMNS = 'id,banca,instituicao,ano,area,subject,statement,options,answer,images,image_presentation,tipo,tags,modalidade,especialidade_prova,subtipo_prova,instituicao_original';
 
 function publicQuestionsQuery(columns: "*" | "id" | typeof PUBLIC_LIST_COLUMNS, filters: PublicFilters, count?: "exact") {
   let query = supabase.from('public_questions').select(columns, count ? { count } : {});
   if (filters.area.length) query = query.in('area', filters.area);
   if (filters.subject.length) query = query.in('subject', filters.subject);
   if (filters.banca.length) query = query.in('institution_filter', filters.banca);
+  const modality = modalityOr(filters.modalidade ?? []);
+  if (modality) query = query.or(modality);
   if (filters.ano.length) query = query.in('ano', filters.ano.map(Number));
   if (filters.tipo.length) query = query.in('tipo', filters.tipo);
   if (filters.tags.length) query = query.contains('tag_keys', publicTagArrayFilter(filters.tags));
@@ -578,7 +585,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     });
   }, [qc, uid, accountVersion]);
   const save = useCallback(async (input: PublicInput, id?: string) => {
-    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ano: input.ano, images: input.images, ...(input.imagePresentation === undefined ? {} : { image_presentation: parseQuestionImagePresentation(input.imagePresentation, input.images.length) ?? {} }), ...(input.tags === undefined ? {} : { tags: input.tags }), tipo: TIPO_DB[questionType(input)] };
+    const row = { area: input.area || "Geral", subject: input.subject, statement: input.statement, options: input.options, answer: input.answer ?? "", explanation: input.explanation, instituicao: input.instituicao, ...(input.modalidade === undefined ? {} : { modalidade: input.modalidade }), ...(input.especialidade_prova === undefined ? {} : { especialidade_prova: input.especialidade_prova }), ...(input.subtipo_prova === undefined ? {} : { subtipo_prova: input.subtipo_prova }), ...(input.instituicao_original === undefined ? {} : { instituicao_original: input.instituicao_original }), ano: input.ano, images: input.images, ...(input.imagePresentation === undefined ? {} : { image_presentation: parseQuestionImagePresentation(input.imagePresentation, input.images.length) ?? {} }), ...(input.tags === undefined ? {} : { tags: input.tags }), tipo: TIPO_DB[questionType(input)] };
     const { error } = id ? await supabase.from("public_questions").update(row as never).eq("id", id) : await supabase.from("public_questions").insert(row as never);
     if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
     if (error?.code === "23514" && error.message.includes("tag")) throw new Error(error.message);
@@ -595,7 +602,7 @@ export function usePublicBank(input: Partial<PublicFilters> = {}, enabled = true
     await load();
   }, [load]);
 
-  const updateMany = useCallback(async (ids: string[], patch: { area?: string; subject?: string; instituicao?: string | null; ano?: number | null }) => {
+  const updateMany = useCallback(async (ids: string[], patch: ExamTaxonomy & { area?: string; subject?: string; instituicao?: string | null; ano?: number | null }) => {
     const { error } = await supabase.from("public_questions").update(patch).in("id", ids);
     if (error) throw error;
     await load();

@@ -1,7 +1,7 @@
 import { forwardRef, type ReactNode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { WebMenuDrawer, WebPrimaryNav } from "@/components/WebStudyNavigation";
+import { WebMenuDrawer, WebPrimaryNav, WebQuickLinks } from "@/components/WebStudyNavigation";
 
 const fixture = vi.hoisted(() => ({
   location: {
@@ -67,27 +67,37 @@ function mountDrawer(overrides: Partial<Parameters<typeof WebMenuDrawer>[0]> = {
   return props;
 }
 describe("navegação direta na web", () => {
-  it.each([false, true])("dispõe cinco links sem menus intermediários (mobile=%s)", (mobile) => {
-    fixture.location = {
-      pathname: "/comunidade",
-      search: { groupTab: true },
-      hash: "",
-      href: "/comunidade?groupTab=true",
-    };
-    render(<WebPrimaryNav mobile={mobile} offline={false} />);
-    const links = screen.getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("href"))).toEqual([
-      "/painel",
-      "/banco-publico",
-      "/meu-banco",
-      "/comunidade",
-      "/area-estudo",
-    ]);
-    expect(links[3]).toHaveAttribute("aria-current", "page");
-    expect(links[3]).toHaveAttribute("data-status", "active");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(links.every((l) => l.getAttribute("data-preload") === "false")).toBe(true);
-  });
+  it.each([false, true])(
+    "mantem quatro links principais e atalhos diretos (mobile=%s)",
+    (mobile) => {
+      fixture.location = {
+        pathname: "/comunidade",
+        search: { groupTab: true },
+        hash: "",
+        href: "/comunidade?groupTab=true",
+      };
+      render(
+        <>
+          <WebPrimaryNav mobile={mobile} offline={false} />
+          <WebQuickLinks offline={false} />
+        </>,
+      );
+      const links = screen.getAllByRole("link");
+      expect(links.map((l) => l.getAttribute("href"))).toEqual([
+        "/painel",
+        "/banco-publico",
+        "/caderno",
+        "/area-estudo",
+        "/comunidade",
+      ]);
+      expect(screen.getByRole("link", { name: "Comunidade" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(links.every((l) => l.getAttribute("data-preload") === "false")).toBe(true);
+    },
+  );
   it("destaca a área ao estudar um assunto direto pelo link", () => {
     fixture.location = {
       pathname: "/area-estudo/pediatria/asma",
@@ -96,7 +106,7 @@ describe("navegação direta na web", () => {
       href: "/area-estudo/pediatria/asma",
     };
     render(<WebPrimaryNav mobile offline />);
-    expect(screen.getByRole("link", { name: "Área de Estudo" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Área de Estudos" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -106,6 +116,7 @@ describe("navegação direta na web", () => {
     fixture.location = { pathname: "/banco-publico", search: {}, hash: "", href: "/banco-publico" };
     mountDrawer();
     const d = within(await screen.findByRole("dialog", { name: "Menu" }));
+    expect(d.getByRole("link", { name: "Meu Banco" })).toHaveAttribute("href", "/meu-banco");
     expect(d.getByRole("link", { name: "Simulados" })).toHaveAttribute("href", "/simulado");
     expect(d.getByRole("link", { name: "Revisão de erros" })).toHaveAttribute("href", "/erros");
     expect(d.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", "/flashcards");

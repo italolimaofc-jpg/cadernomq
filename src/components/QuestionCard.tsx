@@ -233,6 +233,7 @@ export function QuestionCard({
     <article
       ref={ref}
       data-bank-question={bankNavigation ? q.id : undefined}
+      data-question-answered={done}
       tabIndex={bankNavigation ? -1 : undefined}
       aria-label={bankNavigation ? `Questão ${index}` : undefined}
       className={cn(
@@ -245,7 +246,7 @@ export function QuestionCard({
         <header className="mb-4 font-semibold">Questão {index} · Modo prova</header>
       ) : studyLayout ? (
         <header className="question-study-header">
-          <div className="flex min-w-0 items-start gap-2.5">
+          <div className="question-study-heading flex min-w-0 items-start gap-2.5">
             <span className="question-study-number" aria-label={`Questão ${index}`}>
               {String(index).padStart(2, "0")}
             </span>
@@ -344,7 +345,7 @@ export function QuestionCard({
                     <span className="min-w-0 flex-1 select-text">
                       <Marked text={o.text} hl={hl} field={o.letter} />
                     </span>
-                    {done && (right || picked) && <AnswerIcon correct={right} />}
+                    {done && (right || picked) && <span className="question-choice-feedback"><AnswerIcon correct={right} label={false} /><span>{picked ? "Sua resposta · " : ""}{right ? "Correta" : "Incorreta"}</span></span>}
                   </div>
                 </li>
               );

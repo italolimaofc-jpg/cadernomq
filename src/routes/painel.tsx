@@ -80,6 +80,7 @@ export function buildStats(
 const periods: { days: DashboardPeriod; label: string }[] = [
   { days: 7, label: "7 dias" },
   { days: 30, label: "30 dias" },
+  { days: 84, label: "12 semanas" },
   { days: 90, label: "90 dias" },
   { days: 0, label: "Tudo" },
 ];
@@ -414,7 +415,7 @@ function Painel() {
     );
 
   return (
-    <div className="mx-auto min-w-0 max-w-6xl dashboard-page space-y-6 pb-8 sm:space-y-8">
+    <div className="mx-auto min-w-0 max-w-6xl dashboard-page space-y-6 pb-8 sm:space-y-8" data-dashboard-section={section}>
       <header className="space-y-4 border-b border-border pb-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
@@ -465,7 +466,7 @@ function Painel() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-baseline gap-3">
                 <h2 id="dashboard-today-perf" className="study-section-title">
-                  Seu desempenho
+                  Ritmo de estudo
                 </h2>
                 <button
                   type="button"

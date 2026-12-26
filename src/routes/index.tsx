@@ -36,7 +36,18 @@ import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { NotebookBatchDialog } from "@/components/NotebookBatchDialog";
 import { privateNotebookFilters } from "@/lib/notebook-batch";
 import { FacetPicker } from "@/components/FacetPicker";
-import { ArrowUpRight, ChevronDown, Plus, Shuffle, SlidersHorizontal, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileUp,
+  Plus,
+  Shuffle,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { orderByIds, shuffle } from "@/lib/shuffle";
 import { visibleQuestionGroups } from "@/lib/private-bank-window";
@@ -324,7 +335,7 @@ export function MeuBanco() {
     <div className={isNativeShell ? "contents" : "flex flex-wrap gap-2"}>
       <button
         type="button"
-        className="web-only btn-primary min-h-11"
+        className="web-only study-back-link min-h-11"
         disabled={!!busy}
         onClick={() => {
           const tools = input.current?.closest("details");
@@ -343,6 +354,64 @@ export function MeuBanco() {
     </div>
   );
 
+  const listActions = (
+    <>
+      {userId && (
+        <NotebookBatchDialog
+          key={userId}
+          userId={userId}
+          bank="private"
+          compactTrigger={!isNativeShell}
+          initialFilters={privateNotebookFilters(area, picked, types, status)}
+        />
+      )}
+      <Button
+        variant="outline"
+        type="button"
+        disabled={!list.length}
+        onClick={() => setSel(new Set(list.map((q) => q.id)))}
+      >
+        Selecionar todas as filtradas ({list.length})
+      </Button>
+      {list.length > 0 && (
+        <Button
+          variant="ghost"
+          type="button"
+          onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}
+        >
+          Exportar filtradas
+        </Button>
+      )}
+      <Button variant="ghost" type="button" onClick={() => downloadTaxonomy(questions)}>
+        Exportar assuntos/áreas
+      </Button>
+    </>
+  );
+  const studyControls = mode.controls((i) => {
+    const q = list[i];
+    if (q) pickQuestion(q.id);
+  });
+  const simulate = (
+    <Link
+      className={isNativeShell ? "quiet-action" : "public-bank-sim quiet-action"}
+      title="Criar simulado com área e assuntos"
+      to="/simulado"
+      onClick={() =>
+        prepareExam(userId, {
+          source: "privado",
+          areas: area === "Todos" ? [] : [area],
+          subjects: picked,
+          institutions: [],
+          years: [],
+          tags: [],
+          unanswered: false,
+        })
+      }
+    >
+      {isNativeShell ? "Criar simulado com área e assuntos" : "Criar simulado"}
+    </Link>
+  );
+
   return (
     <div className="mx-auto min-w-0 bank-page max-w-4xl space-y-5 sm:space-y-7">
       <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
@@ -358,70 +427,142 @@ export function MeuBanco() {
       <details
         id="pdf"
         open={(typeof window !== "undefined" && window.location.hash === "#pdf") || undefined}
-        className="group min-w-0 border-b border-border pb-2"
+        className={
+          isNativeShell ? "group min-w-0 border-b border-border pb-2" : "public-admin-tools"
+        }
       >
-        <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
-          Importar e gerenciar questões{" "}
-          <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
-        </summary>
-        <div className="grid min-w-0 gap-3 border-t border-border py-3 sm:justify-items-start">
+        {isNativeShell ? (
+          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
+            Importar e gerenciar questões{" "}
+            <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+        ) : (
+          <summary className="public-admin-summary">
+            <span className="public-admin-accent-icon">
+              <SlidersHorizontal aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-2xl font-semibold">Gerenciar Meu Banco</span>
+              <span className="mt-1 block text-sm text-muted-foreground">
+                Importe, organize e mantenha suas questões atualizadas.
+              </span>
+            </span>
+            <ChevronDown aria-hidden="true" className="public-admin-collapse size-4" />
+          </summary>
+        )}
+        <div
+          className={
+            isNativeShell
+              ? "grid min-w-0 gap-3 border-t border-border py-3 sm:justify-items-start"
+              : "public-admin-content"
+          }
+        >
           {compact && actions}
-          <input
-            ref={input}
-            type="file"
-            accept="application/pdf"
-            hidden
-            onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
-          />
-          <button
-            type="button"
-            className="btn-primary justify-self-start"
-            disabled={!!busy || !ai.canUse}
-            onClick={() => input.current?.click()}
-          >
-            {busy ? "Processando…" : "Enviar PDF"}
-          </button>
-          <AiSettings settings={ai} />
-          <div
-            className="flex flex-wrap gap-2 text-sm"
-            role="group"
-            aria-label="Conteúdo extraído do PDF"
-          >
+          {!isNativeShell && questions.length > 0 && !busy && (
+            <>
+              <p className="public-admin-section-label">Ações rápidas</p>
+              <div className="public-admin-quick">
+                <button
+                  type="button"
+                  className="public-admin-action"
+                  onClick={() => downloadJson(questions, tags)}
+                >
+                  <span className="public-admin-action-icon">
+                    <Download aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1 text-start">
+                    <span className="block font-semibold">Exportar banco (JSON)</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      Baixar uma cópia das suas questões.
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="public-admin-action-chevron" />
+                </button>
+                <DuplicateCleaner
+                  presentation="admin"
+                  questions={questions.map((q) => ({ ...q, tags: tags[q.id] }))}
+                  keepScore={(q) =>
+                    (attempts[q.id] ? 2 : 0) +
+                    (notes[q.id] || tags[q.id]?.length || highlights[q.id]?.length ? 1 : 0)
+                  }
+                  remove={deleteReviewedDuplicate}
+                />
+              </div>
+            </>
+          )}
+          {!isNativeShell && <p className="public-admin-section-label">Importação em lote</p>}
+          <div className={isNativeShell ? "contents" : "public-admin-import space-y-3"}>
+            {!isNativeShell && (
+              <div className="public-admin-import-header">
+                <span className="public-admin-accent-icon">
+                  <FileUp aria-hidden="true" />
+                </span>
+                <div className="public-admin-import-copy flex-1">
+                  <h3 className="font-semibold">Importar questões por PDF</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Extraia questões com ou sem imagens para seu banco privado.
+                  </p>
+                </div>
+              </div>
+            )}
+            <input
+              ref={input}
+              type="file"
+              accept="application/pdf"
+              hidden
+              onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
+            />
             <button
               type="button"
-              aria-pressed={!withImages}
-              className={cn("chip min-h-11", !withImages && "chip-active")}
-              onClick={() => setWithImages(false)}
+              className={isNativeShell ? "btn-primary justify-self-start" : "public-admin-upload"}
+              disabled={!!busy || !ai.canUse}
+              onClick={() => input.current?.click()}
             >
-              Só texto
+              {!isNativeShell && <FileUp aria-hidden="true" className="size-4" />}
+              {busy ? "Processando…" : "Enviar PDF"}
             </button>
-            <button
-              type="button"
-              aria-pressed={withImages}
-              className={cn("chip min-h-11", withImages && "chip-active")}
-              onClick={() => setWithImages(true)}
-            >
-              Com imagens
-            </button>
-          </div>
-          {busy && (
+            <AiSettings settings={ai} />
             <div
-              className="progress-track"
-              role="progressbar"
-              aria-label="Extração de questões do PDF"
-              aria-valuenow={Math.round(progress)}
-              aria-valuemin={0}
-              aria-valuemax={100}
+              className="flex flex-wrap gap-2 text-sm"
+              role="group"
+              aria-label="Conteúdo extraído do PDF"
             >
-              <div className="progress-fill" style={{ width: `${progress}%` }} />
+              <button
+                type="button"
+                aria-pressed={!withImages}
+                className={cn("chip min-h-11", !withImages && "chip-active")}
+                onClick={() => setWithImages(false)}
+              >
+                Só texto
+              </button>
+              <button
+                type="button"
+                aria-pressed={withImages}
+                className={cn("chip min-h-11", withImages && "chip-active")}
+                onClick={() => setWithImages(true)}
+              >
+                Com imagens
+              </button>
             </div>
-          )}
-          {busy && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {Math.round(progress)}% · {busy}
-            </p>
-          )}
-          {questions.length > 0 && !busy && (
+            {busy && (
+              <div
+                className="progress-track"
+                role="progressbar"
+                aria-label="Extração de questões do PDF"
+                aria-valuenow={Math.round(progress)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div className="progress-fill" style={{ width: `${progress}%` }} />
+              </div>
+            )}
+            {busy && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {Math.round(progress)}% · {busy}
+              </p>
+            )}
+          </div>
+          {isNativeShell && questions.length > 0 && !busy && (
             <button
               type="button"
               className="quiet-action ps-0 underline underline-offset-4"
@@ -430,7 +571,7 @@ export function MeuBanco() {
               Exportar banco (JSON)
             </button>
           )}
-          {questions.length > 0 && !busy && (
+          {isNativeShell && questions.length > 0 && !busy && (
             <DuplicateCleaner
               questions={questions.map((q) => ({ ...q, tags: tags[q.id] }))}
               keepScore={(q) =>
@@ -441,15 +582,23 @@ export function MeuBanco() {
             />
           )}
           {questions.length > 0 && !busy && (
-            <ConfirmAction
-              label="Apagar tudo"
-              scope={
-                "Excluir todas as " +
-                questions.length +
-                " questões do Meu Banco, inclusive as que estão fora dos filtros, e o progresso associado."
-              }
-              action={clearAll}
-            />
+            <div className={isNativeShell ? "contents" : "public-admin-sensitive"}>
+              {!isNativeShell && (
+                <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                  <AlertTriangle aria-hidden="true" className="size-4 shrink-0" /> Ação irreversível
+                </span>
+              )}
+              <ConfirmAction
+                presentation={isNativeShell ? "default" : "admin-delete"}
+                label="Apagar tudo"
+                scope={
+                  "Excluir todas as " +
+                  questions.length +
+                  " questões do Meu Banco, inclusive as que estão fora dos filtros, e o progresso associado."
+                }
+                action={clearAll}
+              />
+            </div>
           )}
         </div>
       </details>
@@ -607,31 +756,12 @@ export function MeuBanco() {
               ref={questionNav.resultsRef}
               className={isNativeShell ? "contents" : "bank-results min-w-0 space-y-5"}
             >
-              {!mode.single && (
-                <Link
-                  className="quiet-action"
-                  to="/simulado"
-                  onClick={() =>
-                    prepareExam(userId, {
-                      source: "privado",
-                      areas: area === "Todos" ? [] : [area],
-                      subjects: picked,
-                      institutions: [],
-                      years: [],
-                      tags: [],
-                      unanswered: false,
-                    })
-                  }
-                >
-                  Criar simulado com área e assuntos
-                </Link>
-              )}
-              {mode.controls((i) => {
-                const q = list[i];
-                if (q) pickQuestion(q.id);
-              })}
+              {isNativeShell && !mode.single && simulate}
+              {(mode.single || isNativeShell) && studyControls}
               {!mode.single && (
                 <BankListControls
+                  studyControls={studyControls}
+                  simulation={simulate}
                   heading={
                     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:block">
                       <h2 className="study-section-title">Questões</h2>
@@ -692,46 +822,17 @@ export function MeuBanco() {
                     </div>
                   }
                 >
-                  <details className="group border-b border-border pb-2">
-                    <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
-                      Seleção e exportação{" "}
-                      <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
-                    </summary>
-                    <div className="flex min-w-0 flex-wrap gap-2 pt-2">
-                      {userId && (
-                        <NotebookBatchDialog
-                          key={userId}
-                          userId={userId}
-                          bank="private"
-                          initialFilters={privateNotebookFilters(area, picked, types, status)}
-                        />
-                      )}
-                      <Button
-                        variant="outline"
-                        type="button"
-                        disabled={!list.length}
-                        onClick={() => setSel(new Set(list.map((q) => q.id)))}
-                      >
-                        Selecionar todas as filtradas ({list.length})
-                      </Button>
-                      {list.length > 0 && (
-                        <Button
-                          variant="ghost"
-                          type="button"
-                          onClick={() => downloadJson(list, tags, "questoes-filtradas.json")}
-                        >
-                          Exportar filtradas
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        onClick={() => downloadTaxonomy(questions)}
-                      >
-                        Exportar assuntos/áreas
-                      </Button>
-                    </div>
-                  </details>
+                  {isNativeShell ? (
+                    <details className="group border-b border-border pb-2">
+                      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
+                        Seleção e exportação{" "}
+                        <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+                      </summary>
+                      <div className="flex min-w-0 flex-wrap gap-2 pt-2">{listActions}</div>
+                    </details>
+                  ) : (
+                    listActions
+                  )}
                 </BankListControls>
               )}
               {!mode.single && sel.size > 0 && (

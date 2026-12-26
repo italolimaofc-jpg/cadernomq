@@ -15,6 +15,7 @@ vi.mock("@/lib/use-study-material-catalog", () => ({
 }));
 const fixture = vi.hoisted(() => ({
   user: "u1",
+  hash: "",
   publicTopics: [] as { kind: string; parent: string; value: string; n: number }[],
   tab: "resumo",
   novoResumo: false,
@@ -65,6 +66,8 @@ vi.mock("@tanstack/react-router", () => ({
     }),
   }),
   useNavigate: () => fixture.navigate,
+  useLocation: ({ select }: { select: (location: { hash: string }) => string }) =>
+    select({ hash: fixture.hash }),
   Link: ({
     to,
     params,
@@ -157,10 +160,59 @@ beforeEach(() => {
   fixture.novoResumo = false;
   fixture.navigate.mockClear();
   fixture.user = "u1";
+  fixture.hash = "";
   fixture.eq.mockClear();
 });
 
 describe("Área de Estudo privada", () => {
+  it("separa kits de conteúdos e conserva os links diretos de kits", async () => {
+    const first = renderCatalog();
+    const subjects = screen.getByRole("button", { name: "Conteúdos por assunto" });
+    const kits = screen.getByRole("button", { name: "Kits de estudo" });
+    expect(subjects).toHaveAttribute("aria-pressed", "true");
+    expect(kits).toHaveAttribute("aria-pressed", "false");
+    expect(await screen.findByRole("list", { name: "Áreas" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Kits de estudo" })).not.toBeInTheDocument();
+    fireEvent.click(kits);
+    expect(fixture.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: "kits-de-estudo", search: {} }),
+    );
+    first.unmount();
+    fixture.hash = "kits-de-estudo";
+    renderCatalog();
+    expect(screen.getByRole("button", { name: "Kits de estudo" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("list", { name: "Áreas" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Kits de estudo" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Conteúdos por assunto" }));
+    expect(fixture.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: "", search: {} }),
+    );
+  });
+
+  it("mantém meus materiais marcado e usa a cor primária na lista compacta apenas quando ativa", async () => {
+    renderCatalog();
+    const checkbox = await screen.findByRole("checkbox", { name: "Somente meus materiais" });
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toHaveClass("accent-primary");
+    const areas = await screen.findByRole("list", { name: "Áreas" });
+    const compact = screen.getByRole("button", { name: "Lista compacta" });
+    expect(areas).toHaveClass("grid", "gap-1");
+    expect(compact).toHaveAttribute("aria-pressed", "false");
+    expect(compact).not.toHaveClass("bg-primary");
+    fireEvent.click(compact);
+    expect(compact).toHaveAttribute("aria-pressed", "true");
+    expect(compact).toHaveClass("bg-primary");
+    expect(areas).toHaveClass("sm:grid-cols-2", "xl:grid-cols-4");
+    fireEvent.click(compact);
+    expect(compact).toHaveAttribute("aria-pressed", "false");
+    expect(compact).not.toHaveClass("bg-primary");
+    expect(checkbox).toBeChecked();
+    expect(areas).toHaveClass("grid", "gap-1");
+  });
+
   it("agrupa usando a classificação do baralho e não mostra área de baralho vazio nem de outra conta", async () => {
     renderCatalog();
     const areas = await screen.findByRole("list", { name: "Áreas" });

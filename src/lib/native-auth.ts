@@ -1,12 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
 
 export const NATIVE_SCHEME = "cadernomq://auth-callback";
-export const PUBLISHED_URL = "https://cadernomq.lovable.app";
+export const PUBLISHED_URL = import.meta.env["VITE_CADERNO_LOCAL"] === "1" ? import.meta.env["VITE_SUPABASE_URL"] : "https://cadernomq.lovable.app";
 export const NATIVE_FLAG = "native_auth_pending";
 
 /** In the native app: open Google sign-in in the system browser. */
 export async function startNativeGoogle() {
-  const { Browser } = await import("@capacitor/browser");
+  if (import.meta.env["VITE_CADERNO_LOCAL"] === "1") throw new Error("Use e-mail e senha no Caderno local."); const { Browser } = await import("@capacitor/browser");
   await Browser.open({ url: `${PUBLISHED_URL}/auth/callback?native_auth=1` });
 }
 

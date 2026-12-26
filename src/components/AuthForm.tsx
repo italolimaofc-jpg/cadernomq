@@ -217,7 +217,7 @@ export function AuthForm() {
             {mode === "entrar" && (
               <button
                 className="min-h-11 underline"
-                disabled={busy || gBusy}
+                disabled={busy || gBusy || import.meta.env["VITE_CADERNO_LOCAL"] === "1"}
                 type="button"
                 onClick={async (e) => {
                   const input =
@@ -259,7 +259,7 @@ export function AuthForm() {
         <button
           type="button"
           className="auth-switch text-xs text-muted-foreground underline"
-          disabled={busy || gBusy}
+          disabled={busy || gBusy || import.meta.env["VITE_CADERNO_LOCAL"] === "1"}
           onClick={() => {
             setFormError(null);
             setMode(mode === "entrar" ? "criar" : "entrar");

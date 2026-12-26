@@ -78,3 +78,16 @@ it("abre confirmação com cancelamento seguro", async () => {
   fireEvent.click(screen.getByText("Cancelar"));
   expect(n).toBe(0);
 });
+
+it("mantém o reset administrativo como ação pessoal com confirmação explícita", async () => {
+  let count = 0;
+  render(<ConfirmAction presentation="admin" label="Resetar progresso" scope="Apagar seu progresso em 3 questões do Banco Público." action={async () => count++} />);
+  fireEvent.click(screen.getByRole("button", { name: "Resetar progresso" }));
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent("seu progresso");
+  expect(count).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(count).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "Resetar progresso" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+  expect(count).toBe(1);
+});

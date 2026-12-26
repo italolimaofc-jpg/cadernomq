@@ -69,6 +69,7 @@ function createSupabaseClient() {
     auth: {
       storage: brokeredPreviewStorage(),
       persistSession: true,
+      ...(import.meta.env["VITE_CADERNO_LOCAL"] === "1" ? { flowType: "pkce" as const } : {}),
       autoRefreshToken: true,
     },
   });

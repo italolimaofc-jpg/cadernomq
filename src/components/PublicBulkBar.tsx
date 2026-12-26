@@ -1,3 +1,4 @@
+import { MODALIDADE_LABELS, type ExamTaxonomy, type Modalidade } from "@/lib/exam-taxonomy";
 import { useId, useState } from "react";
 import { CheckSquare, ChevronDown, SlidersHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -6,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-type Patch = { area?: string; subject?: string; instituicao?: string | null; ano?: number | null };
+type Patch = ExamTaxonomy & { area?: string; subject?: string; instituicao?: string | null; ano?: number | null };
 type AdminActions = { update: (ids: string[], patch: Patch) => Promise<void>; remove: (ids: string[]) => Promise<void> };
 
-const EMPTY_FIELDS = { area: "", subject: "", instituicao: "", ano: "" };
+const EMPTY_FIELDS = { area: "", subject: "", instituicao: "", ano: "", modalidade: "", especialidade_prova: "", subtipo_prova: "" };
 const FIELDS = [
   { name: "area", label: "Nova área" },
   { name: "subject", label: "Novo assunto" },
@@ -35,6 +36,8 @@ export function PublicBulkBar({ ids, onDone, adminActions }: {
     if (v.area.trim()) patch.area = v.area.trim();
     if (v.subject.trim()) patch.subject = v.subject.trim();
     if (v.instituicao.trim()) patch.instituicao = v.instituicao.trim();
+    if(v.modalidade) patch.modalidade=v.modalidade==="nao_identificada"?null:v.modalidade as Modalidade;
+    if(v.modalidade==="r_mais"){ if(v.especialidade_prova.trim()) patch.especialidade_prova=v.especialidade_prova.trim(); if(v.subtipo_prova) patch.subtipo_prova=v.subtipo_prova as NonNullable<ExamTaxonomy["subtipo_prova"]>; }
     if (v.ano.trim()) {
       const year = Number(v.ano);
       if (!Number.isInteger(year) || year < 1 || year > 9999) {
@@ -120,6 +123,18 @@ export function PublicBulkBar({ ids, onDone, adminActions }: {
                     />
                   </label>
                 ))}
+                <label className="grid min-w-0 gap-1.5 font-medium">Modalidade
+                  <select className="field" aria-label="Modalidade em lote" value={v.modalidade} disabled={!!busy} onChange={e=>setV(previous=>({...previous,modalidade:e.target.value,especialidade_prova:"",subtipo_prova:""}))}>
+                    <option value="">Manter atual</option>
+                    {Object.entries(MODALIDADE_LABELS).map(([k,label])=><option value={k} key={k}>{k==="r_mais"?"R+":label}</option>)}
+                  </select>
+                </label>
+                {v.modalidade==="r_mais" && <>
+                  <label className="grid min-w-0 gap-1.5 font-medium">Especialidade R+<Input value={v.especialidade_prova} onChange={e=>setV(p=>({...p,especialidade_prova:e.target.value}))}/></label>
+                  <label className="grid min-w-0 gap-1.5 font-medium">Subtipo R+
+                    <select className="field" value={v.subtipo_prova} onChange={e=>setV(p=>({...p,subtipo_prova:e.target.value}))}><option value="">Manter atual</option><option value="pre_requisito">Pré-requisito</option><option value="ano_adicional">Ano adicional</option><option value="area_atuacao">Área de atuação</option></select>
+                  </label>
+                </>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                 <Button type="button" variant="ghost" className="min-h-11 text-destructive hover:text-destructive"

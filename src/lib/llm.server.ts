@@ -11,7 +11,7 @@ export type LlmCall = {
 };
 export type AiFeature = "extractQuestions" | "deepenChat" | "generateFlashcards" | "generateFlashcardsFromErrors";
 export async function runLlm(db: SupabaseClient<Database>, feature: AiFeature, byok: Byok | null | undefined, call: LlmCall): Promise<string> {
-  // Reserve before inference; DB role validation and atomic quota prevent forged flags and concurrent overspending.
+  if (process.env["CADERNO_LOCAL"] === "1" && !byok) throw new Error("No Caderno local, configure sua propria chave de IA."); // Reserve before inference; DB role validation and atomic quota prevent forged flags and concurrent overspending.
   const { error } = await db.rpc("reserve_ai_usage", { _fn: feature, _source: byok ? "byok" : "workspace" });
   if (error) {
     if (error.message.includes("AI_ADMIN_ONLY")) throw new Error("AI_ADMIN_ONLY");

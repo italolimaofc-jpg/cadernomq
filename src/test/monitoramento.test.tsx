@@ -1,0 +1,18 @@
+import { render, screen, cleanup } from "@testing-library/react";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { Monitoramento, readMonitorPayload } from "@/routes/monitoramento";
+const f=vi.hoisted(()=>({role:false, pending:false, error:null as null|{code:string}, enabled:false, data:undefined as unknown}));
+vi.mock("@/lib/account",()=>({accountQueryKey:()=>["account",1],useAdminRole:()=>({data:f.role,isPending:f.pending,isError:false})}));
+vi.mock("@/lib/store",()=>({useSession:()=>({session:{user:{id:"test-user"}},accountVersion:1})}));
+vi.mock("@/integrations/supabase/client",()=>({supabase:{}}));
+vi.mock("@tanstack/react-router",()=>({createFileRoute:()=>()=>({})}));
+vi.mock("@tanstack/react-query",()=>({useQuery:(options:{enabled:boolean})=>{f.enabled=options.enabled;return {data:f.data,isPending:false,isError:!!f.error,error:f.error,isFetching:false,refetch:vi.fn()}}}));
+const sample={latest:{captured_at:new Date().toISOString(),metrics:{cpu_percent:18.5,logical_cpus:4,ram_total:8e9,ram_used:2e9,ram_available:6e9,ram_percent:25,swap_total:4e9,swap_used:1e6,disk_total:120e9,disk_available:100e9,disk_used:20e9,disk_percent:16.7,uptime_seconds:3600,load_1:0.5,users_total:15,users_new_24h:1,active_15m:2,active_24h:5,questions:27184,answers_24h:40,reviews_24h:50,messages_24h:3,db_bytes:326e6,db_connections:7,db_max_connections:100}},history:[]};
+beforeEach(()=>{f.role=false;f.pending=false;f.error=null;f.data=sample;});
+afterEach(cleanup);
+describe("monitoramento administrativo",()=>{
+ it("não habilita consulta nem renderiza métricas se não admin",()=>{render(<Monitoramento/>);expect(f.enabled).toBe(false);expect(screen.getByRole("alert")).toHaveTextContent("apenas para administradores");expect(screen.queryByText("Contas totais")).not.toBeInTheDocument()});
+ it("mostra métricas reais e a explicação de ativos ao administrador",()=>{f.role=true;render(<Monitoramento/>);expect(f.enabled).toBe(true);expect(screen.getByRole("heading",{name:"Monitoramento"})).toBeInTheDocument();expect(screen.getByText("Contas totais")).toBeInTheDocument();expect(screen.getByText("15")).toBeInTheDocument();expect(screen.getByText(/Não é uma contagem/)).toBeInTheDocument()});
+ it("não exibe cache anterior quando autorização é revogada",()=>{f.role=true;f.error={code:"42501"};render(<Monitoramento/>);expect(screen.getByRole("alert")).toHaveTextContent("Acesso restrito");expect(screen.queryByText("Contas totais")).not.toBeInTheDocument()});
+ it("valida forma, tempo e métricas numéricas",()=>{expect(readMonitorPayload(sample).latest?.metrics.users_total).toBe(15);expect(readMonitorPayload({latest:null,history:[]})).toEqual({latest:null,history:[]});expect(()=>readMonitorPayload({latest:{captured_at:"bad",metrics:sample.latest.metrics},history:[]})).toThrow();expect(()=>readMonitorPayload({latest:{captured_at:new Date().toISOString(),metrics:{cpu_percent:"10"}},history:[]})).toThrow()});
+});

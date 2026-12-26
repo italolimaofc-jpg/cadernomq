@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createHash } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +40,14 @@ it("executa tags e sua migração de disparo após 0016 e permite ativar as padr
     const folder = join(root, "migrations");
     const journal = join(folder, "meta", "_journal.json");
     await cp(migrations, folder, { recursive: true });
+    // The repository stores SQL as LF. Checkout conversion on Windows must
+    // not change the bytes of the historical migration ledger in this fixture.
+    for (const filename of await readdir(folder)) {
+      if (!filename.endsWith(".sql")) continue;
+      const path = join(folder, filename);
+      const raw = await readFile(path, "utf8");
+      await writeFile(path, raw.replace(/\r\n/g, "\n"), "utf8");
+    }
     const current = JSON.parse(await readFile(journal, "utf8"));
     // Replay the historical tags release without applying newer migrations.
     const release = { ...current, entries: current.entries.slice(0, 19) };

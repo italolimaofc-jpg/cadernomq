@@ -1,3 +1,4 @@
+import { parseExamTaxonomy, type ExamTaxonomy } from "./exam-taxonomy";
 import type { NewQuestion as ExtractedQuestion } from "@/lib/extract.functions";
 
 import { parsePublicImportTags } from "./public-tags";
@@ -67,13 +68,13 @@ export function parseQuestionsJson(raw: string, { publicTags = false } = {}): Ex
 }
 
 /** Instituição/ano for each question, aligned by index with parseQuestionsJson. */
-export function parseQuestionsMeta(raw: string): { instituicao: string | null; ano: number | null }[] {
+export function parseQuestionsMeta(raw: string, publicTaxonomy = false): ({ instituicao: string | null; ano: number | null } & ExamTaxonomy)[] {
   const data = parseImportJson(raw) as { questions?: unknown } | null;
   const list = Array.isArray(data) ? data : Array.isArray(data?.questions) ? data.questions : [];
   return list.map((q) => {
     const inst = str(q?.instituicao ?? q?.instituição ?? q?.banca ?? q?.institution);
     const ano = parseInt(str(q?.ano ?? q?.year), 10);
-    return { instituicao: inst || null, ano: Number.isFinite(ano) ? ano : null };
+    return { instituicao: inst || null, ano: Number.isFinite(ano) ? ano : null, ...(publicTaxonomy ? parseExamTaxonomy(q, inst || null) : {}) };
   });
 }
 

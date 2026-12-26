@@ -22,6 +22,7 @@ import { reviewTopicIsReady, usePublicReviewTopics } from "@/lib/public-review";
 import { useReviewConfig } from "@/hooks/use-review-config";
 import { inReview, waitMs } from "@/lib/review";
 import { retryPrivateBank, useStore } from "@/lib/store";
+import { DashboardTodayPlan } from "./DashboardTodayPlan";
 import { OpenBookHeroIllustration } from "./EditorialIllustrations";
 
 function StudyAction({
@@ -67,17 +68,17 @@ function StudyAction({
     return (
       <article className="hero-wine-surface dashboard-study-hero flex min-w-0 items-center justify-between gap-2 p-4 sm:gap-5 sm:p-7">
         <div className="min-w-0 flex-1 space-y-3">
-          <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-primary-text uppercase">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide uppercase dashboard-hero-eyebrow">
             <Icon className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-            Retome seu estudo
+            Seu caderno
           </p>
           <div className="space-y-1">
             <h3 className="font-display text-2xl leading-tight font-semibold text-foreground sm:text-3xl">
               {title}
             </h3>
-            <p className="max-w-prose text-sm text-muted-foreground sm:text-base">{description}</p>
+            <p className="max-w-prose text-sm dashboard-hero-description sm:text-base">{description}</p>
           </div>
-          <div className="pt-1">{children}</div>
+          <div className="pt-1 flex flex-wrap items-center gap-2">{children}<Link to="/banco-publico" className="btn-primary dashboard-open-bank">Abrir Banco <ArrowRight className="size-4" aria-hidden="true" /></Link></div>
         </div>
         <OpenBookHeroIllustration className="w-1/3 shrink-0 sm:w-44 md:w-48 lg:hidden" />
         <img
@@ -351,6 +352,7 @@ export function DashboardToday({
           </div>
         </div>
       </div>
+      {userId && <DashboardTodayPlan owner={userId} onOpenChecklist={onOpenChecklist} />}
     </section>
   );
 }

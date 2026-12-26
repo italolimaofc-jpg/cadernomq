@@ -5,6 +5,7 @@ export type ExamFilters = {
   institutions: string[];
   years: string[];
   tags: string[];
+  modalidade?: string[];
   unanswered: boolean;
 };
 let transfer: { owner: string; filters: ExamFilters } | undefined;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RotateCcw, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogTrigger,
@@ -13,10 +14,12 @@ export function ConfirmAction({
   label,
   scope,
   action,
+  presentation = "default",
 }: {
   label: string;
   scope: string;
   action: () => Promise<unknown>;
+  presentation?: "default" | "admin" | "admin-delete";
 }) {
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
@@ -31,7 +34,13 @@ export function ConfirmAction({
         }
       }}
     >
-      <AlertDialogTrigger className="quiet-action underline">{label}</AlertDialogTrigger>
+      <AlertDialogTrigger
+        className={presentation !== "default" ? "public-admin-reset" : "quiet-action underline"}
+      >
+        {presentation === "admin" && <RotateCcw className="size-4" aria-hidden="true" />}
+        {presentation === "admin-delete" && <Trash2 className="size-4" aria-hidden="true" />}
+        {label}
+      </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{label}?</AlertDialogTitle>

@@ -3,7 +3,17 @@ import { parseStudyReturn } from "@/lib/study-navigation";
 import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { isScheduledCardDue } from "@/lib/dashboard-today";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, BookOpen, Check, Maximize2, Minus, X } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  Check,
+  Maximize2,
+  Minus,
+  X,
+  Shuffle,
+  RotateCcw,
+  Bookmark,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type MouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -27,6 +37,12 @@ import { ImageFlashcardStudy } from "@/components/ImageFlashcardPreview";
 
 export const Route = createFileRoute("/flashcards/estudar/$deckId")({
   head: () => ({
+    links: [
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap",
+      },
+    ],
     meta: [
       { title: "Estudar flashcards — Caderno" },
       { name: "description", content: "Sessão de revisão com repetição espaçada." },
@@ -114,12 +130,34 @@ function StudySession({ deckId }: { deckId: string }) {
 
   const [instant, setInstant] = useState(false);
   const [fontScale, setFontScale] = useState(1);
+  const [frontStyle, setFrontStyle] = useState("vinho");
+  const bookmarkKey = account?.user.id ? "caderno.flashcard.bookmarks." + account.user.id : null;
+  const [bookmarks, setBookmarks] = useState<{ key: string | null; ids: string[] }>({
+    key: null,
+    ids: [],
+  });
+  useEffect(() => {
+    let ids: string[] = [];
+    if (bookmarkKey) {
+      try {
+        const stored: unknown = JSON.parse(localStorage.getItem(bookmarkKey) ?? "[]");
+        if (Array.isArray(stored))
+          ids = stored.filter((id): id is string => typeof id === "string");
+      } catch {
+        /* Existing review remains available without browser storage. */
+      }
+    }
+    setBookmarks({ key: bookmarkKey, ids });
+  }, [bookmarkKey]);
+  const [bookmarkError, setBookmarkError] = useState(false);
+  const [reviewRatings, setReviewRatings] = useState<Record<string, Rating>>({});
   const ratingLock = useRef(false);
   const suppressFlip = useRef(false);
   const [pre, setPre] = useState<Rating | null>(null);
   const touch = useRef<number | null>(null);
   const [imageRequest, setImageRequest] = useState<GalleryRequest | null>(null);
   const zoomButton = useRef<HTMLButtonElement>(null);
+  const frontZoomButton = useRef<HTMLButtonElement>(null);
   const cardButton = useRef<HTMLButtonElement>(null);
   const tiltLayer = useRef<HTMLDivElement>(null);
   const finishedHeading = useRef<HTMLHeadingElement>(null);
@@ -141,8 +179,6 @@ function StudySession({ deckId }: { deckId: string }) {
       const k = keys.current;
       const t = e.target instanceof Element ? e.target : null;
       if (
-        !k ||
-        k.finished ||
         e.repeat ||
         e.isComposing ||
         document.querySelector('[role="dialog"]') ||
@@ -152,6 +188,20 @@ function StudySession({ deckId }: { deckId: string }) {
         t?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")
       )
         return;
+      if (!isNativeShell && e.key === "Escape") {
+        e.preventDefault();
+        document.querySelector<HTMLAnchorElement>(".fc-review-exit")?.click();
+        return;
+      }
+      if (!k || k.finished) return;
+      if (!isNativeShell && e.key.toLowerCase() === "f") {
+        const zoom = k.flipped ? zoomButton.current : frontZoomButton.current;
+        if (zoom) {
+          e.preventDefault();
+          zoom.click();
+        }
+        return;
+      }
       const map: Record<string, Rating> = { "1": "nao_sei", "2": "dificil", "3": "sei" };
       const r = map[e.key];
       if (r) {
@@ -184,6 +234,20 @@ function StudySession({ deckId }: { deckId: string }) {
   if (session === null && ready && !loadError && base.length) setSession(base);
   const queue = session ?? base;
   const card = queue[idx];
+  const bookmarked = !!card && bookmarks.key === bookmarkKey && bookmarks.ids.includes(card.id);
+  function toggleBookmark() {
+    if (!card || !bookmarkKey || bookmarks.key !== bookmarkKey) return;
+    const ids = bookmarked
+      ? bookmarks.ids.filter((id) => id !== card.id)
+      : [...bookmarks.ids, card.id];
+    try {
+      localStorage.setItem(bookmarkKey, JSON.stringify(ids));
+      setBookmarks({ key: bookmarkKey, ids });
+      setBookmarkError(false);
+    } catch {
+      setBookmarkError(true);
+    }
+  }
   const photo = useFlashcardPhoto(card, ready && !loadError, account?.user.id);
   const imageKey = card ? flashcardImageKey(card) : null;
   const imageDeck = imageKey ? decks.find((d) => d.id === card?.deck_id) : undefined;
@@ -297,11 +361,13 @@ function StudySession({ deckId }: { deckId: string }) {
     setAcertos(0);
     setDificuldades(0);
     setImageRatings({});
+    setReviewRatings({});
     setRestartKey((version) => version + 1);
   }
 
   function recordImageRating(card: Flashcard, rating: Rating) {
     setImageRatings((previous) => ({ ...previous, [card.id]: rating }));
+    setReviewRatings((previous) => ({ ...previous, [card.id]: rating }));
     void reviewCard(card, rating);
     void nativeFeedback(rating === "sei" ? "success" : rating === "nao_sei" ? "error" : "warning");
     if (rating === "sei") setAcertos((n) => n + 1);
@@ -312,6 +378,7 @@ function StudySession({ deckId }: { deckId: string }) {
   function rate(r: Rating) {
     if (!card || ratingLock.current) return;
     ratingLock.current = true;
+    setReviewRatings((previous) => ({ ...previous, [card.id]: r }));
     void reviewCard(card, r);
     void nativeFeedback(r === "sei" ? "success" : r === "nao_sei" ? "error" : "warning");
     if (r === "sei") setAcertos((n) => n + 1);
@@ -390,19 +457,23 @@ function StudySession({ deckId }: { deckId: string }) {
     : reviewAll
       ? "Revisão de hoje"
       : (deck?.name ?? "Estudo");
+  const totalUnique = new Set(queue.map((item) => item.id)).size;
+  const uniqueRatings = Object.values(reviewRatings);
+  const uniqueDone = uniqueRatings.length;
+  const uniqueCorrect = uniqueRatings.filter((rating) => rating === "sei").length;
   const progress = (
     <div className="fc-review-progress" role="status">
       <span className="font-semibold tabular-nums">
-        {Math.min(idx + 1, queue.length)} / {queue.length}
+        {Math.min(uniqueDone, totalUnique)} / {totalUnique} avaliados
       </span>
       <div className="progress-track" aria-hidden="true">
         <div
           className="progress-fill"
-          style={{ width: `${Math.min(100, (done / queue.length) * 100)}%` }}
+          style={{ width: `${Math.min(100, (uniqueDone / Math.max(1, totalUnique)) * 100)}%` }}
         />
       </div>
       <span>
-        {acertos} sei · {dificuldades} dificuldades
+        {uniqueCorrect} sei · {uniqueDone - uniqueCorrect} dificuldades
       </span>
     </div>
   );
@@ -421,8 +492,12 @@ function StudySession({ deckId }: { deckId: string }) {
       <button
         type="button"
         aria-label="Aumentar texto"
-        disabled={fontScale >= 1.6}
-        onClick={() => setFontScale((size) => Math.min(1.6, Math.round((size + 0.15) * 100) / 100))}
+        disabled={fontScale >= (isNativeShell ? 1.6 : 1.35)}
+        onClick={() =>
+          setFontScale((size) =>
+            Math.min(isNativeShell ? 1.6 : 1.35, Math.round((size + 0.15) * 100) / 100),
+          )
+        }
       >
         A+
       </button>
@@ -444,6 +519,7 @@ function StudySession({ deckId }: { deckId: string }) {
           ? "flashcard-review mx-auto min-w-0 max-w-2xl space-y-4"
           : `flashcard-review flashcard-review-focus ${imageKey || finished ? "fc-review-alternate" : ""}`
       }
+      data-front-style={frontStyle}
     >
       {isNativeShell ? (
         <>
@@ -513,9 +589,42 @@ function StudySession({ deckId }: { deckId: string }) {
               <div className="min-w-0">
                 <p className="fc-review-eyebrow">Revisão de flashcards</p>
                 <h1 className="fc-review-title">{deckTitle}</h1>
+                {!imageKey && !finished && (
+                  <p className="fc-review-position">
+                    Cartão {idx + 1} de {queue.length}
+                  </p>
+                )}
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="fc-review-toolbar flex flex-wrap gap-2">
+              {!imageKey && !finished && (
+                <select
+                  aria-label="Estilo da frente"
+                  className="fc-front-style"
+                  value={frontStyle}
+                  onChange={(event) => setFrontStyle(event.target.value)}
+                >
+                  <option value="vinho">Vinho</option>
+                  <option value="creme">Creme</option>
+                  <option value="vermelho">Vermelho contido</option>
+                </select>
+              )}
+              {!imageKey && !finished && bookmarkKey && (
+                <button
+                  type="button"
+                  aria-label={
+                    bookmarked
+                      ? "Remover marcador deste dispositivo"
+                      : "Salvar marcador neste dispositivo"
+                  }
+                  title="Marcador salvo neste dispositivo"
+                  aria-pressed={bookmarked}
+                  className="study-back-link fc-bookmark"
+                  onClick={toggleBookmark}
+                >
+                  <Bookmark className="size-4" aria-hidden="true" />
+                </button>
+              )}
               {(reviewAll || base.some((item) => !item.image_annotation)) && (
                 <button
                   type="button"
@@ -525,15 +634,20 @@ function StudySession({ deckId }: { deckId: string }) {
                     go(0);
                   }}
                 >
-                  Embaralhar
+                  <Shuffle className="size-4" aria-hidden="true" /> Embaralhar
                 </button>
               )}
               <button type="button" className="study-back-link" onClick={restart}>
-                Reiniciar
+                <RotateCcw className="size-4" aria-hidden="true" /> Reiniciar
               </button>
             </div>
           </header>
 
+          {bookmarkError && (
+            <p role="status" className="fc-bookmark-error">
+              Não foi possível salvar o marcador neste dispositivo.
+            </p>
+          )}
           {finished && progress}
         </>
       )}
@@ -558,7 +672,14 @@ function StudySession({ deckId }: { deckId: string }) {
           ) : !imageQuery.isError &&
             !groupQuery.isError &&
             ((!legacyImage && imageQuery.isPending) || (reviewAll && groupQuery.isPending)) ? (
-            <p role="status">Carregando imagem…</p>
+            isNativeShell ? (
+              <p role="status">Carregando imagem…</p>
+            ) : (
+              <div className="fc-image-loading-card" role="status">
+                <span className="sr-only">Carregando imagem.</span>
+                <div className="fc-image-skeleton" aria-hidden="true" />
+              </div>
+            )
           ) : (
             <div className="space-y-2">
               <p role="status">Não foi possível carregar a imagem.</p>
@@ -593,7 +714,7 @@ function StudySession({ deckId }: { deckId: string }) {
                 </div>
                 {imageQueue.length < queue.length && (
                   <span>
-                    {done} de {queue.length} na sessão
+                    {uniqueDone} de {totalUnique} na sessão
                   </span>
                 )}
               </div>
@@ -650,7 +771,9 @@ function StudySession({ deckId }: { deckId: string }) {
             Sessão concluída
           </h2>
           <p className="text-sm text-muted-foreground">
-            {acertos} dominados · {dificuldades} com dificuldade nesta sessão.
+            {isNativeShell ? acertos : uniqueCorrect} dominados ·{" "}
+            {isNativeShell ? dificuldades : uniqueDone - uniqueCorrect} com dificuldade nesta
+            sessão.
           </p>
           <div className="flex flex-wrap justify-center gap-2">
             <button type="button" className="chip" onClick={restart}>
@@ -951,7 +1074,7 @@ function StudySession({ deckId }: { deckId: string }) {
                                 <p
                                   className="fc-question-text"
                                   style={{
-                                    fontSize: `calc(clamp(1.25rem, 2.1vw, 2rem) * ${fontScale})`,
+                                    fontSize: `calc(clamp(1.375rem, 2.1vw, 1.75rem) * ${fontScale})`,
                                   }}
                                 >
                                   {card.front}
@@ -960,6 +1083,7 @@ function StudySession({ deckId }: { deckId: string }) {
                             )}
                             {img && imgSide === "front" && (
                               <button
+                                ref={frontZoomButton}
                                 type="button"
                                 data-review-photo
                                 className="fc-review-photo"
@@ -1021,7 +1145,7 @@ function StudySession({ deckId }: { deckId: string }) {
                               <p
                                 className="fc-answer-text"
                                 style={{
-                                  fontSize: `calc(clamp(1.15rem, 1.75vw, 1.65rem) * ${fontScale})`,
+                                  fontSize: `calc(clamp(1.1875rem, 1.75vw, 1.5rem) * ${fontScale})`,
                                 }}
                               >
                                 {answer}
@@ -1082,6 +1206,7 @@ function StudySession({ deckId }: { deckId: string }) {
                                   key={r.id}
                                   type="button"
                                   data-rating={grade}
+                                  data-selected={pre === r.id}
                                   className={`fc-review-rating ${pre === r.id ? "ring-3 ring-ring" : ""}`}
                                   aria-keyshortcuts={String(i + 1)}
                                   onClick={() => rate(r.id)}
@@ -1159,7 +1284,9 @@ function StudySession({ deckId }: { deckId: string }) {
                   Pular →
                 </button>
               </div>
-              <p className="fc-review-shortcuts">Espaço/Enter para virar · 1, 2 e 3 para avaliar</p>
+              <p className="fc-review-shortcuts">
+                Espaço/Enter: virar · 1, 2, 3: avaliar · ←/→: navegar · F: imagem · Esc: sair
+              </p>
             </footer>
             {flipped && (
               <p className="fc-touch-hint">

@@ -3,7 +3,7 @@
 import { createLovableAuth } from "@lovable.dev/cloud-auth-js";
 import type { OAuthProvider } from "@lovable.dev/cloud-auth-js";
 import { supabase } from "../supabase/client";
-const lovableAuth = createLovableAuth();
+const lovableAuth = () => createLovableAuth();
 
 type SignInOptions = {
   redirect_uri?: string;
@@ -13,7 +13,18 @@ type SignInOptions = {
 export const lovable = {
   auth: {
     signInWithOAuth: async (provider: OAuthProvider, opts?: SignInOptions) => {
-      const result = await lovableAuth.signInWithOAuth(provider, {
+      if (import.meta.env["VITE_CADERNO_LOCAL"] === "1") {
+        if (provider !== "google") return { error: new Error("Provedor indisponível.") };
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: opts?.redirect_uri ?? window.location.origin,
+            ...(opts?.extraParams ? { queryParams: opts.extraParams } : {}),
+          },
+        });
+        return { error, redirected: Boolean(!error && data?.url) };
+      }
+      const result = await lovableAuth().signInWithOAuth(provider, {
         ...opts,
         extraParams: {
           ...opts?.extraParams,

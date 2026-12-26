@@ -44,6 +44,7 @@ export function NotebookCover({ src, isDefault = false, variant = "default", cho
   compact?: boolean;
 }) {
   const [failed, setFailed] = useState<string>();
+  const [editorialFailed, setEditorialFailed] = useState<string>();
   const showImage = !!src && src !== failed;
   if (isNativeShell && variant === "gallery") {
     const Icon = isDefault ? Save : BookOpen;
@@ -89,7 +90,10 @@ export function NotebookCover({ src, isDefault = false, variant = "default", cho
 
     const color = preset?.color ?? "vinho";
     const onCream = color === "creme";
+    const editorial = preset && ((preset.theme === "farmacologia" && (color === "vinho" || color === "creme")) || (preset.theme === "dermatologia" && color === "azul") || (preset.theme === "ginecologia" && color === "verde"));
     const Icon = isDefault ? Bookmark : BookOpen;
+    const referencePath = "/editorial/capa-" + color + ".webp";
+    if (editorial && editorialFailed !== referencePath) return <div className={frameClass}><div className={galleryCoverFaceClass}><img src={referencePath} alt="" width={320} height={406} loading="lazy" className="absolute inset-0 size-full object-contain" onError={() => setEditorialFailed(referencePath)} /></div></div>;
 
     return (
       <div className={frameClass}>

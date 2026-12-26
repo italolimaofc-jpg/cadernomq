@@ -1,4 +1,5 @@
 import { StudyCompetition } from "@/components/StudyCompetition";
+import { MemberProfileAvatar } from "@/components/MemberProfile";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -969,7 +970,7 @@ function MembersPanel({
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <ProfileAvatar name={x.name} path={x.avatar_path} className="size-7" />
+                  <MemberProfileAvatar group={g.id} member={x.id} name={x.name} path={x.avatar_path} disabled={!x.active} className="size-7" />
                   <strong>{x.name}</strong>
                 </div>
                 <p className="text-sm text-muted-foreground">
@@ -1475,7 +1476,7 @@ function Chat({
                 )}
                 <article className={`group-chat-message ${m.sender_id === owner ? "is-own" : ""}`}>
                   {m.sender_id !== owner && (
-                    <ProfileAvatar name={m.author} path={m.avatar_path} className="size-8" />
+                    <MemberProfileAvatar group={g.id} member={m.sender_id} name={m.author} path={m.avatar_path} className="size-8" />
                   )}
                   <div className="group-message-bubble">
                     <p className="flex flex-wrap gap-2 items-baseline text-xs">

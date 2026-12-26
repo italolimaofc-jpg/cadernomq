@@ -51,3 +51,26 @@ it("divide chaves de lote grande em chamadas limitadas", async () => {
   expect(await findPublicImportIdentities(incoming)).toEqual([]);
   expect(rpc.mock.calls.map((call) => call[1].p_keys.length)).toEqual([400, 1]);
 });
+
+it("substitui 1.000 duplicadas em 10 chamadas e informa as confirmadas", async () => {
+  const { replacePublicImportedMany } = await import("../lib/public-duplicate-review");
+  const items = Array.from({length:1000}, (_,i) => ({saved:{...version("Questão "+i),id:String(i)},incoming:{...version("Questão "+i),subject:"Novo"}}));
+  rpc.mockResolvedValue({data:[{updated:70,unchanged:30}],error:null});
+  const progress=vi.fn();
+  await replacePublicImportedMany(items,progress);
+  expect(rpc).toHaveBeenCalledTimes(10);
+  expect(rpc.mock.calls.every(call=>call[0]==="public_json_import_replace_batch_v1" && call[1].p_items.length===100)).toBe(true);
+  expect(progress).toHaveBeenCalledTimes(10);
+  expect(from).not.toHaveBeenCalled();
+});
+it("não repete um lote que falhou nem oculta a confirmação parcial",async()=>{
+  const { replacePublicImportedMany } = await import("../lib/public-duplicate-review");
+  const items=Array.from({length:101},(_,i)=>({saved:{...version("Questão "+i),id:String(i)},incoming:version("Questão "+i)}));
+  rpc.mockResolvedValueOnce({data:[{updated:100,unchanged:0}],error:null}).mockResolvedValueOnce({data:null,error:{code:"40001",message:"Conflito"}});
+  const progress=vi.fn();
+  await expect(replacePublicImportedMany(items,progress)).rejects.toThrow("Conflito");
+  expect(progress).toHaveBeenCalledExactlyOnceWith(100,0);
+  expect(rpc).toHaveBeenCalledTimes(2);
+  expect(from).not.toHaveBeenCalled();
+});
+

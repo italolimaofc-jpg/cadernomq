@@ -1,3 +1,5 @@
+import { MaterialVotes } from "@/components/MaterialVotes";
+import { useCommunityVotes } from "@/lib/community-votes";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
 import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { shareStudyKit } from "@/lib/shared-kit-images";
@@ -1112,6 +1114,11 @@ export function CommunityKits({
     queryFn: ({ signal }) => kitRpc("study_kit_preview", { p_edition: edition! }, signal),
   });
   const visibleKits = list.data?.filter((kit) => kit.items.length > 0) ?? [];
+  const votes = useCommunityVotes(
+    userId,
+    "kit",
+    visibleKits.map((kit) => kit.id),
+  );
   const open = (id?: string) =>
     void navigate({
       search: id ? { kit: id, kitTab: true } : { kitTab: true },
@@ -1168,9 +1175,12 @@ export function CommunityKits({
                 · {kitCounts(k.items)}
               </p>
               <p className="line-clamp-2 break-words text-sm">{k.description}</p>
-              <Button variant="outline" onClick={() => open(k.id)}>
-                Ver prévia
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <MaterialVotes id={k.id} title={k.title} votes={votes} />
+                <Button variant="outline" onClick={() => open(k.id)}>
+                  Ver prévia
+                </Button>
+              </div>
             </li>
           ))}
         </ul>

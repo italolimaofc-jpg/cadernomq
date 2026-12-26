@@ -5,11 +5,13 @@ import { destinoInicialWeb } from "@/lib/entrada-web";
 import { bootReading, ReadingSettings } from "@/components/ReadingSettings";
 import { usePageFocus } from "@/hooks/use-page-focus";
 import { StudyNav, CreateMenu } from "@/components/StudyNav";
-import { WebPrimaryNav, WebMenuDrawer } from "@/components/WebStudyNavigation";
+import { WebPrimaryNav, WebMenuDrawer, WebQuickLinks } from "@/components/WebStudyNavigation";
 import { useExamMode } from "@/lib/exam-mode";
 import { isNativeShell } from "@/lib/platform";
 import { accountQueryKey, useAccountIdentity, useAdminRole } from "@/lib/account";
 import {
+  Activity,
+  BookOpen,
   BookOpenCheck,
   ChevronDown,
   CircleUser,
@@ -157,14 +159,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "stylesheet", href: "/flashcards-offline/style.css" },
-      { rel: "icon", href: "/caderno-favicon-vivo.png", type: "image/png", sizes: "48x48" },
+      { rel: "icon", href: "/editorial/icone-marca.webp", type: "image/webp" },
       { rel: "icon", href: "/caderno-favicon-vivo.svg", type: "image/svg+xml", sizes: "any" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/caderno-touch-vivo.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=IBM+Plex+Sans:wght@400;500;600&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap",
       },
     ],
   }),
@@ -318,8 +320,9 @@ function App({ queryClient }: { queryClient: QueryClient }) {
               alt="Caderno"
               width={219}
               height={45}
-              className="h-auto w-[clamp(7rem,15vw,8.25rem)] shrink-0"
+              className="legacy-wordmark h-auto w-[clamp(7rem,15vw,8.25rem)] shrink-0"
             />
+            {!isNativeShell && <span className="editorial-wordmark" aria-hidden="true"><img src="/editorial/icone-marca.webp" width={32} height={32} alt="" /><span>Caderno<span className="editorial-logo-dot">.</span></span></span>}
           </Link>
           {!recovering && (session || offline) && (
             <>
@@ -328,6 +331,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                 className={isNativeShell ? "flex shrink-0 items-center gap-1" : "web-nav-controls"}
               >
                 {isNativeShell && !offline && <CreateMenu />}
+                {!isNativeShell && <WebQuickLinks offline={offline} />}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -368,13 +372,13 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                       <BookOpenCheck aria-hidden="true" /> Guia do Usuário
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void switchAccount()}>
-                      Trocar conta
+                      <RefreshCw aria-hidden="true" /> Trocar conta
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => void signOut()}>Sair</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void signOut()}><LogOut aria-hidden="true" /> Sair</DropdownMenuItem>
                     {(isAdmin || isOwner) && <DropdownMenuLabel>Administração</DropdownMenuLabel>}
                     {isAdmin && (
                       <DropdownMenuItem asChild>
-                        <Link to="/banco-publico">Gerenciar Banco Público</Link>
+                        <Link to="/banco-publico"><BookOpen aria-hidden="true" /> Gerenciar Banco Público</Link>
                       </DropdownMenuItem>
                     )}
                     {isAdmin && (
@@ -383,6 +387,9 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                           <TriangleAlert aria-hidden="true" /> Erros reportados
                         </Link>
                       </DropdownMenuItem>
+                    )}
+                    {isAdmin && (
+                      <DropdownMenuItem asChild><Link reloadDocument={offline} to="/monitoramento"><Activity aria-hidden="true" /> Monitoramento</Link></DropdownMenuItem>
                     )}
                     {isOwner && (
                       <DropdownMenuItem asChild>
@@ -447,6 +454,11 @@ function App({ queryClient }: { queryClient: QueryClient }) {
                 <Link reloadDocument={offline} to="/relatos">
                   <TriangleAlert aria-hidden="true" /> Erros reportados
                 </Link>
+              </Button>
+            )}
+            {isAdmin && (
+              <Button asChild variant="outline" className="min-h-11 w-full justify-start" onClick={() => setAccountOpen(false)}>
+                <Link reloadDocument={offline} to="/monitoramento"><Activity aria-hidden="true" /> Monitoramento</Link>
               </Button>
             )}
             {isOwner && (

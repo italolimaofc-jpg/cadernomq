@@ -294,3 +294,14 @@ it("não carrega o catálogo de resumos ao abrir diretamente os baralhos", async
   expect(await screen.findByRole("heading", { name: "Baralho público" })).toBeVisible();
   expect(projections.mock.calls.some(([table]) => table === "summaries")).toBe(false);
 });
+
+it("mantém as cinco abas da Comunidade numa barra segmentada", async () => {
+  await show();
+  const bar = screen.getByRole("tablist", { name: "Materiais da comunidade" });
+  expect(bar).toHaveClass("community-section-tabs");
+  expect(within(bar).getAllByRole("tab")).toHaveLength(5);
+  expect(within(bar).getByRole("tab", { name: "Resumos da Comunidade" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});

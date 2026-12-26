@@ -196,7 +196,7 @@ export function DashboardPerformanceView({ stats, tagRows }: { stats: DashboardP
               <span className="tabular-nums text-muted-foreground">{count(r.right)}/{count(r.total)} acertos · {p}%</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-              <div className="h-full rounded-full bg-success" style={{ width: `${p ?? 0}%` }} />
+              <div className="h-full rounded-full bg-[var(--chart-base)]" style={{ width: `${p ?? 0}%` }} />
             </div>
           </li>;
         })}

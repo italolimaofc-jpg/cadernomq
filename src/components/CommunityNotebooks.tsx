@@ -1,3 +1,5 @@
+import { MaterialVotes } from "@/components/MaterialVotes";
+import { useCommunityVotes, type CommunityVotes } from "@/lib/community-votes";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, Eye } from "lucide-react";
@@ -35,6 +37,11 @@ export function CommunityNotebooks({ userId }: { userId: string }) {
   const [filters, setFilters] = useState({ title: "", page: 0 });
   const { title, page } = filters;
   const query = useCommunityNotebooks(userId, title, page);
+  const votes = useCommunityVotes(
+    userId,
+    "notebook",
+    query.data?.items.map((item) => item.id) ?? [],
+  );
   const [preview, setPreview] = useState<CommunityNotebook | null>(null);
   const previewOpener = useRef<HTMLButtonElement>(null);
   const [copying, setCopying] = useState<string | null>(null);
@@ -111,6 +118,7 @@ export function CommunityNotebooks({ userId }: { userId: string }) {
                 userId={userId}
                 item={item}
                 copying={copying}
+                votes={votes}
                 onCopy={() => void copy(item.id)}
                 onPreview={(trigger) => {
                   previewOpener.current = trigger;
@@ -168,12 +176,14 @@ function CommunityNotebookCard({
   userId,
   item,
   copying,
+  votes,
   onCopy,
   onPreview,
 }: {
   userId: string;
   item: CommunityNotebook;
   copying: string | null;
+  votes: CommunityVotes;
   onCopy: () => void;
   onPreview: (button: HTMLButtonElement) => void;
 }) {
@@ -194,6 +204,7 @@ function CommunityNotebookCard({
             </p>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border pt-3">
+            <MaterialVotes id={item.id} title={item.title} votes={votes} />
             <Button
               type="button"
               variant="outline"

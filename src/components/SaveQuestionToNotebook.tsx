@@ -30,7 +30,7 @@ function SaveAction({ uid, bank, questionId }: { uid: string; bank: NotebookBank
   return <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="icon" variant="ghost" className="size-11" aria-label={label} title={label} disabled={saving}>
+        <Button type="button" size="icon" variant="ghost" className="size-11" aria-label={label} title={label} aria-pressed={saved} data-saved-question={saved} disabled={saving}>
           <Bookmark aria-hidden="true" className={saved ? "fill-current text-primary-text" : ""} />
         </Button>
       </DropdownMenuTrigger>

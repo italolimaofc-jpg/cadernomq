@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { BookOpen, Check, Maximize2, Minus, X } from "lucide-react";
+import { BookOpen, Check, Maximize2, Minus, X, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { registerNativeBack } from "@/lib/native-back";
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import {
@@ -123,9 +123,12 @@ function FlashcardImage({
 }) {
   const marker = useId().replace(/[^a-zA-Z0-9_-]/g, "_");
   const [dimensions, setDimensions] = useState<{ source: string; ratio: number }>();
+  const [failedSource, setFailedSource] = useState<string>();
+  const [retry, setRetry] = useState(0);
+  const failed = focusMode && failedSource === source;
   const ratio = dimensions?.source === source ? dimensions.ratio : undefined;
-  const visible = !plain && (!focusMode || !!ratio);
-  const colors = new Set(["#cf8fa0", "#d4d0d0"]);
+  const visible = !failed && !plain && (!focusMode || !!ratio || fullscreen);
+  const colors = new Set(["#cf8fa0", "#d4d0d0", "#f28b97", "#acaab4"]);
   for (const { color } of arrows) if (color && flashcardArrowColor.test(color)) colors.add(color);
   return (
     <div
@@ -136,8 +139,12 @@ function FlashcardImage({
             ? "fc-image-surface"
             : "paper-card overflow-hidden"
       }
+      data-loading={focusMode && !fullscreen && !ratio && !failed}
+      data-error={failed}
       style={
-        focusMode && ratio ? { width: `min(100%, calc(min(47dvh, 30rem) * ${ratio}))` } : undefined
+        focusMode && ratio && !fullscreen
+          ? { width: `min(100%, calc(min(47dvh, 30rem) * ${ratio}))` }
+          : undefined
       }
     >
       <div
@@ -146,11 +153,15 @@ function FlashcardImage({
         className={`relative select-none ${handlers ? "touch-none cursor-crosshair" : ""}`}
       >
         <img
+          key={retry}
           src={source}
+          onError={focusMode ? () => setFailedSource(source) : undefined}
+          hidden={failed || undefined}
           alt={source === example ? "Ilustração de exemplo do encéfalo" : "Imagem do flashcard"}
           onLoad={
             focusMode
               ? (event) => {
+                  setFailedSource(undefined);
                   const { naturalWidth, naturalHeight } = event.currentTarget;
                   if (naturalWidth && naturalHeight)
                     setDimensions({ source, ratio: naturalWidth / naturalHeight });
@@ -164,6 +175,26 @@ function FlashcardImage({
               : "block h-auto w-full select-none"
           }
         />
+        {focusMode && !fullscreen && !ratio && !failed && (
+          <span className="sr-only" role="status">
+            Carregando imagem.
+          </span>
+        )}
+        {failed && (
+          <div className="fc-image-error" role="status">
+            <p>Não foi possível carregar a imagem.</p>
+            <button
+              type="button"
+              className="quiet-action"
+              onClick={() => {
+                setFailedSource(undefined);
+                setRetry((value) => value + 1);
+              }}
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
         {visible && (
           <>
             <svg
@@ -191,7 +222,15 @@ function FlashcardImage({
                 .map((a) => {
                   const active = a.id === activeId;
                   const color =
-                    a.color && colors.has(a.color) ? a.color : active ? "#cf8fa0" : "#d4d0d0";
+                    a.color && colors.has(a.color)
+                      ? a.color
+                      : focusMode
+                        ? active
+                          ? "#f28b97"
+                          : "#acaab4"
+                        : active
+                          ? "#cf8fa0"
+                          : "#d4d0d0";
                   return (
                     <line
                       key={a.id}
@@ -240,7 +279,9 @@ function FlashcardImage({
                 <button
                   key={a.id}
                   type="button"
-                  className={classes}
+                  className={focusMode ? classes + " fc-review-mark" : classes}
+                  data-active={focusMode ? lit : undefined}
+                  data-open={focusMode ? open : undefined}
                   style={style}
                   aria-pressed={open}
                   aria-label={open ? `${name}: ${a.answer}` : `Revelar ${name.toLowerCase()}`}
@@ -707,6 +748,26 @@ function FlashcardImageSession({
     () => (fullscreen ? registerNativeBack(() => setFullscreen(false)) : undefined),
     [fullscreen],
   );
+  useEffect(() => {
+    if (!focusMode) return;
+    function fullscreenKey(event: KeyboardEvent) {
+      const target = event.target instanceof Element ? event.target : null;
+      if (
+        event.key.toLowerCase() !== "f" ||
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        target?.closest("input, textarea, select, [contenteditable=true]") ||
+        (!fullscreen && document.querySelector('[role="dialog"]'))
+      )
+        return;
+      event.preventDefault();
+      setFullscreen((value) => !value);
+    }
+    window.addEventListener("keydown", fullscreenKey);
+    return () => window.removeEventListener("keydown", fullscreenKey);
+  }, [focusMode, fullscreen]);
   const [revealed, setRevealed] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string>();
   const [localRatings, setRatings] = useState<Record<string, Rating>>({});
@@ -732,6 +793,12 @@ function FlashcardImageSession({
         aria-pressed={plain}
         onClick={() => setPlain((value) => !value)}
       >
+        {focusMode &&
+          (plain ? (
+            <Eye className="size-4" aria-hidden="true" />
+          ) : (
+            <EyeOff className="size-4" aria-hidden="true" />
+          ))}
         {!plain
           ? "Só imagem"
           : arrows.some((arrow) => arrow.maskOnly)
@@ -748,7 +815,7 @@ function FlashcardImageSession({
             setActiveId(undefined);
           }}
         >
-          Fechar todas
+          {focusMode && <RotateCcw className="size-4" aria-hidden="true" />} Fechar todas
         </button>
       )}
     </>
@@ -864,7 +931,9 @@ function FlashcardImageSession({
       )}
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[99] bg-background" />
-        <Dialog.Content className="fixed inset-x-0 top-0 z-[100] flex h-dvh min-w-0 flex-col overflow-hidden bg-background text-foreground">
+        <Dialog.Content
+          className={`fixed inset-x-0 top-0 z-[100] flex h-dvh min-w-0 flex-col overflow-hidden bg-background text-foreground ${focusMode ? "fc-review-dialog" : ""}`}
+        >
           <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
             <Dialog.Title className="text-sm font-semibold">Imagem do flashcard</Dialog.Title>
             <Dialog.Description className="sr-only">
@@ -882,6 +951,7 @@ function FlashcardImageSession({
               revealed={revealed}
               plain={plain}
               fullscreen
+              focusMode={focusMode}
               editing={false}
               onReveal={reveal}
             />

@@ -38,7 +38,7 @@ export function DailyQuestionCard({ owner }: { owner: string }) {
   const title = challenge?.question ? [challenge.question.area, challenge.question.subject]
     .filter((value, i, all) => !!value && all.indexOf(value) === i).join(" · ") : "";
   return (
-    <section className="paper-card min-w-0 space-y-4 px-4 py-4 sm:px-5" aria-labelledby={heading}>
+    <section className="paper-card daily-question-card min-w-0 space-y-4 px-4 py-4 sm:px-5" aria-labelledby={heading}>
       <header className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary-text">
           <CalendarDays className="size-5" aria-hidden="true" />

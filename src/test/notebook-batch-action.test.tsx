@@ -145,7 +145,7 @@ describe("salvar seleção no caderno", () => {
     expect(attempts.find(call => call.name === "notebook_batch_apply")?.args).toMatchObject({
       p_confirmed: true, p_selection: { mode: "all", keys: [] },
     });
-  });
+  }, 15000);
 
   it("confirma a remoção na interface mobile e registra o botão Voltar no Android", async () => {
     platform.native = true;

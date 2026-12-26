@@ -24,7 +24,9 @@ it("exclui só a versão não escolhida, após confirmação separada", async ()
 it("na importação, seleciona o JSON sem excluir o registro existente", async () => {
   const onImport = vi.fn(async () => {});
   const onReplace = vi.fn(async () => {});
-  const {container} = render(<JsonImporter existing={[one]} onImport={onImport} onReplace={onReplace} />);
+  const {container} = render(<JsonImporter presentation="admin" publicTags existing={[one]} onImport={onImport} onReplace={onReplace} />);
+  expect(screen.getByRole("button", { name: "Enviar JSON" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Baixar modelo .json" })).toBeInTheDocument();
   const file = {name:"questoes.json",text:async () => JSON.stringify([{enunciado:"Pergunta?",alternativas:["Resposta","Outra"],resposta:"A",explicacao:"Comentário novo"}])};
   fireEvent.change(container.querySelector('input[type="file"]')!,{target:{files:[file]}});
   fireEvent.click(await screen.findByRole("radio",{name:/manter a versão 1 do arquivo/i}));
@@ -134,3 +136,23 @@ it("atualiza mesmo se uma gravação do lote falhar depois de outras já terem s
   expect(screen.getByRole("alert").textContent).toContain("Atualizações confirmadas nesta tentativa: 1");
   expect(screen.getByRole("button", { name: "Confirmar importação" })).toBeTruthy();
 });
+
+it("usa a gravação em lote e mantém a seleção da prévia", async () => {
+  const second = { ...one, id: "banco2", statement: "Outra pergunta?" };
+  const onImport = vi.fn(async () => {});
+  const onReplace = vi.fn(async () => {});
+  const onReplaceMany=vi.fn(async (items: {saved: unknown;incoming: unknown}[], progress: (a:number,b:number)=>void)=>{ progress(items.length-1,1); });
+  const loadSavedVersions=vi.fn(async () => [one]);
+  const onWritesSettled=vi.fn(async()=>{});
+  const {container}=render(<JsonImporter existing={[one,second]} onReplace={onReplace} onReplaceMany={onReplaceMany} loadSavedVersions={loadSavedVersions} onImport={onImport} onWritesSettled={onWritesSettled}/>);
+  uploadBatch(container);
+  fireEvent.change(await screen.findByRole("combobox"),{target:{value:"0"}});
+  fireEvent.click(screen.getByRole("button",{name:"Aplicar às repetidas"}));
+  fireEvent.click(screen.getByRole("button",{name:"Confirmar importação"}));
+  await waitFor(()=>expect(onWritesSettled).toHaveBeenCalledTimes(1));
+  expect(onReplace).not.toHaveBeenCalled();
+  expect(onReplaceMany).toHaveBeenCalledWith([expect.objectContaining({saved:one}),expect.objectContaining({saved:second})],expect.any(Function));
+  expect(loadSavedVersions).toHaveBeenCalledTimes(1);
+  expect(onImport).toHaveBeenCalledTimes(1);
+});
+
