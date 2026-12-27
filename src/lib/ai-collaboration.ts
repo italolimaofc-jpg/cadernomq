@@ -11,7 +11,7 @@ export const MAX_BATCH_ITEMS=50;
 // PostgreSQL's jsonb text representation adds whitespace around keys/values.
 // Leave headroom rather than raising the database or proxy limits.
 const SAFE_BATCH_BYTES=MAX_BATCH_BYTES-10_000;
-export const INSTRUCOES_IA = "Responda SOMENTE com um array JSON de objetos { id, explicacao, resposta_proposta?, justificativa? }. Preserve os IDs. Não altere enunciados, alternativas ou imagens. Comentário em Markdown: **Resumo do conteúdo** com pelo menos seis parágrafos completos separados por linhas em branco; **Resolução** com análise individual de cada alternativa em ordem original, ou de cada assertiva V/F, ou resposta-modelo completa nas discursivas; **Pontos-chave para prova**; **Atenção** se necessário; **Fontes consultadas** com referências oficiais e links verificáveis. Use diretrizes clínicas e sociedades médicas. Revise integralmente o comentário anterior, se existir, ou escreva um novo. Leia as imagens fornecidas quando necessárias; se uma imagem não puder ser interpretada, sinalize a limitação no comentário e não invente achados. Se o gabarito estiver ausente ou errado, proponha resposta_proposta com a letra exata de uma alternativa disponível (inclusive C/E ou V/F singulares), ou uma sequência V/F com a mesma quantidade de assertivas, conforme o tipo; justifique cientificamente e use proposta diferente do gabarito original. Questões discursivas recebem a resposta-modelo em Resolução e não devem ter resposta_proposta. A proposta aguarda a decisão administrativa e não altera o gabarito automaticamente. Não inclua HTML nem imagens na resposta de comentário. Retorne uma entrada por questão; não invente IDs. Você pode reunir em um único array os comentários de várias páginas deste mesmo acesso temporário, sem precisar dividir manualmente em grupos de 50. A página enviará automaticamente em lotes seguros.";
+export const INSTRUCOES_IA = "Responda SOMENTE com um array JSON de objetos { id, explicacao, resposta_proposta?, justificativa? }. Preserve os IDs. Não altere enunciados, alternativas ou imagens. Comentário em Markdown: **Resumo do conteúdo** com pelo menos seis parágrafos completos separados por linhas em branco; **Resolução** com análise individual de cada alternativa em ordem original, ou de cada assertiva V/F, ou resposta-modelo completa nas discursivas; **Pontos-chave para prova**; **Atenção** se necessário; **Fontes consultadas** com referências oficiais e links verificáveis. Use diretrizes clínicas e sociedades médicas. Revise integralmente o comentário anterior, se existir, ou escreva um novo. Leia as imagens fornecidas quando necessárias; se uma imagem não puder ser interpretada, sinalize a limitação no comentário e não invente achados. Se o gabarito estiver ausente ou errado, proponha resposta_proposta com a letra exata de uma alternativa disponível (inclusive C/E ou V/F singulares), ou uma sequência V/F com a mesma quantidade de assertivas, conforme o tipo; justifique cientificamente e use proposta diferente do gabarito original. Questões discursivas recebem a resposta-modelo em Resolução e não devem ter resposta_proposta. A proposta aguarda a decisão administrativa e não altera o gabarito automaticamente. Não inclua HTML nem imagens na resposta de comentário. Retorne uma entrada por questão; não invente IDs. Você pode reunir em um único array os comentários de várias páginas deste mesmo acesso temporário, sem precisar dividir manualmente em grupos de 50. A página enviará automaticamente em lotes seguros. Para o ZIP de exportação integral, leia o manifesto e todos os arquivos JSON na sequência; cada imagem possui link temporário autorizado que deve ser aberto quando necessário.";
 function hex(bytes:Uint8Array){return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");}
 export async function newAccessToken(){
   const raw=hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -183,3 +183,36 @@ export async function downloadAllReservedQuestions(token:string,signal:AbortSign
     image:(p_id,p_index,imageSignal)=>portalRpc<{imagem:string;indice:number}>("ai_collab_image",token,{p_id,p_index},imageSignal),
   },sink,signal,onProgress);
 }
+
+export const ARCHIVE_THRESHOLD=500;
+type ArchiveStatus={phase:"running"|"ready"|"failed"|"cancelled";processed:number;total:number;download_path?:string;message?:string};
+async function archiveRequest(action:"start"|"status"|"cancel",token:string,signal?:AbortSignal){
+  if(!tokenPattern.test(token))throw new Error("Acesso inválido ou expirado.");
+  const response=await fetch("/api/ia-export/"+action,{method:"POST",headers:{"X-Caderno-Collab-Token":token},credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",...(signal?{signal}:{})});
+  const result=await response.json().catch(()=>null) as ArchiveStatus|null;
+  if(!response.ok||!result)throw new Error(result?.message||"Não foi possível gerar o ZIP. Tente novamente.");
+  return result;
+}
+function waitArchive(signal:AbortSignal){
+  return new Promise<void>((resolve,reject)=>{
+    if(signal.aborted){reject(signal.reason);return;}
+    const cancel=()=>{clearTimeout(timer);reject(signal.reason);};
+    const timer=setTimeout(()=>{signal.removeEventListener("abort",cancel);resolve();},2000);
+    signal.addEventListener("abort",cancel,{once:true});
+  });
+}
+export async function downloadReservedArchive(token:string,signal:AbortSignal,onProgress:(count:number)=>void){
+  let status=await archiveRequest("start",token,signal);
+  while(status.phase==="running"){
+    onProgress(status.processed);
+    await waitArchive(signal);
+    status=await archiveRequest("status",token,signal);
+  }
+  signal.throwIfAborted();
+  if(status.phase!=="ready"||!status.download_path||!/^\/api\/ia-export\/file\/[a-f0-9]{64}$/.test(status.download_path)||status.processed!==status.total)
+    throw new Error(status.message||"A geração foi interrompida. Tente novamente.");
+  onProgress(status.processed);
+  const a=document.createElement("a");a.href=status.download_path;a.download="questoes-caderno-ia.zip";a.referrerPolicy="no-referrer";a.click();
+  return status.processed;
+}
+export async function cancelReservedArchive(token:string){await archiveRequest("cancel",token);}

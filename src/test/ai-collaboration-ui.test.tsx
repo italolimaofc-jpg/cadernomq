@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PortalIA } from "@/routes/colaborar-ia";
 import { ColaboracaoIA } from "@/routes/colaboracao-ia";
 import { parseSubmission, splitSubmission, MAX_BATCH_BYTES } from "@/lib/ai-collaboration";
-const f=vi.hoisted(()=>({rpc:vi.fn(),download:vi.fn(),downloadAll:vi.fn(),admin:false,logged:true,db:vi.fn()}));
+const f=vi.hoisted(()=>({rpc:vi.fn(),download:vi.fn(),downloadAll:vi.fn(),downloadArchive:vi.fn(),admin:false,logged:true,db:vi.fn()}));
 vi.mock("@tanstack/react-router",()=>({createFileRoute:()=>()=>({})}));
 vi.mock("@/components/FacetPicker",()=>({FacetPicker:({label,selected,options,onChange}:{
  label:string;selected:string[];options:string[];onChange:(value:string)=>void;
@@ -13,11 +13,11 @@ vi.mock("@/components/FacetPicker",()=>({FacetPicker:({label,selected,options,on
 vi.mock("@/lib/account",()=>({useAdminRole:()=>({data:f.admin,isPending:false,isError:false})}));
 vi.mock("@/lib/store",()=>({useSession:()=>({session:f.logged?{user:{id:"admin"}}:null,accountVersion:1})}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:f.db}}));
-vi.mock("@/lib/ai-collaboration",async original=>({...await original<typeof import("@/lib/ai-collaboration")>(),portalRpc:f.rpc,downloadJson:f.download,downloadAllReservedQuestions:f.downloadAll,newAccessToken:async()=>({raw:"a".repeat(64),hash:"b".repeat(64)})}));
+vi.mock("@/lib/ai-collaboration",async original=>({...await original<typeof import("@/lib/ai-collaboration")>(),portalRpc:f.rpc,downloadJson:f.download,downloadAllReservedQuestions:f.downloadAll,downloadReservedArchive:f.downloadArchive,newAccessToken:async()=>({raw:"a".repeat(64),hash:"b".repeat(64)})}));
 const token="a".repeat(64),id="11111111-1111-1111-1111-111111111111";
 const question={id,area:"Cardiologia",assunto:"Asma",enunciado:"Questão de teste",alternativas:[{letter:"A",text:"sim"}],resposta:"A"};
 const sample={label:"IA piloto",area:"Cardiologia",expires_at:new Date(Date.now()+3600000).toISOString(),questions:[question],remaining:1,next_cursor:null};
-beforeEach(()=>{f.rpc.mockReset();f.download.mockReset();f.downloadAll.mockReset();f.db.mockReset();f.admin=false;f.logged=true;window.history.replaceState(null,"","/colaborar-ia");});
+beforeEach(()=>{f.rpc.mockReset();f.download.mockReset();f.downloadAll.mockReset();f.downloadArchive.mockReset();f.db.mockReset();f.admin=false;f.logged=true;window.history.replaceState(null,"","/colaborar-ia");});
 afterEach(cleanup);
 it("não expõe a área administrativa a não administradores nem consulta a API",()=>{
  render(<ColaboracaoIA/>);expect(screen.getByRole("alert")).toHaveTextContent("Acesso restrito");expect(f.db).not.toHaveBeenCalled();
@@ -251,4 +251,14 @@ it("padroniza os titulos equivalentes em Markdown sem modificar o texto do comen
  const original="## Resumo do conteúdo\n\nResumo.\n\n## Resolução\nConteúdo clínico.\n## Pontos-chave para prova\nDicas.\n## Atenção\nNota.\n## Fontes consultadas\nReferências.";
  const expected=original.replace(/^## (.+)$/gm,"**$1**");
  expect(parseSubmission(JSON.stringify([{id,explicacao:original}]))[0]!.explicacao).toEqual(expected);
+});
+
+it("usa ZIP em reservas grandes sem pedir imagens uma a uma",async()=>{
+ f.rpc.mockResolvedValue({...sample,remaining:22008});
+ f.downloadArchive.mockImplementation(async(_token:string,_signal:AbortSignal,progress:(n:number)=>void)=>{progress(22008);return 22008;});
+ window.history.replaceState(null,"","/colaborar-ia#"+token);render(<PortalIA/>);
+ fireEvent.click(await screen.findByRole("button",{name:"Baixar todas as questões reservadas"}));
+ await screen.findByText(/22008 questões baixadas no ZIP/);
+ expect(f.downloadArchive).toHaveBeenCalledWith(token,expect.any(AbortSignal),expect.any(Function));
+ expect(f.downloadAll).not.toHaveBeenCalled();expect(f.rpc).toHaveBeenCalledTimes(1);
 });

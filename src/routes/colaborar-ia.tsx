@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ShieldCheck, Download, Copy, Upload, CheckCircle2, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
-import { INSTRUCOES_IA, PAGE_SIZE, type AcessoIA, type QuestaoIA, type RespostaIA, type SubmissionReceipt, parseSubmission, splitSubmission, validateSubmissionReceipt, portalRpc, downloadJson, downloadAllReservedQuestions, tokenPattern } from "@/lib/ai-collaboration";
+import { INSTRUCOES_IA, PAGE_SIZE, type AcessoIA, type QuestaoIA, type RespostaIA, type SubmissionReceipt, parseSubmission, splitSubmission, validateSubmissionReceipt, portalRpc, downloadJson, downloadAllReservedQuestions, downloadReservedArchive, cancelReservedArchive, ARCHIVE_THRESHOLD, tokenPattern } from "@/lib/ai-collaboration";
 export const Route=createFileRoute("/colaborar-ia")({
  head:()=>({meta:[{title:"Colaboração com IA | Caderno"},{name:"robots",content:"noindex,nofollow"},{name:"referrer",content:"no-referrer"}]}),
  component:PortalIA,
@@ -88,9 +88,10 @@ export function PortalIA(){
    exportRequest.current=controller;
    setBusy(true);setErr("");setNotice("");setExportProgress(0);
    try{
-     const count=await downloadAllReservedQuestions(token,controller.signal,setExportProgress,toDisk);
+     const archive=access.remaining>ARCHIVE_THRESHOLD;
+     const count=archive?await downloadReservedArchive(token,controller.signal,setExportProgress):await downloadAllReservedQuestions(token,controller.signal,setExportProgress,toDisk);
      if(activeToken.current===token&&!controller.signal.aborted){
-       setNotice(count+` ${count===1?"questão baixada":"questões baixadas"} no JSON.`);
+       setNotice(count+` ${count===1?"questão baixada":"questões baixadas"} no ${archive?"ZIP":"JSON"}.`);
      }
    }catch(error){
      if(activeToken.current===token){
@@ -184,10 +185,11 @@ export function PortalIA(){
        <div className="flex flex-wrap gap-2"><button className="chip" onClick={()=>void exportQuestions("download")} disabled={busy||!access.questions.length}><Download size={16}/> Baixar questões JSON</button><button className="chip" onClick={()=>void exportQuestions("copy")} disabled={busy||!access.questions.length}><Copy size={16}/> Copiar questões</button><button className="chip" onClick={()=>void copy(INSTRUCOES_IA)}><Copy size={16}/> Copiar instruções</button></div>
        <div className="flex flex-wrap items-center gap-2">
          <button className="chip" onClick={()=>void exportAll()} disabled={busy||access.remaining===0}><Download size={16}/> Baixar todas as questões reservadas</button>
-         {typeof window!=="undefined"&&"showSaveFilePicker" in window&&<button className="chip" onClick={()=>void exportAll(true)} disabled={busy||access.remaining===0}>Salvar direto no disco</button>}
-         {exportProgress!==null&&<><p role="status" className="text-sm text-muted-foreground">Preparando JSON: {exportProgress} {exportProgress===1?"questão processada":"questões processadas"}.</p>
-         <button type="button" className="chip" onClick={()=>exportRequest.current?.abort()}>Cancelar download</button></>}
+         {typeof window!=="undefined"&&"showSaveFilePicker" in window&&access.remaining<=ARCHIVE_THRESHOLD&&<button className="chip" onClick={()=>void exportAll(true)} disabled={busy||access.remaining===0}>Salvar direto no disco</button>}
+         {exportProgress!==null&&<><p role="status" className="text-sm text-muted-foreground">Preparando {access.remaining>ARCHIVE_THRESHOLD?"ZIP":"JSON"}: {exportProgress} {exportProgress===1?"questão processada":"questões processadas"}.</p>
+         <button type="button" className="chip" onClick={()=>{exportRequest.current?.abort();if(access.remaining>ARCHIVE_THRESHOLD)void cancelReservedArchive(token).catch(()=>{});}}>Cancelar download</button></>}
        </div>
+       {access.remaining>ARCHIVE_THRESHOLD&&<p className="text-xs text-muted-foreground">O ZIP reúne todas as questões pendentes em JSONs de até 500 questões. As imagens são links temporários, válidos enquanto o acesso estiver ativo. A geração continua em segundo plano; se sair, abra o mesmo link e baixe novamente.</p>}
        {imageProgress&&<p role="status" className="text-sm text-muted-foreground">{imageProgress}</p>}
        {access.questions.some(q=>(q.imagens_count??0)>0)&&<div className="space-y-2">
          <p className="text-sm text-muted-foreground">Esta página contém questões com imagens. Elas serão incluídas no JSON ao baixar ou copiar; também podem ser visualizadas abaixo.</p>

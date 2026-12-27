@@ -18,7 +18,7 @@ beforeAll(async()=>{
  GRANT USAGE ON SCHEMA auth TO authenticated;
  SET test.admin='yes';
  `);
- for(const n of ["0065_ai_collaboration.sql","0066_ai_collaboration_filters.sql","0067_ai_collaboration_admin_timeout.sql","0071_ai_collaboration_all_questions.sql","0078_ai_collaboration_multiselect.sql"])await db.exec(readFileSync("drizzle/migrations/"+n,"utf8"));
+ for(const n of ["0065_ai_collaboration.sql","0066_ai_collaboration_filters.sql","0067_ai_collaboration_admin_timeout.sql","0071_ai_collaboration_all_questions.sql","0078_ai_collaboration_multiselect.sql","0079_ai_collaboration_archive.sql"])await db.exec(readFileSync("drizzle/migrations/"+n,"utf8"));
 
  await db.exec(`
    INSERT INTO public.public_questions(statement,options,answer,area,subject)
@@ -47,6 +47,7 @@ it("filtra por múltiplas áreas e assuntos, exporta a reserva em páginas e res
  const old=await call("ai_collab_create_filtered",[hash(otherToken),"Legado","Clínica",null,"all","all","all",1,24]);
  expect(old.reserved).toBe(1);
  await db.exec("RESET ROLE; SET ROLE anon");
+ const archive=await call("ai_collab_archive_page",[token,null,500]);expect(archive.questions).toHaveLength(64);expect(archive.next_cursor).toBeNull();expect(await call("ai_collab_archive_info",[token])).toMatchObject({remaining:64});await expect(call("ai_collab_archive_page",[token,null,501])).rejects.toMatchObject({code:"22023"});
  const first=await call("ai_collab_export_page",[token,null,50]);
  expect(first.questions).toHaveLength(50);
  const last=await call("ai_collab_export_page",[token,first.next_cursor,50]);
@@ -63,5 +64,6 @@ it("filtra por múltiplas áreas e assuntos, exporta a reserva em páginas e res
  await db.query("UPDATE ai_collab.grants SET revoked_at=now() WHERE id=$1",[grant.id]);
  await db.exec("SET ROLE anon");
  await expect(call("ai_collab_export_page",[token,first.next_cursor,50])).rejects.toMatchObject({code:"42501"});
+ await expect(call("ai_collab_archive_page",[token,null,500])).rejects.toMatchObject({code:"42501"});await expect(call("ai_collab_archive_info",[token])).rejects.toMatchObject({code:"42501"});
  await db.exec("RESET ROLE");
 });

@@ -54,6 +54,7 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const { pathname } = new URL(request.url);
+      if (pathname.startsWith("/api/ia-export/")) { const { responderArchive } = await import("./lib/ai-collaboration-archive.server"); return responderArchive(request); }
       if (pathname === WEB_RELEASE_PATH && request.method === "GET")
         return Response.json({ version: WEB_BUILD }, { headers: { "cache-control": "no-store" } });
       if (pathname === LEGACY_JOB_PATH) return await responderLegacyJob(request);
