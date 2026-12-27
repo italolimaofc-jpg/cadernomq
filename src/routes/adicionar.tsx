@@ -7,7 +7,7 @@ import { validateQuestion, type DraftType } from "@/lib/validate";
 import { blankFor, buildOptions, TypeFields } from "@/components/TypeFields";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
-import { InsertTableButton } from "@/components/RichText";
+import { InsertTableButton, TextWithTables } from "@/components/RichText";
 import { ImagePicker } from "@/components/ImagePicker";
 import PROMPT from "@/assets/prompt-json-import.txt?raw";
 import { AiSettings } from "@/components/ByokDialog";
@@ -188,7 +188,7 @@ function Adicionar() {
                 value={statement}
                 onChange={(e) => setStatement(e.target.value)}
               />
-              <InsertTableButton onInsert={(t) => setStatement((v) => v + t)} />
+              <InsertTableButton lists onInsert={(t) => setStatement((v) => v + t)} />
             </div>
             <div>
               <span className="mb-1 block text-sm text-muted-foreground">Imagens (opcional)</span>
@@ -222,7 +222,7 @@ function Adicionar() {
             )}
             <details>
               <summary className="min-h-11 cursor-pointer">Prévia da questão</summary>
-              <p className="reading whitespace-pre-line">{statement}</p>
+              <div className="reading whitespace-pre-line"><TextWithTables text={statement} hl={[]} field="s" associationColumns /></div>
               <p className="reading whitespace-pre-line">{explanation}</p>
             </details>
             <button type="submit" className="btn-primary min-h-11" disabled={saving}>

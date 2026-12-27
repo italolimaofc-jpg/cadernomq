@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
-import { FilteredQuestionNav } from "@/components/FilteredQuestionNav";
+import { canShowFilteredQuestionNav, FilteredQuestionNav } from "@/components/FilteredQuestionNav";
 
 it("mantém os dois atalhos sob a grade e remove o campo de salto no site", () => {
   const onPick = vi.fn();
@@ -27,4 +27,12 @@ it("mantém os dois atalhos sob a grade e remove o campo de salto no site", () =
     ["unanswered", 2],
     ["wrong", 3],
   ]);
+});
+
+it("só permite o painel abaixo de 50 mil com contagem confirmada", () => {
+  expect(canShowFilteredQuestionNav(49_999, true)).toBe(true);
+  expect(canShowFilteredQuestionNav(50_000, true)).toBe(false);
+  expect(canShowFilteredQuestionNav(101_723, true)).toBe(false);
+  expect(canShowFilteredQuestionNav(0, false)).toBe(false);
+  expect(canShowFilteredQuestionNav(Number.NaN, true)).toBe(false);
 });

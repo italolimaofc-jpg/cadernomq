@@ -6,6 +6,10 @@ import { Route } from "@/routes/banco-publico";
 const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
   isAdmin: false,
+  total: 26,
+  ready: true,
+  placeholder: false,
+  navigation: vi.fn(),
   userId: "u1",
   fetch: vi.fn(),
   navigate: vi.fn(),
@@ -26,11 +30,12 @@ vi.mock("@/lib/store", async (importOriginal) => ({
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/lib/public-bank", () => ({
   fetchAllPublicSelectionIds: state.fetch,
-  usePublicNavigation: () => ({ data: [] }),
+  usePublicNavigation: state.navigation,
   usePublicBank: () => ({
-    ready: true,
+    ready: state.ready,
+    isPlaceholderData: state.placeholder,
     isAdmin: state.isAdmin,
-    total: 26,
+    total: state.total,
     meta: [],
     attempts: {},
     questions: [
@@ -76,11 +81,47 @@ describe("Selecionar todos no Banco Público", () => {
   beforeEach(() => {
     state.search = parsePublicSearch({ area: ["Pediatria"], subject: ["Asma"] });
     state.isAdmin = false;
+    state.total = 26;
+    state.ready = true;
+    state.placeholder = false;
+    state.navigation.mockReset().mockReturnValue({ data: [], isError: true });
     state.userId = "u1";
     state.fetch.mockReset().mockResolvedValue(["first", "middle", "last"]);
     state.save.mockReset().mockResolvedValue({ affected: 3 });
   });
   afterEach(cleanup);
+
+  it("oculta a navegação e desabilita a consulta com 50 mil questões ou mais", () => {
+    state.total = 101_723;
+    const { rerender } = render(<Page />);
+    expect(screen.queryByRole("heading", { name: "Questões filtradas" })).not.toBeInTheDocument();
+    expect(state.navigation.mock.lastCall?.[2]).toBe(false);
+
+    state.total = 49_999;
+    state.placeholder = true;
+    rerender(<Page />);
+    expect(screen.queryByRole("heading", { name: "Questões filtradas" })).not.toBeInTheDocument();
+    expect(state.navigation.mock.lastCall?.[2]).toBe(false);
+
+    state.placeholder = false;
+    rerender(<Page />);
+    expect(screen.getByRole("heading", { name: "Questões filtradas" })).toBeInTheDocument();
+    expect(state.navigation.mock.lastCall?.[2]).toBe(true);
+
+    state.total = 50_000;
+    rerender(<Page />);
+    expect(screen.queryByRole("heading", { name: "Questões filtradas" })).not.toBeInTheDocument();
+    expect(state.navigation.mock.lastCall?.[2]).toBe(false);
+    expect(screen.getByRole("checkbox", { name: "Questão" })).toBeInTheDocument();
+  });
+
+  it("não carrega o índice enquanto o total ainda é desconhecido", () => {
+    state.total = 0;
+    state.ready = false;
+    render(<Page />);
+    expect(state.navigation.mock.lastCall?.[2]).toBe(false);
+    expect(screen.queryByRole("heading", { name: "Questões filtradas" })).not.toBeInTheDocument();
+  });
 
   it("inclui resultados de outras páginas e salva no caderno sem ações de admin", async () => {
     const { rerender } = render(<Page />);

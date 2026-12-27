@@ -5,7 +5,7 @@ import { ConfirmAction } from "@/components/ConfirmAction";
 import { isNativeShell } from "@/lib/platform";
 import { useStudyMode } from "@/hooks/use-study-mode";
 import { BankFilters, BankListControls } from "@/components/BankFilters";
-import { FilteredQuestionNav, useBankQuestionNavigation } from "@/components/FilteredQuestionNav";
+import { canShowFilteredQuestionNav, FilteredQuestionNav, useBankQuestionNavigation } from "@/components/FilteredQuestionNav";
 import { QTYPES, TIPO_DB, questionType, useSession } from "@/lib/store";
 import { Link, createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 import { SwipeList } from "@/components/SwipeList";
@@ -148,7 +148,9 @@ function BancoPublico() {
   const selectionRequest = useRef<AbortController | null>(null);
   const { page: _page, ...selectionFilters } = sp;
   const filtersKey = JSON.stringify([userId, selectionFilters]);
-  const sessionGrid = usePublicNavigation(sp, userId, !isNativeShell);
+  const showFilteredNavigation = !isNativeShell && !!userId &&
+    canShowFilteredQuestionNav(bank.total, bank.ready && !bank.isPlaceholderData && !bank.error && search === sp.search);
+  const sessionGrid = usePublicNavigation(sp, userId, showFilteredNavigation);
   const questionNav = useBankQuestionNavigation(
     filtersKey,
     !bank.isPlaceholderData && !bank.isFetching && !bank.error,
@@ -395,7 +397,7 @@ function BancoPublico() {
   };
 
   const studyControls = mode.controls((i) => {
-    const item = sessionGrid.data?.[i];
+    const item = showFilteredNavigation ? sessionGrid.data?.[i] : undefined;
     if (item) pickQuestion(item.id, i);
     else {
       mode.pick(i);
@@ -752,7 +754,7 @@ function BancoPublico() {
               </div>
             </BankFilters>
           </section>
-          {!isNativeShell && (
+          {showFilteredNavigation && (
             <FilteredQuestionNav
               entries={sessionGrid.data ?? []}
               current={questionNav.current}
@@ -1272,7 +1274,7 @@ function PublicForm({
         value={f.statement}
         onChange={(e) => setF({ ...f, statement: e.target.value })}
       />
-      <InsertTableButton onInsert={(t) => setF((x) => ({ ...x, statement: x.statement + t }))} />
+      <InsertTableButton lists onInsert={(t) => setF((x) => ({ ...x, statement: x.statement + t }))} />
       <div className="space-y-2">
         <p className="text-xs text-muted-foreground">Imagens</p>
         <ImagePicker

@@ -14,29 +14,39 @@ export function Marked({
   hl,
   field,
   sourceOffset,
+  leadingMarkerGap = false,
 }: {
   text: string;
   hl: string[];
   field: string;
   sourceOffset?: number;
+  leadingMarkerGap?: boolean;
 }) {
   const marks = questionMarksFor(
     hl,
     { text, field, offset: sourceOffset ?? 0 },
     sourceOffset !== undefined,
   );
+  // Visual-only spacing for old markers such as "-Taxa". The owning
+  // highlight field remains a single span with the original textContent.
+  const renderText = (start: number, end: number) => {
+    if (leadingMarkerGap && start === 0 && end > 0) {
+      return <span key="leading-marker"><span className="mr-1">{text[0]}</span>{text.slice(1, end)}</span>;
+    }
+    return text.slice(start, end);
+  };
   const parts: ReactNode[] = [];
   let position = 0;
   for (const mark of marks) {
-    if (mark.start > position) parts.push(text.slice(position, mark.start));
+    if (mark.start > position) parts.push(renderText(position, mark.start));
     parts.push(
       <mark key={mark.start} className="hl-mark" data-color={mark.color}>
-        {text.slice(mark.start, mark.end)}
+        {renderText(mark.start, mark.end)}
       </mark>,
     );
     position = mark.end;
   }
-  parts.push(text.slice(position));
+  parts.push(renderText(position, text.length));
   return (
     <span data-hl-field={field} data-hl-offset={sourceOffset}>
       {parts}

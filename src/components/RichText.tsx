@@ -1,7 +1,8 @@
-import { Table } from "lucide-react";
+import { List, ListOrdered, Table } from "lucide-react";
 import { Marked } from "./Highlighter";
 import { RichMessage } from "./RichMessage";
 import { parseAssociationColumns } from "./association-columns";
+import { parseStatementLists } from "./statement-lists";
 
 const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
 
@@ -18,11 +19,37 @@ export function splitTables(text: string) {
 
 export const hasTable = (text?: string | null) => !!text && text.split("\n").some(isRow);
 
+/** Render list structure without modifying the coordinates used by highlights. */
+function StatementWithLists({ text, hl, field }: { text: string; hl: string[]; field: string }) {
+  const blocks = parseStatementLists(text);
+  if (!blocks.some((block) => block.kind !== "text")) {
+    return <Marked text={text} hl={hl} field={field} />;
+  }
+  return (
+    <div className="min-w-0">
+      {blocks.map((block) => {
+        if (block.kind === "text") {
+          return <Marked key={block.offset} text={block.text} hl={hl} field={field} sourceOffset={block.offset} />;
+        }
+        const ListTag = block.kind;
+        return (
+          <ListTag key={block.items[0]!.offset} role="list" className="my-1 ml-4 list-none space-y-1 p-0">
+            {block.items.map((item) => (
+              <li key={item.offset} className="wrap-anywhere" role="listitem">
+                <Marked text={item.text} hl={hl} field={field} sourceOffset={item.offset} leadingMarkerGap={/^[-•▪◦]\p{L}/u.test(item.text)} />
+              </li>
+            ))}
+          </ListTag>
+        );
+      })}
+    </div>
+  );
+}
 /** Plain text with highlights; markdown tables rendered visually. */
 export function TextWithTables({ text, hl, field, associationColumns = false }: { text: string; hl: string[]; field: string; associationColumns?: boolean }) {
   if (!hasTable(text)) {
     const layout = associationColumns ? parseAssociationColumns(text) : null;
-    if (!layout) return <Marked text={text} hl={hl} field={field} />;
+    if (!layout) return <StatementWithLists text={text} hl={hl} field={field} />;
     const renderSlice = (part: { text: string; offset: number }) =>
       <Marked text={part.text} hl={hl} field={field} sourceOffset={part.offset} />;
     return (
@@ -51,7 +78,7 @@ export function TextWithTables({ text, hl, field, associationColumns = false }: 
             <RichMessage text={part.text} highlight={{ field: `${field}${index}-table`, marks: hl }} />
           </div>
         ) : (
-          <Marked key={index} text={part.text.replace(/^\n+|\n+$/g, "")} hl={hl} field={`${field}${index}`} />
+          <StatementWithLists key={index} text={part.text.replace(/^\n+|\n+$/g, "")} hl={hl} field={`${field}${index}`} />
         ),
       )}
     </>
@@ -60,10 +87,22 @@ export function TextWithTables({ text, hl, field, associationColumns = false }: 
 
 export const TABLE_TEMPLATE = "\n| Parâmetro | Resultado | Referência |\n| --- | --- | --- |\n| Hb | 10 g/dL | 12–16 g/dL |\n| Leucócitos | 12.000 | 4.000–11.000 |\n";
 
-export function InsertTableButton({ onInsert }: { onInsert: (t: string) => void }) {
-  return (
+export function InsertTableButton({ onInsert, lists = false }: { onInsert: (t: string) => void; lists?: boolean }) {
+  const tableButton = (
     <button type="button" className="chip mt-1 inline-flex items-center gap-1 text-xs" onClick={() => onInsert(TABLE_TEMPLATE)}>
       <Table className="h-3.5 w-3.5" /> Inserir tabela
     </button>
+  );
+  if (!lists) return tableButton;
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {tableButton}
+      <button type="button" className="chip mt-1 inline-flex items-center gap-1 text-xs" onClick={() => onInsert("\n- Item 1\n- Item 2\n")}>
+        <List className="h-3.5 w-3.5" aria-hidden="true" /> Inserir lista
+      </button>
+      <button type="button" className="chip mt-1 inline-flex items-center gap-1 text-xs" onClick={() => onInsert("\n1. Item 1\n2. Item 2\n")}>
+        <ListOrdered className="h-3.5 w-3.5" aria-hidden="true" /> Inserir lista numerada
+      </button>
+    </span>
   );
 }

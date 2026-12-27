@@ -55,7 +55,7 @@ export function EditQuestionDialog({ q, onClose }: { q: Question; onClose: () =>
               {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </Field>
-          <Field label="Enunciado"><textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} /><InsertTableButton onInsert={(t) => setStatement((v) => v + t)} /></Field>
+          <Field label="Enunciado"><textarea className="note-box" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)} /><InsertTableButton lists onInsert={(t) => setStatement((v) => v + t)} /></Field>
           <Field label="Imagens"><ImagePicker images={images} onChange={setImages} /></Field>
           <Field label="Tipo e resposta">
             <TypeFields tipo={tipo} onTipo={setTipo} texts={texts} onTexts={setTexts} answer={answer} onAnswer={setAnswer} />

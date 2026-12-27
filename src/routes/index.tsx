@@ -4,7 +4,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { isNativeShell } from "@/lib/platform";
 import { useStudyMode } from "@/hooks/use-study-mode";
 import { BankFilters, BankListControls } from "@/components/BankFilters";
-import { FilteredQuestionNav, useBankQuestionNavigation } from "@/components/FilteredQuestionNav";
+import { canShowFilteredQuestionNav, FilteredQuestionNav, useBankQuestionNavigation } from "@/components/FilteredQuestionNav";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
@@ -181,13 +181,14 @@ export function MeuBanco() {
     JSON.stringify([userId, viewKey]),
     bankStatus === "ready",
   );
+  const showFilteredNavigation = !isNativeShell && canShowFilteredQuestionNav(list.length, bankStatus === "ready");
   const entries = useMemo(
-    () => (isNativeShell ? [] : list.map(({ id }) => ({ id, correct: attempts[id]?.correct }))),
-    [list, attempts],
+    () => (showFilteredNavigation ? list.map(({ id }) => ({ id, correct: attempts[id]?.correct })) : []),
+    [showFilteredNavigation, list, attempts],
   );
   const questionNumbers = useMemo(
-    () => new Map(entries.map(({ id }, index) => [id, index + 1])),
-    [entries],
+    () => new Map(isNativeShell ? [] : list.map(({ id }, index) => [id, index + 1] as const)),
+    [list],
   );
   const [visibleWindow, setVisibleWindow] = useState({
     key: viewKey,
@@ -743,7 +744,7 @@ export function MeuBanco() {
                   </div>
                 </BankFilters>
               </section>
-              {!isNativeShell && (
+              {showFilteredNavigation && (
                 <FilteredQuestionNav
                   entries={entries}
                   current={questionNav.current}

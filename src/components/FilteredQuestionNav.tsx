@@ -4,6 +4,13 @@ import { isNativeShell } from "@/lib/platform";
 
 export type QuestionNavEntry = { id: string; correct: boolean | undefined };
 
+export const FILTERED_QUESTION_NAV_LIMIT = 50_000;
+
+/** Show the complete filtered index only for a confirmed, bounded result. */
+export function canShowFilteredQuestionNav(total: number, ready: boolean): boolean {
+  return ready && Number.isSafeInteger(total) && total >= 0 && total < FILTERED_QUESTION_NAV_LIMIT;
+}
+
 const states = {
   unanswered: { label: "Não respondida", Icon: Minus },
   right: { label: "Acerto", Icon: Check },
