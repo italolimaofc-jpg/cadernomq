@@ -71,3 +71,15 @@ it("processa 500, 1.000 e 2.000 em lotes, com uma revisão por lote e zero revis
   }
 },30000);
 
+
+it("replaces discursive images in place, preserves model answer and does not erase existing images on an empty retry", async () => {
+  const row = (await db.query<Row>("INSERT INTO public.public_questions(statement,options,answer,tipo,explanation) VALUES ('Discursive with image','[]'::jsonb,'','discursiva','Old model') RETURNING id,statement,options,answer")).rows[0]!;
+  const images = ["data:image/png;base64,AA", "data:image/jpeg;base64,BB"];
+  await db.exec("SET ROLE authenticated");
+  expect(await run([payload(row, { images, explanation: "New model and comment" })])).toEqual({ updated: 1, unchanged: 0 });
+  expect(await run([payload(row, { images: [], explanation: "" })])).toEqual({ updated: 0, unchanged: 1 });
+  await db.exec("RESET ROLE");
+  expect((await db.query("SELECT id,tipo,options,answer,images,explanation FROM public.public_questions WHERE id=$1", [row.id])).rows[0]).toMatchObject({
+    id: row.id, tipo: "discursiva", options: [], answer: "", images, explanation: "New model and comment",
+  });
+});

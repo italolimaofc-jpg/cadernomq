@@ -133,3 +133,33 @@ describe("PostgreSQL-compatible JSON imports", () => {
     expect(() => parseQuestionsJson(raw, { publicTags: true })).toThrow(/Questão 1.*enunciado/);
   });
 });
+
+describe("discursive JSON images", () => {
+  const model = "**Resposta-modelo**\n\n**Comentario explicativo**";
+  const png = "data:image/png;base64,AA";
+  const jpeg = "data:image/jpeg;base64,BB";
+  const https = "https://example.com/figure.jpg";
+  it("preserves multiple images and model answer for discursive public imports without options", () => {
+    const [q] = parseQuestionsJson(JSON.stringify([{
+      tipo: "discursiva", enunciado: "Interprete os exames", resposta_modelo: model,
+      imagens: [png, "  " + jpeg + "  ", https, "ftp://unsupported", null, ""],
+      tags: ["Exames"]
+    }]), { publicTags: true });
+    expect(q).toMatchObject({ statement: "Interprete os exames", options: [], answer: null,
+      explanation: model, images: [png, jpeg, https], tags: ["Exames"] });
+  });
+  it.each([
+    { images: [png, jpeg] }, { image: png }, { imagem: png }, { imagens: png },
+  ])("supports the same image aliases for both kinds of imports: %o", (fields) => {
+    const [disc, closed] = parseQuestionsJson(JSON.stringify([
+      { type: "essay", statement: "Explain", model_answer: model, ...fields },
+      { statement: "Choose", options: ["a", "b"], answer: "A", ...fields },
+    ]));
+    expect(disc!.images).toEqual(closed!.images);
+    expect(disc!.images?.length ?? 0).toBeGreaterThan(0);
+  });
+  it("keeps empty images for discursive questions without images", () => {
+    const [q] = parseQuestionsJson(JSON.stringify([{ tipo: "discursiva", enunciado: "Explique", resposta_modelo: model }]));
+    expect(q!.images).toEqual([]);
+  });
+});

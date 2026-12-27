@@ -159,3 +159,25 @@ it("usa a gravação em lote e mantém a seleção da prévia", async () => {
   expect(onImport).toHaveBeenCalledTimes(1);
 });
 
+
+it("passes discursive images from JSON preview to existing-row replacement and fresh insertion", async () => {
+  const saved = { id: "disc-id", statement: "Discursive existing?", options: [], answer: "", explanation: "Old text", images: [] };
+  const onReplace = vi.fn(async () => {});
+  const onReplaceMany = vi.fn(async (items: { saved: unknown; incoming: unknown }[], progress: (a: number,b: number) => void) => { progress(items.length,0); });
+  const onImport = vi.fn(async () => {});
+  const { container } = render(<JsonImporter publicTags existing={[saved]} onReplace={onReplace} onReplaceMany={onReplaceMany} onImport={onImport} />);
+  const images = ["data:image/png;base64,AA", "https://example.com/figure.jpg"];
+  const file = { name: "discursivas.json", text: async () => JSON.stringify([
+    { tipo: "discursiva", enunciado: saved.statement, resposta_modelo: "Updated model", imagens: images },
+    { tipo: "discursiva", enunciado: "Discursive new?", resposta_modelo: "New model", imagens: images },
+  ]) };
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+  fireEvent.click(await screen.findByRole("radio", { name: /manter a vers.o 1 do arquivo/i }));
+  fireEvent.click(screen.getByRole("button", { name: /confirmar escolha/i }));
+  fireEvent.click(await screen.findByRole("button", { name: /confirmar importa..o/i }));
+  await waitFor(() => expect(onReplaceMany).toHaveBeenCalledWith([
+    { saved, incoming: expect.objectContaining({ options: [], answer: null, explanation: "Updated model", images }) },
+  ], expect.any(Function)));
+  expect(onImport).toHaveBeenCalledWith([expect.objectContaining({ options: [], answer: null, explanation: "New model", images })], "discursivas.json");
+  expect(onReplace).not.toHaveBeenCalled();
+});

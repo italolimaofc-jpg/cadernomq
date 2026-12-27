@@ -34,10 +34,12 @@ export function parseQuestionsJson(raw: string, { publicTags = false } = {}): Ex
     let options: { letter: string; text: string }[];
     const items: unknown[] = Array.isArray(q?.afirmacoes ?? q?.afirmações ?? q?.statements) ? (q.afirmacoes ?? q.afirmações ?? q.statements) : [];
     const seq = str(rawAns).toUpperCase().replace(/[^VF]/g, "");
+    const rawImgs = q?.images ?? q?.imagens ?? q?.image ?? q?.imagem;
+    const images = (Array.isArray(rawImgs) ? rawImgs : rawImgs ? [rawImgs] : []).map(str).filter((u: string) => /^(https?:|data:image\/)/.test(u));
     const isDisc = ["discursiva", "discursive", "essay", "aberta"].includes(type);
     if (isDisc) {
       if (!statement) throw new Error(`Questão ${i + 1}: precisa de enunciado.`);
-      out.push({ images: [], tags, area: str(q?.area ?? q?.área) || "Geral", subject: str(q?.subject ?? q?.assunto) || str(q?.area ?? q?.área) || "Geral", statement, options: [], answer: null, explanation: str(q?.resposta_modelo ?? q?.model_answer ?? q?.explicacao ?? q?.explanation) || null });
+      out.push({ images, tags, area: str(q?.area ?? q?.área) || "Geral", subject: str(q?.subject ?? q?.assunto) || str(q?.area ?? q?.área) || "Geral", statement, options: [], answer: null, explanation: str(q?.resposta_modelo ?? q?.model_answer ?? q?.explicacao ?? q?.explanation) || null });
       return;
     }
     if (items.length || (["vf", "verdadeirooufalso", "verdadeiroefalso"].includes(type) && rawOpts.length >= 4 && seq.length === rawOpts.length)) {
@@ -59,8 +61,6 @@ export function parseQuestionsJson(raw: string, { publicTags = false } = {}): Ex
     if (!statement || options.length < 2) throw new Error(`Questão ${i + 1}: precisa de enunciado e pelo menos 2 alternativas.`);
     if (answer && !/^\d/.test(options[0]!.letter) && !options.some((o) => o.letter === answer)) throw new Error(`Questão ${i + 1}: resposta "${answer}" não corresponde a nenhuma alternativa.`);
     const area = str(q?.area ?? q?.área) || "Geral";
-    const rawImgs = q?.images ?? q?.imagens ?? q?.image ?? q?.imagem;
-    const images = (Array.isArray(rawImgs) ? rawImgs : rawImgs ? [rawImgs] : []).map(str).filter((u: string) => /^(https?:|data:image\/)/.test(u));
     out.push({ images, tags, area, subject: str(q?.subject ?? q?.assunto) || area, statement, options, answer, explanation: str(q?.explanation ?? q?.explicacao ?? q?.explicação) || null });
   });
   if (!out.length) throw new Error("Nenhuma questão no arquivo.");
@@ -82,5 +82,5 @@ export const JSON_TEMPLATE = [
   { tipo: "fechada", instituicao: "USP", ano: 2024, area: "Cardiologia", assunto: "Hipertensão arterial", tags: ["Hipertensão resistente"], enunciado: "Qual…?", alternativas: ["…", "…", "…", "…"], resposta: "B", explicacao: "…" },
   { tipo: "certo_errado", instituicao: "Cebraspe", ano: 2024, area: "Clínica Médica", assunto: "Diabetes", enunciado: "A afirmação…", resposta: "C", explicacao: "…" },
   { tipo: "verdadeiro_falso", instituicao: "ENARE", ano: 2024, area: "Pediatria", assunto: "Aleitamento", enunciado: "Julgue:", afirmacoes: ["…", "…", "…", "…"], resposta: "VFVF", explicacao: "…" },
-  { tipo: "discursiva", instituicao: "UNICAMP", ano: 2024, area: "Cirurgia Geral", assunto: "Apendicite", enunciado: "Explique…", resposta_modelo: "…" },
+  { tipo: "discursiva", imagens: [], instituicao: "UNICAMP", ano: 2024, area: "Cirurgia Geral", assunto: "Apendicite", enunciado: "Explique…", resposta_modelo: "…" },
 ];
