@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ShieldCheck, Download, Copy, Upload, CheckCircle2, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
-import { INSTRUCOES_IA, PAGE_SIZE, type AcessoIA, type QuestaoIA, type RespostaIA, type SubmissionReceipt, parseSubmission, splitSubmission, validateSubmissionReceipt, portalRpc, downloadJson, tokenPattern } from "@/lib/ai-collaboration";
+import { INSTRUCOES_IA, PAGE_SIZE, type AcessoIA, type QuestaoIA, type RespostaIA, type SubmissionReceipt, parseSubmission, splitSubmission, validateSubmissionReceipt, portalRpc, downloadJson, downloadAllReservedQuestions, tokenPattern } from "@/lib/ai-collaboration";
 export const Route=createFileRoute("/colaborar-ia")({
  head:()=>({meta:[{title:"Colaboração com IA | Caderno"},{name:"robots",content:"noindex,nofollow"},{name:"referrer",content:"no-referrer"}]}),
  component:PortalIA,
@@ -10,7 +10,10 @@ type SubmissionDraft={items:RespostaIA[];offset:number;applied:number;alreadyApp
 export function PortalIA(){
  const [imagePage,setImagePage]=useState<QuestaoIA[]|null>(null),[imageProgress,setImageProgress]=useState("");
  const imageRequest=useRef<AbortController|null>(null);
- useEffect(()=>()=>imageRequest.current?.abort(),[]);
+ const exportRequest=useRef<AbortController|null>(null);
+ const [exportProgress,setExportProgress]=useState<number|null>(null);
+ const exporting=exportProgress!==null;
+ useEffect(()=>()=>{imageRequest.current?.abort();exportRequest.current?.abort();},[]);
  const [token,setToken]=useState("");const [access,setAccess]=useState<AcessoIA|null>(null);
  const [history,setHistory]=useState<(string|null)[]>([null]),[revision,setRevision]=useState(0);
  const activeToken=useRef("");
@@ -25,11 +28,11 @@ export function PortalIA(){
  function resetSubmission(){setContent("");setFile(null);setDraft(null);setPauseRequested(false);}
  function hasDraft(){return !!(draft||file||content.trim());}
  useEffect(()=>{
-   if(!draft&&!file&&!content.trim())return;
+   if(!draft&&!file&&!content.trim()&&!exporting)return;
    const handle=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
    window.addEventListener("beforeunload",handle);
    return ()=>window.removeEventListener("beforeunload",handle);
- },[draft,file,content]);
+ },[draft,file,content,exporting]);
  useEffect(()=>{
    const raw=window.location.hash.replace(/^#/,"");
    if(tokenPattern.test(raw)){activeToken.current=raw;setToken(raw);window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);}
@@ -43,7 +46,7 @@ export function PortalIA(){
  useEffect(()=>{
    if(!access)return;
    const remaining=Date.parse(access.expires_at)-Date.now();
-   function expire(){imageRequest.current?.abort();submissionRequest.current?.abort();setImagePage(null);setAccess(null);activeToken.current="";setToken("");setHistory([null]);setErr("Este acesso expirou. Os comentários ainda não confirmados podem ser baixados.");}
+   function expire(){imageRequest.current?.abort();submissionRequest.current?.abort();exportRequest.current?.abort();setImagePage(null);setAccess(null);activeToken.current="";setToken("");setHistory([null]);setErr("Este acesso expirou. Os comentários ainda não confirmados podem ser baixados.");}
    if(remaining<=0){expire();return;}
    const timeout=setTimeout(expire,remaining);
    return ()=>clearTimeout(timeout);
@@ -77,6 +80,28 @@ export function PortalIA(){
    if(mode==="download")downloadJson("questoes-caderno-ia.json",questions);
    else if(mode==="copy"){try{await navigator.clipboard.writeText(JSON.stringify(questions,null,2));setNotice("Copiado.");}catch{setNotice("Não foi possível copiar. Use Baixar questões JSON.");}}
    else setNotice("Imagens carregadas para visualização e exportação.");
+ }
+
+ async function exportAll(toDisk=false){
+   if(!access||busy||exportRequest.current||!access.remaining)return;
+   const controller=new AbortController();
+   exportRequest.current=controller;
+   setBusy(true);setErr("");setNotice("");setExportProgress(0);
+   try{
+     const count=await downloadAllReservedQuestions(token,controller.signal,setExportProgress,toDisk);
+     if(activeToken.current===token&&!controller.signal.aborted){
+       setNotice(count+` ${count===1?"questão baixada":"questões baixadas"} no JSON.`);
+     }
+   }catch(error){
+     if(activeToken.current===token){
+       if(controller.signal.aborted||error instanceof DOMException&&error.name==="AbortError")setNotice("Download cancelado.");
+       else setErr(error instanceof Error?error.message:"Não foi possível baixar todas as questões.");
+     }
+   }finally{
+     if(exportRequest.current===controller){
+       exportRequest.current=null;setBusy(false);setExportProgress(null);
+     }
+   }
  }
 
  async function submit(){
@@ -157,6 +182,12 @@ export function PortalIA(){
        </div>
        {access.remaining===0&&<p className="text-sm text-emerald-600 font-medium">Todas as questões deste acesso foram processadas.</p>}
        <div className="flex flex-wrap gap-2"><button className="chip" onClick={()=>void exportQuestions("download")} disabled={busy||!access.questions.length}><Download size={16}/> Baixar questões JSON</button><button className="chip" onClick={()=>void exportQuestions("copy")} disabled={busy||!access.questions.length}><Copy size={16}/> Copiar questões</button><button className="chip" onClick={()=>void copy(INSTRUCOES_IA)}><Copy size={16}/> Copiar instruções</button></div>
+       <div className="flex flex-wrap items-center gap-2">
+         <button className="chip" onClick={()=>void exportAll()} disabled={busy||access.remaining===0}><Download size={16}/> Baixar todas as questões reservadas</button>
+         {typeof window!=="undefined"&&"showSaveFilePicker" in window&&<button className="chip" onClick={()=>void exportAll(true)} disabled={busy||access.remaining===0}>Salvar direto no disco</button>}
+         {exportProgress!==null&&<><p role="status" className="text-sm text-muted-foreground">Preparando JSON: {exportProgress} {exportProgress===1?"questão processada":"questões processadas"}.</p>
+         <button type="button" className="chip" onClick={()=>exportRequest.current?.abort()}>Cancelar download</button></>}
+       </div>
        {imageProgress&&<p role="status" className="text-sm text-muted-foreground">{imageProgress}</p>}
        {access.questions.some(q=>(q.imagens_count??0)>0)&&<div className="space-y-2">
          <p className="text-sm text-muted-foreground">Esta página contém questões com imagens. Elas serão incluídas no JSON ao baixar ou copiar; também podem ser visualizadas abaixo.</p>

@@ -2,7 +2,7 @@ import type { Json } from "@/integrations/supabase/types";
 export type QuestaoIA = { id:string; area:string; assunto:string; enunciado:string; alternativas:Json; resposta:string|null; explicacao:string|null; attention_required:boolean; instituicao:string|null; ano:number|null; tipo:string; modalidade:string|null; especialidade_prova:string|null; imagens_count?:number; image_presentation?:Json; imagens?:string[] };
 export type AcessoIA = {label:string;area:string;expires_at:string;questions:QuestaoIA[];remaining:number;next_cursor:string|null};
 export type FiltroIA = 'all' | 'yes' | 'no';
-export type FacetasIA = {areas:{area:string;available:number}[];subjects:{subject:string;available:number}[];available:number};
+export type FacetasIA = {areas:{area:string;available:number}[];subjects:{subject:string;available:number;areas:string[]}[];available:number};
 export const PAGE_SIZE=50;
 export type RespostaIA = {id:string;explicacao:string;resposta_proposta?:string;justificativa?:string};
 export const tokenPattern=/^[0-9a-f]{64}$/;
@@ -63,14 +63,14 @@ export function validateSubmissionReceipt(value:SubmissionReceipt,count:number){
     throw new Error("Não foi possível confirmar o último lote. Tente novamente com os mesmos comentários.");
   return value;
 }
-export async function portalRpc<T>(name:"ai_collab_read"|"ai_collab_read_page"|"ai_collab_submit"|"ai_collab_image",token:string,items?:RespostaIA[]|{p_after:string|null;p_limit:number}|{p_id:string;p_index:number},signal?:AbortSignal):Promise<T>{
+export async function portalRpc<T>(name:"ai_collab_read"|"ai_collab_read_page"|"ai_collab_export_page"|"ai_collab_submit"|"ai_collab_image",token:string,items?:RespostaIA[]|{p_after:string|null;p_limit:number}|{p_id:string;p_index:number},signal?:AbortSignal):Promise<T>{
   if(!tokenPattern.test(token))throw new Error("Acesso inválido ou expirado.");
   const url=import.meta.env['VITE_SUPABASE_URL']?.replace(/\/+$/,"");
   const key=import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'];
   if(!url||!key)throw new Error("Serviço indisponível.");
   const headers=new Headers({"Content-Type":"application/json",apikey:key});
   if(!key.startsWith("sb_publishable_"))headers.set("Authorization","Bearer "+key);
-  const response=await fetch(url+"/rest/v1/rpc/"+name,{method:"POST",headers,body:JSON.stringify({p_token:token,...(name==="ai_collab_read_page"?{p_after:items&&!Array.isArray(items)&&"p_after" in items?items.p_after:null,p_limit:PAGE_SIZE}:name==="ai_collab_image"&&items&&!Array.isArray(items)&&"p_id" in items?{p_id:items.p_id,p_index:items.p_index}:items?{p_items:items}:{})}),credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",...(signal?{signal}:{})});
+  const response=await fetch(url+"/rest/v1/rpc/"+name,{method:"POST",headers,body:JSON.stringify({p_token:token,...(name==="ai_collab_read_page"||name==="ai_collab_export_page"?{p_after:items&&!Array.isArray(items)&&"p_after" in items?items.p_after:null,p_limit:PAGE_SIZE}:name==="ai_collab_image"&&items&&!Array.isArray(items)&&"p_id" in items?{p_id:items.p_id,p_index:items.p_index}:items?{p_items:items}:{})}),credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",...(signal?{signal}:{})});
   if(!response.ok){
     const result:unknown=await response.json().catch(()=>null);
     const code=result&&typeof result==="object"&&"code" in result?result.code:null;
@@ -83,4 +83,103 @@ export async function portalRpc<T>(name:"ai_collab_read"|"ai_collab_read_page"|"
 }
 export function downloadJson(name:string,data:unknown){
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+type ExportPage = Pick<AcessoIA,"questions"|"next_cursor">;
+type FileSink = {
+  write(text:string):Promise<void>;
+  close():Promise<void>;
+  abort():Promise<void>;
+};
+type ExportReaders = {
+  page(after:string|null,signal:AbortSignal):Promise<ExportPage>;
+  image(questionId:string,index:number,signal:AbortSignal):Promise<{imagem:string;indice:number}>;
+};
+
+async function exportSink(name:string,toDisk:boolean):Promise<FileSink>{
+  const browser=window as Window&{showSaveFilePicker?:(options:{
+    suggestedName:string;types:{description:string;accept:{"application/json":string[]}}[];
+  })=>Promise<{createWritable():Promise<FileSink>}>};
+  if(toDisk&&browser.showSaveFilePicker){
+    try{
+      const file=await browser.showSaveFilePicker({suggestedName:name,types:[{description:"Questões JSON",accept:{"application/json":[".json"]}}]});
+      return await file.createWritable();
+    }catch(error){
+      // Cancellation is intentional, while security policies may disable the
+      // picker (for example in embedded browsers).
+      if(!(error instanceof DOMException)||error.name!=="SecurityError")throw error;
+    }
+  }
+  const parts:Blob[]=[];
+  return {
+    write:async(value)=>{parts.push(new Blob([value]));},
+    close:async()=>{
+      const url=URL.createObjectURL(new Blob(parts,{type:"application/json"}));
+      try{
+        const anchor=document.createElement("a");anchor.href=url;anchor.download=name;anchor.click();
+      }finally{
+        parts.length=0;setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+    },
+    abort:async()=>{parts.length=0;},
+  };
+}
+
+// At most one page and one image request at a time. Never assemble the
+// reservation into a single request, server buffer, or JSON string.
+export async function writeAllReservedQuestions(
+  readers:ExportReaders,sink:FileSink,signal:AbortSignal,onProgress:(count:number)=>void,
+){
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  let after:string|null=null;let count=0;
+  try{
+    signal.throwIfAborted();
+    await sink.write("[");
+    for(;;){
+      signal.throwIfAborted();
+      const page=await readers.page(after,signal);
+      signal.throwIfAborted();
+      if(!Array.isArray(page.questions)||page.questions.length>PAGE_SIZE||
+        (page.next_cursor!==null&&(!uuid.test(page.next_cursor)||page.next_cursor!==page.questions.at(-1)?.id))){
+        throw new Error("A paginação do acesso mudou. Tente baixar novamente.");
+      }
+      let lastId=after;
+      for(const q of page.questions){
+        if(!q||!uuid.test(q.id)||(lastId!==null&&q.id<=lastId))throw new Error("Não foi possível validar a ordem das questões.");
+        lastId=q.id;
+        const imageCount=q.imagens_count??0;
+        if(!Number.isSafeInteger(imageCount)||imageCount<0)throw new Error("Quantidade de imagens inválida.");
+        const images:string[]=[];
+        for(let index=1;index<=imageCount;index++){
+          signal.throwIfAborted();
+          const image=await readers.image(q.id,index,signal);
+          if(image.indice!==index||typeof image.imagem!=="string"||!(/^((data:image\/[^;,]+;base64,)|(https:\/\/))/i.test(image.imagem))){
+            throw new Error("Não foi possível validar uma imagem do lote.");
+          }
+          images.push(image.imagem);
+        }
+        signal.throwIfAborted();
+        await sink.write((count?",\n":"\n")+JSON.stringify(imageCount?{...q,imagens:images}:q));
+        onProgress(++count);
+      }
+      if(page.next_cursor===null)break;
+      after=page.next_cursor;
+    }
+    signal.throwIfAborted();
+    await sink.write(count?"\n]\n":"]\n");
+    signal.throwIfAborted();
+    await sink.close();
+    return count;
+  }catch(error){
+    await sink.abort().catch(()=>{});
+    throw error;
+  }
+}
+
+export async function downloadAllReservedQuestions(token:string,signal:AbortSignal,onProgress:(count:number)=>void,toDisk=false){
+  const sink=await exportSink("questoes-caderno-ia-todas.json",toDisk);
+  return writeAllReservedQuestions({
+    page:(p_after,pageSignal)=>portalRpc<ExportPage>("ai_collab_export_page",token,{p_after,p_limit:PAGE_SIZE},pageSignal),
+    image:(p_id,p_index,imageSignal)=>portalRpc<{imagem:string;indice:number}>("ai_collab_image",token,{p_id,p_index},imageSignal),
+  },sink,signal,onProgress);
 }
