@@ -14,7 +14,7 @@ it("gera 22.008 questões em um ZIP íntegro e paginado sem carregar imagens na 
  const svc=createArchiveService({info,page,image,origin:()=>"https://caderno.example"});
  try {
   expect((await svc.handle(req("start","POST","b".repeat(64)))).status).toBe(403);
-  const started=await svc.handle(req("start","POST",token));expect(started.status).toBe(202);
+  const started=await svc.handle(new Request("https://caderno.example/api/ia-export/start",{method:"POST",body:"",headers:{"X-Caderno-Collab-Token":token,"Content-Length":"0"}}));expect(started.status).toBe(202);
   let status=await started.json();
   while(status.phase==="running"){await new Promise(r=>setTimeout(r,50));status=await (await svc.handle(req("status","POST",token))).json();}
   expect(status).toMatchObject({phase:"ready",processed:total,total});

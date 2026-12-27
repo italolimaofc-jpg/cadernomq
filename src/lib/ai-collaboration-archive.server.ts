@@ -143,7 +143,8 @@ export function createArchiveService(io:IO=live) {
     try {
       if(request.method==="POST"&&path.length===1&&["start","status","cancel"].includes(path[0]!)){
         const token=request.headers.get("X-Caderno-Collab-Token");
-        if(!token||!HEX.test(token)||request.body!==null)return reply(404,{message:"Acesso inválido."});
+        const length=request.headers.get("content-length");
+        if(!token||!HEX.test(token)||(length!==null&&length!=="0")||request.headers.has("transfer-encoding"))return reply(404,{message:"Acesso inválido."});
         const key=digest(token);let job=jobs.get(key);
         if(path[0]==="cancel"){
           if(job?.phase==="running")job.controller.abort();
