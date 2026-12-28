@@ -160,7 +160,7 @@ function fixture(input: RequestInfo | URL) {
   }
   expect(params.get("select")).toBe("id");
   expect(params.get("area")).toBe("in.(Pediatria)");
-  expect(params.get("subject")).toBe("in.(Asma)");
+  expect(params.get("subject")).toBe("in.(Asma,Asma na infância e adolescência)");
   expect(params.get("institution_filter")).toBe("in.(UFPE)");
   expect(params.get("ano")).toBe("in.(2025)");
   expect(params.get("statement")).toBe("ilike.%bronco%");

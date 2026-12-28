@@ -1,0 +1,112 @@
+[
+  {
+    "area": "Dermatologia",
+    "legado": "Tumores cutâneos",
+    "canonico": "Neoplasias cutâneas"
+  },
+  {
+    "area": "Gastroenterologia",
+    "legado": "Neoplasias do estômago e do esôfago",
+    "canonico": "Neoplasias do esôfago e do estômago"
+  },
+  {
+    "area": "Dermatologia",
+    "legado": "Dermatoses Vesicobolhosas",
+    "canonico": "Dermatoses vesicobolhosas"
+  },
+  {
+    "area": "Endocrinologia",
+    "legado": "Distúrbios do metabolismo do cálcio e paratireoides",
+    "canonico": "Cálcio e paratireoides"
+  },
+  {
+    "area": "Nefrologia",
+    "legado": "Distúrbios acidobásicos",
+    "canonico": "Distúrbios acidobásicos e gasometria arterial"
+  },
+  {
+    "area": "Otorrinolaringologia",
+    "legado": "Laringologia e distúrbios da voz",
+    "canonico": "Doenças da laringe e voz"
+  },
+  {
+    "area": "Pediatria",
+    "legado": "Asma",
+    "canonico": "Asma na infância e adolescência"
+  },
+  {
+    "area": "Ortopedia",
+    "legado": "Afecções do tornozelo e do pé",
+    "canonico": "Afecções do pé e do tornozelo"
+  },
+  {
+    "area": "Cardiologia",
+    "legado": "Semiologia Cardíaca",
+    "canonico": "Semiologia cardíaca"
+  },
+  {
+    "area": "Pneumologia",
+    "legado": "Doença pulmonar obstrutiva crônica",
+    "canonico": "DPOC"
+  },
+  {
+    "area": "Oftalmologia",
+    "legado": "Córnea e cristalino",
+    "canonico": "Doenças da córnea e do cristalino"
+  },
+  {
+    "area": "Dermatologia",
+    "legado": "Dermatoses Vesico-bolhosas",
+    "canonico": "Dermatoses vesicobolhosas"
+  },
+  {
+    "area": "Nefrologia",
+    "legado": "Infecção do trato urinário",
+    "canonico": "Infecções do trato urinário"
+  },
+  {
+    "area": "Medicina Intensiva",
+    "legado": "Sedoanalgesia e bloqueio neuromuscular",
+    "canonico": "Sedação, analgesia e bloqueio neuromuscular"
+  },
+  {
+    "area": "Dermatologia",
+    "legado": "Dermatoses Eritêmato-escamosas",
+    "canonico": "Dermatoses eritêmato-escamosas"
+  },
+  {
+    "area": "Otorrinolaringologia",
+    "legado": "Neoplasias de cabeça e pescoço",
+    "canonico": "Neoplasias da cabeça e pescoço"
+  },
+  {
+    "area": "Cuidados Paliativos",
+    "legado": "Controle de sintomas e fim de vida",
+    "canonico": "Controle de sintomas e cuidados de fim de vida"
+  },
+  {
+    "area": "Obstetrícia",
+    "legado": "Pré-natal",
+    "canonico": "Pré-Natal"
+  },
+  {
+    "area": "Nefrologia",
+    "legado": "Glomerulopatia",
+    "canonico": "Glomerulopatias"
+  },
+  {
+    "area": "Nefrologia",
+    "legado": "Distúrbio ácido-básico",
+    "canonico": "Distúrbios acidobásicos e gasometria arterial"
+  },
+  {
+    "area": "Gastroenterologia",
+    "legado": "Doença inflamatória intestinal",
+    "canonico": "Doenças inflamatórias intestinais"
+  },
+  {
+    "area": "Pediatria",
+    "legado": "Fibrose cística",
+    "canonico": "Fibrose Cística"
+  }
+]

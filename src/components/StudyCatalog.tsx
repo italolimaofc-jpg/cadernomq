@@ -3,6 +3,11 @@ import { StudyKitShelf } from "@/components/StudyKits";
 import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconId, StudyCatalogIconTarget } from "@/lib/study-icons";
 import { UNLINKED_LABEL } from "@/lib/study-material-link";
+import {
+  legacyPublicStudySubject,
+  legacyPublicTopicMatches,
+  relatedPublicTopics,
+} from "@/lib/public-taxonomy";
 import { readLastStudyTopic, saveLastStudyTopic, isScheduledCardDue } from "@/lib/dashboard-today";
 import { getRouteApi, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -212,7 +217,22 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     [catalog.data, decks, sources.publicTopics, sources.privateTopics],
   );
   const activeArea = areas.find((row) => studySlug(row.name) === areaSlug);
-  const activeSubject = activeArea?.subjects.find((row) => studySlug(row.name) === subjectSlug);
+  const canonicalSubject =
+    activeArea && subjectSlug
+      ? legacyPublicStudySubject(
+          activeArea.name,
+          subjectSlug,
+          studySlug,
+          activeArea.subjects.filter((s) => s.publicCount).map((s) => s.name),
+        )
+      : undefined;
+  const activeSubject =
+    activeArea?.subjects.find((row) => studySlug(row.name) === subjectSlug) ??
+    (canonicalSubject
+      ? activeArea?.subjects.find(
+          (row) => row.name === canonicalSubject && Boolean(row.publicCount),
+        )
+      : undefined);
   const tabKey = JSON.stringify(["caderno.study.tab", userId, areaSlug, subjectSlug]);
   const remembered = useMemo(() => {
     try {
@@ -228,7 +248,14 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     (previousTopic?.area === activeArea?.name && previousTopic?.subject === activeSubject?.name
       ? previousTopic?.tab
       : undefined);
-  const questions = (activeSubject?.publicCount ?? 0) + (activeSubject?.privateCount ?? 0);
+  // Public question filters resolve both canonical and remaining legacy labels; local materials retain their classification.
+  const relatedNames =
+    activeArea && activeSubject ? relatedPublicTopics(activeArea.name, [activeSubject.name]) : [];
+  const publicTopicCount =
+    activeArea?.subjects
+      .filter((s) => relatedNames.includes(s.name))
+      .reduce((n, s) => n + (s.publicCount ?? 0), 0) ?? 0;
+  const questions = publicTopicCount + (activeSubject?.privateCount ?? 0);
   const available = {
     resumo: activeSubject?.summaries,
     flashcards: activeSubject?.flashcards,
@@ -250,10 +277,23 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
     if (mine && !own(row)) return false;
     return (
       normalize(row.name).includes(normalize(term)) ||
+      Boolean(
+        activeArea &&
+        row.publicCount &&
+        legacyPublicTopicMatches(activeArea.name, row.name, normalize(term), normalize),
+      ) ||
       (!areaSlug &&
         areaLookup
           .get(row.name)
-          ?.subjects.some((s) => (!mine || own(s)) && normalize(s.name).includes(normalize(term))))
+          ?.subjects.some(
+            (s) =>
+              (!mine || own(s)) &&
+              (normalize(s.name).includes(normalize(term)) ||
+                Boolean(
+                  s.publicCount &&
+                  legacyPublicTopicMatches(row.name, s.name, normalize(term), normalize),
+                )),
+          ))
     );
   });
   const iconPrefs = useStudyIcons(userId);
@@ -599,7 +639,13 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         >
           <FileArchive aria-hidden="true" /> Importar resumo (.zip)
         </Button>
-        <Button ref={newSummary} variant={!areaSlug ? "outline" : "default"} className="min-h-11" disabled={!!zipStatus} onClick={openNew}>
+        <Button
+          ref={newSummary}
+          variant={!areaSlug ? "outline" : "default"}
+          className="min-h-11"
+          disabled={!!zipStatus}
+          onClick={openNew}
+        >
           {localDraft
             ? "Continuar rascunho"
             : !areaSlug && !areas.length
@@ -706,8 +752,13 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
 
       {!areaSlug && (
         <>
-          <nav aria-label="Atalhos da Área de Estudo" className="flex flex-wrap justify-between gap-2">
-            <Link to="/flashcards/novo" className="btn-primary">+ Novo baralho</Link>
+          <nav
+            aria-label="Atalhos da Área de Estudo"
+            className="flex flex-wrap justify-between gap-2"
+          >
+            <Link to="/flashcards/novo" className="btn-primary">
+              + Novo baralho
+            </Link>
             <Button asChild variant="ghost" className="min-h-11">
               <Link to="/comunidade">
                 <Users aria-hidden="true" /> Comunidade
@@ -759,7 +810,9 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         {!areaSlug && (
           <section className="web-only paper-card study-catalog-hero flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
             <img
-              src="/editorial/ilustracao-caderno-aberto.png" width={180} height={180}
+              src="/editorial/ilustracao-caderno-aberto.png"
+              width={180}
+              height={180}
               alt=""
               className="order-last select-none object-contain sm:order-first"
             />
@@ -823,9 +876,24 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           )}
         {!areaSlug && (
           <div className="editorial-study-sections">
-            <Link to="/area-estudo" hash="materiais-estudo" className="editorial-material-entry"><img src="/editorial/ilustracao-caderno-aberto.png" width={64} height={64} alt="" /><span>Resumos</span></Link>
-            <Link to="/flashcards" className="editorial-material-entry"><img src="/editorial/ilustracao-flashcards.png" width={64} height={64} alt="" /><span>Flashcards</span>{cardsQuery.data && <small>{cardsQuery.data.filter((item) => isScheduledCardDue(item.next_due)).length} pendentes</small>}</Link>
-            <Link to="/area-estudo" hash="kits-de-estudo" className="editorial-material-entry"><img src="/editorial/ilustracao-caderno-aberto.png" width={64} height={64} alt="" /><span>Kits</span></Link>
+            <Link to="/area-estudo" hash="materiais-estudo" className="editorial-material-entry">
+              <img src="/editorial/ilustracao-caderno-aberto.png" width={64} height={64} alt="" />
+              <span>Resumos</span>
+            </Link>
+            <Link to="/flashcards" className="editorial-material-entry">
+              <img src="/editorial/ilustracao-flashcards.png" width={64} height={64} alt="" />
+              <span>Flashcards</span>
+              {cardsQuery.data && (
+                <small>
+                  {cardsQuery.data.filter((item) => isScheduledCardDue(item.next_due)).length}{" "}
+                  pendentes
+                </small>
+              )}
+            </Link>
+            <Link to="/area-estudo" hash="kits-de-estudo" className="editorial-material-entry">
+              <img src="/editorial/ilustracao-caderno-aberto.png" width={64} height={64} alt="" />
+              <span>Kits</span>
+            </Link>
           </div>
         )}
         {!areaSlug && <h2 className="study-section-title">Minhas áreas</h2>}
@@ -849,11 +917,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
               />
               Somente meus materiais
             </label>
-            <Button
-              variant="outline"
-              aria-pressed={compact}
-              onClick={() => setCompact(!compact)}
-            >
+            <Button variant="outline" aria-pressed={compact} onClick={() => setCompact(!compact)}>
               Lista compacta
             </Button>
             <span role="status">
