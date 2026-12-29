@@ -177,6 +177,11 @@ export type Database = {
           image_annotation: Json | null
           image_id: string | null
           image_position: number | null
+          front_count: number
+          back_count: number
+          front_images: string[]
+          back_images: string[]
+          media_version: string | null
           image_side: string
           interval_days: number
           last_rating: string | null
@@ -202,6 +207,11 @@ export type Database = {
           image_annotation?: Json | null
           image_id?: string | null
           image_position?: number | null
+          front_count?: number
+          back_count?: number
+          front_images?: string[]
+          back_images?: string[]
+          media_version?: string | null
           image_side?: string
           interval_days?: number
           last_rating?: string | null
@@ -226,6 +236,11 @@ export type Database = {
           image_annotation?: Json | null
           image_id?: string | null
           image_position?: number | null
+          front_count?: number
+          back_count?: number
+          front_images?: string[]
+          back_images?: string[]
+          media_version?: string | null
           image_side?: string
           interval_days?: number
           last_rating?: string | null

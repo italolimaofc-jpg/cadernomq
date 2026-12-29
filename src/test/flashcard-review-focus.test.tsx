@@ -56,6 +56,7 @@ vi.mock("@/lib/flashcards", () => {
     readImageGroup: vi.fn(),
     useFlashcardPhoto: (item?: { image?: string }) => ({
       image: item?.image,
+      back_images: ["verso-1", "verso-2"],
       loadingPhoto: false,
       photoError: false,
     }),
@@ -97,9 +98,13 @@ describe("revisão web em modo foco", () => {
     const { container } = mountReview();
     const scene = container.querySelector(".fc-card3d")!;
     expect(scene).toHaveAttribute("data-flipped", "false");
+    expect(container.querySelectorAll("img[src^=verso]")).toHaveLength(0);
     expect(container.querySelector(".fc-back")).toHaveAttribute("inert");
     fireEvent.click(screen.getByText("Pergunta 1", { selector: ".fc-question-text" }));
     expect(scene).toHaveAttribute("data-flipped", "true");
+    expect(
+      Array.from(container.querySelectorAll("img[src^=verso]"), (i) => i.getAttribute("src")),
+    ).toEqual(["verso-1", "verso-2"]);
     expect(container.querySelector(".fc-front")).toHaveAttribute("inert");
     expect(screen.getByText("Resposta 1")).toBeInTheDocument();
     expect(screen.getByText("Explicação")).toBeInTheDocument();

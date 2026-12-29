@@ -387,6 +387,7 @@ export function mountOfflineDecks(container, owner) {
       if (card.group && card.annotation) renderGroup(item, cards);
       else {
         item.append(el("div", card.front, "card-copy"));
+        for(const key of card.front_images??[]) addImage(item,localImage(deck,key));
         if (card.image && card.imageSide === "front") addImage(item, localImage(deck, card.image));
         if (!opened.has(card.id))
           item.append(
@@ -407,6 +408,7 @@ export function mountOfflineDecks(container, owner) {
             item.append(details);
             media = body;
           }
+          for(const key of card.back_images??[]) addImage(item,localImage(deck,key));
           if (card.image && card.imageSide !== "front")
             addImage(media, localImage(deck, card.image));
           rateButtons(item, card);

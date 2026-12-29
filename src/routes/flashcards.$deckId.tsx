@@ -216,6 +216,13 @@ function DeckDetails({ deckId }: { deckId: string }) {
     }
   }
 
+  async function inlinePhotos(cards: CardDraft[]) {
+    for (const c of cards)
+      if (c.image && !c.image.startsWith("data:")) {
+        c.image = await (await import("@/lib/flashcards-offline")).media(c.image);
+      }
+    return cards;
+  }
   async function exportDeck() {
     try {
       const { data, error } = await supabase.rpc("export_flashcard_deck", {
@@ -235,7 +242,9 @@ function DeckDetails({ deckId }: { deckId: string }) {
         );
       } else {
         if (error) throw error;
-        downloadDeckPayload(data);
+        const payload = data as unknown as { cards: CardDraft[] };
+        await inlinePhotos(payload.cards);
+        downloadDeckPayload(payload);
       }
     } catch {
       toast.error("Não foi possível exportar o baralho.");
@@ -297,6 +306,21 @@ function DeckDetails({ deckId }: { deckId: string }) {
           onExport={() => void exportDeck()}
           onDelete={removeDeck}
         />
+        <button
+          className="chip"
+          onClick={async () => {
+            try {
+              const { downloadZip } = await import("@/lib/flashcard-zip");
+              const cards = await withDeckPhotos(deckId, deckCards);
+              await inlinePhotos(cards);
+              await downloadZip(deck.name, cards);
+            } catch (error) {
+              toast.error((error as Error).message);
+            }
+          }}
+        >
+          Exportar ZIP
+        </button>
       </header>
       {offlineError && (
         <div role="alert" className="paper-card space-y-2 p-4 text-sm">
@@ -443,11 +467,13 @@ function DeckDetails({ deckId }: { deckId: string }) {
           <li key={c.id} className="min-w-0 py-3">
             <p className="text-sm text-muted-foreground">
               Cartão {index + 1}
-              {c.image || c.image_id || c.image_annotation
-                ? c.image_side === "front"
-                  ? " · imagem na frente"
-                  : " · imagem no verso"
-                : ""}
+              {c.media_version
+                ? " · Frente: " + c.front_count + " · Verso: " + c.back_count
+                : c.image || c.image_id || c.image_annotation
+                  ? c.image_side === "front"
+                    ? " · imagem na frente"
+                    : " · imagem no verso"
+                  : ""}
             </p>
             {imageCount > 1 &&
               c.image_annotation &&
@@ -518,6 +544,8 @@ function DeckDetails({ deckId }: { deckId: string }) {
                     tags: c.tags,
                     difficulty: c.difficulty,
                     image: editPhoto.image,
+                    front_images: editPhoto.front_images,
+                    back_images: editPhoto.back_images,
                     image_side: c.image_side,
                   }}
                   onSave={async (nc) => {
@@ -591,7 +619,7 @@ function CardRow({
 }) {
   const [open, setOpen] = useState(false);
   const photo = useFlashcardPhoto(card, open, owner);
-  const image = photo.image;
+  const all = [...photo.front_images, ...photo.back_images, ...(photo.image ? [photo.image] : [])];
   const [imageRequest, setImageRequest] = useState<GalleryRequest | null>(null);
   return (
     <div>
@@ -628,8 +656,9 @@ function CardRow({
               Tentar carregar a imagem novamente
             </button>
           )}
-          {image && (
+          {all.map((image, index) => (
             <button
+              key={index}
               type="button"
               className="mt-2 block max-w-full cursor-zoom-in rounded focus-visible:outline-ring"
               aria-haspopup="dialog"
@@ -637,8 +666,8 @@ function CardRow({
               onClick={(event) => {
                 if (image)
                   setImageRequest({
-                    images: [{ src: image, alt: "Imagem do flashcard" }],
-                    index: 0,
+                    images: all.map((src) => ({ src, alt: "Imagem do flashcard" })),
+                    index,
                     opener: event.currentTarget,
                   });
               }}
@@ -650,7 +679,7 @@ function CardRow({
                 className="max-h-48 max-w-full rounded object-contain"
               />
             </button>
-          )}
+          ))}
           <ImageViewer
             request={imageRequest}
             title="Imagem do flashcard"

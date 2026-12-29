@@ -1,4 +1,4 @@
-const CACHE = "caderno-flashcards-shell-v8";
+const CACHE = "caderno-flashcards-shell-v9";
 const ROOT = "/flashcards-offline/";
 const ENTRY = ROOT + "index.html";
 const FILES = {

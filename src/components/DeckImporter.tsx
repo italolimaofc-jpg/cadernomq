@@ -1,3 +1,4 @@
+import { pictures } from "@/lib/card-media";
 import { visualPrompt } from "@/lib/visual-card";
 import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
 import {
@@ -52,11 +53,26 @@ export function DeckImporter({
     setTarget(parsed.images.length ? "novo" : (defaultDeckId ?? "novo"));
   }
 
-  function parse(raw: string) {
+  async function previewJson(raw: string) {
+    const parsed = parseDeckJson(raw);
+    const { validateDecode } = await import("@/lib/flashcard-zip");
+    const sources = new Set([
+      ...parsed.images.map((i) => i.source),
+      ...parsed.cards.flatMap((c) => [...pictures(c, "front"), ...pictures(c, "back")]),
+    ]);
+    for (const src of sources) await validateDecode(src, "JSON");
+    previewDeck(parsed);
+  }
+  async function parse(raw: string) {
+    if (reading || saving) return;
+    setReading(true);
+    setPreview(null);
     try {
-      previewDeck(parseDeckJson(raw));
+      await previewJson(raw);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao ler o JSON");
+    } finally {
+      setReading(false);
     }
   }
 
@@ -68,7 +84,10 @@ export function DeckImporter({
       if (/\.zip$/i.test(file.name)) {
         const { parseFlashcardZip } = await import("@/lib/flashcard-zip");
         previewDeck(await parseFlashcardZip(file));
-      } else previewDeck(parseDeckJson(await file.text()));
+      } else {
+        if (file.size > 32 * 1024 * 1024) throw Error("JSON acima de 32 MB.");
+        await previewJson(await file.text());
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível ler o arquivo.");
     } finally {
@@ -201,8 +220,9 @@ export function DeckImporter({
       <p className="text-xs text-muted-foreground">
         ZIP de até 20 MB com <code>flashcards.json</code> e imagens PNG, JPEG ou WebP. Use{" "}
         <code>back</code> para a resposta curta e <code>complemento</code> para a explicação
-        opcional. Um cartão pode ter uma imagem na frente ou no verso. Setas e máscaras continuam no
-        JSON.
+        opcional. Use <code>front_images</code> e <code>back_images</code> com até 12 imagens por
+        lado, em ordem. No JSON, use Base64. No ZIP, use caminhos internos (150 cartões, 300
+        referências, 20 MB). Setas e máscaras continuam no JSON.
       </p>
       <textarea
         aria-label="Conteúdo JSON dos flashcards"
@@ -283,6 +303,24 @@ export function DeckImporter({
                       <FlashcardComplement text={complement} />
                     </div>
                   )}
+                  {!c.image &&
+                    (["front", "back"] as const).map(
+                      (side) =>
+                        pictures(c, side).length > 0 && (
+                          <section key={side}>
+                            <strong>{side === "front" ? "Frente" : "Verso"}</strong>
+                            {pictures(c, side).map((src, index) => (
+                              <img
+                                key={index}
+                                src={src}
+                                loading="lazy"
+                                alt={(side === "front" ? "Frente " : "Verso ") + (index + 1)}
+                                className="max-h-40 max-w-full object-contain"
+                              />
+                            ))}
+                          </section>
+                        ),
+                    )}
                   {c.image && (
                     <p className="mt-1 text-xs text-primary-text">
                       Imagem {c.image_side === "front" ? "na frente" : "no verso"}

@@ -6,7 +6,7 @@ import type { Deck, Flashcard } from "@/lib/flashcards";
 const OFFLINE_FLASHCARDS_URL = "/flashcards-offline/index.html";
 const STORE_PATH = "/flashcards-offline/store.js";
 export const WORKER_PATH = "/flashcards-offline-sw.js";
-const SHELL_CACHE = "caderno-flashcards-shell-v8";
+const SHELL_CACHE = "caderno-flashcards-shell-v9";
 const LOCAL_OWNER_KEY = "caderno.flashcards.offline.active";
 const MAX_DECK_CHARS = 64 * 1024 * 1024;
 
@@ -20,7 +20,10 @@ export function usePrepareCadernoOffline() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
       if (timer !== undefined) return;
-      timer = setTimeout(() => { timer = undefined; prepare(); }, 1000);
+      timer = setTimeout(() => {
+        timer = undefined;
+        prepare();
+      }, 1000);
     };
     if (document.readyState === "complete") schedule();
     else window.addEventListener("load", schedule, { once: true });
@@ -77,12 +80,15 @@ async function installShell() {
       (worker) => worker && new URL(worker.scriptURL).pathname === WORKER_PATH,
     );
   const cached = () => caches.match(OFFLINE_FLASHCARDS_URL, { cacheName: SHELL_CACHE });
-  if (isOurWorker(existing) && existing?.active?.state === "activated" && await cached()) return;
+  if (isOurWorker(existing) && existing?.active?.state === "activated" && (await cached())) return;
 
-  const reg = existing && isOurWorker(existing) ? existing : await navigator.serviceWorker.register(WORKER_PATH, {
-    scope: "/",
-    updateViaCache: "none",
-  });
+  const reg =
+    existing && isOurWorker(existing)
+      ? existing
+      : await navigator.serviceWorker.register(WORKER_PATH, {
+          scope: "/",
+          updateViaCache: "none",
+        });
   if (!reg.installing && !reg.waiting) void reg.update().catch(() => {});
   const deadline = Date.now() + 18_000;
   while (Date.now() < deadline) {
@@ -100,7 +106,7 @@ async function installShell() {
 const DATA_IMAGE = /^data:image\/(png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
 const IMAGE_TYPE = /^image\/(png|jpeg|webp|gif|avif)$/;
 
-async function media(source: string) {
+export async function media(source: string) {
   let blocked: string | undefined;
   const onPolicyViolation = (event: SecurityPolicyViolationEvent) => {
     if (event.disposition === "enforce") {
@@ -237,7 +243,14 @@ export async function downloadOfflineDeck(deck: Deck, cards: Flashcard[]) {
         );
       }
     }
+    const copy = async (side: string, urls: string[] = []) => {
+      const keys: string[] = [];
+      for (const url of urls) keys.push(await add(card.id + "-" + side + "-" + keys.length, url));
+      return keys;
+    };
     result.push({
+      front_images: await copy("front", card.front_images),
+      back_images: await copy("back", card.back_images),
       id: card.id,
       front: card.front,
       back: card.back,
@@ -294,7 +307,10 @@ export const OFFLINE_SYNC_STATUS = "caderno:offline-sync-status";
 export type OfflineSyncStatus = { owner: string; pending: number; synced: number; retry: boolean };
 
 const busyOwners = new Set<string>();
-export async function syncOfflineFlashcardQueue(owner: string, cache: OfflineStore): Promise<OfflineSyncStatus | null> {
+export async function syncOfflineFlashcardQueue(
+  owner: string,
+  cache: OfflineStore,
+): Promise<OfflineSyncStatus | null> {
   if (!navigator.onLine || cache.activeOwner() !== owner || busyOwners.has(owner)) return null;
   busyOwners.add(owner);
   let synced = 0;
@@ -304,19 +320,27 @@ export async function syncOfflineFlashcardQueue(owner: string, cache: OfflineSto
     if (!queue.length) return { owner, pending: 0, synced: 0, retry: false };
 
     try {
-      const { data: { user }, error } = await supabase.auth.getUser();
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
       if (error || user?.id !== owner) {
         return { owner, pending: queue.length, synced: 0, retry: !!error };
       }
       for (const event of queue) {
         if (cache.activeOwner() !== owner || !navigator.onLine) break;
-        const { data, error } = await supabase.rpc("sync_offline_flashcard_review", {
-          p_event_id: event.id,
-          p_card_id: event.cardId,
-          p_rating: event.rating,
-          p_reviewed_at: new Date(event.at).toISOString(),
-        }).abortSignal(AbortSignal.timeout(12_000));
-        if (error) { retry = true; break; }
+        const { data, error } = await supabase
+          .rpc("sync_offline_flashcard_review", {
+            p_event_id: event.id,
+            p_card_id: event.cardId,
+            p_rating: event.rating,
+            p_reviewed_at: new Date(event.at).toISOString(),
+          })
+          .abortSignal(AbortSignal.timeout(12_000));
+        if (error) {
+          retry = true;
+          break;
+        }
         if (data === "applied" || data === "duplicate" || data === "recorded") {
           await cache.removeReview(owner, event.id);
           synced++;
@@ -332,7 +356,9 @@ export async function syncOfflineFlashcardQueue(owner: string, cache: OfflineSto
 
     const remaining = await cache.listReviews(owner);
     if (synced && cache.activeOwner() === owner) {
-      void import("@/lib/flashcards").then(({ refreshFlashcards }) => refreshFlashcards()).catch(() => {});
+      void import("@/lib/flashcards")
+        .then(({ refreshFlashcards }) => refreshFlashcards())
+        .catch(() => {});
     }
     return { owner, pending: remaining.length, synced, retry: retry && remaining.length > 0 };
   } finally {
@@ -355,7 +381,10 @@ export function useOfflineFlashcardSync(
     const clear = () => window.clearTimeout(timer);
     const run = async () => {
       if (stopped || !navigator.onLine || document.hidden || !window.indexedDB) return;
-      if (running) { requested = true; return; }
+      if (running) {
+        requested = true;
+        return;
+      }
       running = true;
       clear();
       let retry = false;
@@ -382,17 +411,36 @@ export function useOfflineFlashcardSync(
         }
       }
     };
-    const launch = () => { void run(); };
-    const onReady = () => { attempts = 0; launch(); };
+    const launch = () => {
+      void run();
+    };
+    const onReady = () => {
+      attempts = 0;
+      launch();
+    };
     launch();
-    for (const event of ["online", "focus", "pageshow", "caderno:offline-review", "caderno:offline-owner", OFFLINE_SYNC_RETRY]) {
+    for (const event of [
+      "online",
+      "focus",
+      "pageshow",
+      "caderno:offline-review",
+      "caderno:offline-owner",
+      OFFLINE_SYNC_RETRY,
+    ]) {
       window.addEventListener(event, onReady);
     }
     document.addEventListener("visibilitychange", onReady);
     return () => {
       stopped = true;
       clear();
-      for (const event of ["online", "focus", "pageshow", "caderno:offline-review", "caderno:offline-owner", OFFLINE_SYNC_RETRY]) {
+      for (const event of [
+        "online",
+        "focus",
+        "pageshow",
+        "caderno:offline-review",
+        "caderno:offline-owner",
+        OFFLINE_SYNC_RETRY,
+      ]) {
         window.removeEventListener(event, onReady);
       }
       document.removeEventListener("visibilitychange", onReady);

@@ -1,3 +1,4 @@
+import { pictures } from "@/lib/card-media";
 import { FlashcardsBackLink } from "@/components/FlashcardsBackLink";
 import { parseStudyReturn } from "@/lib/study-navigation";
 import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
@@ -155,7 +156,9 @@ function StudySession({ deckId }: { deckId: string }) {
   const suppressFlip = useRef(false);
   const [pre, setPre] = useState<Rating | null>(null);
   const touch = useRef<number | null>(null);
-  const [imageRequest, setImageRequest] = useState<GalleryRequest | null>(null);
+  const [imageRequest, setImageRequest] = useState<
+    (GalleryRequest & { cardId: string; revealed: boolean }) | null
+  >(null);
   const zoomButton = useRef<HTMLButtonElement>(null);
   const frontZoomButton = useRef<HTMLButtonElement>(null);
   const cardButton = useRef<HTMLButtonElement>(null);
@@ -434,20 +437,21 @@ function StudySession({ deckId }: { deckId: string }) {
   }
 
   const { answer, complement } = splitFlashcardBack(card?.back ?? "");
-  const photoInComplement = !!complement && card?.image_side !== "front";
-  const img = photo.image;
-  const imgSide = card?.image_side ?? "back";
-  const visibleImage = img && (flipped ? imgSide === "back" : imgSide === "front") ? img : null;
-  function openImage(opener = zoomButton.current) {
-    if (!visibleImage || !opener) return;
+  const frontImages = pictures({ ...photo, image_side: card?.image_side }, "front");
+  const backImages = pictures({ ...photo, image_side: card?.image_side }, "back");
+  const photoInComplement = !!complement && !!photo.image && card?.image_side !== "front";
+  const visible = flipped ? backImages : frontImages;
+  const visibleImage = visible[0];
+  function openImage(opener = zoomButton.current, index = 0) {
+    if (!card || !visibleImage || !opener) return;
     setImageRequest({
-      images: [
-        {
-          src: visibleImage,
-          alt: flipped ? "Imagem do verso do flashcard" : "Imagem da frente do flashcard",
-        },
-      ],
-      index: 0,
+      cardId: card.id,
+      revealed: flipped,
+      images: visible.map((src) => ({
+        src,
+        alt: flipped ? "Imagem do verso do flashcard" : "Imagem da frente do flashcard",
+      })),
+      index,
       opener,
     });
   }
@@ -832,7 +836,11 @@ function StudySession({ deckId }: { deckId: string }) {
                     ref={cardButton}
                     type="button"
                     onClick={(event) => {
-                      if ((event.target as HTMLElement).closest("[data-review-photo]")) openImage();
+                      if ((event.target as HTMLElement).closest("[data-review-photo]"))
+                        openImage(
+                          zoomButton.current,
+                          Number((event.target as HTMLElement).dataset["index"] ?? 0),
+                        );
                       else setFlipped((v) => !v);
                     }}
                     className="fc-card3d rounded-xl focus-visible:outline-offset-[-3px]"
@@ -845,14 +853,17 @@ function StudySession({ deckId }: { deckId: string }) {
                         Frente do cartão
                       </p>
                       <p className="reading max-w-prose whitespace-pre-wrap">{card.front}</p>
-                      {img && imgSide === "front" && (
-                        <img
-                          src={img}
-                          alt="Imagem da frente"
-                          data-review-photo
-                          className="max-h-56 max-w-full cursor-zoom-in rounded object-contain"
-                        />
-                      )}
+                      {!flipped &&
+                        frontImages.map((img, index) => (
+                          <img
+                            key={index}
+                            data-index={index}
+                            src={img}
+                            alt="Imagem da frente"
+                            data-review-photo
+                            className="max-h-56 max-w-full cursor-zoom-in rounded object-contain"
+                          />
+                        ))}
                       <p className="text-xs text-muted-foreground">
                         {card.area} · {card.subject}
                       </p>
@@ -868,14 +879,18 @@ function StudySession({ deckId }: { deckId: string }) {
                       <span className="sr-only">Mostrar frente do cartão. </span>
                       <p className="text-xs font-semibold text-primary-text">Resposta</p>
                       <p className="reading max-w-prose whitespace-pre-wrap">{answer}</p>
-                      {img && imgSide === "back" && !photoInComplement && (
-                        <img
-                          src={img}
-                          alt="Imagem do verso"
-                          data-review-photo
-                          className="max-h-56 max-w-full cursor-zoom-in rounded object-contain"
-                        />
-                      )}
+                      {flipped &&
+                        !photoInComplement &&
+                        backImages.map((img, index) => (
+                          <img
+                            key={index}
+                            data-index={index}
+                            src={img}
+                            alt="Imagem do verso"
+                            data-review-photo
+                            className="max-h-56 max-w-full cursor-zoom-in rounded object-contain"
+                          />
+                        ))}
                       <p className="text-xs text-muted-foreground">
                         {card.area} · {card.subject}
                       </p>
@@ -887,7 +902,7 @@ function StudySession({ deckId }: { deckId: string }) {
 
             {flipped && !!complement && (
               <FlashcardComplement key={card.id} text={complement}>
-                {photoInComplement && img && (
+                {photoInComplement && flipped && visibleImage && (
                   <button
                     ref={zoomButton}
                     type="button"
@@ -896,7 +911,11 @@ function StudySession({ deckId }: { deckId: string }) {
                     aria-label="Ver imagem em tela cheia"
                     onClick={(event) => openImage(event.currentTarget)}
                   >
-                    <img src={img} alt="" className="max-h-56 max-w-full rounded object-contain" />
+                    <img
+                      src={visibleImage}
+                      alt=""
+                      className="max-h-56 max-w-full rounded object-contain"
+                    />
                   </button>
                 )}
               </FlashcardComplement>
@@ -951,7 +970,11 @@ function StudySession({ deckId }: { deckId: string }) {
               </div>
             )}
             <ImageViewer
-              request={imageRequest}
+              request={
+                imageRequest && card.id === imageRequest.cardId && flipped === imageRequest.revealed
+                  ? imageRequest
+                  : null
+              }
               title="Imagem do flashcard"
               onClose={() => setImageRequest(null)}
             />
@@ -1066,7 +1089,7 @@ function StudySession({ deckId }: { deckId: string }) {
                           </div>
                           <div
                             className="fc-front-content"
-                            data-image-only={!card.front.trim() && !!img && imgSide === "front"}
+                            data-image-only={!card.front.trim() && !!frontImages.length}
                           >
                             {card.front.trim() && (
                               <>
@@ -1081,22 +1104,25 @@ function StudySession({ deckId }: { deckId: string }) {
                                 </p>
                               </>
                             )}
-                            {img && imgSide === "front" && (
-                              <button
-                                ref={frontZoomButton}
-                                type="button"
-                                data-review-photo
-                                className="fc-review-photo"
-                                aria-label="Ver imagem em tela cheia"
-                                aria-haspopup="dialog"
-                                onClick={(event) => openImage(event.currentTarget)}
-                              >
-                                <img src={img} alt="Imagem da frente do flashcard" />
-                                <span>
-                                  <Maximize2 className="size-4" aria-hidden="true" /> Ampliar
-                                </span>
-                              </button>
-                            )}
+                            {!flipped &&
+                              frontImages.map((img, index) => (
+                                <button
+                                  key={index}
+                                  data-index={index}
+                                  ref={frontZoomButton}
+                                  type="button"
+                                  data-review-photo
+                                  className="fc-review-photo"
+                                  aria-label="Ver imagem em tela cheia"
+                                  aria-haspopup="dialog"
+                                  onClick={(event) => openImage(event.currentTarget, index)}
+                                >
+                                  <img src={img} alt="Imagem da frente do flashcard" />
+                                  <span>
+                                    <Maximize2 className="size-4" aria-hidden="true" /> Ampliar
+                                  </span>
+                                </button>
+                              ))}
                           </div>
                           <div className="fc-face-footer">
                             <span>{[card.area, card.subject].filter(Boolean).join(" › ")}</span>
@@ -1137,9 +1163,7 @@ function StudySession({ deckId }: { deckId: string }) {
                           {card.front.trim() && <p className="fc-question-recap">{card.front}</p>}
                           <div
                             className="fc-back-content"
-                            data-image-only={
-                              !answer.trim() && !complement && !!img && imgSide === "back"
-                            }
+                            data-image-only={!answer.trim() && !complement && !!backImages.length}
                           >
                             {answer.trim() && (
                               <p
@@ -1151,29 +1175,33 @@ function StudySession({ deckId }: { deckId: string }) {
                                 {answer}
                               </p>
                             )}
-                            {img && imgSide === "back" && !photoInComplement && (
-                              <button
-                                ref={zoomButton}
-                                type="button"
-                                data-review-photo
-                                className="fc-review-photo"
-                                aria-label="Ver imagem em tela cheia"
-                                aria-haspopup="dialog"
-                                onClick={(event) => openImage(event.currentTarget)}
-                              >
-                                <img src={img} alt="Imagem do verso do flashcard" />
-                                <span>
-                                  <Maximize2 className="size-4" aria-hidden="true" /> Ampliar
-                                </span>
-                              </button>
-                            )}
+                            {flipped &&
+                              !photoInComplement &&
+                              backImages.map((img, index) => (
+                                <button
+                                  key={index}
+                                  data-index={index}
+                                  ref={zoomButton}
+                                  type="button"
+                                  data-review-photo
+                                  className="fc-review-photo"
+                                  aria-label="Ver imagem em tela cheia"
+                                  aria-haspopup="dialog"
+                                  onClick={(event) => openImage(event.currentTarget, index)}
+                                >
+                                  <img src={img} alt="Imagem do verso do flashcard" />
+                                  <span>
+                                    <Maximize2 className="size-4" aria-hidden="true" /> Ampliar
+                                  </span>
+                                </button>
+                              ))}
                             {!!complement && (
                               <div className="fc-review-complement" key={card.id}>
                                 <h2>Complemento</h2>
                                 <p style={{ fontSize: `calc(.925rem * ${fontScale})` }}>
                                   {complement}
                                 </p>
-                                {photoInComplement && img && (
+                                {photoInComplement && flipped && visibleImage && (
                                   <button
                                     ref={zoomButton}
                                     type="button"
@@ -1183,7 +1211,7 @@ function StudySession({ deckId }: { deckId: string }) {
                                     aria-haspopup="dialog"
                                     onClick={(event) => openImage(event.currentTarget)}
                                   >
-                                    <img src={img} alt="Imagem do complemento" />
+                                    <img src={visibleImage} alt="Imagem do complemento" />
                                     <span>
                                       <Maximize2 className="size-4" aria-hidden="true" /> Ampliar
                                     </span>
@@ -1258,7 +1286,11 @@ function StudySession({ deckId }: { deckId: string }) {
               )}
             </div>
             <ImageViewer
-              request={imageRequest}
+              request={
+                imageRequest && card.id === imageRequest.cardId && flipped === imageRequest.revealed
+                  ? imageRequest
+                  : null
+              }
               title="Imagem do flashcard"
               onClose={() => setImageRequest(null)}
             />

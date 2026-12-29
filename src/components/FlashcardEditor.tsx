@@ -3,7 +3,8 @@ import { useRef, useState } from "react";
 import { DIFFICULTIES } from "@/lib/store";
 import { joinFlashcardBack, splitFlashcardBack } from "@/lib/flashcard-back";
 import type { CardDraft } from "@/lib/flashcard-json";
-import { CardImageField } from "./CardImageField";
+import { pictures } from "@/lib/card-media";
+import { FacePicker } from "./FacePicker";
 
 /** Editor for a single flashcard (front/back + metadata). Used for manual creation, editing and AI preview. */
 export function FlashcardEditor({
@@ -24,8 +25,8 @@ export function FlashcardEditor({
   const [subject, setSubject] = useState(initial.subject);
   const [tags, setTags] = useState(initial.tags.join(", "));
   const [difficulty, setDifficulty] = useState(initial.difficulty ?? "");
-  const [image, setImage] = useState<string | null>(initial.image ?? null);
-  const [side, setSide] = useState<"front" | "back">(initial.image_side ?? "back");
+  const [front_images, setFrontImages] = useState(() => pictures(initial, "front"));
+  const [back_images, setBackImages] = useState(() => pictures(initial, "back"));
 
   const pending = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -33,9 +34,38 @@ export function FlashcardEditor({
   const busy = saving || submitting;
 
   const complete =
-    !!(front.trim() || (image && side === "front")) &&
-    !!(back.trim() || (!complement.trim() && image && side === "back"));
+    !!(front.trim() || front_images.length) &&
+    !!(back.trim() || (!complement.trim() && back_images.length));
 
+  async function savePictures() {
+    const all = [...front_images, ...back_images];
+    if (
+      all.reduce(
+        (sum, src) =>
+          sum +
+          (src.startsWith("data:")
+            ? ((src.length - src.indexOf(",") - 1) * 3) / 4 -
+              (src.endsWith("==") ? 2 : src.endsWith("=") ? 1 : 0)
+            : 0),
+        0,
+      ) > 20971520
+    )
+      throw Error("Até 20 MB por cartão.");
+    if (initial.image && all.length === 1 && initial.image === all[0])
+      return {
+        image: initial.image,
+        image_side: front_images.length ? ("front" as const) : ("back" as const),
+      };
+    async function inline(src: string) {
+      if (src.startsWith("data:")) return src;
+      return (await import("@/lib/flashcards-offline")).media(src);
+    }
+    return {
+      image: null,
+      front_images: await Promise.all(front_images.map(inline)),
+      back_images: await Promise.all(back_images.map(inline)),
+    };
+  }
   async function save() {
     if (pending.current || saving || !complete) return;
     pending.current = true;
@@ -52,8 +82,7 @@ export function FlashcardEditor({
           .map((t) => t.trim())
           .filter(Boolean),
         difficulty: difficulty || null,
-        image,
-        image_side: side,
+        ...(await savePictures()),
       });
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Não foi possível salvar o cartão.");
@@ -104,19 +133,13 @@ export function FlashcardEditor({
           Preencha a resposta curta para salvar com complemento.
         </p>
       )}
-      {image && side === "back" && visualPrompt(front) && (
+      {!!back_images.length && !front_images.length && visualPrompt(front) && (
         <p role="status">
           A pergunta parece depender da imagem. Confira se ela deve aparecer na frente.
         </p>
       )}
-      <CardImageField
-        image={image}
-        side={side}
-        onChange={(i, sd) => {
-          setImage(i);
-          setSide(sd);
-        }}
-      />
+      <FacePicker label="Imagens da frente" value={front_images} change={setFrontImages} />
+      <FacePicker label="Imagens do verso" value={back_images} change={setBackImages} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">

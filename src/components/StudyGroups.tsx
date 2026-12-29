@@ -970,7 +970,14 @@ function MembersPanel({
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <MemberProfileAvatar group={g.id} member={x.id} name={x.name} path={x.avatar_path} disabled={!x.active} className="size-7" />
+                  <MemberProfileAvatar
+                    group={g.id}
+                    member={x.id}
+                    name={x.name}
+                    path={x.avatar_path}
+                    disabled={!x.active}
+                    className="size-7"
+                  />
                   <strong>{x.name}</strong>
                 </div>
                 <p className="text-sm text-muted-foreground">
@@ -1476,7 +1483,13 @@ function Chat({
                 )}
                 <article className={`group-chat-message ${m.sender_id === owner ? "is-own" : ""}`}>
                   {m.sender_id !== owner && (
-                    <MemberProfileAvatar group={g.id} member={m.sender_id} name={m.author} path={m.avatar_path} className="size-8" />
+                    <MemberProfileAvatar
+                      group={g.id}
+                      member={m.sender_id}
+                      name={m.author}
+                      path={m.avatar_path}
+                      className="size-8"
+                    />
                   )}
                   <div className="group-message-bubble">
                     <p className="flex flex-wrap gap-2 items-baseline text-xs">
@@ -1992,6 +2005,8 @@ type Card = {
   front: string;
   back: string;
   image?: string | null;
+  front_images?: string[];
+  back_images?: string[];
   image_side?: string;
   image_id?: string | null;
   image_annotation?: {
@@ -2085,6 +2100,18 @@ function GroupDeck({ item }: { item: SharedItem }) {
             __html: toSummaryHtml(back ? c.back : c.front),
           }}
         />
+        {!sharedImage &&
+          (back ? c.back_images : c.front_images)?.map(
+            (src, i) =>
+              /^data:image\/(png|jpeg|webp);base64,/.test(src) && (
+                <img
+                  key={i}
+                  src={src}
+                  alt={(back ? "Verso " : "Frente ") + (i + 1)}
+                  className="mx-auto max-h-64 object-contain"
+                />
+              ),
+          )}
         {source &&
           (sharedImage || (back ? c.image_side !== "front" : c.image_side === "front")) &&
           /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(source) && (
