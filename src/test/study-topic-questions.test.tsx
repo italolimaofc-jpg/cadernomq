@@ -6,6 +6,10 @@ const fixture = vi.hoisted(() => ({
   publicQuery: vi.fn(),
   publicAnswer: vi.fn().mockResolvedValue(undefined),
   privateAnswer: vi.fn(),
+  taxonomy: null as unknown,
+}));
+vi.mock("@/lib/use-taxonomy-v2", () => ({
+  useTaxonomyV2: () => ({ data: fixture.taxonomy, isPending: false }),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, search }: { children: React.ReactNode; search?: unknown }) => (

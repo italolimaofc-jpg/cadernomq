@@ -58,6 +58,38 @@ describe("Banco Público durante a atualização do banco de dados", () => {
     expect(url.searchParams.get("statement")).toContain("teste");
   });
 
+
+  it("combina modalidades e aliases multiárea no mesmo OR sem ampliar outro par", async () => {
+    transport.mockImplementation(async (input) =>
+      Response.json(endpoint(input).pathname.endsWith("/user_answers") ? [] : [question]),
+    );
+    const filters = parsePublicSearch({
+      area: ["Pediatria", "Pneumologia"], subject: ["Asma"], modalidade: ["acesso_direto"],
+    });
+    await fetchPublicPage(filters, { signal: new AbortController().signal });
+    const url = endpoint(transport.mock.calls[0]![0]);
+    expect(url.searchParams.get("area")).toContain("Pneumologia");
+    expect(url.searchParams.get("subject")).toBeNull();
+    expect(url.searchParams.get("or")).toContain('and(or(subject.in.("Asma"),and(area.eq."Pediatria",subject.eq."Asma na infância e adolescência")),or(modalidade.eq.acesso_direto))');
+    expect(url.searchParams.get("or")).not.toContain('area.eq."Pneumologia",subject.eq."Asma na infância');
+  });
+  it("propaga os pares suplementares no RPC avançado e na seleção do simulado", async () => {
+    transport.mockImplementation(async (input, init) => {
+      const url = endpoint(input);
+      if (url.pathname.endsWith("simulado_pick_ids")) return Response.json([]);
+      if (url.pathname.endsWith("public_questions_page")) return Response.json({total:0, rows:[]});
+      throw new Error("Unexpected request");
+    });
+    const filters = parsePublicSearch({area:["Pediatria","Pneumologia"],subject:["Asma"],status:"Respondidas"});
+    await fetchPublicPage(filters);
+    await pickSimulado(filters,10);
+    for (const [,init] of transport.mock.calls) {
+      const body=JSON.parse(String(init?.body));
+      expect(body.p_filters.subject).toEqual(["Asma"]);
+      expect(body.p_filters.area_subject_pairs).toEqual([{area:"Pediatria",subject:"Asma na infância e adolescência"}]);
+    }
+  });
+
   it("adia comentários fechados e carrega os modelos discursivos em uma consulta", async () => {
     const discursiveId = "00000000-0000-0000-0000-000000000002";
     const explanation = "Comentário original, com formatação.\n| A | B |";

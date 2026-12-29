@@ -1,3 +1,4 @@
+import { taxonomyIndex, type TaxonomyV2 } from "./canonical-taxonomy";
 export type QuestionTopic = { area: string; subject: string };
 export type QuestionTopicFacet = { kind: string; parent: string | null; value: string };
 
@@ -27,7 +28,12 @@ export function sameQuestionTopic(topic: QuestionTopic, question: QuestionTopic)
 export function publicStudyQuestionFilters(
   topic: QuestionTopic,
   entries: readonly QuestionTopicFacet[],
+  taxonomy?: TaxonomyV2 | null,
 ) {
+  if (taxonomy) {
+    const subjects = taxonomyIndex(taxonomy).related(topic).map(p => p.subject);
+    return { area: [topic.area], subject: subjects };
+  }
   const subjects = entries.filter((entry) => entry.kind === "subject" && entry.parent !== null);
   const exactArea = subjects.some((entry) => entry.parent === topic.area);
   const otherAreas = [

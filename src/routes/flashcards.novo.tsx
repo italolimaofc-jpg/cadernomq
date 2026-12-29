@@ -40,7 +40,7 @@ function NovoBaralho() {
   const [area, setArea] = useState(defaults.area === UNLINKED_LABEL ? "" : defaults.area ?? "");
   const [subject, setSubject] = useState(defaults.area === UNLINKED_LABEL ? "" : defaults.subject ?? "");
   const catalog = useStudyMaterialCatalog();
-  const link = resolveMaterialLink({ area, subject }, catalog.facets);
+  const link = resolveMaterialLink({ area, subject }, catalog.facets, catalog.taxonomy);
   const [deckId, setDeckId] = useState<string | null>(null);
   const [count, setCount] = useState(0);
   const [saving, setSaving] = useState(false);

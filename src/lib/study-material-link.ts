@@ -1,4 +1,5 @@
 import { publicStudyQuestionFilters, type QuestionTopicFacet } from "@/lib/study-question-filters";
+import { taxonomyIndex, type TaxonomyV2 } from "@/lib/canonical-taxonomy";
 
 export type MaterialLink = { area: string; subject: string };
 export const UNLINKED_LABEL = "Sem vínculo";
@@ -37,12 +38,23 @@ export function materialLinkCatalog(facets: readonly QuestionTopicFacet[]) {
 export function resolveMaterialLink(
   link: MaterialLink,
   facets: readonly QuestionTopicFacet[],
+  taxonomy?: TaxonomyV2 | null,
 ): MaterialLink | null {
   if (isUnlinked(link)) return UNLINKED;
   const catalog = materialLinkCatalog(facets);
   if (catalog.get(link.area)?.has(link.subject) || (isAreaOnly(link) && catalog.has(link.area)))
     return link;
   if (!link.area || !link.subject) return null;
+  if (taxonomy) {
+    // Preserve exact links above, and never convert historical destinations.
+    if (isAreaOnly(link)) return null;
+    const index = taxonomyIndex(taxonomy);
+    const approved = index.approvedDestination(link);
+    if (approved && approved.area === link.area && catalog.get(approved.area)?.has(approved.subject))
+      return {area: approved.area, subject: approved.subject};
+    const candidates = index.related(link).filter(topic => catalog.get(topic.area)?.has(topic.subject));
+    return candidates.length === 1 ? candidates[0]! : null;
+  }
   const match = publicStudyQuestionFilters(link, facets);
   const area = match.area[0];
   const subject = match.subject[0];

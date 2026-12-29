@@ -5,6 +5,8 @@ import type { ReactElement } from "react";
 import { NotebookBatchDialog } from "@/components/NotebookBatchDialog";
 import { handleNativeBack } from "@/lib/native-back";
 import { PublicBulkBar } from "@/components/PublicBulkBar";
+import { batchFilters, publicNotebookFilters, privateNotebookFilters } from "@/lib/notebook-batch";
+import { parsePublicSearch } from "@/lib/public-query";
 
 const { rpc, platform } = vi.hoisted(() => ({ rpc: vi.fn(), platform: { native: false } }));
 vi.mock("@/lib/store", async importOriginal => ({
@@ -103,6 +105,28 @@ describe("salvar seleção no caderno", () => {
     expect(attempts.find(call => call.name === "notebook_batch_apply")?.args).toMatchObject({
       p_notebook_id: "review", p_selection: { mode: "manual", keys: ["public:a", "public:b"] },
     });
+  });
+
+  it("preserva pares na prévia e aplicação de cadernos sem modificar o filtro privado", async () => {
+    const selected = parsePublicSearch({area:["Pediatria","Pneumologia"],subject:["Asma"]});
+    const filters = publicNotebookFilters(selected);
+    expect(filters.subjects).toEqual(["Asma"]);
+    expect(filters.area_subject_pairs).toEqual([{area:"Pediatria",subject:"Asma na infância e adolescência"}]);
+    expect(batchFilters({...filters,areas:["Pneumologia"]}).area_subject_pairs).toBeUndefined();
+    expect(privateNotebookFilters("Pediatria",["Asma"],[],"Todas")).not.toHaveProperty("area_subject_pairs");
+    expect(publicNotebookFilters(parsePublicSearch({area:["Pediatria"],search:"Asma"}))).toMatchObject({
+      subjects:["Asma"],area_subject_pairs:[{area:"Pediatria",subject:"Asma na infância e adolescência"}],
+    });
+    show(<NotebookBatchDialog userId="user" bank="public" initialFilters={filters} initialIds={["a","b"]} />);
+    fireEvent.click(screen.getByRole("button",{name:"Salvar em caderno"}));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(await dialog.findByLabelText("Caderno de destino"),{target:{value:"review"}});
+    fireEvent.click(await dialog.findByRole("button",{name:"Adicionar 2 questões"}));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const applied = attempts.find(call=>call.name==="notebook_batch_apply")?.args;
+    const previews = attempts.filter(call=>call.name==="notebook_batch_preview");
+    expect(applied?.["p_filters"]).toEqual(previews.at(-1)?.args["p_filters"]);
+    expect(applied?.["p_filters"]).toMatchObject({area_subject_pairs:filters.area_subject_pairs,subjects:["Asma"]});
   });
 
   it("repete exatamente a operação quando a resposta se perde e cria um novo caderno no Meu Banco", async () => {

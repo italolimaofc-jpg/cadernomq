@@ -39,7 +39,7 @@ export function DeckImporter({
   const catalog = useStudyMaterialCatalog();
   const [link, setLink] = useState<MaterialLink>(UNDECIDED);
   const pendingNewDeck = useRef<{ id: string; name: string } | null>(null);
-  const resolvedLink = resolveMaterialLink(link, catalog.facets);
+  const resolvedLink = resolveMaterialLink(link, catalog.facets, catalog.taxonomy);
   const previewCards = preview
     ? [...preview.cards, ...preview.images.flatMap((image) => image.cards)]
     : [];

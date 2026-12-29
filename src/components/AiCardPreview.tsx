@@ -24,7 +24,7 @@ export function AiCardPreview({ cards, area, subject, decks, defaultDeckName, on
   const [saving, setSaving] = useState(false);
   const catalog = useStudyMaterialCatalog();
   const [link, setLink] = useState(() => suggestMaterialLink([{ area, subject }]));
-  const resolvedLink = resolveMaterialLink(link, catalog.facets);
+  const resolvedLink = resolveMaterialLink(link, catalog.facets, catalog.taxonomy);
 
   async function confirm() {
     if (!items.length || saving) return;

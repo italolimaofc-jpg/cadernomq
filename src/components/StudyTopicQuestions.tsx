@@ -21,6 +21,7 @@ import {
 } from "@/lib/study-question-filters";
 
 import { ExamSwitch } from "@/components/StudyMode";
+import { useTaxonomyV2 } from "@/lib/use-taxonomy-v2";
 export function StudyTopicQuestions({
   area,
   subject,
@@ -71,11 +72,12 @@ function PublicQuestions({ area, subject }: Topic) {
   const [page, setPage] = useState(0);
   const userId = useSession().session?.user.id;
   const meta = usePublicQuestionMeta();
+  const taxonomy = useTaxonomyV2(Boolean(userId));
   const filters = useMemo(() => {
     const topic = { area, subject };
-    const result = publicStudyQuestionFilters(topic, meta.data ?? []);
+    const result = publicStudyQuestionFilters(topic, meta.data ?? [], taxonomy.data);
     return isAreaOnly(topic) ? { ...result, subject: [] } : result;
-  }, [area, subject, meta.data]);
+  }, [area, subject, meta.data, taxonomy.data]);
   const bank = usePublicBank({ ...filters, page }, !meta.isPending, undefined, true);
   if (meta.isPending) return <LoadingQuestions label="Localizando o assunto no Banco Público…" />;
   if (!bank.ready || bank.isPlaceholderData) {

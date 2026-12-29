@@ -13,21 +13,33 @@ function isPublishableKey(key: string): boolean {
 }
 
 /** Read exclusively the parameterless, explicitly public RPC using the anon key. */
-export async function buscarParesPublicos(): Promise<Par[]> {
+async function readPublicRpc(name: "caderno_public_catalog" | "caderno_public_taxonomy_v2" | "caderno_public_taxonomy_version_v2"): Promise<unknown> {
   const url = process.env["SUPABASE_URL"]?.replace(/\/+$/, "");
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
   if (!url || !key || !isPublishableKey(key)) throw new Error("Catálogo público indisponível");
   const headers = new Headers({ apikey: key, "Content-Type": "application/json" });
   // New publishable keys are opaque, not JWT bearer tokens.
   if (!key.startsWith("sb_publishable_")) headers.set("Authorization", `Bearer ${key}`);
-  const response = await fetch(`${url}/rest/v1/rpc/caderno_public_catalog`, {
+  const response = await fetch(`${url}/rest/v1/rpc/${name}`, {
     method: "POST",
     headers,
     body: "{}",
     signal: AbortSignal.timeout(3000),
   });
   if (!response.ok) throw new Error("Catálogo público indisponível");
-  const data: unknown = await response.json();
+  return await response.json();
+}
+
+export async function buscarTaxonomiaVersaoV2(): Promise<unknown> {
+  return readPublicRpc("caderno_public_taxonomy_version_v2");
+}
+
+export async function buscarTaxonomiaPublicaV2(): Promise<unknown> {
+  return readPublicRpc("caderno_public_taxonomy_v2");
+}
+
+export async function buscarParesPublicos(): Promise<Par[]> {
+  const data = await readPublicRpc("caderno_public_catalog");
   if (!Array.isArray(data) || !data.length) throw new Error("Catálogo vazio ou inválido");
   return data.map((row: unknown) => {
     if (!row || typeof row !== "object" || !("parent" in row) || !("value" in row)

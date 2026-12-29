@@ -65,6 +65,8 @@ import {
 } from "@/lib/summary-draft";
 
 import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
+import { useTaxonomyV2 } from "@/lib/use-taxonomy-v2";
+import { taxonomyIndex } from "@/lib/canonical-taxonomy";
 const studyRoute = getRouteApi("/area-estudo");
 type Deck = { id: string; name: string; description: string | null; area: string; subject: string };
 type Location = { areaSlug?: string; subjectSlug?: string };
@@ -147,6 +149,8 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
   const navigate = useNavigate();
   const [previousTopic] = useState(() => readLastStudyTopic(userId ?? undefined));
   const sources = useStudyMaterialCatalog();
+  const taxonomy = useTaxonomyV2(Boolean(userId));
+  const taxonomyLookup = useMemo(() => taxonomy.data ? taxonomyIndex(taxonomy.data) : null, [taxonomy.data]);
   const [term, setTerm] = useState("");
   const [mine, setMine] = useState(true);
   const [compact, setCompact] = useState(false);
@@ -216,7 +220,9 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
       }),
     [catalog.data, decks, sources.publicTopics, sources.privateTopics],
   );
-  const activeArea = areas.find((row) => studySlug(row.name) === areaSlug);
+  const canonicalArea = taxonomy.data?.areas.find(a => a.id === areaSlug || a.slug === areaSlug);
+  const activeArea = areas.find((row) => studySlug(row.name) === areaSlug)
+    ?? (canonicalArea && areas.find(row => row.name === canonicalArea.nome));
   const canonicalSubject =
     activeArea && subjectSlug
       ? legacyPublicStudySubject(
@@ -226,13 +232,24 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           activeArea.subjects.filter((s) => s.publicCount).map((s) => s.name),
         )
       : undefined;
+  const areaId = taxonomy.data?.areas.find(a => a.nome === activeArea?.name)?.id;
+  const stableSubject = taxonomy.data?.assuntos.find(s => s.area_id === areaId && (s.id === subjectSlug || s.slug === subjectSlug));
   const activeSubject =
     activeArea?.subjects.find((row) => studySlug(row.name) === subjectSlug) ??
+    (stableSubject && activeArea?.subjects.find(row => row.name === stableSubject.nome)) ??
     (canonicalSubject
       ? activeArea?.subjects.find(
           (row) => row.name === canonicalSubject && Boolean(row.publicCount),
         )
       : undefined);
+  const historicalDestinations = useMemo(() => {
+    if (!taxonomyLookup || !areaSlug || !subjectSlug) return [];
+    if (activeArea && activeSubject) {
+      const review = taxonomyLookup.review({ area: activeArea.name, subject: activeSubject.name });
+      if (review.kind !== "legacy") return [];
+    }
+    return taxonomyLookup.navigation(areaSlug, subjectSlug, studySlug);
+  }, [taxonomyLookup, areaSlug, subjectSlug, activeArea, activeSubject]);
   const tabKey = JSON.stringify(["caderno.study.tab", userId, areaSlug, subjectSlug]);
   const remembered = useMemo(() => {
     try {
@@ -874,6 +891,20 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
               </p>
             </section>
           )}
+        {historicalDestinations.length > 0 && (
+          <section className="status-panel space-y-3" aria-label="Destinos históricos do assunto">
+            <p className="text-sm">Este rótulo histórico tem possíveis destinos no catálogo atual. Os vínculos existentes foram preservados; escolha um assunto para consultar.</p>
+            <ul className="flex flex-wrap gap-2">
+              {historicalDestinations.map((destination) => (
+                <li key={destination.id}>
+                  <Link className="chip" to="/area-estudo/$area/$assunto" params={{ area: studySlug(destination.area), assunto: studySlug(destination.subject) }}>
+                    {destination.area} · {destination.subject}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {!areaSlug && (
           <div className="editorial-study-sections">
             <Link to="/area-estudo" hash="materiais-estudo" className="editorial-material-entry">

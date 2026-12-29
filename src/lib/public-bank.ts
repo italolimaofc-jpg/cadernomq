@@ -16,7 +16,7 @@ import {
   type PublicFilters,
   type BankStats,
 } from "./public-query";
-import { expandLegacyPublicTopics } from "./public-taxonomy";
+import { withLegacyPublicTopicPairs } from "./public-taxonomy";
 import {
   isMissingPublicTagSchema,
   parsePublicImportTags,
@@ -151,13 +151,23 @@ function publicQuestionsQuery(
   filters: PublicFilters,
   count?: "exact",
 ) {
-  filters = expandLegacyPublicTopics(filters);
+  const expanded = withLegacyPublicTopicPairs(filters);
+  filters = expanded;
   let query = supabase.from("public_questions").select(columns, count ? { count } : {});
   if (filters.area.length) query = query.in("area", filters.area);
-  if (filters.subject.length) query = query.in("subject", filters.subject);
+  const quote = (value: string) => '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+  const pairs = expanded.area_subject_pairs;
+  const topicExpression = pairs?.length ? [
+    "subject.in.(" + filters.subject.map(quote).join(",") + ")",
+    ...pairs.map(pair => "and(area.eq." + quote(pair.area) + ",subject.eq." + quote(pair.subject) + ")"),
+  ].join(",") : "";
+  if (filters.subject.length && !topicExpression) query = query.in("subject", filters.subject);
   if (filters.banca.length) query = query.in("institution_filter", filters.banca);
   const modality = modalityOr(filters.modalidade ?? []);
-  if (modality) query = query.or(modality);
+  const expression = topicExpression && modality
+    ? "and(or(" + topicExpression + "),or(" + modality + "))"
+    : topicExpression || modality;
+  if (expression) query = query.or(expression);
   if (filters.ano.length) query = query.in("ano", filters.ano.map(Number));
   if (filters.tipo.length) query = query.in("tipo", filters.tipo);
   if (filters.origem)
@@ -384,7 +394,7 @@ export async function fetchPublicNavigation(
   // Preserve the original navigation as a rollout fallback only if the RPC
   // has not been installed yet; do not mask ordinary failures or partial data.
   signal.throwIfAborted();
-  const queryFilters = expandLegacyPublicTopics(filters);
+  const queryFilters = withLegacyPublicTopicPairs(filters);
   const compactFilters = {
     ...queryFilters,
     ano: advanced ? filters.ano : filters.ano.map((year) => String(Number(year))),
@@ -580,7 +590,7 @@ export async function fetchPublicPage(
   await requirePublicTagFilters(filters.tags, signal);
   signal?.throwIfAborted();
   const query = supabase.rpc("public_questions_page", {
-    p_filters: expandLegacyPublicTopics(filters),
+    p_filters: withLegacyPublicTopicPairs(filters),
     p_offset: filters.page * PAGE_SIZE,
     p_limit: PAGE_SIZE,
   });
@@ -635,7 +645,7 @@ export async function pickSimulado(filters: PublicFilters, n: number, unanswered
   await requirePublicOriginFilter(filters.origem);
   await requirePublicTagFilters(filters.tags);
   const { data, error } = await supabase.rpc("simulado_pick_ids", {
-    p_filters: expandLegacyPublicTopics(filters),
+    p_filters: withLegacyPublicTopicPairs(filters),
     p_n: Math.min(200, Math.max(1, n)),
     p_unanswered: unanswered,
   });
@@ -652,7 +662,7 @@ export function usePublicSimuladoTotal(filters: PublicFilters, enabled: boolean)
       await requirePublicTagFilters(filters.tags);
       await requirePublicOriginFilter(filters.origem);
       const { data, error } = await supabase.rpc("public_questions_page", {
-        p_filters: expandLegacyPublicTopics(filters),
+        p_filters: withLegacyPublicTopicPairs(filters),
         p_limit: 1,
       });
       if (error) throw new Error("Não foi possível contar as questões do simulado.");
@@ -824,6 +834,7 @@ export function usePublicBank(
       qc.invalidateQueries({ queryKey: publicNavigationKey(uid) }),
       qc.invalidateQueries({ queryKey: ["public-question-explanation", uid] }),
       qc.invalidateQueries({ queryKey: ["public-meta", uid] }),
+      qc.invalidateQueries({ queryKey: ["canonical-taxonomy", 2] }),
       qc.invalidateQueries({ queryKey: ["incidence-version", uid] }),
       qc.invalidateQueries({ queryKey: ["public-stats", uid] }),
       qc.invalidateQueries({ queryKey: ["public-tags", uid] }),

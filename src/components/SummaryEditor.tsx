@@ -69,7 +69,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   const originalLink = { area: area.trim(), subject: subject.trim() };
   const link = useMemo(() => {
     const choice = { area: area.trim(), subject: subject.trim() };
-    return summary && sameMaterialLink(summary, choice) ? choice : resolveMaterialLink(choice, catalog.facets);
+    return summary && sameMaterialLink(summary, choice) ? choice : resolveMaterialLink(choice, catalog.facets, catalog.taxonomy);
   }, [area, subject, summary, catalog.facets]);
   const linkReady = !!link;
   const payload: Payload = { ...fields, title: title.trim(), ...(link ?? originalLink) };

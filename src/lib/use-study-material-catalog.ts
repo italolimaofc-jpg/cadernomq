@@ -3,12 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { usePublicQuestionMeta } from "@/lib/public-bank";
 import { useSession } from "@/lib/store";
+import { useTaxonomyV2 } from "@/lib/use-taxonomy-v2";
 import type { QuestionTopicFacet } from "@/lib/study-question-filters";
 
 export function useStudyMaterialCatalog() {
   const { session, accountVersion } = useSession();
   const owner = session?.user.id;
   const publicMeta = usePublicQuestionMeta();
+  const taxonomy = useTaxonomyV2(Boolean(owner));
   const ownMeta = useQuery({
     queryKey: ["material-link-own-topics", owner, accountVersion],
     enabled: !!owner,
@@ -38,14 +40,20 @@ export function useStudyMaterialCatalog() {
     },
   });
 
+  // When the legacy metadata call is unavailable, the versioned taxonomy can still expose
+  // active pairs without hiding links to private materials or inventing question counts.
+  const publicTopics = useMemo(() => publicMeta.data ?? taxonomy.data?.facetas.filter(f => f.quantidade > 0).map(f => ({
+    kind: "subject", parent: f.area, value: f.assunto, n: f.quantidade,
+  })), [publicMeta.data, taxonomy.data]);
   const facets = useMemo(
-    () => [...(publicMeta.data ?? []), ...(ownMeta.data ?? [])],
-    [publicMeta.data, ownMeta.data],
+    () => [...(publicTopics ?? []), ...(ownMeta.data ?? [])],
+    [publicTopics, ownMeta.data],
   );
   return {
     facets,
-    publicTopics: publicMeta.data,
+    publicTopics,
     privateTopics: ownMeta.data,
+    ...(taxonomy.data ? { taxonomy: taxonomy.data } : {}),
     pending: publicMeta.isPending || (!!owner && ownMeta.isPending),
     partial: publicMeta.isError || ownMeta.isError,
     retry: () => {

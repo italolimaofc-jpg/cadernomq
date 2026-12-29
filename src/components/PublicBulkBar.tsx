@@ -6,6 +6,7 @@ import { SaveNotebookBatch } from "@/components/SaveNotebookBatch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { fetchTaxonomyV2, taxonomyIndex } from "@/lib/canonical-taxonomy";
 
 type Patch = ExamTaxonomy & { area?: string; subject?: string; instituicao?: string | null; ano?: number | null };
 type AdminActions = { update: (ids: string[], patch: Patch) => Promise<void>; remove: (ids: string[]) => Promise<void> };
@@ -27,6 +28,9 @@ export function PublicBulkBar({ ids, onDone, adminActions }: {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(EMPTY_FIELDS);
   const [busy, setBusy] = useState<"update" | "remove" | null>(null);
+  const [taxonomyWarning, setTaxonomyWarning] = useState<{ key: string; reason: string; suggestions: string[] } | null>(null);
+  const [confirmedTaxonomy, setConfirmedTaxonomy] = useState<string | null>(null);
+  const areaSubjectKey = JSON.stringify([v.area.trim(), v.subject.trim()]);
   const count = ids.length;
   const hasChanges = Object.values(v).some(value => value.trim());
 
@@ -48,8 +52,25 @@ export function PublicBulkBar({ ids, onDone, adminActions }: {
     }
     setBusy("update");
     try {
+      if ((patch.area || patch.subject) && confirmedTaxonomy !== areaSubjectKey) {
+        const catalog = await fetchTaxonomyV2().catch(() => null);
+        if (catalog) {
+          const review = patch.area && patch.subject
+            ? taxonomyIndex(catalog).review({area:patch.area, subject:patch.subject}) : null;
+          if (!review || review.kind !== "canonical") {
+            setTaxonomyWarning({
+              key: areaSubjectKey,
+              reason: review?.reason ?? "O par final depende da classificação atual de cada questão. Confira antes de alterar apenas uma parte.",
+              suggestions: review?.suggestions.map(s => s.area + " · " + s.subject) ?? [],
+            });
+            return;
+          }
+        }
+      }
       await adminActions.update(ids, patch);
       setV(EMPTY_FIELDS);
+      setTaxonomyWarning(null);
+      setConfirmedTaxonomy(null);
       toast.success("Questões atualizadas.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível atualizar as questões.");
@@ -136,6 +157,11 @@ export function PublicBulkBar({ ids, onDone, adminActions }: {
                   </label>
                 </>}
               </div>
+              {taxonomyWarning?.key === areaSubjectKey && <div className="rounded-lg border border-border p-3 space-y-1">
+                <p>{taxonomyWarning.reason}</p>
+                {!!taxonomyWarning.suggestions.length && <p className="text-xs">Sugestões: {taxonomyWarning.suggestions.join("; ")}.</p>}
+                <label className="flex items-start gap-2"><input type="checkbox" checked={confirmedTaxonomy === areaSubjectKey} onChange={event => setConfirmedTaxonomy(event.target.checked ? areaSubjectKey : null)} />Preservar os valores informados, sem reclassificação automática.</label>
+              </div>}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                 <Button type="button" variant="ghost" className="min-h-11 text-destructive hover:text-destructive"
                   disabled={!!busy} onClick={() => void remove()}>

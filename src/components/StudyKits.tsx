@@ -930,10 +930,10 @@ function KitImport({ kit, userId, close }: { kit: SharedKit; userId: string; clo
   const eligible = kit.items.filter((i) => i.available && i.kind !== "question");
   const linkOf = (item: KitItem) =>
     links[kitItemKey(item)] ??
-    (!isUnlinked(item) ? resolveMaterialLink(item, catalog.facets) : null) ??
+    (!isUnlinked(item) ? resolveMaterialLink(item, catalog.facets, catalog.taxonomy) : null) ??
     UNDECIDED;
   const existing = !!kit.existing_kit && !copyKit;
-  const done = eligible.every((i) => resolveMaterialLink(linkOf(i), catalog.facets));
+  const done = eligible.every((i) => resolveMaterialLink(linkOf(i), catalog.facets, catalog.taxonomy));
   async function importar() {
     if (busy || (!existing && !done)) return;
     setBusy(true);
@@ -941,7 +941,7 @@ function KitImport({ kit, userId, close }: { kit: SharedKit; userId: string; clo
     try {
       const resolved = Object.fromEntries(
         eligible.flatMap((i) => {
-          const v = resolveMaterialLink(linkOf(i), catalog.facets);
+          const v = resolveMaterialLink(linkOf(i), catalog.facets, catalog.taxonomy);
           return v ? [[kitItemKey(i), { area: v.area, subject: v.subject }]] : [];
         }),
       );

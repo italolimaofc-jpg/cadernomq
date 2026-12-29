@@ -30,6 +30,8 @@ import {
   replacePublicImportedMany,
 } from "@/lib/public-duplicate-review";
 import { JsonImporter } from "@/components/JsonImporter";
+import { useTaxonomyV2 } from "@/lib/use-taxonomy-v2";
+import { taxonomyIndex } from "@/lib/canonical-taxonomy";
 import { InsertTableButton } from "@/components/RichText";
 import { QuestionCard, QuestionExplanation } from "@/components/QuestionCard";
 import { usePublicHighlights } from "@/lib/public-highlights";
@@ -1173,6 +1175,13 @@ function PublicForm({
   const tags = editedTags ?? q?.tags ?? [];
   const [busy, setBusy] = useState(false);
   const [card, setCard] = useState(false);
+  const taxonomy = useTaxonomyV2();
+  const reviewIndex = useMemo(() => taxonomy.data ? taxonomyIndex(taxonomy.data) : null, [taxonomy.data]);
+  const currentTaxonomy = { area: f.area.trim() || "Geral", subject: f.subject.trim() };
+  const taxonomyChanged = !q || q.area !== currentTaxonomy.area || q.subject !== currentTaxonomy.subject;
+  const pendingTaxonomy = taxonomyChanged && currentTaxonomy.subject ? reviewIndex?.review(currentTaxonomy) : undefined;
+  const pendingKey = pendingTaxonomy && pendingTaxonomy.kind !== "canonical" ? JSON.stringify(currentTaxonomy) : null;
+  const [acceptedPending, setAcceptedPending] = useState<string | null>(null);
   const inp = "w-full rounded border border-border bg-card px-2 py-1.5 text-sm";
   async function submit() {
     const built = buildOptions(tipo, texts, answer);
@@ -1184,6 +1193,10 @@ function PublicForm({
     });
     if (err) {
       toast.error(err);
+      return;
+    }
+    if (pendingKey && acceptedPending !== pendingKey) {
+      toast.error("Confira a classificação taxonômica antes de salvar.");
       return;
     }
     setBusy(true);
@@ -1252,6 +1265,11 @@ function PublicForm({
           onChange={(e) => setF({ ...f, ano: e.target.value })}
         />
       </div>
+      {pendingKey && pendingTaxonomy && <div className="rounded-lg border border-border p-3 text-sm space-y-2">
+        <p>{pendingTaxonomy.reason}</p>
+        {!!pendingTaxonomy.suggestions.length && <p className="text-xs">Sugestões: {pendingTaxonomy.suggestions.map(s => s.area + " · " + s.subject).join("; ")}.</p>}
+        <label className="flex gap-2 items-start"><input type="checkbox" checked={acceptedPending === pendingKey} onChange={event => setAcceptedPending(event.target.checked ? pendingKey : null)} />Preservar o rótulo informado, sem reclassificação automática.</label>
+      </div>}
       <label className="grid gap-1 text-sm">Modalidade
         <select aria-label="Modalidade" className={inp} value={f.modalidade} onChange={e=>setF({...f,modalidade:e.target.value as Modalidade,especialidade_prova:"",subtipo_prova:""})}>
           <option value="">Não identificada</option>
@@ -1324,7 +1342,7 @@ function PublicForm({
         onInsert={(t) => setF((x) => ({ ...x, explanation: x.explanation + t }))}
       />
       <div className="flex flex-wrap gap-2">
-        <button className="btn-primary" disabled={busy} onClick={submit}>
+        <button className="btn-primary" disabled={busy || Boolean(pendingKey && acceptedPending !== pendingKey)} onClick={submit}>
           {busy ? "Salvando…" : "Salvar"}
         </button>
         <button className="chip" onClick={onClose}>

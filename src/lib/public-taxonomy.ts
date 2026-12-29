@@ -35,6 +35,32 @@ export function expandLegacyPublicTopics(filters: PublicFilters): PublicFilters 
   return subjects.length === filters.subject.length ? filters : { ...filters, subject: subjects };
 }
 
+export type PublicTopicPair = { area: string; subject: string };
+
+/** Supplement, rather than widening the Cartesian product of area and subject.
+ * Old servers that do not understand the supplemental field still apply the
+ * original filters safely; new SQL considers each alias in its own area.
+ */
+export function withLegacyPublicTopicPairs(filters: PublicFilters): PublicFilters & { area_subject_pairs?: PublicTopicPair[] } {
+  const expanded = expandLegacyPublicTopics(filters);
+  if (filters.area.length < 2 || !filters.subject.length) return expanded;
+  const pairs = supplementalLegacyPublicTopicPairs(filters.area, filters.subject);
+  return pairs.length ? { ...expanded, area_subject_pairs: pairs } : expanded;
+}
+
+export function supplementalLegacyPublicTopicPairs(areas: readonly string[], subjects: readonly string[]): PublicTopicPair[] {
+  const pairs = new Map<string, PublicTopicPair>();
+  const selected = new Set(subjects);
+  for (const area of new Set(areas)) {
+    for (const subject of relatedPublicTopics(area, subjects)) {
+      if (selected.has(subject)) continue;
+      const pair = { area, subject };
+      pairs.set(JSON.stringify([area, subject]), pair);
+    }
+  }
+  return [...pairs.values()];
+}
+
 export function legacyPublicStudySubject(
   area: string,
   slug: string,

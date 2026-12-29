@@ -33,7 +33,7 @@ export function StudyDeckEditor({
       return;
     }
     const link =
-      resolveMaterialLink(value, catalog.facets) ?? (sameMaterialLink(value, deck) ? value : null);
+      resolveMaterialLink(value, catalog.facets, catalog.taxonomy) ?? (sameMaterialLink(value, deck) ? value : null);
     if (!link) {
       toast.error(MATERIAL_LINK_REQUIRED);
       return;

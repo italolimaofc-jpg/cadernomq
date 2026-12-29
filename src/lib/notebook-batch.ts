@@ -3,6 +3,7 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { notebookQueryKey, type NotebookBank } from "@/lib/notebooks";
 import { cleanSearch, type PublicFilters } from "@/lib/public-query";
+import { expandLegacyPublicTopics, supplementalLegacyPublicTopicPairs, type PublicTopicPair } from "@/lib/public-taxonomy";
 import { TIPO_DB, type QType } from "@/lib/store";
 
 export const NOTEBOOK_BATCH_PAGE_SIZE = 20;
@@ -28,6 +29,7 @@ type BatchFilterValues = {
   banks?: NotebookBank[];
   areas?: string[];
   subjects?: string[];
+  area_subject_pairs?: PublicTopicPair[];
   institutions?: string[];
   years?: string[];
   difficulties?: string[];
@@ -101,7 +103,13 @@ export type BatchRow = z.infer<typeof rowSchema>;
 export type BatchFacets = z.infer<typeof facetsSchema>;
 
 export function batchFilters(filters: BatchFilters): BatchFilters {
-  return Object.fromEntries(Object.entries(filters).filter(([, value]) =>
+  // Recompute from visible selections at every preview/apply. A changed
+  // area or subject must never leave an invisible stale supplemental pair.
+  const { area_subject_pairs: _ignored, ...base } = filters;
+  const pairs = (!base.banks?.length || base.banks.includes("public"))
+    ? supplementalLegacyPublicTopicPairs(base.areas ?? [], base.subjects ?? [])
+    : [];
+  return Object.fromEntries(Object.entries({ ...base, area_subject_pairs: pairs }).filter(([, value]) =>
     value !== undefined && (Array.isArray(value) ? value.length > 0 : value !== ""),
   ));
 }
@@ -114,11 +122,15 @@ export function publicNotebookFilters(filters: PublicFilters): BatchFilters {
     Erradas: "incorrect",
   };
   const status = statuses[filters.status];
-  const search = cleanSearch(filters.search).replace(/\\/g, " ").trim();
+  const expanded = expandLegacyPublicTopics(filters);
+  const search = cleanSearch(expanded.search).replace(/\\/g, " ").trim();
+  const subjects = filters.subject.length
+    ? filters.subject
+    : expanded.subject.length && !expanded.search ? [filters.search.trim()] : [];
   return batchFilters({
     banks: ["public"],
     areas: filters.area,
-    subjects: filters.subject,
+    subjects,
     institutions: filters.banca,
     years: filters.ano.filter(year => /^\d{1,4}$/.test(year)),
     types: filters.tipo,

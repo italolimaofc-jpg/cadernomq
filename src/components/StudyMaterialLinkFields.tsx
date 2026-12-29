@@ -36,10 +36,10 @@ export function StudyMaterialLinkFields({ value, onChange, catalog, disabled = f
   const [confirming, setConfirming] = useState(false);
   const options = useMemo(() => materialLinkCatalog(catalog.facets), [catalog.facets]);
   const unlinked = isUnlinked(value);
-  const selected = resolveMaterialLink(value, catalog.facets) ?? value;
+  const selected = resolveMaterialLink(value, catalog.facets, catalog.taxonomy) ?? value;
   const topics = [...(options.get(selected.area) ?? [])].sort(alphabetically);
   const legacy =
-    !!value.area && !unlinked && !catalog.pending && !resolveMaterialLink(value, catalog.facets);
+    !!value.area && !unlinked && !catalog.pending && !resolveMaterialLink(value, catalog.facets, catalog.taxonomy);
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-3">
       <legend className="text-sm font-medium">Vínculo na Área de Estudo</legend>

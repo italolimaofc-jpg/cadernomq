@@ -10,6 +10,8 @@ import { reviewGroups, type StoredVersion } from "@/lib/duplicate-review";
 import type { NewQuestion } from "@/lib/extract.functions";
 import { Button } from "@/components/ui/button";
 import { DuplicateComparison } from "./DuplicateComparison";
+import { fetchTaxonomyV2 } from "@/lib/canonical-taxonomy";
+import { auditTaxonomyImport, type ImportTaxonomyReview } from "@/lib/taxonomy-import-review";
 
 export type ImportItem = NewQuestion & ExamTaxonomy & { instituicao: string | null; ano: number | null };
 type Group = ReturnType<typeof reviewGroups<ImportItem>>[number];
@@ -44,11 +46,17 @@ export function JsonImporter({ onImport, onReplace, onReplaceMany, existing = []
   const [failure, setFailure] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedDetails, setSavedDetails] = useState<StoredVersion | null>(null);
+  const [taxonomyReview, setTaxonomyReview] = useState<ImportTaxonomyReview | null>(null);
+  const [taxonomyAvailable, setTaxonomyAvailable] = useState(true);
+  const [keepPendingLabels, setKeepPendingLabels] = useState(false);
 
   async function onFile(file: File) {
     setFailure("");
     setPreview(null);
     setSavedDetails(null);
+    setTaxonomyReview(null);
+    setTaxonomyAvailable(true);
+    setKeepPendingLabels(false);
     setStep(null);
     setWinners({});
     setChoice(null);
@@ -60,7 +68,13 @@ export function JsonImporter({ onImport, onReplace, onReplaceMany, existing = []
       const qs = parseQuestionsJson(raw, { publicTags });
       const meta = parseQuestionsMeta(raw, publicTags);
       const items = qs.map((q, i) => ({ ...q, ...(meta[i] ?? { instituicao: null, ano: null }) }));
-      const groups = reviewGroups(items, loadExisting ? await loadExisting(items) : existing);
+      const catalogPromise = publicTags ? fetchTaxonomyV2().catch(() => null) : Promise.resolve(null);
+      const [catalog, saved] = await Promise.all([catalogPromise, loadExisting ? loadExisting(items) : existing]);
+      if (publicTags) {
+        setTaxonomyAvailable(Boolean(catalog));
+        if (catalog) setTaxonomyReview(auditTaxonomyImport(raw, items, catalog));
+      }
+      const groups = reviewGroups(items, saved);
       const pairs = groups.flatMap((entry, group) => entry.incoming.flatMap((_, challenger) =>
         entry.saved || challenger > 0 ? [{ group, challenger }] : []));
       setPreview({ name: file.name, groups });
@@ -159,6 +173,10 @@ export function JsonImporter({ onImport, onReplace, onReplaceMany, existing = []
 
   async function confirm() {
     if (!preview || running.current) return;
+    if (taxonomyReview?.pending.length && !keepPendingLabels) {
+      toast.error("Revise as pendências taxonômicas ou confirme a preservação dos rótulos originais.");
+      return;
+    }
     running.current = true;
     setSaving(true);
     setFailure("");
@@ -221,6 +239,17 @@ export function JsonImporter({ onImport, onReplace, onReplaceMany, existing = []
     }
   }
 
+  function downloadTaxonomyReview() {
+    if (!taxonomyReview) return;
+    const blob = new Blob([JSON.stringify(taxonomyReview, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "pendencias-taxonomia.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   function downloadTemplate() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(JSON_TEMPLATE, null, 2)], { type: "application/json" }));
     const a = document.createElement("a"); a.href = url; a.download = "modelo-questoes.json"; a.click();
@@ -263,6 +292,23 @@ export function JsonImporter({ onImport, onReplace, onReplaceMany, existing = []
     {failure && <p role="alert" className="rounded-lg border border-destructive p-3 text-sm">{failure}</p>}
     {preview && <div className="mt-3 space-y-3 border-t border-border pt-3">
       <p className="text-sm"><strong>{newItems.length}</strong> {newItems.length === 1 ? "questão nova" : "questões novas"} em <em className="[overflow-wrap:anywhere]">{preview.name}</em> · {replacements} {replacements === 1 ? "substituição escolhida" : "substituições escolhidas"}</p>
+      {publicTags && !taxonomyAvailable && <p role="status" className="text-xs text-muted-foreground">Catálogo canônico temporariamente indisponível. Os rótulos do arquivo serão preservados, sem reclassificação automática.</p>}
+      {!!taxonomyReview?.pending.length && <details open className="rounded-lg border border-border p-3 text-sm">
+        <summary className="cursor-pointer font-medium">{taxonomyReview.pending.length} classificação(ões) pendente(s) de revisão editorial</summary>
+        <p className="mt-2 text-xs text-muted-foreground">A importação não altera os rótulos do arquivo. Baixe a fila com os registros originais, motivos e sugestões (não são decisões clínicas).</p>
+        <ul className="mt-2 max-h-36 overflow-auto space-y-1 text-xs">
+          {taxonomyReview.pending.slice(0, 20).map(row => <li key={row.sourceIndex}>
+            {row.sourceIndex}. {row.original.area} · {row.original.subject}: {row.reason}
+            {!!row.suggestions.length && <> Sugestões: {row.suggestions.map(s => s.area + " · " + s.subject).join("; ")}.</>}
+          </li>)}
+        </ul>
+        {taxonomyReview.pending.length > 20 && <p className="mt-1 text-xs">A fila completa está no arquivo de pendências.</p>}
+        <button type="button" className="chip mt-2" onClick={downloadTaxonomyReview}>Baixar fila de revisão</button>
+        <label className="mt-3 flex items-start gap-2">
+          <input type="checkbox" checked={keepPendingLabels} onChange={event => setKeepPendingLabels(event.target.checked)} disabled={saving} />
+          Preservar os rótulos originais das pendências, sem reclassificação.
+        </label>
+      </details>}
       {comparisons.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">
         <span>{comparisons.length} {comparisons.length === 1 ? "comparação" : "comparações"} de repetidas. Sem escolha, mantemos a versão já salva ou a primeira do arquivo.</span>
         <button type="button" className="chip" disabled={saving} onClick={() => { setChoice(null); setStep(0); }}>Comparar repetidas</button>
@@ -282,7 +328,7 @@ export function JsonImporter({ onImport, onReplace, onReplaceMany, existing = []
         </li>)}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-primary" disabled={saving} onClick={() => void confirm()}>{saving ? "Salvando…" : "Confirmar importação"}</button>
+        <button type="button" className="btn-primary" disabled={saving || Boolean(taxonomyReview?.pending.length && !keepPendingLabels)} onClick={() => void confirm()}>{saving ? "Salvando…" : "Confirmar importação"}</button>
         <button type="button" className="chip" disabled={saving} onClick={() => setPreview(null)}>Cancelar</button>
       </div>
     </div>}

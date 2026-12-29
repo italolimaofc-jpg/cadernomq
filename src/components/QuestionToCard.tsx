@@ -25,7 +25,7 @@ export function QuestionToCard({ src, onClose, sourceKind = "questao" }: { src: 
   const [name, setName] = useState(src.subject || src.area || (fromSummary ? "Resumos" : "Questões revisadas"));
   const catalog = useStudyMaterialCatalog();
   const [link, setLink] = useState(() => suggestMaterialLink([src]));
-  const resolvedLink = resolveMaterialLink(link, catalog.facets);
+  const resolvedLink = resolveMaterialLink(link, catalog.facets, catalog.taxonomy);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const [image, setImage] = useState<string | null>(sourceImages[0] ?? null);

@@ -181,3 +181,33 @@ it("passes discursive images from JSON preview to existing-row replacement and f
   expect(onImport).toHaveBeenCalledWith([expect.objectContaining({ options: [], answer: null, explanation: "New model", images })], "discursivas.json");
   expect(onReplace).not.toHaveBeenCalled();
 });
+it("exige decisão explícita para rótulos pendentes sem alterar o registro enviado", async () => {
+  const id = (n: number) => "12345678-1234-1234-1234-" + String(n).padStart(12, "0");
+  const fixture = {
+    version:2, manifestHash:"a".repeat(64), revision:10957,
+    areas:[{id:id(1),nome:"Pediatria",slug:"pediatria",grupo_navegacao:"Clínica"}],
+    assuntos:[{id:id(2),area_id:id(1),nome:"Asma na infância",slug:"asma-infancia"}],
+    aliases:[{area_anterior:"Pediatria",assunto_anterior:"Asma",assunto_id:id(2)}],
+    legados:[{id:id(3),area:"Pediatria",assunto:"Asma",slug_area:"pediatria",slug_assunto:"asma"}],
+    destinos:[{legado_id:id(3),assunto_id:id(2)}],
+    facetas:[{area:"Pediatria",assunto:"Asma na infância",quantidade:1,canonico:true}],
+  };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(fixture)));
+  try {
+    const onImport = vi.fn(async () => {});
+    const {container} = render(<JsonImporter publicTags onImport={onImport} />);
+    const row = {area:"Pediatria",assunto:"Asma",enunciado:"Qual o tratamento?",alternativas:["A","B"],resposta:"B"};
+    const file = {name:"pendente.json",text:async () => JSON.stringify([row])};
+    fireEvent.change(container.querySelector('input[type="file"]')!,{target:{files:[file]}});
+    expect(await screen.findByText(/1 classificação\(ões\) pendente/)).toBeInTheDocument();
+    const confirm = screen.getByRole("button",{name:"Confirmar importação"});
+    expect(confirm).toBeDisabled();
+    expect(onImport).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox",{name:/Preservar os rótulos originais/}));
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(onImport).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({area:"Pediatria",subject:"Asma",statement:row.enunciado,answer:"B"}),
+    ],"pendente.json"));
+  } finally { vi.unstubAllGlobals(); }
+});

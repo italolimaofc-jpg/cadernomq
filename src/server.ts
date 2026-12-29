@@ -1,6 +1,7 @@
 import "./lib/error-capture";
 
 import { CAMINHO_CATALOGO, responderCatalogo } from "./lib/catalogo-oficial.server";
+import { TAXONOMY_V2_PATH, respondTaxonomyV2 } from "./lib/taxonomy-v2.server";
 import { MEDIA_PREFIX, responderMidia } from "./lib/media-delivery.server";
 import { LEGACY_JOB_PATH, responderLegacyJob } from "./lib/legacy-media-job.server";
 import { LEGACY_BACKUP_PATH, responderLegacyBackup } from "./lib/legacy-media-backup.server";
@@ -61,6 +62,7 @@ export default {
       if (pathname === LEGACY_BACKUP_PATH) return await responderLegacyBackup(request);
       if (pathname === LEGACY_RETIRE_PATH) return await responderLegacyRetire(request);
       if (pathname.startsWith(MEDIA_PREFIX)) return await responderMidia(request);
+      if (pathname === TAXONOMY_V2_PATH) return await respondTaxonomyV2(request);
       if (pathname === CAMINHO_CATALOGO)
         return await responderCatalogo(request);
       const handler = await getServerEntry();

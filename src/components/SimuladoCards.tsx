@@ -23,7 +23,7 @@ export function SimuladoCards({ exam, res }: { exam: Question[]; res: Record<str
   const [deck, setDeck] = useState("novo");
   const catalog = useStudyMaterialCatalog();
   const [link, setLink] = useState(() => suggestMaterialLink(exam));
-  const resolvedLink = resolveMaterialLink(link, catalog.facets);
+  const resolvedLink = resolveMaterialLink(link, catalog.facets, catalog.taxonomy);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const list = mode === "erradas" ? exam.filter((q) => res[q.id] === false) : exam;
