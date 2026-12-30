@@ -2021,7 +2021,8 @@ html:not(.native-app) .flashcard-review-focus .fc-rating-text { overflow-wrap: a
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.native-app) .dashboard-section-tabs .study-toggle {
-    transition: background-color 170ms ease-out, color 170ms ease-out, transform 110ms ease-out;
+    /* A2 tabs now indicate selection with an underline, so animate that color too. */
+    transition: background-color 170ms ease-out, border-bottom-color 170ms ease-out, color 170ms ease-out, transform 110ms ease-out;
   }
   html:not(.native-app) :is(.dashboard-section-tabs .study-toggle, .editorial-new-notebook, .editorial-exam-info button):active { transform: scale(.98); }
   html:not(.native-app) :is(.editorial-new-notebook, .editorial-exam-info button) {
