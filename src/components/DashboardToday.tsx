@@ -29,12 +29,14 @@ function StudyAction({
   description,
   icon: Icon,
   primary,
+  illustration = "espiral",
   children,
 }: {
   title: string;
   description: string;
   icon: typeof RotateCcw;
   primary?: boolean;
+  illustration?: "espiral" | "revisao";
   children: ReactNode;
 }) {
   if (isNativeShell) {
@@ -79,7 +81,7 @@ function StudyAction({
           </div>
           <div className="pt-1 flex flex-wrap items-center gap-2">{children}<Link to="/banco-publico" className="btn-primary dashboard-open-bank">Abrir Banco <ArrowRight className="size-4" aria-hidden="true" /></Link></div>
         </div>
-        <img src="/editorial/a2/espiral.svg" alt="" aria-hidden="true" className="editorial-dashboard-today-art" width={180} height={130} draggable={false} />
+        <img src={`/editorial/a2/${illustration}.svg`} alt="" aria-hidden="true" className="editorial-dashboard-today-art" width={180} height={130} draggable={false} />
       </article>
     );
   }
@@ -153,6 +155,7 @@ export function DashboardToday({
     <StudyAction
       icon={hasReady ? RotateCcw : FileText}
       primary={hasReady}
+      illustration="revisao"
       title={
         ready === undefined
           ? "Revisão de questões"

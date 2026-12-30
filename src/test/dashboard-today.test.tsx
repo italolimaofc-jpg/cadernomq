@@ -54,6 +54,7 @@ it("conta só revisões prontas, exclui cartões novos e retoma o tema da conta"
   saveLastStudyTopic("test-user", { area: "Pediatria", subject: "Vacinas", tab: "resumo" });
   render(<DashboardToday bank="privado" />);
   expect(screen.getByRole("heading", { name: "1 questão pronta" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "1 questão pronta" }).closest("article")?.querySelector("img")).toHaveAttribute("src", "/editorial/a2/revisao.svg");
   expect(screen.getByRole("link", { name: "Refazer agora" })).toHaveAttribute("href", "/erros?bank=privado&ready=true");
   expect(screen.getByRole("heading", { name: "1 flashcard vencido" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Revisar vencidos" })).toHaveAttribute("href", "/flashcards/estudar/vencidos");

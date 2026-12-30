@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="130" viewBox="0 0 180 130" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <style>svg{color:#E4D7D2}@media(prefers-color-scheme:light){svg{color:#514048}}</style>
+  <defs>
+    <mask id="revision-overlap" maskUnits="userSpaceOnUse" x="0" y="0" width="180" height="130">
+      <rect width="180" height="130" fill="white"/>
+      <circle cx="131" cy="94" r="26" fill="black"/>
+    </mask>
+  </defs>
+  <g transform="rotate(-5 90 65)">
+    <g mask="url(#revision-overlap)">
+      <rect x="28" y="22" width="118" height="86" rx="6" stroke="currentColor" stroke-width="3"/>
+      <path d="M41 39H106M61 55H130M61 74H130M61 93H118" stroke="currentColor" stroke-width="3"/>
+      <path d="m41 54 4 4 8-9" stroke="#CB2537" stroke-width="3.7"/>
+      <circle cx="46" cy="74" r="4.5" stroke="#CB2537" stroke-width="3"/>
+      <circle cx="46" cy="93" r="4.5" stroke="#CB2537" stroke-width="3"/>
+    </g>
+    <circle cx="131" cy="94" r="22" stroke="#CB2537" stroke-width="3.7"/>
+    <path d="M131 80v14l10 6M131 76v3M113 94h3M146 94h3M131 109v3" stroke="currentColor" stroke-width="3"/>
+    <circle cx="131" cy="94" r="2" fill="#CB2537"/>
+  </g>
+</svg>
