@@ -576,7 +576,8 @@ html:not(.native-app) {
 
 html:not(.native-app) {
   .notebook-shelf > ul {
-    background: radial-gradient(ellipse at 45% 40%, var(--brand-wine), transparent 68%);
+    /* Bound the ellipse to the nearest edges: transparent before the gallery clips it. */
+    background: radial-gradient(ellipse 45% 40% at 45% 40%, var(--brand-wine), transparent 100%);
   }
   .notebook-shelf > label input, .auth-input { border-radius: .875rem; min-height: 44px; }
   .notebook-shelf > header button { border-radius: 999px; }
