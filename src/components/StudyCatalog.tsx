@@ -1,3 +1,4 @@
+import { isNativeShell } from "@/lib/platform";
 import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { StudyKitShelf } from "@/components/StudyKits";
 import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
@@ -827,7 +828,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         {!areaSlug && (
           <section className="web-only paper-card study-catalog-hero flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
             <img
-              src="/editorial/ilustracao-caderno-aberto.png"
+              src="/editorial/a2/espiral.svg"
               width={180}
               height={180}
               alt=""
@@ -908,11 +909,11 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         {!areaSlug && (
           <div className="editorial-study-sections">
             <Link to="/area-estudo" hash="materiais-estudo" className="editorial-material-entry">
-              <img src="/editorial/ilustracao-caderno-aberto.png" width={64} height={64} alt="" />
+              <img src={isNativeShell ? "/editorial/ilustracao-caderno-aberto.png" : "/editorial/a2/resumo.svg"} width={64} height={64} alt="" />
               <span>Resumos</span>
             </Link>
             <Link to="/flashcards" className="editorial-material-entry">
-              <img src="/editorial/ilustracao-flashcards.png" width={64} height={64} alt="" />
+              <img src={isNativeShell ? "/editorial/ilustracao-flashcards.png" : "/editorial/a2/baralho.svg"} width={64} height={64} alt="" />
               <span>Flashcards</span>
               {cardsQuery.data && (
                 <small>
@@ -922,7 +923,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
               )}
             </Link>
             <Link to="/area-estudo" hash="kits-de-estudo" className="editorial-material-entry">
-              <img src="/editorial/ilustracao-caderno-aberto.png" width={64} height={64} alt="" />
+              <img src={isNativeShell ? "/editorial/ilustracao-caderno-aberto.png" : "/editorial/a2/comunidade.svg"} width={64} height={64} alt="" />
               <span>Kits</span>
             </Link>
           </div>

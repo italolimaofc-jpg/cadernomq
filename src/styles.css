@@ -1904,3 +1904,61 @@ html:not(.native-app) .planning-topic-form [role='status'] {grid-column:1/-1}
  html:not(.native-app) .planning-card-heading {gap:.45rem}
  html:not(.native-app) .planning-card-heading .study-section-title {font-size:20px}
 }
+
+html:not(.native-app) .editorial-material-entry { align-content: start; }
+
+/* Editorial A2: retain the three SRS values, including per-arrow reviews. */
+html:not(.native-app) .flashcard-review-focus .fc-review-ratings {
+  inline-size: min(100%, 42rem);
+  margin-inline: auto;
+  justify-self: center;
+  align-self: center;
+  gap: clamp(4px, 1.4vw, 12px);
+  container-type: inline-size;
+}
+html:not(.native-app) .flashcard-review-focus .fc-review-rating {
+  justify-content: center;
+  text-align: center;
+  min-block-size: 56px;
+  gap: .45rem;
+  padding: .5rem .25rem;
+}
+html:not(.native-app) .flashcard-review-focus .fc-review-rating kbd { margin: 0; }
+html:not(.native-app) .flashcard-review-focus .fc-rating-text { overflow-wrap: anywhere; }
+@container (max-width: 36rem) {
+  html:not(.native-app) .flashcard-review-focus .fc-review-rating {
+    flex-direction: column;
+    min-block-size: 80px;
+    gap: 2px;
+  }
+  html:not(.native-app) .flashcard-review-focus .fc-review-rating kbd { display: none; }
+  html:not(.native-app) .flashcard-review-focus .fc-rating-text strong { font-size: .8125rem; }
+}
+@container (max-width: 24rem) {
+  html:not(.native-app) .flashcard-review-focus .fc-rating-text strong {
+    display: grid;
+    align-items: center;
+    min-height: 2lh;
+  }
+}
+.editorial-plan-progress {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--muted);
+}
+.editorial-plan-progress span {
+  display: block;
+  height: 100%;
+  background: var(--primary-text);
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .editorial-plan-progress span { transition: transform 320ms cubic-bezier(.2,.75,.2,1); }
+  html:not(.native-app) :is(.editorial-material-entry, .flashcard-review-focus .fc-review-rating) {
+    transition: transform 110ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out;
+  }
+  html:not(.native-app) :is(.editorial-material-entry, .flashcard-review-focus .fc-review-rating):active {
+    transform: scale(.98);
+  }
+}

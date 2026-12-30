@@ -56,6 +56,7 @@ export function DashboardTodayPlan({
 
   const exam = view.owner === owner ? view.exam : undefined;
   const topics = view.owner === owner ? view.topics : [];
+  const completed = topics.filter((item) => item.done).length;
   function toggle(id: string, done: boolean) {
     if (!exam) return;
     try {
@@ -91,7 +92,7 @@ export function DashboardTodayPlan({
           )}
         </div>
         <img
-          src="/editorial/ilustracao-calendario.png"
+          src="/editorial/a2/calendario.svg"
           width={88}
           height={88}
           className="editorial-plan-art"
@@ -104,7 +105,7 @@ export function DashboardTodayPlan({
       >
         <header className="flex items-center gap-3">
           <img
-            src="/editorial/ilustracao-checklist.png"
+            src="/editorial/a2/questoes.svg"
             width={44}
             height={44}
             className="editorial-inline-art"
@@ -115,13 +116,18 @@ export function DashboardTodayPlan({
               Checklist de hoje
             </h2>
             {exam && (
-              <p className="text-sm text-muted-foreground">
-                {topics.filter((item) => item.done).length} de {topics.length} assuntos concluídos
+              <p className="text-sm text-muted-foreground" aria-live="polite">
+                {completed} de {topics.length} assuntos concluídos
                 para {exam.name}
               </p>
             )}
           </div>
         </header>
+        {topics.length > 0 && (
+          <div className="editorial-plan-progress" aria-hidden="true">
+            <span style={{ transform: `scaleX(${completed / topics.length})` }} />
+          </div>
+        )}
         <ul className="divide-y divide-border">
           {topics.slice(0, 5).map((item) => (
             <li key={item.id}>
