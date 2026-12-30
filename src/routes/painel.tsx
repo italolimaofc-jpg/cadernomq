@@ -673,12 +673,7 @@ function Painel() {
                 questions={priv.questions}
                 attempts={priv.attempts}
                 {...(uid ? { owner: uid } : {})}
-                calendarAside={
-                  <div className="editorial-planning-sidebar">
-                    {planningChecklists}
-                    {uid && <Suspense fallback={<p role="status" className="py-4 text-sm text-muted-foreground">Carregando incidência de provas.</p>}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
-                  </div>
-                }
+                calendarAside={planningChecklists}
               />
             ) : (
               <>
@@ -688,7 +683,7 @@ function Painel() {
             )}
           </section>
 
-          {uid && priv.bankStatus !== "ready" && <Suspense fallback={<p role="status" className="py-4 text-sm text-muted-foreground">Carregando incidência de provas.</p>}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
+          {uid && <Suspense fallback={<p role="status" className="py-4 text-sm text-muted-foreground">Carregando incidência de provas.</p>}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
 
         </div>
       )}

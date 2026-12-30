@@ -84,3 +84,60 @@ it("rollback específico e reaplicação preservam questões e semântica",async
  await db.exec("SET ROLE authenticated");
  expect((await read("SELECT public.public_incidence_rank() v")).total).toBe(count);
 });
+
+it("mantém agregados exatos, aliases, empates, recortes e rollback após mutações",async()=>{
+ await db.exec("RESET ROLE");
+ await db.exec(`CREATE SCHEMA caderno_taxonomia;
+ CREATE TABLE caderno_taxonomia.registro(singleton boolean,manifesto_sha256 text);
+ INSERT INTO caderno_taxonomia.registro VALUES(true,'fixture');
+ CREATE TABLE caderno_taxonomia.areas(id int,nome text);
+ CREATE TABLE caderno_taxonomia.assuntos(id int,area_id int,nome text);
+ CREATE TABLE caderno_taxonomia.aliases(area_anterior text,assunto_anterior text,assunto_id int);
+ INSERT INTO caderno_taxonomia.areas VALUES(1,'Clínica');
+ INSERT INTO caderno_taxonomia.assuntos VALUES(1,1,'Asma');
+ INSERT INTO caderno_taxonomia.aliases VALUES('Clínica','Asma anterior',1);
+ CREATE FUNCTION caderno_taxonomia.rotulos_para_busca(a text,s text) RETURNS TABLE(area text,assunto text) LANGUAGE sql STABLE AS $$ SELECT a,s UNION SELECT 'Clínica','Asma anterior' WHERE a='Clínica' AND s='Asma' $$;`);
+ // PGlite has different pg_get_functiondef serialization. The production migration's
+ // fingerprint guard stays untouched; this fixture installs the same tested function bodies.
+ const canonical=readFileSync("drizzle/migrations/0084_public_taxonomy_incidence.sql","utf8").replace(/DO \$guard\$[\s\S]*?END \$guard\$;/,"");
+ await db.exec(canonical);
+ await db.query("INSERT INTO public.public_questions(created_by,area,subject,statement,answer,instituicao,ano,tipo,tags) VALUES($1,'Clínica','Asma anterior','Alias','A','SES-PE',2024,'fechada',ARRAY['DRGE','drge','Outra'])",[uid]);
+ const scopes=[{kind:"rank"},{kind:"rank",area:"Clínica"},{kind:"rank",modalidade:"nao_identificada"},{kind:"rank",modalidade:"r_mais:Cardiologia"},{kind:"tags",subject_area:"Clínica",subject:"Asma"},{kind:"rank",instituicao:"SES-PE",ano:2024}];
+ const snapshot=async()=>Promise.all(scopes.map(s=>read("SELECT incidence_internal.compute($1::jsonb) v",[JSON.stringify(s)])));
+ const baseline=await snapshot();
+ const oidBefore=await read("SELECT 'incidence_internal.compute(jsonb)'::regprocedure::oid v");
+ // Exercise the previously compiled cached() plan in the SAME session before migrating.
+ await db.exec("SET ROLE authenticated");
+ expect((await read("SELECT public.public_incidence_rank() v")).total).toBe(8);
+ await db.exec("RESET ROLE");
+ await db.exec(readFileSync("drizzle/migrations/0087_incidence_general_summary.sql","utf8"));
+ expect(await snapshot()).toEqual(baseline);
+ expect(await read("SELECT 'incidence_internal.compute(jsonb)'::regprocedure::oid v")).toBe(oidBefore);
+ await db.exec("SET ROLE authenticated");
+ expect((await read("SELECT public.public_incidence_rank() v")).total).toBe(8);
+ await db.exec("RESET ROLE");
+ const compare=async()=>{for(const scope of scopes){
+  const value=JSON.stringify(scope);
+  expect(await read("SELECT incidence_internal.compute($1::jsonb) v",[value])).toEqual(await read("SELECT incidence_internal.compute_scoped_legacy($1::jsonb) v",[value]));
+ }};
+ await db.query("INSERT INTO public.public_questions(created_by,area,subject,statement,answer,instituicao,ano,tipo,tags) VALUES($1,'Clínica','Asma','Novo','A','SES-PE',2024,'fechada',ARRAY['DRGE','drge','Z'])",[uid]);
+ await compare();
+ await db.exec("UPDATE public.public_questions SET tags=ARRAY['X','x'],area='Pediatria',subject='Sono',modalidade='graduacao' WHERE statement IN('Alias','Novo')");
+ await compare();
+ await db.exec("UPDATE public.public_questions SET explanation='Comentário novo' WHERE statement='Alias'");
+ await compare();
+ await db.exec("DELETE FROM public.public_questions WHERE statement IN('Alias','Novo')");
+ await compare();
+ await db.exec("SET ROLE authenticated");
+ expect((await read("SELECT public.public_incidence_rank() v")).total).toBe(7);
+ await expect(db.query("SELECT * FROM incidence_internal.general_subject_counts")).rejects.toMatchObject({code:"42501"});
+ await db.exec("RESET ROLE");
+ const beforeRollback=await snapshot();
+ await db.exec(readFileSync("drizzle/rollback/0087_incidence_general_summary.sql","utf8"));
+ expect(await snapshot()).toEqual(beforeRollback);
+ expect(await read("SELECT 'incidence_internal.compute(jsonb)'::regprocedure::oid v")).toBe(oidBefore);
+ await db.exec(readFileSync("drizzle/migrations/0087_incidence_general_summary.sql","utf8"));
+ expect(await snapshot()).toEqual(beforeRollback);
+ await db.exec("TRUNCATE public.public_questions CASCADE");
+ await compare();
+},40000);

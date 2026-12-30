@@ -32,6 +32,9 @@ it("fixa uma questão e grava só a primeira resposta de cada conta no históric
     }
     await db.exec(await readFile("docs/hml/tentativas.sql", "utf8"));
     await db.exec(await readFile("drizzle/migrations/0030_daily_question.sql", "utf8"));
+    const oidBefore=(await db.query("SELECT 'public._daily_question_candidate(date,uuid)'::regprocedure::oid AS oid")).rows;
+    await db.exec(await readFile("drizzle/migrations/0086_daily_question_fast_seek.sql", "utf8"));
+    expect((await db.query("SELECT 'public._daily_question_candidate(date,uuid)'::regprocedure::oid AS oid")).rows).toEqual(oidBefore);
     await db.query("INSERT INTO auth.users (id,email) VALUES ($1,'a@example.test'),($2,'b@example.test'),($3,'c@example.test')", [a,b,c]);
     await db.query(`INSERT INTO public.public_questions(id,created_by,subject,statement,options,answer,explanation)
         VALUES ($1,$2,'Anatomia','Qual nervo inerva o reto lateral?',$3,'B','Abducente.')`, [good,a,JSON.stringify([
@@ -82,6 +85,19 @@ it("fixa uma questão e grava só a primeira resposta de cada conta no históric
     await expect(submit(today.day, good, "A")).rejects.toMatchObject({ code: "22023" });
 
     await db.exec("RESET ROLE;");
+    const otherGood = "20000000-0000-0000-0000-000000000002";
+    await db.query(`INSERT INTO public.public_questions(id,created_by,subject,statement,options,answer,explanation)
+      VALUES ($1,$2,'Anatomia','Qual nervo é testado nesta pergunta?',$3,'A','Explicação.')`,
+      [otherGood,a,JSON.stringify([{letter:"A",text:"Uma opção"},{letter:"B",text:"Outra opção"}])]);
+    const nextDay=(await db.query<{ id:string }>("SELECT (_daily_question_candidate($1::date+1)).question_id::text AS id",[today.day])).rows[0];
+    expect(nextDay?.id).toBe(otherGood);
+    expect((await db.query<{id:string}>("SELECT (_daily_question_candidate($1::date,$2::uuid)).question_id::text AS id",[today.day,good])).rows[0]?.id).toBe(good);
+    expect((await db.query("SELECT (_daily_question_candidate($1::date,'ffffffff-ffff-ffff-ffff-ffffffffffff')).question_id AS id",[today.day])).rows[0]).toEqual({id:null});
+    await db.exec("SET ROLE authenticated;");
+    await expect(db.query("SELECT public._daily_question_candidate(current_date)")).rejects.toMatchObject({code:"42501"});
+    await db.exec("RESET ROLE;");
+    await db.exec(await readFile("drizzle/rollback/0086_daily_question_fast_seek.sql", "utf8"));
+    expect((await db.query("SELECT 'public._daily_question_candidate(date,uuid)'::regprocedure::oid AS oid")).rows).toEqual(oidBefore);
     await db.exec(await readFile("docs/sql/daily-question-rollback.sql", "utf8"));
     expect((await db.query("SELECT count(*)::int AS attempts FROM public.user_answers WHERE bank='public'")).rows).toEqual([{ attempts: 2 }]);
     expect((await db.query("SELECT to_regprocedure('public.sync_question_attempt(uuid,uuid,uuid,text,text,timestamptz,integer,bigint)') IS NOT NULL AS ready")).rows)
