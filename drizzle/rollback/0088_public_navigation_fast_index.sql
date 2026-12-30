@@ -58,7 +58,6 @@ BEGIN
   ) s;
   RETURN rows;
 END;
-$function$
-
+$function$;
 NOTIFY pgrst,'reload schema';
 COMMIT;
