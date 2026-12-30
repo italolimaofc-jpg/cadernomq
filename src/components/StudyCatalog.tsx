@@ -1,3 +1,4 @@
+import { SummaryCoverShelf } from "@/components/SummaryCoverShelf";
 import { isNativeShell } from "@/lib/platform";
 import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { StudyKitShelf } from "@/components/StudyKits";
@@ -1045,7 +1046,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         {!subjectSlug && (!areaSlug || activeArea) && (
           <section id="materiais-estudo" aria-label="Ações de estudo" className="space-y-3">
             <h2 className="study-section-title">Seus materiais</h2>
-            {summaryActions}
+            {summaryActions}            {!!userId && summaries.length > 0 && <SummaryCoverShelf rows={summaries.filter(row=>!activeArea||row.area===activeArea.name)} userId={userId} groupBy={areaSlug?"subject":"area"} onOpen={(row)=>{const summary=summaries.find(s=>s.id===row.id);if(summary)openSummary(summary)}} onEdit={(row)=>{const summary=summaries.find(s=>s.id===row.id);if(summary)openSummary(summary,true)}}/>}
           </section>
         )}
       </div>
@@ -1139,60 +1140,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
                 </div>
               )}
               {visibleSummaries.length ? (
-                <ul
-                  className="divide-y divide-border border-y border-border"
-                  aria-label="Resumos encontrados"
-                >
-                  {visibleSummaries.map((summary) => (
-                    <li key={summary.id} className="flex min-w-0 items-start gap-1 py-1">
-                      <SummaryRow
-                        summary={summary}
-                        own={summary.user_id === userId}
-                        excerpt={excerpts.data?.[summary.id]}
-                        onOpen={() => openSummary(summary)}
-                      />
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-11 shrink-0"
-                            aria-label={`Ações para ${summary.title}`}
-                            title="Ações do resumo"
-                          >
-                            <Ellipsis />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="end"
-                          onCloseAutoFocus={(event) => {
-                            if (openingFromMenu.current) {
-                              event.preventDefault();
-                              openingFromMenu.current = false;
-                            }
-                          }}
-                        >
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              openingFromMenu.current = true;
-                              openSummary(summary);
-                            }}
-                          >
-                            Abrir resumo
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              openingFromMenu.current = true;
-                              openSummary(summary, true);
-                            }}
-                          >
-                            Editar resumo
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </li>
-                  ))}
-                </ul>
+                <SummaryCoverShelf rows={visibleSummaries} userId={userId} groupBy="subject" onOpen={(row)=>{const summary=visibleSummaries.find(s=>s.id===row.id);if(summary)openSummary(summary)}} onEdit={(row)=>{const summary=visibleSummaries.find(s=>s.id===row.id);if(summary)openSummary(summary,true)}} excerpt={excerpts.data}/>
               ) : (
                 <p className="status-panel">
                   Nenhum resumo encontrado neste assunto.{" "}

@@ -1,3 +1,4 @@
+import { SummaryCoverShelf } from "@/components/SummaryCoverShelf";
 import { MaterialVotes } from "@/components/MaterialVotes";
 import { useCommunityVotes } from "@/lib/community-votes";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
@@ -516,6 +517,7 @@ const kitTabs = [
 ] as const;
 
 function KitContents({
+  userId,
   kit,
   view,
   onView,
@@ -527,6 +529,7 @@ function KitContents({
   share,
   remove,
 }: {
+  userId: string;
   kit: StudyKit;
   view: KitViewSearch;
   onView: (search: KitViewSearch, replace?: boolean) => void;
@@ -625,7 +628,7 @@ function KitContents({
           return (
             <TabsContent key={key} value={key} className="min-w-0 space-y-3">
               {visible.length ? (
-                <ul aria-label={label} className="space-y-2">
+                kind === "summary" ? <SummaryCoverShelf rows={visible} userId={userId} groupBy="area" onOpen={(row,trigger)=>{const item=visible.find(i=>i.id===row.id);if(item)openSummary(item,trigger)}}/> : <ul aria-label={label} className="space-y-2">
                   {visible.map((item) => (
                     <li
                       className="paper-card flex min-w-0 flex-wrap items-center justify-between gap-2 p-3"
@@ -779,6 +782,7 @@ export function StudyKitShelf({
         kit ? (
           <KitContents
             key={`${userId}:${kit.id}`}
+            userId={userId}
             kit={kit}
             view={view}
             onView={onView}

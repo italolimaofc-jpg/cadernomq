@@ -188,7 +188,7 @@ it("mantém o assunto nas três abas, sem puxar questões do banco fora do kit",
     fireEvent.mouseDown(screen.getByRole("tab", { name: label }), { button: 0, ctrlKey: false });
   choose("Asma");
   expect(screen.queryByText("Resumo avulso")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Abrir resumo" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Abrir resumo / }));
   expect(openSummary).toHaveBeenCalledWith(sample, expect.any(HTMLButtonElement));
   tab("Flashcards");
   expect(screen.getByText("Baralho de asma")).toBeInTheDocument();

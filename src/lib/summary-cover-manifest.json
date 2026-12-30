@@ -1,0 +1,458 @@
+{
+  "version": 1,
+  "viewBox": "0 0 160 84",
+  "ink": "#f6d4c9",
+  "fallback": [
+    "book",
+    "cross",
+    "person"
+  ],
+  "motifs": {
+    "heart": "M48 91C21 72 9 52 15 34C21 15 43 15 55 29C69 15 91 18 97 37C104 56 84 78 55 96Z M18 57h20l8-16 12 31 8-15h26 M53 29V14M63 23l11-12",
+    "ecg": "M10 20h90v65H10Z M18 55h17l7-20 13 40 12-20h25M20 29h70M20 76h70",
+    "artery": "M15 20Q40 43 55 40T95 18M15 34Q40 57 55 54T95 32M55 40V18M55 54V94M64 52l15 30M28 39l-8 27",
+    "lungs": "M55 13v35M45 18v21L32 51M65 18v21l13 12M45 42C32 20 8 53 12 83C14 99 34 99 44 87V46ZM65 42C78 20 102 53 98 83C96 99 76 99 66 87Z M55 39l-10 19M55 39l10 19",
+    "brain": "M51 24C35 3 13 21 14 36C0 47 8 64 20 68C13 83 30 100 44 88C50 100 55 93 55 82V25M59 24C75 3 97 21 96 36C110 47 102 64 90 68C97 83 80 100 66 88C60 100 55 93 55 82V25 M22 37q17-7 20 10M19 69q10-15 25-8M88 37q-17-7-20 10M91 69q-10-15-25-8",
+    "baby": "M74 30a19 19 0 1 1-38 0a19 19 0 1 1 38 0 M25 83C15 64 34 51 55 58C76 51 95 64 85 83Q55 109 25 83ZM40 28q3-4 7 0M63 28q3-4 7 0M47 40q8 6 16 0M31 64l48 23M30 83l49-19",
+    "cell": "M90 55a35 35 0 1 1-70 0a35 35 0 1 1 70 0M67 55a12 12 0 1 1-24 0a12 12 0 1 1 24 0 M55 10v10M55 90v10M10 55h10M90 55h10M24 24l8 8M78 78l8 8M24 86l8-8M78 32l8-8M38 46l-8 8 8 8M74 49l7 7-7 7",
+    "kidney": "M53 21C21 2 8 42 20 68C29 87 46 73 50 56C50 43 39 43 37 49M57 21C89 2 102 42 90 68C81 87 64 73 60 56C60 43 71 43 73 49M51 56q-5 14 0 40M59 56q5 14 0 40",
+    "thyroid": "M48 23q-18-20-29 3q-15 30 19 39l17-10 17 10q34-9 19-39Q80 3 62 23L55 35Z M55 36v49M47 76l8 9 8-9",
+    "eye": "M7 55Q55 9 103 55Q55 101 7 55Z M72 55a17 17 0 1 1-34 0a17 17 0 1 1 34 0M60 55a5 5 0 1 1-10 0a5 5 0 1 1 10 0",
+    "bone": "M29 29C12 27 8 12 20 8C30 4 36 11 38 20L82 64C93 61 104 70 98 82C94 92 84 91 76 86C72 101 56 98 53 86L23 48C9 47 5 32 20 29Z",
+    "stomach": "M38 12v29q-4 11-17 9q-17 5-10 26q10 25 40 21q46-4 46-44q0-23-20-20q-10 2-14 15q-8 13-19 3V12Z",
+    "liver": "M10 29Q49 10 95 31L101 47Q88 80 43 88L17 69Z M44 25q3 36-5 58M50 50q26-3 45-14",
+    "uterus": "M53 40Q34 20 11 34L9 45Q22 38 31 50Q38 78 55 93Q72 78 79 50Q88 38 101 45L99 34Q76 20 57 40Z M55 93v10M10 36l-3-9M100 36l3-9",
+    "tooth": "M55 23q-19-20-34-5q-15 20-4 40l13 32q6 12 13-1l7-19q5-12 10 0l7 19q7 13 13 1l13-32q11-20-4-40q-15-15-34 5Z",
+    "ear": "M53 91q-4-14 12-28q19-16 16-34Q78 7 50 10Q19 12 18 45M34 44q-2-18 18-23q18-3 20 14q0 12-11 19q-17 8-17 20q1 11 9 17",
+    "skin": "M9 32q23-10 46 0t46 0v55H9Z M9 48q23-10 46 0t46 0M9 64q23-8 46 0t46 0M28 29l3-17M55 32l3-22M82 29l-2-17",
+    "blood": "M55 9Q18 55 18 73a37 30 0 1 0 74 0Q92 55 55 9Z M38 73q3 12 15 14",
+    "dna": "M24 9Q94 36 24 65Q-2 76 24 100M86 9Q16 36 86 65Q112 76 86 100M34 17h42M24 31h62M39 48h32M28 64h54M23 79h64M34 94h42",
+    "pill": "M26 81q-20-20 0-40l24-24q20-20 40 0t0 40L66 81q-20 20-40 0ZM38 29l40 40",
+    "syringe": "M33 89l-13 13M33 89l8-25M41 64l-9-9 38-38 23 23-38 38-10-10M59 28l23 23M70 17l-8-8M93 40l8 8",
+    "scalpel": "M17 92l37-37 14 14-37 37Z M54 55l22-37Q88 2 99 9L75 58l-7 11Z",
+    "hand": "M25 75V39q0-8 7-8t7 9V14q0-8 7-8t7 8v30V10q0-8 7-8t7 8v34V19q0-8 7-8t7 8v35l5-12q6-10 13-4t1 14l-15 35q-8 14-25 14q-26 0-35-26Z",
+    "scale": "M55 13v77M20 90h70M15 26h80M27 26L10 57h34ZM83 26L66 57h34ZM10 57q17 18 34 0M66 57q17 18 34 0",
+    "shield": "M55 10l38 15v29Q93 86 55 102Q17 86 17 54V25Z M36 54l14 13 25-30",
+    "microscope": "M39 14l13-8 20 29-13 8ZM59 43q24 11 16 34Q67 91 41 90H20M32 65h42M16 99h80M40 90v9M39 15L25 35l20 18 14-10",
+    "bottle": "M39 12h32v14H39ZM33 26h44l9 14v55H24V40Z M38 54h34M55 42v26",
+    "book": "M10 18q24-7 45 11v71q-20-17-45-10ZM100 18q-24-7-45 11v71q20-17 45-10ZM19 40l26 10M19 55l26 10M65 50l26-10M65 65l26-10",
+    "cross": "M43 10h24v33h33v24H67v33H43V67H10V43h33Z",
+    "person": "M72 24a17 17 0 1 1-34 0a17 17 0 1 1 34 0M19 95V69q0-27 36-27t36 27v26M38 70v25M72 70v25",
+    "food": "M10 55q45 70 90 0Z M24 55q-8-25 10-34q16-13 26 5q8-23 25-6q12 13 0 35M55 13v11",
+    "radiation": "M90 55a35 35 0 1 1-70 0a35 35 0 1 1 70 0M55 55l-29-18a33 33 0 0 1 29-16ZM55 55l29-18a33 33 0 0 1 0 36ZM55 55v34a33 33 0 0 1-29-17Z",
+    "image": "M10 16h90v78H10Z M20 77l22-27 15 15 12-16 21 28M72 35a8 8 0 1 1-16 0a8 8 0 1 1 16 0",
+    "breast": "M12 22q27-13 45 8q22 30 41 35l-3 18q-10 3-15-5Q49 98 24 84Q7 73 12 22Z M62 68a9 9 0 1 1-18 0a9 9 0 1 1 18 0",
+    "joint": "M19 11q28 8 30 32l-7 12q-9 9-18 1L9 40ZM91 99q-28-8-30-32l7-12q9-9 18-1l15 16ZM44 55l22 0M44 65h17",
+    "needles": "M14 91L87 11M30 95L97 28M8 56l48-49M14 91l-4 8M30 95l-4 8M26 70l8 8M44 52l8 8M62 32l8 8",
+    "house": "M9 46L55 10l46 36M18 40v60h74V40M44 100V66h22v34"
+  },
+  "areas": {
+    "Cardiologia": [
+      "ecg",
+      "artery",
+      "heart"
+    ],
+    "Pediatria": [
+      "baby",
+      "person",
+      "cell",
+      "lungs",
+      "shield"
+    ],
+    "Neonatologia": [
+      "baby",
+      "heart",
+      "lungs"
+    ],
+    "Emergências pediátricas": [
+      "baby",
+      "cross",
+      "ecg"
+    ],
+    "Neuropediatria": [
+      "brain",
+      "baby",
+      "cell"
+    ],
+    "Acupuntura": [
+      "needles",
+      "hand",
+      "person"
+    ],
+    "Anestesiologia": [
+      "syringe",
+      "ecg",
+      "lungs"
+    ],
+    "Bioquímica": [
+      "cell",
+      "dna",
+      "microscope"
+    ],
+    "Cirurgia Abdominal": [
+      "stomach",
+      "scalpel",
+      "liver"
+    ],
+    "Cirurgia Bucomaxilofacial": [
+      "tooth",
+      "scalpel",
+      "bone"
+    ],
+    "Cirurgia de Cabeça e Pescoço": [
+      "thyroid",
+      "scalpel",
+      "ear"
+    ],
+    "Cirurgia Geral": [
+      "scalpel",
+      "cross",
+      "stomach"
+    ],
+    "Cirurgia Infantil": [
+      "baby",
+      "scalpel",
+      "cross"
+    ],
+    "Cirurgia Oncológica": [
+      "cell",
+      "scalpel",
+      "microscope"
+    ],
+    "Cirurgia Plástica": [
+      "skin",
+      "scalpel",
+      "hand"
+    ],
+    "Cirurgia Torácica": [
+      "lungs",
+      "scalpel",
+      "heart"
+    ],
+    "Cirurgia Vascular": [
+      "artery",
+      "scalpel",
+      "heart"
+    ],
+    "Cuidados Paliativos": [
+      "hand",
+      "heart",
+      "person"
+    ],
+    "Dermatologia": [
+      "skin",
+      "microscope",
+      "cell"
+    ],
+    "Dor": [
+      "brain",
+      "joint",
+      "hand"
+    ],
+    "Endocrinologia": [
+      "thyroid",
+      "cell",
+      "dna"
+    ],
+    "Ética Médica": [
+      "scale",
+      "book",
+      "person"
+    ],
+    "Farmacologia": [
+      "pill",
+      "bottle",
+      "syringe"
+    ],
+    "Gastroenterologia": [
+      "stomach",
+      "liver",
+      "microscope"
+    ],
+    "Genética Médica": [
+      "dna",
+      "cell",
+      "microscope"
+    ],
+    "Geriatria": [
+      "person",
+      "heart",
+      "joint"
+    ],
+    "Ginecologia": [
+      "uterus",
+      "cell",
+      "shield"
+    ],
+    "Hematologia": [
+      "blood",
+      "cell",
+      "microscope"
+    ],
+    "Hepatologia": [
+      "liver",
+      "cell",
+      "blood"
+    ],
+    "Homeopatia": [
+      "bottle",
+      "person",
+      "hand"
+    ],
+    "Imunologia": [
+      "shield",
+      "cell",
+      "syringe"
+    ],
+    "Infectologia": [
+      "cell",
+      "shield",
+      "microscope"
+    ],
+    "Mastologia": [
+      "breast",
+      "image",
+      "cell"
+    ],
+    "Medicina de Emergência": [
+      "cross",
+      "ecg",
+      "syringe"
+    ],
+    "Medicina de Família e Comunidade": [
+      "person",
+      "house",
+      "shield",
+      "heart"
+    ],
+    "Medicina Física e Reabilitação": [
+      "joint",
+      "hand",
+      "person"
+    ],
+    "Medicina Intensiva": [
+      "ecg",
+      "lungs",
+      "heart"
+    ],
+    "Medicina Legal": [
+      "scale",
+      "microscope",
+      "book"
+    ],
+    "Medicina Nuclear": [
+      "radiation",
+      "image",
+      "thyroid"
+    ],
+    "Medicina Preventiva": [
+      "shield",
+      "person",
+      "syringe"
+    ],
+    "Nefrologia": [
+      "kidney",
+      "blood",
+      "cell"
+    ],
+    "Neurocirurgia": [
+      "brain",
+      "scalpel",
+      "image"
+    ],
+    "Neurologia": [
+      "brain",
+      "cell",
+      "ecg"
+    ],
+    "Nutrologia": [
+      "food",
+      "stomach",
+      "person"
+    ],
+    "Obstetrícia": [
+      "uterus",
+      "baby",
+      "heart"
+    ],
+    "Oftalmologia": [
+      "eye",
+      "image",
+      "cell"
+    ],
+    "Oncologia": [
+      "cell",
+      "dna",
+      "microscope"
+    ],
+    "Ortopedia": [
+      "bone",
+      "joint",
+      "hand"
+    ],
+    "Otorrinolaringologia": [
+      "ear",
+      "lungs",
+      "eye"
+    ],
+    "Patologia": [
+      "microscope",
+      "cell",
+      "dna"
+    ],
+    "Pneumologia": [
+      "lungs",
+      "image",
+      "cell"
+    ],
+    "Psiquiatria": [
+      "brain",
+      "person",
+      "heart"
+    ],
+    "Radiologia e Diagnóstico por Imagem": [
+      "image",
+      "radiation",
+      "bone"
+    ],
+    "Reumatologia": [
+      "joint",
+      "hand",
+      "shield"
+    ],
+    "Traumatologia": [
+      "bone",
+      "joint",
+      "cross"
+    ],
+    "Urologia": [
+      "kidney",
+      "syringe",
+      "cell"
+    ]
+  },
+  "tones": [
+    {
+      "name": "Vinho",
+      "from": "#813544",
+      "to": "#341e2c"
+    },
+    {
+      "name": "Bordô",
+      "from": "#963d4a",
+      "to": "#44212c"
+    },
+    {
+      "name": "Rosa antigo",
+      "from": "#8b626c",
+      "to": "#422f3b"
+    },
+    {
+      "name": "Terracota",
+      "from": "#a16348",
+      "to": "#472d29"
+    },
+    {
+      "name": "Âmbar",
+      "from": "#94734b",
+      "to": "#423423"
+    },
+    {
+      "name": "Oliva",
+      "from": "#69734f",
+      "to": "#303b2b"
+    },
+    {
+      "name": "Verde sálvia",
+      "from": "#527469",
+      "to": "#243c34"
+    },
+    {
+      "name": "Azul petróleo",
+      "from": "#386578",
+      "to": "#20323e"
+    },
+    {
+      "name": "Azul ardósia",
+      "from": "#596886",
+      "to": "#2b3245"
+    },
+    {
+      "name": "Berinjela",
+      "from": "#735779",
+      "to": "#34283f"
+    }
+  ],
+  "designs": [
+    {
+      "name": "Pulso",
+      "decoration": "M0 46h35l10-18 8 36 9-18h23M4 8h32M4 12h18",
+      "x": 72,
+      "y": 3,
+      "scale": 0.72
+    },
+    {
+      "name": "Círculos",
+      "decoration": "M62 46a36 36 0 1 0 72 0a36 36 0 1 0-72 0M70 46a28 28 0 1 0 56 0a28 28 0 1 0-56 0M0 25h65M0 37h54M0 49h42",
+      "x": 86,
+      "y": 7,
+      "scale": 0.65
+    },
+    {
+      "name": "Anatomia",
+      "decoration": "M15 0v84M24 0v84M33 0v84M0 18h160M0 30h160M0 42h160M0 54h160M76 7h69v70H76Z",
+      "x": 82,
+      "y": 5,
+      "scale": 0.67
+    },
+    {
+      "name": "Trajetória",
+      "decoration": "M0 78L42 36L58 52L102 7L160 19",
+      "x": 75,
+      "y": 1,
+      "scale": 0.72
+    },
+    {
+      "name": "Registros",
+      "decoration": "M0 18h160M0 22h160M0 66h160M0 70h160M19 11v61M22 11v61",
+      "x": 85,
+      "y": 7,
+      "scale": 0.61
+    },
+    {
+      "name": "Cuidado",
+      "decoration": "M7 7h146v70H7ZM13 15h34M13 19h20M13 68h25",
+      "x": 87,
+      "y": 9,
+      "scale": 0.63
+    },
+    {
+      "name": "Dinâmica",
+      "decoration": "M83 43a38 38 0 1 0 76 0a38 38 0 1 0-76 0M10 66L65 11M14 72L75 11M4 57L57 4",
+      "x": 75,
+      "y": 3,
+      "scale": 0.7
+    },
+    {
+      "name": "Sinais",
+      "decoration": "M0 51h35l5-25 9 35 10-17h24M1 67h80M94 9v66M88 42h61",
+      "x": 80,
+      "y": 6,
+      "scale": 0.68
+    },
+    {
+      "name": "Traçado",
+      "decoration": "M14 12h132v58H14ZM22 19h110M22 26h110M22 33h110M22 40h110M22 47h110M22 54h110M22 61h110",
+      "x": 58,
+      "y": 5,
+      "scale": 0.7
+    },
+    {
+      "name": "Revisão",
+      "decoration": "M10 75Q52 46 85 63T158 18M0 79Q56 55 85 72T160 26M11 16a7 7 0 1 0 14 0a7 7 0 1 0-14 0",
+      "x": 89,
+      "y": 5,
+      "scale": 0.64
+    }
+  ]
+}

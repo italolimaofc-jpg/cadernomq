@@ -499,6 +499,12 @@ export type Database = {
         Update: { body?: string }
         Relationships: [{ foreignKeyName: "summary_comments_summary_id_fkey"; columns: ["summary_id"]; isOneToOne: false; referencedRelation: "summaries"; referencedColumns: ["id"] }]
       }
+      summary_covers: {
+        Row: { summary_id: string; design: number; tone: number; image_path: string | null; revision: number; updated_at: string }
+        Insert: never
+        Update: never
+        Relationships: [{ foreignKeyName: "summary_covers_summary_id_fkey"; columns: ["summary_id"]; isOneToOne: true; referencedRelation: "summaries"; referencedColumns: ["id"] }]
+      }
       summaries: {
         Row: {
           area: string
@@ -600,6 +606,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      summary_cover_save: {
+        Args: { p_summary_id: string; p_expected_revision: number; p_design: number; p_tone: number; p_image_path?: string | null }
+        Returns: { summary_id: string; design: number; tone: number; image_path: string | null; revision: number; updated_at: string }
+      }
       public_catalog_version: { Args: Record<PropertyKey, never>; Returns: Json }
       public_incidence_version: { Args: Record<PropertyKey, never>; Returns: Json }
       public_incidence_rank: { Args: { p_instituicao?: string; p_ano?: number; p_modalidade?: string; p_origem?: string; p_area?: string; p_offset?: number; p_limit?: number }; Returns: Json }
