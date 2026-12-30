@@ -1943,7 +1943,7 @@ html:not(.native-app) .editorial-material-entry > span { font-weight: 600; }
   border-radius: var(--radius-control);
   white-space: normal;
 }
-.editorial-next-exam .editorial-plan-art { width: clamp(66px, 10vw, 108px); height: auto; }
+.editorial-next-exam .editorial-plan-art { width: clamp(90px, 35%, 184px); height: auto; margin-inline: -11px; }
 html:not(.native-app) .editorial-notebook-empty {
   display: grid;
   justify-items: center;
