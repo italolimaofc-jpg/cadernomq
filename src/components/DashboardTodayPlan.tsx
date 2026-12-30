@@ -17,13 +17,18 @@ export function DashboardTodayPlan({
   owner: string;
   onOpenChecklist?: (() => void) | undefined;
 }) {
-  const [view, setView] = useState<{ owner: string; exam?: PlannedExam; topics: TopicItem[] }>({
+  const [view, setView] = useState<{ owner: string; exam?: PlannedExam; topics: TopicItem[]; days?: number; expired?: boolean }>({
     owner,
     topics: [],
   });
   const [error, setError] = useState(false);
   useEffect(() => {
+    let midnight: number;
     const refresh = () => {
+      window.clearTimeout(midnight);
+      const next = new Date();
+      next.setHours(24, 0, 0, 0);
+      midnight = window.setTimeout(refresh, Math.max(100, next.getTime() - Date.now()));
       try {
         const now = new Date();
         const today = [
@@ -31,12 +36,19 @@ export function DashboardTodayPlan({
           String(now.getMonth() + 1).padStart(2, "0"),
           String(now.getDate()).padStart(2, "0"),
         ].join("-");
-        const exam = readPanelPlan(localStorage)
-          .exams.filter((item) => (!item.owner || item.owner === owner) && item.date >= today)
+        const exams = readPanelPlan(localStorage).exams.filter((item) => {
+          if (item.owner && item.owner !== owner) return false;
+          const parsed = new Date(item.date + "T00:00:00Z");
+          return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === item.date;
+        });
+        const exam = exams.filter((item) => item.date >= today)
           .sort((a, b) => a.date.localeCompare(b.date))[0];
         setView({
           owner,
-          ...(exam ? { exam } : {}),
+          // Compare calendar days, independent of daylight saving transitions.
+          ...(exam
+            ? { exam, days: (Date.parse(exam.date) - Date.parse(today)) / 86_400_000 }
+            : { expired: exams.length > 0 }),
           topics: exam ? readChecklist(localStorage, owner, exam.id) : [],
         });
         setError(false);
@@ -48,7 +60,10 @@ export function DashboardTodayPlan({
     refresh();
     window.addEventListener(PANEL_PLAN_EVENT, refresh);
     window.addEventListener("storage", refresh);
+    window.addEventListener("focus", refresh);
     return () => {
+      window.clearTimeout(midnight);
+      window.removeEventListener("focus", refresh);
       window.removeEventListener(PANEL_PLAN_EVENT, refresh);
       window.removeEventListener("storage", refresh);
     };
@@ -56,6 +71,7 @@ export function DashboardTodayPlan({
 
   const exam = view.owner === owner ? view.exam : undefined;
   const topics = view.owner === owner ? view.topics : [];
+  const days = view.owner === owner ? view.days : undefined;
   const completed = topics.filter((item) => item.done).length;
   function toggle(id: string, done: boolean) {
     if (!exam) return;
@@ -73,17 +89,24 @@ export function DashboardTodayPlan({
   return (
     <div className="editorial-today-plan">
       <section className="paper-card editorial-next-exam" aria-label="Próxima prova">
-        <div className="min-w-0">
+        <div className="editorial-exam-info">
           <h2 className="study-section-title">Próxima prova</h2>
           {exam ? (
             <>
-              <p className="mt-2 font-semibold">{exam.name}</p>
+              <strong className="editorial-countdown" key={exam.date}>
+                {days === 0 ? "Hoje" : days === 1 ? "Amanhã" : `Faltam ${days} dias`}
+              </strong>
+              <p className="font-semibold">{exam.name}</p>
               <p className="editorial-exam-date">
                 {new Date(exam.date + "T00:00").toLocaleDateString("pt-BR")}
               </p>
             </>
           ) : (
-            <p className="mt-2 text-muted-foreground">Nenhuma próxima prova cadastrada.</p>
+            <p className="text-muted-foreground">
+              {view.owner === owner && view.expired
+                ? "As datas cadastradas já passaram."
+                : "Nenhuma próxima prova cadastrada."}
+            </p>
           )}
           {onOpenChecklist && (
             <button className="quiet-action" onClick={onOpenChecklist}>

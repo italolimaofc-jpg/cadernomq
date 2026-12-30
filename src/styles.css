@@ -1905,7 +1905,70 @@ html:not(.native-app) .planning-topic-form [role='status'] {grid-column:1/-1}
  html:not(.native-app) .planning-card-heading .study-section-title {font-size:20px}
 }
 
-html:not(.native-app) .editorial-material-entry { align-content: start; }
+html:not(.native-app) .editorial-material-entry {
+  align-content: start;
+  grid-template-rows: auto auto auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  row-gap: 4px;
+}
+html:not(.native-app) .editorial-material-entry img {
+  width: min(100%, clamp(64px, 10vw, 84px));
+  height: clamp(52px, 8vw, 68px);
+}
+html:not(.native-app) .editorial-material-entry > span { font-weight: 600; }
+
+.editorial-exam-info {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.editorial-countdown {
+  color: var(--primary-text);
+  font: 600 clamp(1.65rem, 3.2vw, 2.4rem)/1.14 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  margin-block: 6px;
+}
+.editorial-exam-info .editorial-exam-date {
+  color: var(--muted-foreground);
+  font: 500 1rem/1.4 var(--font-body);
+}
+.editorial-exam-info .quiet-action {
+  margin-top: 6px;
+  min-height: 44px;
+  padding-inline: 12px;
+  background: var(--muted);
+  border-radius: var(--radius-control);
+  white-space: normal;
+}
+.editorial-next-exam .editorial-plan-art { width: clamp(66px, 10vw, 108px); height: auto; }
+html:not(.native-app) .editorial-notebook-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 14px;
+  min-height: 0;
+}
+html:not(.native-app) .editorial-notebook-empty .editorial-empty-art {
+  width: 96px;
+  height: 70px;
+  margin: 0;
+}
+html:not(.native-app) .editorial-new-notebook {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding-inline: 16px;
+  border: 1px solid color-mix(in srgb, var(--action) 52%, var(--border));
+  color: var(--primary-text);
+  background: color-mix(in srgb, var(--action) 9%, var(--card));
+}
+html:not(.native-app) .editorial-new-notebook:hover { background: color-mix(in srgb, var(--action) 16%, var(--card)); }
+html:not(.native-app) .editorial-new-notebook:focus-visible { outline: 2px solid var(--primary-text); outline-offset: 3px; }
 
 /* Editorial A2: retain the three SRS values, including per-arrow reviews. */
 html:not(.native-app) .flashcard-review-focus .fc-review-ratings {
@@ -1928,8 +1991,9 @@ html:not(.native-app) .flashcard-review-focus .fc-rating-text { overflow-wrap: a
 @container (max-width: 36rem) {
   html:not(.native-app) .flashcard-review-focus .fc-review-rating {
     flex-direction: column;
-    min-block-size: 80px;
-    gap: 2px;
+    min-block-size: 72px;
+    padding-block: 4px;
+    gap: 1px;
   }
   html:not(.native-app) .flashcard-review-focus .fc-review-rating kbd { display: none; }
   html:not(.native-app) .flashcard-review-focus .fc-rating-text strong { font-size: .8125rem; }
@@ -1938,6 +2002,7 @@ html:not(.native-app) .flashcard-review-focus .fc-rating-text { overflow-wrap: a
   html:not(.native-app) .flashcard-review-focus .fc-rating-text strong {
     display: grid;
     align-items: center;
+    line-height: 1.1;
     min-height: 2lh;
   }
 }
@@ -1954,6 +2019,20 @@ html:not(.native-app) .flashcard-review-focus .fc-rating-text { overflow-wrap: a
   transform-origin: left;
 }
 @media (prefers-reduced-motion: no-preference) {
+  html:not(.native-app) .dashboard-section-tabs .study-toggle {
+    transition: background-color 170ms ease-out, color 170ms ease-out, transform 110ms ease-out;
+  }
+  html:not(.native-app) :is(.dashboard-section-tabs .study-toggle, .editorial-new-notebook, .editorial-exam-info button):active { transform: scale(.98); }
+  html:not(.native-app) :is(.editorial-new-notebook, .editorial-exam-info button) {
+    transition: transform 110ms ease-out, background-color 160ms ease-out;
+  }
+  .editorial-check-done, .editorial-countdown, .editorial-notebook-empty {
+    animation: editorial-arrive 180ms cubic-bezier(.2,.75,.2,1);
+  }
+  @keyframes editorial-arrive {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   .editorial-plan-progress span { transition: transform 320ms cubic-bezier(.2,.75,.2,1); }
   html:not(.native-app) :is(.editorial-material-entry, .flashcard-review-focus .fc-review-rating) {
     transition: transform 110ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out;

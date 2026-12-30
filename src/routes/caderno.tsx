@@ -53,11 +53,13 @@ function NotebookGallery({ uid }: { uid: string }) {
       </label>
       {notebooks ? (
         notebooks.length || isNativeShell ? <NotebookCards uid={uid} notebooks={notebooks} /> :
-        <div className="status-panel space-y-2">
+        <div className="status-panel editorial-notebook-empty">
           <img src={term ? "/editorial/a2/busca.svg" : "/editorial/a2/espiral.svg"} className="editorial-empty-art" alt="" width={144} height={144} />
           <p role="status">{term ? "Nenhum caderno corresponde à busca." : "Você ainda não tem cadernos."}</p>
           {term ? <Button type="button" variant="outline" onClick={() => void navigate({ search: {}, replace: true, resetScroll: false })}>Limpar busca</Button> :
-            <Button type="button" variant="outline" onClick={() => setCreating(true)}>Novo caderno</Button>}
+            <Button type="button" variant="outline" className="editorial-new-notebook" onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" /> Novo caderno
+            </Button>}
         </div>
       ) :
         query.isError ? <div className="status-panel space-y-2">
