@@ -1,3 +1,4 @@
+import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import { isNativeShell } from "@/lib/platform";
 import { createFileRoute, Link, useElementScrollRestoration } from "@tanstack/react-router";
 import { ArrowUpRight, Plus } from "lucide-react";
@@ -37,8 +38,8 @@ function NotebookGallery({ uid }: { uid: string }) {
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl space-y-5 notebook-shelf">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <h1 className="study-title">Cadernos</h1>
+      <header className="editorial-shelf-header flex flex-wrap items-center justify-between gap-3">
+        {isNativeShell ? <h1 className="study-title">Cadernos</h1> : <EditorialPageHeading kicker="Acervo pessoal" title="Cadernos" description="Reúna seus estudos e organize as questões que deseja consultar novamente." art="espiral" />}
         <Button type="button" className="min-h-11" onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" /> Novo caderno
         </Button>

@@ -1,3 +1,4 @@
+import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import { ModalityPicker } from "@/components/ModalityPicker";
 import { modalityLabel, MODALIDADE_LABELS, type Modalidade, type ExamTaxonomy } from "@/lib/exam-taxonomy";
 import { prepareExam } from "@/lib/exam-filters";
@@ -433,9 +434,9 @@ function BancoPublico() {
 
   return (
     <div className="mx-auto w-full bank-page max-w-4xl space-y-5 pb-4 sm:space-y-7">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
-        <h1 className="study-title">Banco Público</h1>
-        <dl className="flex gap-5 text-sm tabular-nums sm:gap-6">
+      <header className="editorial-bank-header">
+        {isNativeShell ? <h1 className="study-title">Banco Público</h1> : <EditorialPageHeading kicker="Prática / Questões" title="Banco Público" description="Explore questões por tema, instituição ou prova e acompanhe suas respostas." art="questoes" />}
+        <dl className="editorial-bank-stats flex gap-5 text-sm tabular-nums sm:gap-6">
           {(
             [
               ["Questões", bank.stats?.total ?? bank.total],

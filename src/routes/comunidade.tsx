@@ -1,3 +1,4 @@
+import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import { MaterialVotes } from "@/components/MaterialVotes";
 import { useCommunityVotes } from "@/lib/community-votes";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
@@ -297,13 +298,14 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
     <div
       className={`mx-auto min-w-0 community-catalog space-y-5 ${tab === "groups" ? "group-community max-w-7xl" : "max-w-5xl"} ${tab === "groups" && group ? "group-room-open" : ""}`}
     >
-      <header className="border-b border-border pb-4">
-        <h1 className="study-title">Comunidade</h1>
+      <header className="editorial-community-header">
+        <div className="web-only"><EditorialPageHeading kicker="Conhecimento compartilhado" title="Comunidade" description={tab === "groups" ? "Grupos de estudo, públicos e privados." : "Explore materiais públicos compartilhados por outros estudantes."} art="comunidade" /></div>
+        <div className="native-only"><h1 className="study-title">Comunidade</h1>
         <p className="mt-2 text-muted-foreground">
           {tab === "groups"
             ? "Grupos de estudo · públicos e privados"
             : "Explorar materiais públicos compartilhados por outros estudantes."}
-        </p>
+        </p></div>
       </header>
 
       <Tabs value={tab} onValueChange={selectTab} className="space-y-4">

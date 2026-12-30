@@ -23,7 +23,6 @@ import { useReviewConfig } from "@/hooks/use-review-config";
 import { inReview, waitMs } from "@/lib/review";
 import { retryPrivateBank, useStore } from "@/lib/store";
 import { DashboardTodayPlan } from "./DashboardTodayPlan";
-import { OpenBookHeroIllustration } from "./EditorialIllustrations";
 
 function StudyAction({
   title,
@@ -80,16 +79,7 @@ function StudyAction({
           </div>
           <div className="pt-1 flex flex-wrap items-center gap-2">{children}<Link to="/banco-publico" className="btn-primary dashboard-open-bank">Abrir Banco <ArrowRight className="size-4" aria-hidden="true" /></Link></div>
         </div>
-        <OpenBookHeroIllustration className="w-1/3 shrink-0 sm:w-44 md:w-48 lg:hidden" />
-        <img
-          src="/study-hero-wide.svg"
-          alt=""
-          aria-hidden="true"
-          className="dashboard-study-art hidden shrink-0 lg:block"
-          width={590}
-          height={210}
-          draggable={false}
-        />
+        <img src="/editorial/a2/espiral.svg" alt="" aria-hidden="true" className="editorial-dashboard-today-art" width={180} height={130} draggable={false} />
       </article>
     );
   }

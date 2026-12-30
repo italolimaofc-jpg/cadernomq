@@ -1,3 +1,4 @@
+import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import { isNativeShell } from "@/lib/platform";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { readSimuladoDrafts, SIMULADO_TTL_MS, type SimuladoDraft } from "@/lib/simulado-draft";
@@ -426,11 +427,16 @@ function Painel() {
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl dashboard-page space-y-6 pb-8 sm:space-y-8" data-dashboard-section={section}>
-      <header className="space-y-4 border-b border-border pb-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="study-title">Painel</h1>
-          </div>
+      <header className="editorial-dashboard-header space-y-4">
+        <EditorialPageHeading
+          kicker={section === "planejamento" ? "Painel / Planejamento" : section === "desempenho" ? "Painel / Desempenho" : "Painel / Seu estudo"}
+          title={section === "planejamento" ? "Seu planejamento" : section === "desempenho" ? "Seu desempenho" : "Seu estudo hoje"}
+          description={section === "planejamento" ? "Organize seus estudos, acompanhe metas e prepare-se para a próxima prova." : section === "desempenho" ? "Entenda sua evolução e descubra o que merece mais atenção." : "Um lugar para retomar o estudo e avançar um pouco a cada dia."}
+          art={section === "planejamento" ? "calendario" : section === "desempenho" ? "questoes" : "espiral"}
+        >
+          <span className="editorial-date">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</span>
+        </EditorialPageHeading>
+        <div className="editorial-bank-selector">
           <div role="group" aria-label="Banco do painel" className="flex flex-wrap gap-1.5">
             {(["privado", "publico"] as const).map((id) => (
               <button
@@ -650,7 +656,7 @@ function Painel() {
       )}
 
       {section === "planejamento" && (
-        <div className="space-y-8">
+        <div className="editorial-planning-content space-y-8">
           <section aria-labelledby="planning-goals-heading" className="space-y-3">
             <div>
               <h2 id="planning-goals-heading" className="study-section-title">
@@ -665,7 +671,12 @@ function Painel() {
                 questions={priv.questions}
                 attempts={priv.attempts}
                 {...(uid ? { owner: uid } : {})}
-                calendarAside={planningChecklists}
+                calendarAside={
+                  <div className="editorial-planning-sidebar">
+                    {planningChecklists}
+                    {uid && <Suspense fallback={<p role="status" className="py-4 text-sm text-muted-foreground">Carregando incidência de provas.</p>}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
+                  </div>
+                }
               />
             ) : (
               <>
@@ -675,7 +686,7 @@ function Painel() {
             )}
           </section>
 
-          {uid && <Suspense fallback={<p role="status" className="py-4 text-sm text-muted-foreground">Carregando incidência de provas.</p>}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
+          {uid && priv.bankStatus !== "ready" && <Suspense fallback={<p role="status" className="py-4 text-sm text-muted-foreground">Carregando incidência de provas.</p>}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
 
         </div>
       )}

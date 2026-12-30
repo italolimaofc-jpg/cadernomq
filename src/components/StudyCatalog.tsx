@@ -748,7 +748,9 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           </nav>
         </>
       )}
-      <header className="border-b border-border pb-4">
+      <header className={!areaSlug && !isNativeShell ? "editorial-page-heading editorial-study-heading" : "border-b border-border pb-4"}>
+        <div className="editorial-page-copy">
+        {!areaSlug && !isNativeShell && <p className="editorial-kicker">Biblioteca / Estudo por assunto</p>}
         <div className="flex min-w-0 items-center gap-2">
           {headingIcon && (
             <StudyIconControl
@@ -766,6 +768,8 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
             Estude o mesmo assunto com resumos, flashcards e questões.
           </p>
         )}
+        </div>
+        {!areaSlug && !isNativeShell && <img src="/editorial/a2/resumo.svg" className="editorial-page-art" width={160} height={160} alt="" />}
       </header>
 
       {!areaSlug && (

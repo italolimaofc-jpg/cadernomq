@@ -2041,3 +2041,193 @@ html:not(.native-app) .flashcard-review-focus .fc-rating-text { overflow-wrap: a
     transform: scale(.98);
   }
 }
+/* A2 editorial composition — applied to the real web routes, not the native shell. */
+html:not(.native-app) {
+  --a2-paper: #211f23;
+  --a2-ink: #faf3ec;
+  --a2-rule: #433c43;
+  --a2-wash: #302a2d;
+}
+html:not(.native-app)[data-theme="Claro"] {
+  --a2-paper: #fffefa;
+  --a2-ink: #252129;
+  --a2-rule: #ded6cd;
+  --a2-wash: #f2ece5;
+}
+@media (prefers-color-scheme: light) {
+  html:not(.native-app)[data-theme="Sistema"] {
+    --a2-paper: #fffefa; --a2-ink: #252129; --a2-rule: #ded6cd; --a2-wash: #f2ece5;
+  }
+}
+html:not(.native-app) .native-only { display: none; }
+html:not(.native-app) .editorial-page-heading {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) clamp(104px, 20%, 186px);
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(1.25rem, 3vw, 2.15rem) clamp(1.15rem, 3vw, 2.3rem);
+  border: 1px solid var(--a2-rule);
+  border-inline-start: 4px solid var(--action);
+  border-radius: 14px;
+  background: var(--a2-paper);
+  color: var(--a2-ink);
+  min-height: 150px;
+  isolation: isolate;
+}
+html:not(.native-app) .editorial-page-copy { min-width: 0; }
+html:not(.native-app) .editorial-page-heading .study-title {
+  font-size: clamp(2rem, 3.8vw, 3.25rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -.045em;
+  color: var(--a2-ink);
+  overflow-wrap: anywhere;
+}
+html:not(.native-app) .editorial-kicker {
+  color: var(--primary-text);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  margin: 0 0 .6rem;
+}
+html:not(.native-app) .editorial-page-description {
+  max-width: 43rem;
+  margin-top: .65rem;
+  color: var(--muted-foreground);
+  font-size: clamp(.875rem, 1.6vw, 1.05rem);
+  line-height: 1.55;
+}
+html:not(.native-app) .editorial-heading-actions { margin-top: 1rem; }
+html:not(.native-app) .editorial-page-art {
+  width: 100%; height: auto; aspect-ratio: 180 / 130;
+  object-fit: contain; justify-self: end; user-select: none;
+}
+html:not(.native-app) .editorial-bank-selector {
+  display: flex; justify-content: flex-end;
+}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: .55rem;
+}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; min-width:0; min-height: 78px; padding: 8px 5px;
+  background: var(--a2-paper); border: 1px solid var(--a2-rule);
+  border-radius: 10px; text-align: center; font-weight: 500;
+  white-space: normal; line-height: 1.25;
+  color: var(--foreground);
+}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action::before {
+  content:""; width: 48px; height: 35px; background: center / contain no-repeat url('/editorial/a2/questoes.svg');
+}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action:nth-child(2)::before {background-image:url('/editorial/a2/resumo.svg')}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action:nth-child(3)::before {background-image:url('/editorial/a2/busca.svg')}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action:nth-child(4)::before {background-image:url('/editorial/a2/baralho.svg')}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action:nth-child(5)::before {background-image:url('/editorial/a2/calendario.svg')}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action:hover {border-color:var(--action);background:var(--a2-wash);text-decoration:none}
+html:not(.native-app) :is(.dashboard-page,.study-catalog) .dashboard-section-tabs,
+html:not(.native-app) .community-catalog .community-section-tabs {
+  border: 0; border-block-end: 1px solid var(--a2-rule);
+  padding: 0; border-radius: 0; background: transparent;
+  width: 100%; gap: 1rem;
+}
+html:not(.native-app) :is(.dashboard-page,.study-catalog) .dashboard-section-tabs .study-toggle,
+html:not(.native-app) .community-section-tabs [role="tab"] {
+  border: 0; border-bottom: 3px solid transparent;
+  background: transparent; border-radius: 0;
+  min-height: 44px; color: var(--muted-foreground);
+  box-shadow: none; font-weight: 600;
+}
+html:not(.native-app) :is(.dashboard-page,.study-catalog) .dashboard-section-tabs .study-toggle[aria-pressed="true"],
+html:not(.native-app) .community-section-tabs [role="tab"][data-state="active"] {
+  border-bottom-color: var(--action); background: transparent; color:var(--primary-text);
+}
+html:not(.native-app) .editorial-bank-stats {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap: .6rem; margin-top:.85rem;
+}
+html:not(.native-app) .editorial-bank-stats > div {
+  border:1px solid var(--a2-rule); border-radius:10px; background:var(--a2-paper);
+  padding: .8rem 1rem; display:flex; flex-direction:column; gap:.2rem;
+}
+html:not(.native-app) .editorial-bank-stats dd {font-family:var(--font-display);font-size:clamp(1.25rem,2.6vw,1.85rem);line-height:1.2}
+html:not(.native-app) .editorial-shelf-header .editorial-page-heading {flex:1 1 100%}
+html:not(.native-app) .editorial-shelf-header > button {margin-inline-start:auto}
+html:not(.native-app) .study-catalog .study-catalog-hero {
+  justify-content:flex-start; border-radius:12px; border:1px solid var(--a2-rule);
+  padding: 1.2rem; background:var(--a2-wash);
+}
+html:not(.native-app) .study-catalog-hero img {width:clamp(72px,16vw,118px);height:auto}
+html:not(.native-app) .editorial-study-sections {
+  grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;
+}
+html:not(.native-app) .editorial-study-sections .editorial-material-entry {
+  padding: 1.1rem .75rem; min-height: 140px; border-radius: 12px;
+  background: var(--a2-paper); border:1px solid var(--a2-rule);
+}
+html:not(.native-app) .editorial-study-sections .editorial-material-entry:hover {border-color:var(--action)}
+html:not(.native-app) .editorial-planning-sidebar {min-width:0;display:grid;align-content:start;gap:1rem}
+html:not(.native-app) .editorial-planning-content .planning-layout {align-items:start;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1024px) {
+  html:not(.native-app) .editorial-planning-content .planning-layout {grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr)}
+}
+html:not(.native-app) .editorial-planning-content .planning-card {
+  background:var(--a2-paper);border:1px solid var(--a2-rule);border-radius:14px;
+}
+html:not(.native-app) .editorial-planning-content .planning-card-heading .editorial-inline-art {width:64px;height:52px}
+html:not(.native-app) .editorial-planning-content .planning-calendar-day {min-height:44px;aspect-ratio:1;max-height:57px}
+html:not(.native-app) .editorial-planning-sidebar > section[aria-labelledby="incidence-heading"] {container-type:inline-size;border:1px solid var(--a2-rule);background:var(--a2-paper);border-radius:14px;padding:clamp(.85rem,2vw,1.2rem)}
+html:not(.native-app) .editorial-planning-sidebar > section[aria-labelledby="incidence-heading"] > .paper-card {background:transparent;border:0;padding:0}
+@container(max-width:42rem) {
+  html:not(.native-app) .editorial-planning-sidebar .paper-card > .grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  html:not(.native-app) .editorial-planning-sidebar .paper-card > .grid.min-w-0 {grid-template-columns:minmax(0,1fr)}
+}
+@container(max-width:28rem) {
+  html:not(.native-app) .editorial-planning-sidebar .paper-card > .grid {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:640px) {
+  html:not(.native-app) .editorial-page-heading {grid-template-columns:minmax(0,1fr) 84px;min-height:110px;padding:1rem .75rem;gap:.6rem}
+  html:not(.native-app) .editorial-page-heading .study-title {font-size:clamp(1.65rem,7vw,2.2rem)}
+  html:not(.native-app) .editorial-page-description {font-size:.825rem}
+  html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts {grid-template-columns:repeat(3,minmax(0,1fr))}
+  html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action {font-size:.75rem;min-height:64px}
+  html:not(.native-app) .editorial-bank-stats > div {padding:.65rem .45rem}
+  html:not(.native-app) .editorial-bank-stats dt {font-size:.75rem}
+  html:not(.native-app) :is(.dashboard-page,.study-catalog) .dashboard-section-tabs,
+  html:not(.native-app) .community-catalog .community-section-tabs {gap:.3rem}
+  html:not(.native-app) .editorial-study-sections .editorial-material-entry {padding:.6rem .3rem;min-height:112px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.native-app) .editorial-page-art {animation:editorial-arrive 240ms cubic-bezier(.2,.75,.2,1)}
+  html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action {transition:background-color 150ms ease,border-color 150ms ease,transform 100ms ease}
+  html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action:active {transform:scale(.98)}
+}
+
+
+html:not(.native-app) .editorial-dashboard-header .editorial-page-heading {
+  grid-template-columns:minmax(0,1fr) clamp(100px,18%,160px);
+  min-height: 142px;
+  padding-block: 1.1rem;
+}
+html:not(.native-app) .editorial-date {
+  font-size:.75rem;text-transform:capitalize;color:var(--muted-foreground);
+}
+html:not(.native-app) .editorial-dashboard-header .editorial-heading-actions {margin-top:.4rem}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action {min-height:70px}
+html:not(.native-app) .dashboard-study-hero {
+  background:var(--a2-wash);border:1px solid var(--a2-rule);border-radius:14px;
+}
+html:not(.native-app) .editorial-dashboard-today-art {width:clamp(84px,24%,200px);height:auto;object-fit:contain;flex-shrink:0}
+html:not(.native-app) .dashboard-study-hero .dashboard-hero-description {color:var(--muted-foreground)}
+.native-app .editorial-bank-header,
+.native-app .editorial-shelf-header,
+.native-app .editorial-community-header,
+.native-app .editorial-flashcards-header {border-bottom:1px solid var(--border);padding-bottom:1rem}
+.native-app .editorial-bank-header {display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:1rem}
+@media(max-width:640px) {
+  html:not(.native-app) .editorial-dashboard-header .editorial-page-heading {grid-template-columns:minmax(0,1fr) 76px;padding-block:.8rem;min-height:110px}
+  html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts {grid-template-columns:repeat(5,minmax(0,1fr));gap:.3rem}
+  html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action {font-size:.675rem;padding:5px 2px;min-height:64px;overflow-wrap:anywhere}
+  html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action::before {width:35px;height:25px}
+}

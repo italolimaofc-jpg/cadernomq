@@ -1,3 +1,4 @@
+import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import type { MaterialLink } from "@/lib/study-material-link";
 import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
@@ -224,9 +225,10 @@ function FlashcardsHome() {
 
   return (
     <div className="mx-auto flashcards-catalog max-w-6xl space-y-6 sm:space-y-8">
-      <header className="border-b border-border pb-4">
-        <h1 className="study-title">Flashcards</h1>
-      </header>
+      <header className="editorial-flashcards-header">
+        <div className="web-only"><EditorialPageHeading kicker="Memória / Revisão espaçada" title="Flashcards" description="Revise o que aprendeu, um cartão de cada vez." art="baralho" /></div>
+        <div className="native-only"><h1 className="study-title">Flashcards</h1>
+      </div></header>
 
       {loadError && <FlashcardLoadStatus scope={loadError} />}
 
