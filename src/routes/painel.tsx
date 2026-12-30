@@ -224,8 +224,8 @@ function Painel() {
       <Link className="quiet-action" to="/erros">
         Revisar erros
       </Link>
-      <Link className="quiet-action" to="/flashcards">
-        Revisar flashcards
+      <Link className="quiet-action" to="/flashcards" aria-label="Revisar flashcards">
+        {isNativeShell ? "Revisar flashcards" : <><span className="editorial-shortcut-long">Revisar </span>Flashcards</>}
       </Link>
       <Link className="quiet-action" to="/simulado">
         {resume

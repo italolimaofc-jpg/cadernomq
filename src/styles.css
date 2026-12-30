@@ -2275,3 +2275,19 @@ html:not(.native-app) .dashboard-page[data-dashboard-section="planejamento"] > .
  html:not(.native-app) .editorial-bank-tabs-row .editorial-bank-selector {flex:1 1 auto;justify-content:center}
  html:not(.native-app) .dashboard-page[data-dashboard-section="planejamento"] > .editorial-planning-content {margin-block-start:.85rem}
 }
+
+/* Contrast: inherited canvas and wine tokens were dark even in the light dashboard. */
+html:not(.native-app)[data-theme="Claro"] .dashboard-page {
+  --canvas-inset:#f5f0e9; --wine-deep:#f9e4e1; --wine-light:#b76c76; --rose:#ab1e38;
+}
+@media(prefers-color-scheme:light) {
+  html:not(.native-app)[data-theme="Sistema"] .dashboard-page {
+    --canvas-inset:#f5f0e9; --wine-deep:#f9e4e1; --wine-light:#b76c76; --rose:#ab1e38;
+  }
+}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action .editorial-shortcut-long {display:contents}
+html:not(.native-app) .dashboard-page .study-progress-spotlight .bg-brand-wine {color:var(--primary-text)}
+html:not(.native-app) .planning-calendar-day:is(.heat-3,.heat-4):not(.heat-exam):not(.heat-plan) {color:#fff}
+@media(max-width:640px) {
+  html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action .editorial-shortcut-long {display:none}
+}
