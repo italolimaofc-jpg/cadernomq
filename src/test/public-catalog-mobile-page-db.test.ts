@@ -40,11 +40,11 @@ afterAll(async()=>db.close());
 type Row={id:string;versao:string;tipo:string;tem_imagem:boolean;explanation?:string;images?:unknown};
 type Page={estado:string;geracao?:string;revisao?:string;count:number|null;linhas:Row[]};
 async function page(depois:string|null=null,ate:string|null=null,limite=2000,revisao=12) {
-  return (await db.query<{v:Page}>("SELECT public.public_catalog_mobile_page($1,$2,$3,$4,$5) v",[g,revisao,depois,ate,limite])).rows[0].v;
+  return (await db.query<{v:Page}>("SELECT public.public_catalog_mobile_page($1,$2,$3,$4,$5) v",[g,revisao,depois,ate,limite])).rows[0]!.v;
 }
 test("pagina RPC autenticada, RLS, keyset sem perdas, modelos e flags sem imagens",async()=>{
  await db.exec("SET ROLE authenticated; SET request.uid='yes'");
- const version=(await db.query<{v:Record<string,unknown>}>("SELECT public.public_catalog_version() v")).rows[0].v;
+ const version=(await db.query<{v:Record<string,unknown>}>("SELECT public.public_catalog_version() v")).rows[0]!.v;
  expect(version).toMatchObject({geracao:g,revisao:"12",delta:1,taxonomia:1,pagina_rapida:1});
  const p1=await page();
  const p2=await page(p1.linhas.at(-1)!.id);
@@ -53,14 +53,14 @@ test("pagina RPC autenticada, RLS, keyset sem perdas, modelos e flags sem imagen
  const baseline=(await db.query<{id:string;versao:string}>("SELECT id,xmin::text AS versao FROM public.public_questions WHERE tipo IN ('fechada','discursiva') ORDER BY id")).rows;
  expect(juntas.map(q=>({id:q.id,versao:q.versao}))).toEqual(baseline);
  expect(p1.count).toBe(baseline.length); expect(p2.count).toBeNull(); expect(p3.count).toBeNull();
- expect(p1.linhas).toHaveLength(2000); expect(juntas[0].id).toBe(uuid(0));
+ expect(p1.linhas).toHaveLength(2000); expect(juntas[0]!.id).toBe(uuid(0));
  expect(juntas.some(q=>q.id===uuid(13))).toBe(false);
  for (const q of juntas) {
   expect(q).not.toHaveProperty("images");
   if(q.tipo==="discursiva")expect(q.explanation).toBe("Modelo ou comentario");
   else expect(q).not.toHaveProperty("explanation");
  }
- expect(juntas[0].tem_imagem).toBe(true);
+ expect(juntas[0]!.tem_imagem).toBe(true);
  const faixa=await page(uuid(200),uuid(400));
  expect(faixa.linhas.map(q=>q.id)).toEqual(baseline.filter(q=>q.id>uuid(200)&&q.id<=uuid(400)).map(q=>q.id));
  expect((await page(null,null,2000,11)).estado).toBe("mudou");
