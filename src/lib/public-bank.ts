@@ -330,7 +330,8 @@ export async function fetchPublicExplanation(id: string, signal: AbortSignal) {
 
 const publicNavigationKey = (userId?: string) => ["public-navigation", userId] as const;
 
-const NAVIGATION_INDEX_BATCH = 10_000;
+const NAVIGATION_INDEX_BATCH = 50_000;
+const LEGACY_NAVIGATION_INDEX_BATCH = 10_000;
 type NavigationEntry = { id: string; correct: boolean | undefined };
 
 /** A confirmed answer changes the icon, not the order, for unfiltered status.
@@ -432,7 +433,10 @@ export async function fetchPublicNavigation(
       seen.add(row[0]);
       compact.push({ id: row[0], correct: row[1] === null ? undefined : row[1] });
     }
-    if (rows.length < NAVIGATION_INDEX_BATCH) return compact;
+    // During rollout the older RPC silently caps requests at 10,000. Never
+    // interpret a full legacy page as completion; preserve all matching IDs.
+    if (rows.length < NAVIGATION_INDEX_BATCH && rows.length !== LEGACY_NAVIGATION_INDEX_BATCH)
+      return compact;
   }
 
   async function readIds() {

@@ -94,14 +94,21 @@ describe("navegação das questões filtradas", () => {
       expect(new URL(String(input)).pathname).toContain("/rpc/public_question_navigation_index");
       const args = JSON.parse(String(init?.body));
       expect(args.p_user_id).toBe("user-id");
-      expect(args.p_limit).toBe(10_000);
-      return Response.json(compact.slice(args.p_offset, args.p_offset + args.p_limit));
+      expect(args.p_limit).toBe(50_000);
+      return Response.json(compact.slice(args.p_offset, args.p_offset + 10_000));
     });
     const result = await load({});
     expect(result).toHaveLength(10_001);
     expect(result[0]).toEqual({ id: "0", correct: false });
     expect(result[1]).toEqual({ id: "1", correct: undefined });
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("downloads all compact entries in one request on the upgraded server", async () => {
+    const rows = Array.from({ length: 49_999 }, (_, i) => [String(i), i % 2 === 0 ? true : null]);
+    request.mockReset().mockResolvedValueOnce(Response.json(rows));
+    expect(await load({})).toHaveLength(49_999);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it("não usa o fallback para falhas reais ou respostas parciais", async () => {

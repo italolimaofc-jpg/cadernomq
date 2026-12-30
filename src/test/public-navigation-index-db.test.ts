@@ -23,7 +23,7 @@ beforeAll(async () => {
     CREATE TABLE public.public_questions (
       id uuid PRIMARY KEY, created_at timestamptz NOT NULL, area text, subject text,
       instituicao text,banca text,institution_filter text GENERATED ALWAYS AS(coalesce(instituicao,banca)) STORED,
-      ano integer,tipo text,tag_keys text[],statement text
+      ano integer,tipo text,tag_keys text[],statement text,modalidade text,especialidade_prova text
     );
     CREATE TABLE public.user_answers (
       id uuid PRIMARY KEY, question_id uuid,user_id uuid,bank text,correct boolean,detail jsonb,
@@ -36,6 +36,9 @@ beforeAll(async () => {
     GRANT SELECT ON public.public_questions,public.user_answers TO authenticated;
     CREATE FUNCTION public.public_tag_keys(labels text[]) RETURNS text[] LANGUAGE sql IMMUTABLE STRICT AS $$
       SELECT ARRAY(SELECT lower(label) FROM unnest(labels) WITH ORDINALITY AS u(label,ord) ORDER BY ord)
+    $$;
+    CREATE FUNCTION public.public_question_origins(q public.public_questions) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$
+      SELECT CASE WHEN q.institution_filter='UFPE' THEN ARRAY['Prova'] ELSE ARRAY['Outro'] END
     $$;
     CREATE FUNCTION public.public_question_status_matches(a public.user_answers, f jsonb)
       RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path='' AS $$
@@ -58,6 +61,8 @@ beforeAll(async () => {
     (gen_random_uuid(),'${ids[3]}','${bob}','public',true,'{}');
     `);
   await db.exec(sql);
+  await db.exec(readFileSync(new URL("../../drizzle/migrations/0088_public_navigation_fast_index.sql",import.meta.url),"utf8"));
+  await db.exec(`UPDATE public.public_questions SET modalidade='r_mais', especialidade_prova='Pediatria' WHERE id='${ids[0]}'`);
 }, 30000);
 afterAll(() => db.close());
 
@@ -124,6 +129,11 @@ describe("compact public navigation", () => {
       [ids[0], false],
     ]);
     expect(await load({ q: ids[2] })).toEqual([[ids[2], false]]);
+  });
+  it("preserves taxonomy pairs, origins, specialties and strict year labels", async () => {
+    expect(await load({area: ["Pediatria"], subject: ["Canonical"], area_subject_pairs:[{area:"Pediatria",subject:"Asma"}], modalidade:["r_mais:Pediatria"], origem:"Prova", ano:["2025"]})).toEqual([[ids[0],false]]);
+    expect(await load({ano:["02025", "-0", "2147483648", "not-year"]})).toEqual([]);
+    expect(await load({modalidade:["nao_identificada"], origem:"Outro"})).toEqual([[ids[2],false]]);
   });
   it("denies other accounts and anonymous execution", async () => {
     await expect(load({}, 0, 5, bob)).rejects.toThrow("AUTH_REQUIRED");
