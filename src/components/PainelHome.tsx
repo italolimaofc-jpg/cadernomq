@@ -77,7 +77,7 @@ export function PainelHome({ questions, attempts, owner, calendarAside }: { ques
 
   return (
     <div className="space-y-3">
-      <div className="paper-card study-progress-spotlight p-4 sm:p-5">
+      <div className={cn("paper-card study-progress-spotlight p-4 sm:p-5", calendarAside && "editorial-planning-progress")}>
         <div className="flex items-center gap-3.5">
           <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-wine font-display text-xl text-primary-foreground">
             {name[0]?.toUpperCase()}

@@ -436,6 +436,7 @@ function Painel() {
         >
           <span className="editorial-date">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</span>
         </EditorialPageHeading>
+        <div className="editorial-bank-tabs-row">
         <div className="editorial-bank-selector">
           <div role="group" aria-label="Banco do painel" className="flex flex-wrap gap-1.5">
             {(["privado", "publico"] as const).map((id) => (
@@ -451,7 +452,6 @@ function Painel() {
             ))}
           </div>
         </div>
-        {shortcuts}
         <div role="group" aria-label="Seções do painel" className="dashboard-section-tabs">
           {sections.map((item) => (
             <button
@@ -465,6 +465,8 @@ function Painel() {
             </button>
           ))}
         </div>
+        </div>
+        {shortcuts}
       </header>
 
       {section === "hoje" && (

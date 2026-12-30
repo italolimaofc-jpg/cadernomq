@@ -829,7 +829,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         </>
       )}
       <div hidden={showKits} className="space-y-5">
-        {!areaSlug && (
+        {!areaSlug && lastTopicExists && (
           <section className="web-only paper-card study-catalog-hero flex items-center gap-3 p-4 sm:justify-center sm:gap-10 sm:p-6">
             <img
               src="/editorial/a2/espiral.svg"

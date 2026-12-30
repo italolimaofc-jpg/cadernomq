@@ -2231,3 +2231,47 @@ html:not(.native-app) .dashboard-study-hero .dashboard-hero-description {color:v
   html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action {font-size:.675rem;padding:5px 2px;min-height:64px;overflow-wrap:anywhere}
   html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action::before {width:35px;height:25px}
 }
+
+/* Compact editorial heading leaves the primary work in the first viewport. */
+html:not(.native-app) .editorial-dashboard-header .editorial-page-heading,
+html:not(.native-app) .editorial-bank-header .editorial-page-heading,
+html:not(.native-app) .editorial-study-heading {
+  background:transparent;border:0;border-radius:0;
+  padding: .5rem .2rem .65rem;
+  min-height:110px;
+  grid-template-columns:minmax(0,1fr) clamp(90px,14%,145px);
+}
+html:not(.native-app) .editorial-dashboard-header .editorial-page-heading .study-title,
+html:not(.native-app) .editorial-bank-header .editorial-page-heading .study-title,
+html:not(.native-app) .editorial-study-heading .study-title {font-size:clamp(1.8rem,3vw,2.65rem)}
+html:not(.native-app) .editorial-dashboard-header .editorial-page-heading .editorial-kicker {margin-bottom:.3rem}
+html:not(.native-app) .editorial-dashboard-header .editorial-page-heading .editorial-page-description {margin-top:.35rem}
+html:not(.native-app) .editorial-bank-tabs-row {
+ display:flex;align-items:flex-end;gap: .8rem;flex-wrap:wrap;
+}
+html:not(.native-app) .editorial-bank-tabs-row .dashboard-section-tabs {flex:1 1 26rem;order:-1}
+html:not(.native-app) .editorial-bank-tabs-row .editorial-bank-selector {margin-inline-start:auto}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action {
+  flex-direction:row;gap:.35rem; min-height:48px;padding: .3rem .35rem;
+}
+html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action::before {
+ width:36px;height:28px;flex:0 0 36px
+}
+html:not(.native-app) .editorial-planning-content .editorial-planning-progress {padding:.65rem .85rem}
+html:not(.native-app) .editorial-planning-content .editorial-planning-progress > .mt-4 {margin-top:.55rem;padding-top:.45rem}
+html:not(.native-app) .editorial-planning-content .editorial-planning-progress > div:first-child .font-display {font-size:1rem}
+html:not(.native-app) .editorial-planning-content .editorial-planning-progress > div:first-child .size-11 {height:40px;width:40px}
+html:not(.native-app) .dashboard-page[data-dashboard-section="planejamento"] {row-gap:1rem}
+html:not(.native-app) .dashboard-page[data-dashboard-section="planejamento"] > .editorial-planning-content {margin-block-start:1.15rem}
+@media(max-width:640px) {
+ html:not(.native-app) .editorial-dashboard-header .editorial-page-heading,
+ html:not(.native-app) .editorial-bank-header .editorial-page-heading,
+ html:not(.native-app) .editorial-study-heading {grid-template-columns:minmax(0,1fr) 75px;min-height:92px;padding: .35rem}
+ html:not(.native-app) .editorial-dashboard-header .editorial-page-heading .study-title,
+ html:not(.native-app) .editorial-bank-header .editorial-page-heading .study-title,
+ html:not(.native-app) .editorial-study-heading .study-title {font-size:clamp(1.65rem,6.5vw,2rem)}
+ html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action {flex-direction:column;min-height:60px;gap:1px;}
+ html:not(.native-app) .editorial-dashboard-header .dashboard-shortcuts .quiet-action::before {width:32px;height:24px;flex-basis:24px;}
+ html:not(.native-app) .editorial-bank-tabs-row .editorial-bank-selector {flex:1 1 auto;justify-content:center}
+ html:not(.native-app) .dashboard-page[data-dashboard-section="planejamento"] > .editorial-planning-content {margin-block-start:.85rem}
+}
