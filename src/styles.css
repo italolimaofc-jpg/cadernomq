@@ -2442,6 +2442,13 @@ html:not(.native-app) .editorial-planning-content > section[aria-labelledby="inc
 }
 .summary-gallery-tile img,.summary-gallery-tile svg,
 .summary-cover-tint {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.summary-gallery-tile .summary-cover-loading-skeleton,
+.summary-cover-face-preview .summary-cover-loading-skeleton {
+  position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;
+  pointer-events:none;
+}
+.summary-cover-loading-skeleton::after {filter:blur(3px)}
+.summary-cover-artwork[data-cover-loading] {visibility:hidden}
 .summary-gallery-tile[aria-pressed="true"]::after {content:"";position:absolute;inset:0;border:2px solid var(--action);border-radius:inherit;pointer-events:none;z-index:1}
 .summary-gallery-check {
   position:absolute;

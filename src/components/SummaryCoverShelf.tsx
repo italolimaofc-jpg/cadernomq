@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -12,6 +13,7 @@ import { ChevronLeft, ChevronRight, Ellipsis, Check, Plus, Search } from "lucide
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { ImageSkeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -55,18 +57,81 @@ export type CoveredSummary = {
   is_public?: boolean;
   available?: boolean;
 };
+/** Key by src: never carry a previous load/error event into a different artwork. */
+export function CoverLoadingImage({
+  src,
+  fallback,
+  tint,
+}: {
+  src: string;
+  fallback: ReactNode;
+  tint?: ReactNode;
+}) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const active = useRef(false);
+  const decoding = useRef(false);
+  function reveal(img: HTMLImageElement) {
+    if (decoding.current || !img.naturalWidth) return;
+    decoding.current = true;
+    const done = () => {
+      if (active.current && ref.current === img)
+        setStatus(img.naturalWidth > 0 ? "ready" : "error");
+    };
+    if (typeof img.decode === "function") {
+      // Decode only a loaded image, never force a lazy offscreen fetch.
+      void img.decode().then(done, done);
+    } else done();
+  }
+  useLayoutEffect(() => {
+    active.current = true;
+    const img = ref.current;
+    // Cache hits can complete before React receives the load event.
+    if (img?.complete && img.naturalWidth > 0) reveal(img);
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  if (status === "error") return fallback;
+  return (
+    <>
+      <img
+        ref={ref}
+        className="summary-cover-artwork"
+        aria-hidden="true"
+        alt=""
+        src={src}
+        width={768}
+        height={480}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        data-cover-loading={status === "loading" ? "" : undefined}
+        onLoad={(event) => {
+          if (event.currentTarget.naturalWidth > 0) reveal(event.currentTarget);
+          else setStatus("error");
+        }}
+        onError={() => setStatus("error")}
+      />
+      {tint}
+      {status === "loading" && <ImageSkeleton className="summary-cover-loading-skeleton" />}
+    </>
+  );
+}
 function Artwork({
   area,
   design,
   tone,
   coverArea,
   original = true,
+  skeleton = false,
 }: {
   area: string;
   design: number;
   tone: number;
   coverArea?: string | null | undefined;
   original?: boolean;
+  skeleton?: boolean;
 }) {
   const url = galleryCoverUrl(area, design, coverArea);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -76,31 +141,7 @@ function Artwork({
     tone,
   );
   const id = useId();
-  if (url && failedUrl !== url)
-    return (
-      <>
-        <img
-          className="summary-cover-artwork"
-          aria-hidden="true"
-          alt=""
-          src={url}
-          width={768}
-          height={480}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          onError={() => setFailedUrl(url)}
-        />
-        {!original && (
-          <span
-            className="summary-cover-tint"
-            aria-hidden="true"
-            style={{ backgroundColor: t.from, opacity: coverTintOpacity }}
-          />
-        )}
-      </>
-    );
-  return (
+  const fallback = (
     <svg aria-hidden="true" viewBox={coverManifest.viewBox} preserveAspectRatio="xMidYMid slice">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
@@ -120,9 +161,37 @@ function Artwork({
       </g>
     </svg>
   );
+  const tint = !original && (
+    <span
+      className="summary-cover-tint"
+      aria-hidden="true"
+      style={{ backgroundColor: t.from, opacity: coverTintOpacity }}
+    />
+  );
+  if (url && skeleton)
+    return <CoverLoadingImage key={url} src={url} fallback={fallback} tint={tint} />;
+  if (url && failedUrl !== url)
+    return (
+      <>
+        <img
+          className="summary-cover-artwork"
+          aria-hidden="true"
+          alt=""
+          src={url}
+          width={768}
+          height={480}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailedUrl(url)}
+        />
+        {tint}
+      </>
+    );
+  return fallback;
 }
 function useCoverImage(userId: string | null, cover: SummaryCover | undefined, visible: boolean) {
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: ["summary-cover-media", userId, cover?.summary_id, cover?.revision],
     enabled: visible && !!userId && !!cover?.image_path,
     gcTime: 5 * 60_000,
@@ -144,7 +213,7 @@ function useCoverImage(userId: string | null, cover: SummaryCover | undefined, v
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [data]);
-  return url;
+  return { url, pending: !!cover?.image_path && !url && !isError };
 }
 function CoverFace({
   row,
@@ -156,6 +225,7 @@ function CoverFace({
   coverArea,
   original,
   showTitle = true,
+  previewPending = false,
 }: {
   row: CoveredSummary;
   cover?: SummaryCover | undefined;
@@ -166,6 +236,7 @@ function CoverFace({
   coverArea?: string | null | undefined;
   original?: boolean;
   showTitle?: boolean;
+  previewPending?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null),
     [visible, setVisible] = useState(false);
@@ -188,7 +259,7 @@ function CoverFace({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const url = useCoverImage(userId, cover, visible);
+  const { url, pending } = useCoverImage(userId, cover, visible);
   const fallback = defaultSummaryCover(row.id);
   const activeDesign = design ?? cover?.design ?? fallback.design;
   const activeArea = coverArea !== undefined ? coverArea : cover?.cover_area;
@@ -208,8 +279,27 @@ function CoverFace({
       ref={ref}
       className={`summary-cover-face${bitmap ? " summary-cover-bitmap" : ""}${darkText ? " summary-cover-light-art" : ""}${!showTitle ? " summary-cover-face-preview" : ""}`}
     >
-      {custom ? (
-        <img alt="" src={custom} loading="lazy" decoding="async" />
+      {!showTitle && !custom && (pending || previewPending) ? (
+        <ImageSkeleton className="summary-cover-loading-skeleton" />
+      ) : custom ? (
+        !showTitle ? (
+          <CoverLoadingImage
+            key={custom}
+            src={custom}
+            fallback={
+              <Artwork
+                area={row.area}
+                design={activeDesign}
+                tone={tone ?? cover?.tone ?? fallback.tone}
+                coverArea={activeArea}
+                original={original ?? cover?.cover_original ?? true}
+                skeleton
+              />
+            }
+          />
+        ) : (
+          <img alt="" src={custom} loading="lazy" decoding="async" />
+        )
       ) : (
         <Artwork
           area={row.area}
@@ -217,6 +307,7 @@ function CoverFace({
           tone={tone ?? cover?.tone ?? fallback.tone}
           coverArea={activeArea}
           original={original ?? cover?.cover_original ?? true}
+          skeleton={!showTitle}
         />
       )}
       {showTitle && (
@@ -327,7 +418,7 @@ function GalleryRail({
               disabled={disabled}
               onClick={() => onSelect(area.slug, slot)}
             >
-              <Artwork area={area.name} coverArea={area.slug} design={slot} tone={1} original />
+              <Artwork area={area.name} coverArea={area.slug} design={slot} tone={1} original skeleton />
               {active && (
                 <span className="summary-gallery-check" aria-hidden="true">
                   <Check size={15} />
@@ -623,6 +714,7 @@ export function CoverEditor({
               original={original}
               image={mode === "upload" ? preview : undefined}
               showTitle={false}
+              previewPending={mode === "upload" && !!file && !preview && cropBusy}
             />
             <p className="summary-gallery-selection-name">
               {mode === "upload" ? "Imagem própria" : coverAreaName(activeArea) || "Padrão"}

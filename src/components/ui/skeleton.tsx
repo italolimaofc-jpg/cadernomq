@@ -29,6 +29,17 @@ export function Skeleton({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
+/** A decorative skeleton in phrasing-only containers (e.g. a button or span). */
+export function ImageSkeleton({ className }: { className?: string }) {
+  return (
+    <span
+      ref={useShimmer<HTMLSpanElement>()}
+      aria-hidden="true"
+      className={cn("skeleton rounded-md", className)}
+    />
+  );
+}
+
 export function LoadingLine({ label, className }: { label: string; className?: string }) {
   return (
     <span role="status" className="inline-block max-w-full align-middle">

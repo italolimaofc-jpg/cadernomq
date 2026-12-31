@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { CoverEditor, SummaryCoverShelf } from "@/components/SummaryCoverShelf";
+import { CoverEditor, CoverLoadingImage, SummaryCoverShelf } from "@/components/SummaryCoverShelf";
 import { defaultSummaryCover, type SummaryCover } from "@/lib/summary-covers";
 
 const mock = vi.hoisted(() => ({
@@ -154,4 +154,64 @@ it("reset returns to default design/own area/original without mutating summary; 
   );
   expect(container.querySelector(".summary-cover-face svg")).toBeInTheDocument();
   expect(container.querySelector(".summary-cover-face img")).toBeNull();
+});
+
+it("shimmers only while decoding a cold cover, preserves its aspect ratio and does not force a lazy fetch", async () => {
+  const { container } = render(<CoverLoadingImage src="/cold.webp" fallback={<svg data-fallback="" />} />);
+  const image = container.querySelector("img")!;
+  const skeleton = () => container.querySelector(".summary-cover-loading-skeleton");
+  let finish!: () => void;
+  const decode = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+  Object.defineProperty(image, "decode", { value: decode });
+  Object.defineProperty(image, "naturalWidth", { value: 768 });
+  expect(image).toHaveAttribute("loading", "lazy");
+  expect(image).toHaveAttribute("width", "768");
+  expect(image).toHaveAttribute("height", "480");
+  expect(image).toHaveAttribute("data-cover-loading");
+  expect(skeleton()).toHaveAttribute("aria-hidden", "true");
+  expect(decode).not.toHaveBeenCalled();
+  fireEvent.load(image);
+  expect(decode).toHaveBeenCalledTimes(1);
+  expect(skeleton()).not.toBeNull();
+  await act(async () => finish());
+  expect(skeleton()).toBeNull();
+  expect(image).not.toHaveAttribute("data-cover-loading");
+});
+
+it("warm cached assets reveal without waiting for a load event; failed image replaces skeleton with vector", async () => {
+  const complete = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+  const width = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(768);
+  try {
+    const { container, rerender } = render(
+      <CoverLoadingImage key="/warm.webp" src="/warm.webp" fallback={<svg data-fallback="" />} />,
+    );
+    await waitFor(() => expect(container.querySelector(".summary-cover-loading-skeleton")).toBeNull());
+    expect(container.querySelector("img")).not.toHaveAttribute("data-cover-loading");
+    complete.mockReturnValue(false);
+    width.mockReturnValue(0);
+    rerender(<CoverLoadingImage key="/broken.webp" src="/broken.webp" fallback={<svg data-fallback="" />} />);
+    expect(container.querySelector(".summary-cover-loading-skeleton")).not.toBeNull();
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector(".summary-cover-loading-skeleton")).toBeNull();
+    expect(container.querySelector("svg[data-fallback]")).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+  } finally {
+    complete.mockRestore();
+    width.mockRestore();
+  }
+});
+
+it("editor tiles and selected preview use the same skeleton, and filtering/removing errors stops shimmer", async () => {
+  withClient(<CoverEditor row={row} userId="owner" onClose={vi.fn()} />);
+  const dialog = await screen.findByRole("dialog");
+  const tile = within(within(dialog).getByRole("region", { name: "Cardiologia" })).getByRole("button", { name: /^Cardiologia .* capa 1$/ });
+  const preview = dialog.querySelector(".summary-cover-face-preview")!;
+  expect(tile.querySelector(".summary-cover-loading-skeleton")).not.toBeNull();
+  expect(preview.querySelector(".summary-cover-loading-skeleton")).not.toBeNull();
+  fireEvent.error(tile.querySelector("img")!);
+  expect(tile.querySelector(".summary-cover-loading-skeleton")).toBeNull();
+  expect(tile.querySelector("svg")).toBeInTheDocument();
+  fireEvent.error(preview.querySelector("img")!);
+  expect(preview.querySelector(".summary-cover-loading-skeleton")).toBeNull();
+  expect(preview.querySelector("svg")).toBeInTheDocument();
 });
