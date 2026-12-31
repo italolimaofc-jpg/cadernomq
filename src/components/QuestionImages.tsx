@@ -1,3 +1,4 @@
+import { LoadingLine } from "@/components/ui/skeleton";
 import { Maximize2 } from "lucide-react";
 import { useId, useState } from "react";
 import type { QuestionImagePresentation } from "@/lib/question-image-presentation";
@@ -13,6 +14,7 @@ export function QuestionImages({
   presentation?: QuestionImagePresentation | undefined;
 }) {
   const [request, setRequest] = useState<GalleryRequest | null>(null);
+  const [loaded, setLoaded] = useState<Record<number, string>>({});
   const [failed, setFailed] = useState<Record<number, string>>({});
   const captionId = useId();
   if (!images.length) return null;
@@ -64,8 +66,13 @@ export function QuestionImages({
                 </span>
               ) : (
                 <>
+                  {loaded[i] !== src && (
+                    <LoadingLine label="Carregando imagem…" className="h-44 w-72 rounded-md" />
+                  )}
                   <img
                     src={src}
+                    onLoad={() => setLoaded(previous => ({ ...previous, [i]: src }))}
+                    style={loaded[i] === src ? undefined : { position: "absolute", inset: 0, opacity: 0 }}
                     onError={() => setFailed((previous) => ({ ...previous, [i]: src }))}
                     alt={alt}
                     className="block h-auto max-h-64 w-auto max-w-full rounded-md border border-border object-contain sm:max-h-72"

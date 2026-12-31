@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { isNativeShell } from "@/lib/platform";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -68,7 +69,7 @@ export function DashboardPriorities({ bank, pending, pendingState, stats, statsS
             <h3 className="font-semibold">Mais pendências</h3>
             <p className="text-sm text-muted-foreground">Fila atual de revisão, independentemente do período.</p>
           </div>
-          {pendingState === "loading" ? <p role="status" className="text-sm text-muted-foreground">Carregando fila…</p>
+          {pendingState === "loading" ? <LoadingBlock kind="list" label="Carregando fila…" />
             : pendingState === "error" ? <p className="text-sm text-muted-foreground">Não foi possível consultar a fila.</p>
               : queue.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma questão pendente neste banco.</p>
                 : <ol className="divide-y divide-border">
@@ -91,7 +92,7 @@ export function DashboardPriorities({ bank, pending, pendingState, stats, statsS
             <h3 className="font-semibold">Menor aproveitamento</h3>
             <p className="text-sm text-muted-foreground">No período selecionado, com pelo menos {MIN_SAMPLE} respostas.</p>
           </div>
-          {statsState === "loading" ? <p role="status" className="text-sm text-muted-foreground">Carregando desempenho…</p>
+          {statsState === "loading" ? <LoadingBlock kind="list" label="Carregando desempenho…" />
             : statsState === "error" ? <p className="text-sm text-muted-foreground">Desempenho indisponível.</p>
               : weak.length === 0 ? <p className="text-sm text-muted-foreground">Ainda não há amostra suficiente para comparar.</p>
                 : <ol className="divide-y divide-border">
@@ -165,7 +166,7 @@ export function DashboardPerformanceView({ stats, tagRows }: { stats: DashboardP
         <h3 className="font-semibold">Volume e aproveitamento</h3>
         <p className="text-sm text-muted-foreground">Barras: respostas. Linha: percentual de acertos. Só aparecem datas com atividade.</p>
         <div className={isNativeShell ? "h-56 min-w-0 sm:h-64" : "min-w-0"} aria-hidden="true">
-          <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando gráfico…</p>}>
+          <Suspense fallback={<LoadingBlock kind="chart" label="Carregando gráfico…" />}>
             <DashboardPerformanceChart chart={chart} formatDate={shortDate} />
           </Suspense>
         </div>

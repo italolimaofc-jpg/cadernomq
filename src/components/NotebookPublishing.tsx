@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { Globe, Lock } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -38,7 +39,7 @@ export function NotebookPublishing({ userId, id }: { userId: string; id: string 
     }
   }
 
-  if (status.isPending) return <p role="status" className="text-sm">Consultando publicação…</p>;
+  if (status.isPending) return <LoadingBlock kind="text" label="Consultando publicação…" />;
   if (!status.data) return <p role="status" className="text-sm">Publicação indisponível. <button type="button" className="underline"
     onClick={() => void status.refetch()}>Tentar novamente</button></p>;
 

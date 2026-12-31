@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   useCallback,
@@ -409,9 +410,7 @@ export function SummaryCommentsPanel({
         />
       </label>
       {loading && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Carregando comentários…
-        </p>
+        <LoadingBlock kind="messages" label="Carregando comentários…" />
       )}
       {failed && (
         <div role="alert" className="text-sm text-muted-foreground">

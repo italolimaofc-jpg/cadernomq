@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import { isNativeShell } from "@/lib/platform";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
@@ -189,14 +190,14 @@ function Painel() {
     [isPublic, detailsVisible, priv.questions, priv.attempts, goal],
   );
   const pendingState = isPublic
-    ? pubQueue.isError
+    ? pubQueue.isError && !pubQueue.data
       ? "error"
       : !pubQueue.data
         ? "loading"
         : "ready"
     : priv.bankStatus;
   const statsState = isPublic
-    ? pubEvents.isError
+    ? pubEvents.isError && !pubEvents.data
       ? "error"
       : !pubEvents.data
         ? "loading"
@@ -289,9 +290,7 @@ function Painel() {
               {checklistsOpen && (
                 <Suspense
                   fallback={
-                    <p className="px-4 pb-4 text-sm text-muted-foreground" role="status">
-                      Carregando checklists…
-                    </p>
+                    <LoadingBlock kind="list" label="Carregando checklists…" />
                   }
                 >
                   <ExamChecklists key={uid} owner={uid} />
@@ -323,13 +322,12 @@ function Painel() {
             </div>
             {!isPublic && priv.bankStatus !== "ready" ? (
               <PrivateBankStatus
+                kind="performance"
                 status={priv.bankStatus}
                 className="py-4 text-sm text-muted-foreground"
               />
             ) : statsState === "loading" ? (
-              <p className="py-4 text-sm text-muted-foreground" role="status">
-                Carregando desempenho…
-              </p>
+              <LoadingBlock kind="performance" label="Carregando desempenho…" />
             ) : statsState === "error" ? (
               <div className="flex flex-wrap items-center gap-2 py-4 text-sm" role="alert">
                 Não foi possível carregar o desempenho do Banco Público.
@@ -395,6 +393,7 @@ function Painel() {
                 />
               ) : (
                 <PrivateBankStatus
+                  kind="calendar"
                   status={priv.bankStatus}
                   className="py-4 text-sm text-muted-foreground"
                 />
@@ -419,7 +418,7 @@ function Painel() {
   const planningChecklists = uid ? (
     <section aria-labelledby="planning-checklists-heading" className="planning-card min-w-0">
       <div className="planning-card-heading"><img src="/editorial/a2/questoes.svg" width={52} height={52} className="editorial-inline-art shrink-0" alt="" /><div className="min-w-0"><h2 id="planning-checklists-heading" className="study-section-title">Checklist de provas</h2><p className="mt-1 text-xs text-muted-foreground">Organize os assuntos da sua prova.</p></div></div>
-      <Suspense fallback={<p className="py-4 text-sm text-muted-foreground" role="status">Carregando checklists.</p>}>
+      <Suspense fallback={<LoadingBlock kind="list" label="Carregando checklists." />}>
         <ExamChecklists key={uid} owner={uid} planning />
       </Suspense>
     </section>
@@ -511,13 +510,12 @@ function Painel() {
 
             {!isPublic && priv.bankStatus !== "ready" ? (
               <PrivateBankStatus
+                kind="performance"
                 status={priv.bankStatus}
                 className="py-4 text-sm text-muted-foreground"
               />
             ) : statsState === "loading" ? (
-              <p className="py-4 text-sm text-muted-foreground" role="status">
-                Carregando desempenho…
-              </p>
+              <LoadingBlock kind="performance" label="Carregando desempenho…" />
             ) : statsState === "error" ? (
               <div className="flex flex-wrap items-center gap-2 py-4 text-sm" role="alert">
                 Não foi possível carregar o desempenho do Banco Público.
@@ -570,7 +568,7 @@ function Painel() {
                   <div aria-hidden="true">
                     <Suspense
                       fallback={
-                        <p className="text-sm text-muted-foreground">Carregando gráfico…</p>
+                        <LoadingBlock kind="chart" label="Carregando gráfico…" />
                       }
                     >
                       <DashboardPerformanceChart chart={compactSeries} formatDate={shortDate} />
@@ -607,13 +605,12 @@ function Painel() {
             </div>
             {!isPublic && priv.bankStatus !== "ready" ? (
               <PrivateBankStatus
+                kind="performance"
                 status={priv.bankStatus}
                 className="py-4 text-sm text-muted-foreground"
               />
             ) : statsState === "loading" ? (
-              <p className="py-4 text-sm text-muted-foreground" role="status">
-                Carregando desempenho…
-              </p>
+              <LoadingBlock kind="performance" label="Carregando desempenho…" />
             ) : statsState === "error" ? (
               <div className="flex flex-wrap items-center gap-2 py-4 text-sm" role="alert">
                 Não foi possível carregar o desempenho do Banco Público.
@@ -677,13 +674,18 @@ function Painel() {
               />
             ) : (
               <>
-                <PrivateBankStatus status={priv.bankStatus} className="py-4 text-sm text-muted-foreground" />
-                {planningChecklists}
+                {priv.bankStatus === "loading" && (
+                  <LoadingBlock kind="stats" label="Carregando metas…" className="paper-card p-5" />
+                )}
+                <div className="planning-layout grid gap-4 lg:grid-cols-2 lg:items-stretch">
+                  <PrivateBankStatus kind="calendar" status={priv.bankStatus} />
+                  {planningChecklists}
+                </div>
               </>
             )}
           </section>
 
-          {uid && <Suspense fallback={<p role="status" className="py-4 text-sm text-muted-foreground">Carregando incidência de provas.</p>}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
+          {uid && <Suspense fallback={<LoadingBlock kind="incidence" label="Carregando incidência de provas." />}><ExamIncidencePanel key={uid} owner={uid}/></Suspense>}
 
         </div>
       )}

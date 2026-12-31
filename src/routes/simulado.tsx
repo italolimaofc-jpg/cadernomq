@@ -1,3 +1,4 @@
+import { LoadingLine } from "@/components/ui/skeleton";
 import { ModalityPicker } from "@/components/ModalityPicker";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { preparedExam, clearPreparedExam } from "@/lib/exam-filters";
@@ -682,6 +683,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
           {bank === "privado" && priv.bankStatus !== "ready" ? (
             <div id="exam-availability">
               <PrivateBankStatus
+                kind="line"
                 status={priv.bankStatus}
                 className="text-sm text-muted-foreground"
               />
@@ -689,7 +691,7 @@ function SimuladoAccount({ owner }: { owner: string }) {
           ) : (
             <p id="exam-availability" role="status" className="text-sm text-muted-foreground">
               {countRemotely && remoteTotal.isPending
-                ? "Contando questões…"
+                ? <LoadingLine label="Contando questões…" />
                 : countRemotely && remoteTotal.isError
                   ? "A quantidade disponível não pôde ser consultada."
                   : `${available.toLocaleString("pt-BR")} ${available === 1 ? "questão disponível" : "questões disponíveis"}`}

@@ -1,3 +1,4 @@
+import { LoadingBlock, LoadingLine } from "@/components/ui/skeleton";
 import { createFileRoute, Link, useLocation, useRouter } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Bookmark, ChevronLeft, ChevronRight, Pencil, Trash2 } from "lucide-react";
@@ -50,7 +51,7 @@ function AccountNotebook({ uid, id }: { uid: string; id: string }) {
         query.isError ? <div className="status-panel space-y-2">
           <p role="alert">Não foi possível carregar este caderno.</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={() => void query.refetch()}>Tentar novamente</Button>
-        </div> : query.isPending ? <p role="status" className="status-panel">Carregando caderno…</p> :
+        </div> : query.isPending ? <LoadingBlock kind="text" label="Carregando caderno…" /> :
           <p role="status" className="status-panel">Caderno indisponível.</p>}
     </div>
   );
@@ -169,7 +170,7 @@ function NotebookQuestions({ uid, refs, page, remove, publicBank }: EntriesProps
             }
           }}
         /> : <div className="status-panel flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm">{loading ? `Carregando questão do ${bankName}…` : error ? `Não foi possível carregar a questão do ${bankName}.` : `Questão indisponível no ${bankName}.`}</p>
+          <p className="text-sm">{loading ? <LoadingLine label={`Carregando questão do ${bankName}…`} /> : error ? `Não foi possível carregar a questão do ${bankName}.` : `Questão indisponível no ${bankName}.`}</p>
           <div className="flex items-center gap-1">
             {error && <Button type="button" variant="ghost" className="min-h-11"
               onClick={() => isPublic ? void publicBank?.retry() : void privatePage.refetch()}>Tentar novamente</Button>}

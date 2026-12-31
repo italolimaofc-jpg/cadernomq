@@ -1135,6 +1135,8 @@ export function usePublicBank(
     total: query.data?.total ?? 0,
     meta: meta.data ?? [],
     stats: stats.data,
+    statsLoading: stats.isLoading,
+    statsError: stats.isError && !stats.data,
     isFetching: query.isFetching,
     isPlaceholderData: query.isPlaceholderData,
     error: query.error ?? (readyIds === undefined ? meta.error : null),

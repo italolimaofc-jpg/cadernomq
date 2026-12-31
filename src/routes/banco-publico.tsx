@@ -1,3 +1,4 @@
+import { LoadingBlock, LoadingLine } from "@/components/ui/skeleton";
 import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import { ModalityPicker } from "@/components/ModalityPicker";
 import { modalityLabel, MODALIDADE_LABELS, type Modalidade, type ExamTaxonomy } from "@/lib/exam-taxonomy";
@@ -446,7 +447,11 @@ function BancoPublico() {
           ).map(([label, value]) => (
             <div key={label} className="flex flex-wrap items-baseline gap-x-1.5">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className="font-medium">{value.toLocaleString("pt-BR")}</dd>
+              <dd className="font-medium">
+                {bank.statsLoading ? (
+                  <LoadingLine label={`Carregando ${label.toLowerCase()}…`} className="h-5 w-12" />
+                ) : bank.statsError ? <span aria-label="Indisponível">—</span> : value.toLocaleString("pt-BR")}
+              </dd>
             </div>
           ))}
         </dl>
@@ -762,8 +767,8 @@ function BancoPublico() {
               entries={sessionGrid.data ?? []}
               current={questionNav.current}
               pending={questionNav.pending}
-              loading={search !== sp.search || sessionGrid.isPending || sessionGrid.isFetching}
-              error={sessionGrid.isError}
+              loading={sessionGrid.isLoading}
+              error={sessionGrid.isError && !sessionGrid.data}
               retry={() => {
                 void sessionGrid.refetch();
               }}
@@ -921,12 +926,10 @@ function BancoPublico() {
               </Button>
             </div>
           )}
-          {!bank.ready && !bank.error && (
-            <p role="status" className="status-panel">
-              Carregando questões…
-            </p>
+          {(!bank.ready || (bank.isPlaceholderData && (mode.single || !list.length))) && !bank.error && (
+            <LoadingBlock kind="question" label="Carregando questões…" />
           )}
-          {bank.ready && list.length === 0 && !bank.error && (
+          {bank.ready && !bank.isPlaceholderData && list.length === 0 && !bank.error && (
             <p className="status-panel">Nenhuma questão encontrada.</p>
           )}
           {bank.ready &&

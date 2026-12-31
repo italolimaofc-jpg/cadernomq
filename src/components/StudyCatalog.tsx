@@ -41,7 +41,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { StudyTopicQuestions } from "@/components/StudyTopicQuestions";
 import {
   countDeckCards,
@@ -337,6 +337,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
 
   const search = { area: activeArea?.name, subject: activeSubject?.name };
   const validTopic = !!activeArea && !!activeSubject;
+  const topicLayout = { resumo: "materials", questoes: "question", flashcards: "decks" } as const;
   const visibleDecks =
     activeArea && activeSubject
       ? decks.filter((deck) => deck.area === activeArea.name && deck.subject === activeSubject.name)
@@ -667,7 +668,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         >
           {localDraft
             ? "Continuar rascunho"
-            : !areaSlug && !areas.length
+            : !loading && !resourceError && !areaSlug && !areas.length
               ? "Criar primeiro resumo"
               : "Novo resumo"}
         </Button>
@@ -866,9 +867,6 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
           </section>
         )}
 
-        {loading &&
-          userId &&
-          (!areas.length ? <StudySkeleton /> : <p role="status">Atualizando conteúdos…</p>)}
         {resourceError && (
           <div role="alert" className="status-panel space-y-3">
             <p>Não foi possível carregar todos os conteúdos.</p>
@@ -968,6 +966,12 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
             )}
           </div>
         )}
+        {loading && userId && !resourceError && (subjectSlug ? !selectedTab || !validTopic : !areas.length) && (
+          <LoadingBlock
+            kind={subjectSlug ? topicLayout[tab] : compact ? "catalog" : "areas"}
+            label="Carregando materiais de estudo…"
+          />
+        )}
         {(!loading || !!sources.publicTopics?.length || !!sources.privateTopics?.length) &&
           !subjectSlug &&
           (!areaSlug || activeArea) && (
@@ -1046,7 +1050,9 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         {!subjectSlug && (!areaSlug || activeArea) && (
           <section id="materiais-estudo" aria-label="Ações de estudo" className="space-y-3">
             <h2 className="study-section-title">Seus materiais</h2>
-            {summaryActions}            {!!userId && summaries.length > 0 && <SummaryCoverShelf rows={summaries.filter(row=>!activeArea||row.area===activeArea.name)} userId={userId} groupBy={areaSlug?"subject":"area"} onOpen={(row)=>{const summary=summaries.find(s=>s.id===row.id);if(summary)openSummary(summary)}} onEdit={(row)=>{const summary=summaries.find(s=>s.id===row.id);if(summary)openSummary(summary,true)}}/>}
+            {summaryActions}
+            {catalog.isLoading && <LoadingBlock kind="materials" label="Carregando resumos…" />}
+            {!!userId && summaries.length > 0 && <SummaryCoverShelf rows={summaries.filter(row=>!activeArea||row.area===activeArea.name)} userId={userId} groupBy={areaSlug?"subject":"area"} onOpen={(row)=>{const summary=summaries.find(s=>s.id===row.id);if(summary)openSummary(summary)}} onEdit={(row)=>{const summary=summaries.find(s=>s.id===row.id);if(summary)openSummary(summary,true)}}/>}
           </section>
         )}
       </div>
@@ -1139,7 +1145,9 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
                   </Button>
                 </div>
               )}
-              {visibleSummaries.length ? (
+              {catalog.isLoading ? (
+                <LoadingBlock kind="materials" label="Carregando resumos…" />
+              ) : catalog.isError && !catalog.data ? null : visibleSummaries.length ? (
                 <SummaryCoverShelf rows={visibleSummaries} userId={userId} groupBy="subject" onOpen={(row)=>{const summary=visibleSummaries.find(s=>s.id===row.id);if(summary)openSummary(summary)}} onEdit={(row)=>{const summary=visibleSummaries.find(s=>s.id===row.id);if(summary)openSummary(summary,true)}} excerpt={excerpts.data}/>
               ) : (
                 <p className="status-panel">
@@ -1193,7 +1201,9 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
                   </Link>
                 </Button>
               </div>
-              {visibleDecks.length ? (
+              {deckQuery.isLoading || cardsQuery.isLoading ? (
+                <LoadingBlock kind="decks" label="Carregando baralhos…" />
+              ) : !deckQuery.data || !cardsQuery.data ? null : visibleDecks.length ? (
                 <ul
                   aria-label="Baralhos do assunto"
                   className="divide-y divide-border border-y border-border"
@@ -1377,9 +1387,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
               </Button>
             </div>
           ) : (
-            <p role="status" className="status-panel">
-              Carregando resumo…
-            </p>
+            <LoadingBlock kind="summary" label="Carregando resumo…" />
           )
         ) : editing ? (
           <SummaryEditor
@@ -1469,16 +1477,6 @@ function StudyBack({ areaSlug }: { areaSlug?: string | undefined }) {
   );
 }
 
-function StudySkeleton() {
-  return (
-    <div role="status" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <span className="sr-only">Carregando materiais de estudo…</span>
-      {[0, 1, 2].map((n) => (
-        <Skeleton key={n} aria-hidden="true" className="h-28 rounded-xl" />
-      ))}
-    </div>
-  );
-}
 
 function StudyIconControl({
   target,

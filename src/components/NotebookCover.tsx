@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import { readNotebookPreset, type CoverColor, type CoverPreset } from "@/lib/notebook-cover-presets";
 import { isNativeShell } from "@/lib/platform";
 import { BookOpen, Bookmark, Save } from "lucide-react";
@@ -172,5 +173,14 @@ export function SavedNotebookCover({ userId, id, revision, isDefault, variant }:
   variant?: NotebookCoverVariant;
 }) {
   const cover = useNotebookCover(userId, id, revision);
+  if (cover.isLoading) {
+    if (variant === "gallery" && !isNativeShell) return (
+      <div className={galleryCoverFrameClass} role="status" aria-busy="true">
+        <span className="sr-only">Carregando capa…</span>
+        <Skeleton className={cn(galleryCoverFaceClass, "rounded-2xl")} />
+      </div>
+    );
+    return <Skeleton className={variant === "gallery" ? "aspect-[16/10]" : "aspect-video"} />;
+  }
   return <NotebookCover src={cover.data} isDefault={isDefault} variant={variant} />;
 }

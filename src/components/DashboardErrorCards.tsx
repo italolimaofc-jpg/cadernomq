@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
@@ -32,7 +33,7 @@ export function DashboardErrorCards({ bank, rows, status, onRetry }: {
         Abra uma questão da fila do {bankName} e use “Gerar flashcard”. Edite a frente e o verso e salve no baralho que preferir.
       </p>
     </div>
-    {status === "loading" ? <p role="status" className="text-sm text-muted-foreground">Carregando seus erros…</p>
+    {status === "loading" ? <LoadingBlock kind="filters" label="Carregando seus erros…" />
       : status === "error" ? <p role="alert" className="text-sm text-muted-foreground">
           Não foi possível carregar a fila.{" "}
           {onRetry && <Button variant="outline" className="min-h-10" onClick={onRetry}>Tentar novamente</Button>}

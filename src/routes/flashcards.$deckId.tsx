@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { StudyDeckEditor } from "@/components/StudyDeckEditor";
 import { FlashcardsBackLink } from "@/components/FlashcardsBackLink";
@@ -143,7 +144,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
   const dominados = deckCards.filter((c) => c.mastery === "dominado").length;
   const dueN = deckCards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null)).length;
 
-  if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
+  if (!ready) return <LoadingBlock kind="decks" label="Carregando…" />;
   if (loadError)
     return (
       <div className="mx-auto max-w-2xl space-y-4">
@@ -407,7 +408,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
       </div>
 
       {addingImage && (
-        <Suspense fallback={<p role="status">Carregando editor…</p>}>
+        <Suspense fallback={<LoadingBlock kind="editor" label="Carregando editor…" />}>
           <ImageFlashcardPreview
             key={deckId}
             addingToDeck
@@ -417,7 +418,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
         </Suspense>
       )}
       {showImport && deckOptions.isPending && (
-        <p role="status">Carregando baralhos para importação…</p>
+        <LoadingBlock kind="list" label="Carregando baralhos para importação…" />
       )}
       {showImport && deckOptions.isError && (
         <button type="button" className="chip" onClick={() => void deckOptions.refetch()}>
@@ -533,7 +534,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
                   </button>
                 </div>
               ) : editPhoto.image === undefined ? (
-                <p role="status">Preparando edição…</p>
+                <LoadingBlock kind="editor" label="Preparando edição…" />
               ) : (
                 <FlashcardEditor
                   initial={{

@@ -1,3 +1,4 @@
+import { LoadingLine } from "@/components/ui/skeleton";
 import { isNativeShell } from "@/lib/platform";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Settings2 } from "lucide-react";
@@ -15,9 +16,10 @@ const dk = (t: number | Date) => { const d = new Date(t); return `${d.getFullYea
 export function PainelHome({ questions, attempts, owner, calendarAside }: { questions: Question[]; attempts: Record<string, Attempt>; owner?: string; calendarAside?: ReactNode }) {
   const { data: displayName } = useAccountProfile();
   const publicStats = usePublicStats();
-  const { overview: cards } = useFlashcards("overview");
+  const { overview: cards, ready: cardsReady, loadError } = useFlashcards("overview");
   const [cfg, setCfg] = useState<PanelPlan>(PLAN_DEFAULT);
   const [edit, setEdit] = useState(false);
+  const [reviewState, setReviewState] = useState<"pending" | "done" | "error">("pending");
   const [reviews, setReviews] = useState<string[]>([]);
   const [sel, setSel] = useState<string | null>(null);
   useEffect(() => {
@@ -34,7 +36,10 @@ export function PainelHome({ questions, attempts, owner, calendarAside }: { ques
   useEffect(() => {
     const since = new Date(Date.now() - 400 * 864e5).toISOString();
     supabase.from("flashcard_reviews").select("reviewed_at").gte("reviewed_at", since).limit(5000)
-      .then(({ data }) => setReviews((data ?? []).map((r) => r.reviewed_at)));
+      .then(({ data, error }) => {
+        setReviews((data ?? []).map((r) => r.reviewed_at));
+        setReviewState(error ? "error" : "done");
+      }, () => setReviewState("error"));
   }, []);
   const save = (change: Parameters<typeof updatePanelPlan>[0]) => {
     try { setCfg(updatePanelPlan(change)); } catch { toast.error("Não foi possível salvar neste aparelho."); }
@@ -73,6 +78,8 @@ export function PainelHome({ questions, attempts, owner, calendarAside }: { ques
   const [mo, setMo] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const first = (mo.getDay() + 6) % 7, dim = new Date(mo.getFullYear(), mo.getMonth() + 1, 0).getDate();
   const cells: (Date | null)[] = [...Array(first).fill(null), ...Array.from({ length: dim }, (_, i) => new Date(mo.getFullYear(), mo.getMonth(), i + 1))];
+  const pending = publicStats.isLoading || (!cardsReady && !loadError) || reviewState === "pending";
+  const partial = (publicStats.isError && !publicStats.data) || loadError || reviewState === "error";
   const goals = [["Questões", t.q, cfg.q], ["Cards criados", t.made, cfg.made], ["Cards estudados", t.st, cfg.studied]] as const;
 
   return (
@@ -86,9 +93,10 @@ export function PainelHome({ questions, attempts, owner, calendarAside }: { ques
             <p className="text-xs font-medium text-primary-text">Progresso de estudo</p>
             <p className="truncate font-display text-xl font-semibold leading-tight">{name}</p>
             <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground">
+              {pending ? <LoadingLine label="Carregando progresso…" /> : <>
               <span>Hoje <b className="text-foreground">{pts(t)}</b></span>
               <span>Total <b className="text-foreground">{total}</b></span>
-              <span>Melhor <b className="text-foreground">{best}</b></span>
+              <span>Melhor <b className="text-foreground">{best}</b></span></>}
             </p>
           </div>
           <button type="button" aria-label="Configurar metas" aria-expanded={edit} onClick={() => setEdit(!edit)}
@@ -100,12 +108,13 @@ export function PainelHome({ questions, attempts, owner, calendarAside }: { ques
           {goals.map(([l, v, m]) => (
             <div key={l} className="min-w-0">
               <div className="grid min-h-9 content-end gap-0.5 text-xs text-muted-foreground sm:flex sm:min-h-0 sm:flex-wrap sm:justify-between sm:gap-x-2">
-                <span className="[overflow-wrap:anywhere]">{l}</span><span className="tabular-nums text-foreground">{v}/{m}</span>
+                <span className="[overflow-wrap:anywhere]">{l}</span><span className="tabular-nums text-foreground">{pending ? <LoadingLine label="Carregando meta…" className="w-10"/> : <>{v}/{m}</>}</span>
               </div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, m ? (v / m) * 100 : 0)}%` }} /></div>
             </div>
           ))}
         </div>
+        {partial && <p role="alert" className="mt-2 text-xs">Parte da atividade de estudo está indisponível.</p>}
         {edit && (
           <div data-caderno-update-block className="mt-4 grid gap-3 rounded-md border border-border p-3 text-sm sm:grid-cols-3">
             {([["q", "Questões/dia"], ["made", "Flashcards criados/dia"], ["studied", "Flashcards estudados/dia"]] as const).map(([k, l]) => (

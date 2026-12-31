@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useEffect,useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangle,CheckCircle2 } from "lucide-react";
@@ -40,7 +41,7 @@ export function ServerAlertPanel({alerts,loading,error}: {alerts:ServerAlert[];l
   const active=alerts.filter(a=>a.resolved_at===null);
   return <section aria-label="Alertas do servidor" className="paper-card p-4 sm:p-5 space-y-3">
     <header className="flex items-center justify-between gap-2"><div><h2 className="font-semibold flex items-center gap-2"><AlertTriangle className="size-4 text-amber-500" aria-hidden="true"/> Alertas do servidor</h2><p className="text-xs text-muted-foreground">CPU e RAM ≥ 90% · temperatura ≥ 85 °C</p></div><span className={"chip "+(active.length?"text-amber-500":"text-muted-foreground")}>{active.length} ativo(s)</span></header>
-    {loading?<p className="text-sm text-muted-foreground">Carregando alertas...</p>:error?<p role="alert" className="text-sm text-muted-foreground">Não foi possível carregar os alertas.</p>:!alerts.length?<p className="text-sm text-muted-foreground flex items-center gap-2"><CheckCircle2 className="size-4 text-emerald-500"/> Nenhum alerta registrado.</p>:<div className="space-y-2">
+    {loading&&!alerts.length?<LoadingBlock kind="list" label="Carregando alertas..." />:error?<p role="alert" className="text-sm text-muted-foreground">Não foi possível carregar os alertas.</p>:!alerts.length?<p className="text-sm text-muted-foreground flex items-center gap-2"><CheckCircle2 className="size-4 text-emerald-500"/> Nenhum alerta registrado.</p>:<div className="space-y-2">
       {alerts.slice(0,15).map(a=><article className="rounded-lg border p-3 flex flex-wrap justify-between gap-2" key={a.id}>
         <div><p className="font-medium text-sm">{metricName[a.metric]} · {alertValue(a.metric,a.opened_value)}</p><p className="text-xs text-muted-foreground">{new Date(a.opened_at).toLocaleString("pt-BR")} · Pico: {alertValue(a.metric,a.peak_value)}</p></div>
         <span className={"chip "+(a.resolved_at?"text-muted-foreground":"text-amber-500")}>{a.resolved_at?"Normalizado":"Ativo"}</span>

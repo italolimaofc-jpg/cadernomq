@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { MaterialVotes } from "@/components/MaterialVotes";
 import { useCommunityVotes, type CommunityVotes } from "@/lib/community-votes";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
@@ -92,9 +93,7 @@ export function CommunityNotebooks({ userId }: { userId: string }) {
         />
       </label>
       {query.isPending && (
-        <p role="status" className="status-panel">
-          Carregando cadernos publicados…
-        </p>
+        <LoadingBlock kind="notebooks" label="Carregando cadernos publicados…" />
       )}
       {query.isError && (
         <div role="alert" className="status-panel space-y-2">
@@ -271,7 +270,7 @@ function CommunityNotebookPreview({
           </DialogDescription>
         </DialogHeader>
         {query.isPending ? (
-          <p role="status">Carregando prévia…</p>
+          <LoadingBlock kind="text" label="Carregando prévia…" />
         ) : query.isError ? (
           <div role="alert" className="space-y-2">
             <p>Não foi possível abrir a prévia.</p>

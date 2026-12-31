@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
 import { resolveMaterialLink, UNLINKED_LABEL } from "@/lib/study-material-link";
 import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
@@ -113,7 +114,7 @@ function NovoBaralho() {
           {deckId && <p className="text-sm text-muted-foreground">Baralho criado — {count} cartão(ões) salvo(s). Continue adicionando ou conclua.</p>}
         </div>
 
-        {imagePreview && <Suspense fallback={<p role="status">Carregando…</p>}>
+        {imagePreview && <Suspense fallback={<LoadingBlock kind="image" label="Carregando…" />}>
           <ImageFlashcardPreview onSave={saveImage} saving={saving} />
         </Suspense>}
         <div hidden={imagePreview} className="study-form space-y-4 border-t border-border pt-4">

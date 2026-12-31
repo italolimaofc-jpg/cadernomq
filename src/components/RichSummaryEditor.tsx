@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -296,7 +297,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
     root.addEventListener("summary-slash:dismiss", dismiss);
     return () => root.removeEventListener("summary-slash:dismiss", dismiss);
   }, [editor]);
-  if (!editor) return <p className="p-4 text-muted-foreground">Carregando editor…</p>;
+  if (!editor) return <LoadingBlock kind="editor" label="Carregando editor…" />;
   const overlayClass = compactToolbar ? "z-[92]" : undefined;
   const renderTool = (tool: Tool) => {
     const active = tool.active ? editor.isActive(tool.active) : false;

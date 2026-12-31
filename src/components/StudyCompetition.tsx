@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -137,10 +138,8 @@ export function StudyCompetition({
           </span>
         </div>
         {goalQuery.isPending ? (
-          <p role="status" className="status-panel">
-            Carregando metas…
-          </p>
-        ) : goalQuery.isError ? (
+          <LoadingBlock kind="stats" label="Carregando metas…" />
+        ) : goalQuery.isError && !goalQuery.data ? (
           <LoadError retry={() => void goalQuery.refetch()} />
         ) : (
           <>
@@ -215,10 +214,8 @@ export function StudyCompetition({
         </div>
       </div>
       {ranking.isPending ? (
-        <p role="status" className="status-panel">
-          Carregando classificação…
-        </p>
-      ) : ranking.isError ? (
+        <LoadingBlock kind="table" label="Carregando classificação…" />
+      ) : ranking.isError && !ranking.data ? (
         <LoadError retry={() => void ranking.refetch()} />
       ) : (
         data && (

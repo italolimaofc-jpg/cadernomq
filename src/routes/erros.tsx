@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -394,7 +395,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
               Questões da fila
             </h2>
             {queueError || pageError ? null : loading ? (
-              <p role="status">Carregando questões…</p>
+              <LoadingBlock kind="question" label="Carregando questões…" />
             ) : list.length === 0 ? (
               <p className="status-panel">
                 {filtered
@@ -518,9 +519,7 @@ export function Erros({ search = {} }: { search?: ReviewSearch }) {
                 </Button>
               </p>
             ) : bank === "publico" && !publicTopics.data ? (
-              <p role="status" className="text-sm text-muted-foreground">
-                Carregando ranking…
-              </p>
+              <LoadingBlock kind="table" label="Carregando ranking…" />
             ) : (
               <ReviewPriority key={bank} rows={rankingRows} value={filter} onChange={applyFilter} />
             )}

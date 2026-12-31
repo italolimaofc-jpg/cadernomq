@@ -1,3 +1,4 @@
+import { LoadingBlock, LoadingLine } from "@/components/ui/skeleton";
 import { SummaryCoverShelf } from "@/components/SummaryCoverShelf";
 import { MaterialVotes } from "@/components/MaterialVotes";
 import { useCommunityVotes } from "@/lib/community-votes";
@@ -226,7 +227,7 @@ function KitEditor({
                     Digite pelo menos 3 caracteres.
                   </p>
                 ) : results.isPending ? (
-                  <p role="status">Buscando…</p>
+                  <LoadingBlock kind="list" label="Buscando…" />
                 ) : results.isError ? (
                   <p role="alert">{errorText(results.error)}</p>
                 ) : results.data?.length ? (
@@ -342,7 +343,7 @@ function KitQuestion({ item, close }: { item: KitItem; close: () => void }) {
         {bank.error ? (
           <p role="alert">Não foi possível carregar a questão.</p>
         ) : !bank.ready ? (
-          <p role="status">Carregando questão…</p>
+          <LoadingBlock kind="question" label="Carregando questão…" />
         ) : question ? (
           <QuestionCard
             q={question}
@@ -770,8 +771,8 @@ export function StudyKitShelf({
         </div>
       )}
       {query.isPending ? (
-        <p role="status">Carregando kits…</p>
-      ) : query.isError ? (
+        <LoadingBlock kind="kits" label="Carregando kits…" />
+      ) : query.isError && !query.data ? (
         <div role="alert" className="status-panel space-y-2">
           <p>{errorText(query.error)}</p>
           <Button variant="outline" onClick={() => void query.refetch()}>
@@ -1158,7 +1159,7 @@ export function CommunityKits({
         </select>
       </div>
       {list.isPending ? (
-        <p role="status">Buscando kits…</p>
+        <LoadingBlock kind="kits" label="Buscando kits…" />
       ) : list.isError ? (
         <div role="alert" className="status-panel">
           <p>{errorText(list.error)}</p>
@@ -1220,7 +1221,7 @@ export function CommunityKits({
                 <DialogTitle>Prévia do kit</DialogTitle>
                 <DialogDescription>
                   {detail.isPending
-                    ? "Carregando…"
+                    ? <LoadingLine label="Carregando prévia…" />
                     : detail.isError
                       ? errorText(detail.error)
                       : "Esta edição não está disponível. O link pode ter sido retirado."}

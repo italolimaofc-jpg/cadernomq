@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { StudyCompetition } from "@/components/StudyCompetition";
 import { MemberProfileAvatar } from "@/components/MemberProfile";
 import { ProfileAvatar } from "@/components/ProfileIdentity";
@@ -253,8 +254,8 @@ export function StudyGroups({
         .toLocaleLowerCase("pt-BR")
         .includes(search.toLocaleLowerCase("pt-BR")),
   );
-  if (list.isPending) return <p role="status">Carregando grupos…</p>;
-  if (list.isError) return <ErrorBox error={list.error} retry={() => void list.refetch()} />;
+  if (list.isPending) return <LoadingBlock kind="groups" label="Carregando grupos…" />;
+  if (list.isError && !list.data) return <ErrorBox error={list.error} retry={() => void list.refetch()} />;
   return (
     <div className={`group-workspace ${chosen ? "has-group" : ""}`}>
       <aside className="group-conversation-list">
@@ -485,7 +486,7 @@ function PublicGroups({
         />
       )}
       {list.isPending ? (
-        <p role="status">Carregando grupos públicos…</p>
+        <LoadingBlock kind="people" label="Carregando grupos públicos…" />
       ) : list.isError ? (
         <p className="text-sm text-muted-foreground">
           Não foi possível carregar grupos públicos.{" "}
@@ -957,10 +958,10 @@ function MembersPanel({
           </p>
         </div>
       )}
-      {m.isError ? (
+      {m.isError && !m.data ? (
         <ErrorBox error={m.error} retry={() => void m.refetch()} />
       ) : m.isPending ? (
-        <p role="status">Carregando membros…</p>
+        <LoadingBlock kind="people" label="Carregando membros…" />
       ) : (
         <ul className="space-y-2">
           {m.data?.map((x) => (
@@ -1447,10 +1448,10 @@ function Chat({
         </div>
       </div>
       <div className="group-chat-messages" ref={messageList}>
-        {messages.isError ? (
+        {messages.isError && !messages.data ? (
           <ErrorBox error={messages.error} retry={() => void messages.refetch()} />
         ) : messages.isPending ? (
-          <p role="status">Carregando conversas…</p>
+          <LoadingBlock kind="messages" label="Carregando conversas…" />
         ) : (
           <>
             {before !== null && (
@@ -1728,10 +1729,10 @@ function Materials({
           setPage(0);
         }}
       />
-      {q.isError ? (
+      {q.isError && !q.data ? (
         <ErrorBox error={q.error} retry={() => void q.refetch()} />
       ) : q.isPending ? (
-        <p role="status">Carregando materiais…</p>
+        <LoadingBlock kind="list" label="Carregando materiais…" />
       ) : !q.data?.length ? (
         <p className="status-panel">Nenhum material encontrado.</p>
       ) : (
@@ -1942,7 +1943,7 @@ function SharePicker({
           {kind === "question" && term.trim().length < 3 ? (
             <p className="text-sm text-muted-foreground">Digite pelo menos 3 caracteres.</p>
           ) : q.isPending ? (
-            <p role="status">Buscando…</p>
+            <LoadingBlock kind="list" label="Buscando…" />
           ) : q.isError ? (
             <ErrorBox error={q.error} retry={() => void q.refetch()} />
           ) : q.data?.length ? (
@@ -2066,7 +2067,7 @@ function GroupKitQuestion({ owner, id }: { owner: string; id: string }) {
     },
   });
   if (query.isError) return <ErrorBox error={query.error} />;
-  if (query.isPending) return <p role="status">Carregando questão…</p>;
+  if (query.isPending) return <LoadingBlock kind="question" label="Carregando questão…" />;
   return query.data ? (
     <GroupQuestion key={id} payload={mapPublicQuestion(query.data)} />
   ) : (
@@ -2217,7 +2218,7 @@ function MaterialViewer({
       {q.isError ? (
         <ErrorBox error={q.error} retry={() => void q.refetch()} />
       ) : q.isPending ? (
-        <p role="status">Carregando material…</p>
+        <LoadingBlock kind="summary" label="Carregando material…" />
       ) : q.data?.kind === "question" ? (
         <GroupQuestion payload={q.data.payload} />
       ) : (

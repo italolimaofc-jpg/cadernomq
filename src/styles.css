@@ -3,6 +3,8 @@
 @import "tw-animate-css";
 @import "./styles/tiptap.css";
 @import "./styles/tokens.css";
+@import "./styles/loading.css";
+@import "./styles/not-found.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -1714,7 +1716,7 @@ html:not(.native-app) .community-section-tabs [role="tab"]:hover:not([data-state
 .flashcard-review-focus .fc-image-controls .chip[aria-pressed=true],.fc-review-dialog .chip[aria-pressed=true] {border-color:var(--fc-rose);color:var(--fc-rose)}
 .flashcard-review-focus .fc-image-surface[data-loading=true] {height:100%;position:relative;background:var(--muted);width:100%}
 .flashcard-review-focus .fc-image-surface[data-loading=true] img {opacity:0}
-.flashcard-review-focus .fc-image-surface[data-loading=true]::after {content:'';position:absolute;inset:0;background:var(--muted);border-radius:10px;pointer-events:none}
+
 .flashcard-review-focus .fc-review-mark,.fc-review-dialog .fc-review-mark {background:var(--fc-wine-deep)!important;color:var(--foreground)!important;border:1px solid var(--fc-wine-light)!important}
 .flashcard-review-focus .fc-review-mark[data-active=true],.fc-review-dialog .fc-review-mark[data-active=true] {background:var(--fc-wine-strong)!important;border-color:var(--fc-rose)!important}
 .flashcard-review-focus .fc-review-mark[data-open=true],.fc-review-dialog .fc-review-mark[data-open=true] {background:var(--fc-cream)!important;color:var(--fc-wine-deep)!important}
@@ -2221,6 +2223,8 @@ html:not(.native-app) .dashboard-study-hero {
   background:var(--a2-wash);border:1px solid var(--a2-rule);border-radius:14px;
 }
 html:not(.native-app) .editorial-dashboard-today-art {width:clamp(84px,24%,200px);height:auto;object-fit:contain;flex-shrink:0}
+html:not(.native-app) .dashboard-study-hero h3 {color:var(--foreground)}
+html:not(.native-app) .dashboard-study-hero .dashboard-hero-eyebrow {color:light-dark(var(--primary-text),var(--cream))}
 html:not(.native-app) .dashboard-study-hero .dashboard-hero-description {color:var(--muted-foreground)}
 .native-app .editorial-bank-header,
 .native-app .editorial-shelf-header,

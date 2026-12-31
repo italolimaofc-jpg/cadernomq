@@ -2,6 +2,11 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { retryPrivateBank, useStore } from "@/lib/store";
 
+// This fixture implements the legacy REST mirror only. Never inherit a deployed RPC endpoint.
+vi.hoisted(() => {
+  vi.stubEnv("VITE_SUPABASE_URL", "https://private-bank.test");
+});
+
 const { transport, toastError, authEvents, userId, questionId, secondId } = vi.hoisted(() => ({
   transport: vi.fn<typeof fetch>(),
   toastError: vi.fn(),
@@ -151,19 +156,27 @@ it("publica a sessão antes do Meu Banco e descarta a resposta da conta anterior
   const first = { user: { id: "10000000-0000-4000-8000-000000000002" } };
   const second = { user: { id: "10000000-0000-4000-8000-000000000003" } };
   let finishFirst!: (response: Response) => void;
-  const firstRequest = new Promise<Response>((resolve) => { finishFirst = resolve; });
+  const firstRequest = new Promise<Response>((resolve) => {
+    finishFirst = resolve;
+  });
   const privateReads = vi.fn();
   transport.mockImplementation(async (input, init) => {
     const account = new URL(String(input)).searchParams.get("user_id");
     privateReads(account, init?.signal);
     if (account === "eq." + first.user.id) return firstRequest;
-    if (privateReads.mock.calls.length === 2) return Response.json({ message: "falha fictícia" }, { status: 403 });
+    if (privateReads.mock.calls.length === 2)
+      return Response.json({ message: "falha fictícia" }, { status: 403 });
     return Response.json([]);
   });
 
   const { result } = renderHook(() => useStore());
   act(() => authEvents.emit?.("SIGNED_IN", first));
-  expect(result.current).toMatchObject({ ready: true, session: first, bankStatus: "loading", questions: [] });
+  expect(result.current).toMatchObject({
+    ready: true,
+    session: first,
+    bankStatus: "loading",
+    questions: [],
+  });
   await waitFor(() => expect(privateReads).toHaveBeenCalledTimes(1));
   act(() => authEvents.emit?.("SIGNED_IN", first));
   act(() => authEvents.emit?.("TOKEN_REFRESHED", first));

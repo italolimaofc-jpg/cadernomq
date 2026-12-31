@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { Check, ChevronDown, Clock, Minus, X } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isNativeShell } from "@/lib/platform";
@@ -86,9 +87,7 @@ export function FilteredQuestionNav({
             )}
           </div>
         ) : loading ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Atualizando questões filtradas…
-          </p>
+          <LoadingBlock kind="index" label="Atualizando questões filtradas…" />
         ) : entries.length === 0 ? (
           <p role="status" className="text-sm text-muted-foreground">
             Nenhuma questão neste resultado.

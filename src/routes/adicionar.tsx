@@ -107,7 +107,7 @@ function Adicionar() {
 
   if (bankStatus !== "ready") {
     return (
-      <PrivateBankStatus status={bankStatus} className="py-16 text-center text-muted-foreground" />
+      <PrivateBankStatus kind="editor" status={bankStatus} className="py-16 text-center text-muted-foreground" />
     );
   }
 

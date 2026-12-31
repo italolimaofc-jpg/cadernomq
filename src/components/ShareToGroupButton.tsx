@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useRef, useState, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Users } from "lucide-react";
@@ -146,7 +147,7 @@ export function ShareDialog({
               </Button>
             </p>
           ) : list.isPending ? (
-            <p role="status">Carregando grupos…</p>
+            <LoadingBlock kind="list" label="Carregando grupos…" />
           ) : (
             <label className="block space-y-1 text-sm">
               Grupo

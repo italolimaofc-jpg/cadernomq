@@ -1,3 +1,4 @@
+import { LoadingBlock, LoadingLine } from "@/components/ui/skeleton";
 import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import type { MaterialLink } from "@/lib/study-material-link";
 import { FlashcardLoadStatus } from "@/components/FlashcardLoadStatus";
@@ -269,7 +270,9 @@ function FlashcardsHome() {
           <div key={l} className="flex min-w-0 flex-col">
             <dt className="text-sm text-muted-foreground">{l}</dt>
             <dd className="font-display text-2xl">
-              {l === "Baralhos"
+              {!loadError && (l === "Baralhos" ? !decksReady : !ready) ? (
+                <LoadingLine className="h-5 w-12" label={`Carregando ${l.toLowerCase()}…`} />
+              ) : l === "Baralhos"
                 ? decksReady && !(loadError === "decks" && !decks.length)
                   ? n
                   : "—"
@@ -416,10 +419,8 @@ function FlashcardsHome() {
             </label>
           </div>
         )}
-        {!decksReady && decks.length === 0 ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Carregando seus baralhos…
-          </p>
+        {!decksReady && !loadError && decks.length === 0 ? (
+          <LoadingBlock kind="decks" label="Carregando seus baralhos…" />
         ) : decks.length === 0 ? (
           !loadError && (
             <p className="text-sm text-muted-foreground">
@@ -469,7 +470,7 @@ function FlashcardsHome() {
                           {!haveStats
                             ? loadError
                               ? "cartões a confirmar"
-                              : "carregando cartões…"
+                              : <LoadingLine label="Carregando cartões…" className="w-20" />
                             : `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}`}
                         </span>
                         {haveStats && dueN > 0 && (
@@ -521,6 +522,7 @@ function FlashcardsHome() {
         <h2 id="flashcards-stats" className="study-section-title">
           Estatísticas
         </h2>
+        {!ready && !loadError && <LoadingBlock kind="flashcardStats" label="Carregando estatísticas…" />}
         {haveStats && <FlashcardStats cards={cards} />}
       </section>
 
@@ -533,7 +535,11 @@ function FlashcardsHome() {
         </h2>
         <AiSettings settings={ai} />
         {store.bankStatus !== "ready" ? (
-          <PrivateBankStatus status={store.bankStatus} className="text-sm text-muted-foreground" />
+          <PrivateBankStatus kind="table" status={store.bankStatus} className="text-sm text-muted-foreground" />
+        ) : !ranking.length && pub.isLoading ? (
+          <LoadingBlock kind="table" label="Carregando classificação…" />
+        ) : !ranking.length && pub.isError && !pub.data ? (
+          <p role="alert">Não foi possível consultar o desempenho do Banco Público.</p>
         ) : ranking.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Responda pelo menos 3 questões de um assunto para acompanhar seu aproveitamento aqui.

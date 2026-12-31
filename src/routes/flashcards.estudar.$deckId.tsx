@@ -1,3 +1,4 @@
+import { LoadingBlock, Skeleton } from "@/components/ui/skeleton";
 import { pictures } from "@/lib/card-media";
 import { FlashcardsBackLink } from "@/components/FlashcardsBackLink";
 import { parseStudyReturn } from "@/lib/study-navigation";
@@ -309,7 +310,7 @@ function StudySession({ deckId }: { deckId: string }) {
     if (finished) finishedHeading.current?.focus();
   }, [finished]);
 
-  if (!ready) return <p className="py-16 text-center text-muted-foreground">Carregando…</p>;
+  if (!ready) return <LoadingBlock kind="editor" label="Carregando…" />;
   if (loadError)
     return (
       <div className="mx-auto max-w-2xl space-y-4">
@@ -677,11 +678,11 @@ function StudySession({ deckId }: { deckId: string }) {
             !groupQuery.isError &&
             ((!legacyImage && imageQuery.isPending) || (reviewAll && groupQuery.isPending)) ? (
             isNativeShell ? (
-              <p role="status">Carregando imagem…</p>
+              <LoadingBlock kind="image" label="Carregando imagem…" />
             ) : (
               <div className="fc-image-loading-card" role="status">
                 <span className="sr-only">Carregando imagem.</span>
-                <div className="fc-image-skeleton" aria-hidden="true" />
+                <Skeleton className="fc-image-skeleton" aria-hidden="true" />
               </div>
             )
           ) : (

@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { ShareToGroupButton } from "@/components/ShareToGroupButton";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -31,9 +32,7 @@ const DeepenSheet = lazy(() =>
   import("./DeepenSheet").then(({ DeepenSheet }) => ({ default: DeepenSheet })),
 );
 const detailLoading = (
-  <p className="text-sm text-muted-foreground" role="status">
-    Carregando ferramenta…
-  </p>
+  <LoadingBlock kind="text" label="Carregando ferramenta…" />
 );
 
 type ExplanationSource = { owner: string; load: (signal: AbortSignal) => Promise<string | null> };
@@ -55,7 +54,7 @@ export function QuestionExplanation({
     staleTime: 60_000,
     retry: false,
   });
-  if (detail.isError || detail.data === undefined)
+  if (detail.data === undefined)
     return (
       <div>
         {detail.isError ? (
@@ -70,7 +69,7 @@ export function QuestionExplanation({
             </button>
           </div>
         ) : (
-          <p role="status">Carregando comentário…</p>
+          <LoadingBlock kind="text" label="Carregando comentário…" />
         )}
         {onCancel && (
           <button type="button" className="quiet-action" onClick={onCancel}>

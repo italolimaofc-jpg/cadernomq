@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -165,10 +166,8 @@ export function PublicTagPicker({
           <button type="button" className="chip" onClick={() => void suggestions.refetch()}>
             Tentar carregar tags novamente
           </button>
-        ) : activeTerm !== key || suggestions.isFetching ? (
-          <p role="status" className="text-xs text-muted-foreground">
-            Buscando tags…
-          </p>
+        ) : activeTerm !== key || suggestions.isLoading ? (
+          <LoadingBlock kind="text" label="Buscando tags…" />
         ) : options.length > 0 ? (
           <ul aria-label="Sugestões de tags" className="flex flex-wrap gap-2">
             {options.map((tag) => (

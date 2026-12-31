@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Check, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -50,7 +51,7 @@ export function DailyQuestionCard({ owner }: { owner: string }) {
           </p>
         </div>
       </header>
-      {query.isPending ? <p role="status" className="text-sm text-muted-foreground">Carregando a questão do dia…</p>
+      {query.isPending ? <LoadingBlock kind="daily" label="Carregando a questão do dia…" />
         : query.isError && !challenge ? <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className="text-sm text-muted-foreground">Não foi possível carregar a questão do dia.</p>
           <Button type="button" variant="outline" onClick={() => void query.refetch()}>Tentar novamente</Button>

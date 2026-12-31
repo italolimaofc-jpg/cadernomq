@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useEffect, useState } from "react";
 import { Lock, Menu, Maximize } from "lucide-react";
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -21,7 +22,7 @@ function MemberDetails({group,member}:{group:string;member:string}) {
  const publicProfile = detail?.is_public === true;
  const groups = detail?.groups ?? [];
  const number = (v: number) => v.toLocaleString("pt-BR");
- const panelHeight = detail ? (publicProfile ? 674 : 534) : 300;
+ const panelHeight = error ? 300 : publicProfile ? 674 : 534;
  return (
    <DialogContent
      className="flex w-[calc(100%-2rem)] max-w-[446px] flex-col gap-0 overflow-y-auto rounded-[24px] border-[1.5px] border-[color:color-mix(in_srgb,var(--border)_75%,var(--muted-foreground))] bg-card px-5 pb-4 pt-5 [&>button:last-child]:right-3 [&>button:last-child]:top-3 [&>button:last-child]:size-8 [&>button:last-child]:rounded-[10px] [&>button:last-child]:bg-muted [&>button:last-child]:opacity-100 [&>button:last-child]:text-muted-foreground"
@@ -30,7 +31,7 @@ function MemberDetails({group,member}:{group:string;member:string}) {
      <DialogTitle className="pr-10 text-[16px] font-bold leading-5 text-muted-foreground">Perfil do membro</DialogTitle>
      <DialogDescription className="sr-only">Perfil do membro da comunidade Caderno</DialogDescription>
      {error ? <p role="alert" className="m-auto text-center text-muted-foreground">Perfil indisponível.</p>
-       : !detail ? <p role="status" className="m-auto text-center text-muted-foreground">Carregando perfil…</p>
+       : !detail ? <LoadingBlock kind="profile" label="Carregando perfil…" />
        : <>
          <div className="mt-4 flex flex-col items-center text-center">
            {url

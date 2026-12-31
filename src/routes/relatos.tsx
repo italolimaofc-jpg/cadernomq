@@ -1,5 +1,6 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAdminRole } from "@/lib/account";
@@ -25,28 +26,43 @@ type Q = { id: string; statement: string; subject: string; answer: string };
 function Relatos() {
   const { data: isAdmin, isPending, isError } = useAdminRole();
   const [st, setSt] = useState("pendente");
-  const [list, setList] = useState<R[]>([]);
-  const [qs, setQs] = useState<Record<string, Q>>({});
-  const load = useCallback(async () => {
-    const { data, error } = await supabase.from("question_reports").select("*").eq("status", st).order("created_at", { ascending: false });
-    if (error) { toast.error(error.message); return; }
-    setList(data as R[]);
-    const ids = [...new Set(data.map((r) => r.question_id))];
-    if (ids.length) {
-      const { data: q } = await supabase.from("public_questions").select("id,statement,subject,answer").in("id", ids);
-      setQs(Object.fromEntries((q ?? []).map((x) => [x.id, x])));
+  const [result, setResult] = useState<{ filter: string; rows: R[]; questions: Record<string, Q> }>();
+  const [failed, setFailed] = useState<string>();
+  const [revision, refresh] = useState(0);
+  const current = result?.filter === st ? result : undefined;
+  const list = current?.rows ?? [];
+  const qs = current?.questions ?? {};
+  useEffect(() => {
+    if (!isAdmin) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailed(undefined);
+    async function load() {
+      const { data, error } = await supabase.from("question_reports").select("*").eq("status", st)
+        .order("created_at", { ascending: false }).abortSignal(signal);
+      if (error) throw error;
+      const ids = [...new Set(data.map((r) => r.question_id))];
+      let questions: Record<string, Q> = {};
+      if (ids.length) {
+        const { data: q, error: questionError } = await supabase.from("public_questions")
+          .select("id,statement,subject,answer").in("id", ids).abortSignal(signal);
+        if (questionError && !signal.aborted) toast.error("Não foi possível carregar o texto das questões.");
+        questions = Object.fromEntries((q ?? []).map((x) => [x.id, x]));
+      }
+      if (!signal.aborted) setResult({ filter: st, rows: data as R[], questions });
     }
-  }, [st]);
-  useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
+    void load().catch(() => { if (!signal.aborted) setFailed(st); });
+    return () => controller.abort();
+  }, [st, isAdmin, revision]);
 
   async function setStatus(id: string, status: string) {
     const { error } = await supabase.from("question_reports").update({ status, resolved_at: new Date().toISOString() }).eq("id", id);
     if (error) { toast.error(error.message); return; }
     toast.success(status === "resolvido" ? "Marcado como resolvido" : "Relato descartado");
-    void load();
+    refresh(n => n + 1);
   }
 
-  if (isPending) return <p role="status" className="py-16 text-center text-muted-foreground">Verificando acesso…</p>;
+  if (isPending) return <LoadingBlock kind="text" label="Verificando acesso…" />;
   if (isError) return <p role="alert" className="py-16 text-center text-muted-foreground">Não foi possível verificar o acesso.</p>;
   if (!isAdmin) return <p className="py-16 text-center text-muted-foreground">Página disponível apenas para administradores.</p>;
   return (
@@ -55,7 +71,9 @@ function Relatos() {
       <div className="report-status flex gap-2" role="group" aria-label="Situação dos relatos">
         {["pendente", "resolvido", "descartado"].map((s) => <button key={s} aria-pressed={st === s} className={cn("chip capitalize", st === s && "chip-active")} onClick={() => setSt(s)}>{s}</button>)}
       </div>
-      {!list.length && <p className="text-muted-foreground">Nenhum relato {st}.</p>}
+      {failed === st && <div role="alert">Não foi possível carregar os relatos. <button className="chip" onClick={() => refresh(n => n + 1)}>Tentar novamente</button></div>}
+      {!current && failed !== st && <LoadingBlock kind="list" label="Carregando relatos…" />}
+      {current && failed !== st && !list.length && <p className="text-muted-foreground">Nenhum relato {st}.</p>}
       {list.map((r) => {
         const q = qs[r.question_id];
         return (

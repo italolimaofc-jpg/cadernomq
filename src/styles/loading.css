@@ -1,0 +1,52 @@
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--foreground) 9%, var(--card));
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="Reduzido"]) .skeleton[data-visible]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      112deg,
+      transparent 22%,
+      light-dark(#ffffffa8, #ffffff14) 50%,
+      transparent 78%
+    );
+    animation: caderno-shimmer 1.85s ease-in-out 120ms infinite both;
+    pointer-events: none;
+  }
+  @keyframes caderno-shimmer {
+    0% {
+      transform: translateX(-100%);
+    }
+    85%,
+    100% {
+      transform: translateX(100%);
+    }
+  }
+  /* Only the newly mounted data fades in. No transform on scrolling or portal hosts. */
+  @starting-style {
+    :where(
+      .notebook-grid,
+      .flashcard-shelf-list,
+      .bank-question-grid,
+      .bank-results > article,
+      .daily-question-card > form,
+      .dashboard-study-chart
+    ) {
+      opacity: 0.75;
+    }
+  }
+  :where(
+    .notebook-grid,
+    .flashcard-shelf-list,
+    .bank-question-grid,
+    .bank-results > article,
+    .daily-question-card > form,
+    .dashboard-study-chart
+  ) {
+    transition: opacity 160ms ease-out;
+  }
+}

@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import { isNativeShell } from "@/lib/platform";
 import { createFileRoute, Link, useElementScrollRestoration } from "@tanstack/react-router";
@@ -66,7 +67,7 @@ function NotebookGallery({ uid }: { uid: string }) {
         query.isError ? <div className="status-panel space-y-2">
           <p role="alert">Não foi possível carregar os cadernos da sua conta.</p>
           <Button type="button" variant="outline" className="min-h-11" onClick={() => void query.refetch()}>Tentar novamente</Button>
-        </div> : <p role="status" className="status-panel">Carregando seus cadernos…</p>}
+        </div> : <LoadingBlock kind="notebooks" label="Carregando seus cadernos…" />}
       <Link to="/comunidade" className="web-only flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-5 hover:border-ring">
         <span className="study-section-title">Explorar cadernos da comunidade</span>
         <span className="inline-flex items-center gap-2 text-sm text-primary-text">Ver materiais compartilhados <ArrowUpRight aria-hidden="true" /></span>

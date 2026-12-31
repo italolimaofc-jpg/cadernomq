@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import * as Dialog from "@radix-ui/react-dialog";
 import { BookOpen, Check, Maximize2, Minus, X, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { registerNativeBack } from "@/lib/native-back";
@@ -176,9 +177,10 @@ function FlashcardImage({
           }
         />
         {focusMode && !fullscreen && !ratio && !failed && (
-          <span className="sr-only" role="status">
-            Carregando imagem.
-          </span>
+          <div className="pointer-events-none absolute inset-0" role="status" aria-busy="true">
+            <span className="sr-only">Carregando imagem.</span>
+            <Skeleton className="size-full rounded-lg" />
+          </div>
         )}
         {failed && (
           <div className="fc-image-error" role="status">

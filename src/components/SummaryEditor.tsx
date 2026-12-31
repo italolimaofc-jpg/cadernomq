@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { StudyMaterialLinkFields } from "@/components/StudyMaterialLinkFields";
 import { resolveMaterialLink, sameMaterialLink } from "@/lib/study-material-link";
 import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
@@ -387,8 +388,8 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
           className={pdf && pane === "pdf" ? "hidden min-w-0 md:block" : "min-w-0"}>
           {preview && <SummaryReader content={content} fullWidth={!!fullWidth} />}
           <div className={preview ? "hidden" : "min-w-0"}>
-            <ClientOnly fallback={<p className="p-4 text-muted-foreground">Carregando editor…</p>}>
-              <Suspense fallback={<p className="p-4 text-muted-foreground">Carregando editor…</p>}>
+            <ClientOnly fallback={<LoadingBlock kind="editor" label="Carregando editor…" />}>
+              <Suspense fallback={<LoadingBlock kind="editor" label="Carregando editor…" />}>
                 <RichSummaryEditor ref={editor} compactToolbar area={area} subject={subject}
                   {...(onShowOutline ? { onShowOutline } : {})} content={content} onChange={(html) => { setContent(html); setFailed(false); }} onUploading={setUploading} />
               </Suspense>

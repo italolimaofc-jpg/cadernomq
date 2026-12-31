@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
@@ -13,8 +14,8 @@ export function PublicPerformance() {
   const [page, setPage] = useState(0);
   const errors = usePublicBank({ page, status: 'Erradas', subject: subject ? [subject] : [] }, tab === 'cards');
   const d = stats.data;
-  if (stats.error) return <div role="alert">{stats.error.message}<Button variant="outline" onClick={() => void stats.refetch()}>Tentar novamente</Button></div>;
-  if (!d) return <p className="text-muted-foreground">Carregando desempenho…</p>;
+  if (stats.error && !d) return <div role="alert">{stats.error.message}<Button variant="outline" onClick={() => void stats.refetch()}>Tentar novamente</Button></div>;
+  if (!d) return <LoadingBlock kind="performance" label="Carregando desempenho…" />;
   const rows = by === 'area' ? d.areas : d.topics.map(t => ({ ...t, name: `${t.subject} · ${t.area}` }));
   const metaTotals = (name: string) => errors.meta.filter(m => by === 'area' ? m.kind === 'area' && m.value === name : m.kind === 'subject' && `${m.value} · ${m.parent}` === name).reduce((n, m) => n + Number(m.n), 0);
   return <section className="space-y-6">
@@ -34,7 +35,7 @@ export function PublicPerformance() {
       </div>
     {tab === 'cards' ? <>
       <select aria-label="Assunto dos flashcards" className="tag-input max-w-full" value={subject} onChange={e => { setSubject(e.target.value); setPage(0); }}><option value="">Todos os assuntos</option>{[...new Set(d.topics.filter(t => t.wrong > 0).map(t => t.subject))].sort().map(s => <option key={s}>{s}</option>)}</select>
-      {errors.error ? <p role="alert">{errors.error.message}</p> : !errors.ready ? <p>Carregando…</p> : <PainelFlashcards questions={errors.questions} attempts={errors.attempts} topicStats={d.topics} />}
+      {errors.error ? <p role="alert">{errors.error.message}</p> : !errors.ready ? <LoadingBlock kind="decks" label="Carregando…" /> : <PainelFlashcards questions={errors.questions} attempts={errors.attempts} topicStats={d.topics} />}
       {errors.total > 25 && <div className="flex items-center justify-center gap-3"><Button variant="outline" disabled={page === 0 || errors.isFetching} onClick={() => setPage(p => p - 1)}>Anterior</Button><span>{page + 1} / {Math.ceil(errors.total / 25)}</span><Button variant="outline" disabled={(page + 1) * 25 >= errors.total || errors.isFetching} onClick={() => setPage(p => p + 1)}>Próxima</Button></div>}
     </> : <>
       <h2 className="font-display text-2xl">Evolução diária</h2>

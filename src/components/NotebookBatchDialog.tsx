@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { BookmarkPlus, ChevronLeft, ChevronRight, ListPlus, LoaderCircle, Minus, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
@@ -197,7 +198,7 @@ function NotebookBatchForm({
               rangeError={rangeError} disabled={locked}
               onSearch={value => { setSearch(value); setPage(0); setConfirmed(""); }}
               onChange={updateFilters} />
-            {facets.isPending && <p role="status" className="mt-2 text-sm">Carregando filtros…</p>}
+            {facets.isPending && <LoadingBlock kind="filters" label="Carregando filtros…" />}
             {facets.isError && <p role="alert" className="mt-2 text-sm text-destructive">
               Não foi possível carregar as opções.{" "}
               <button type="button" className="underline" onClick={() => void facets.refetch()}>Tentar novamente</button>
@@ -207,7 +208,7 @@ function NotebookBatchForm({
 
         <div className="min-w-0 space-y-4 p-3 md:overflow-y-auto md:overscroll-contain md:p-4">
           {!notebook && <div className="grid gap-2">
-            {gallery.isPending && <p role="status" className="text-sm">Carregando cadernos…</p>}
+            {gallery.isPending && <LoadingBlock kind="list" label="Carregando cadernos…" />}
             {gallery.isError && <p role="alert" className="text-sm text-destructive">
               Não foi possível carregar seus cadernos.{" "}
               <button type="button" className="underline" onClick={() => void gallery.refetch()}>Tentar novamente</button>

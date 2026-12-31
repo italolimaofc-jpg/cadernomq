@@ -1,3 +1,4 @@
+import { LoadingLine } from "@/components/ui/skeleton";
 import { Children, cloneElement, createContext, isValidElement, memo, useContext, useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -23,7 +24,7 @@ function WikiImage({ term, alt }: { term: string; alt: string }) {
       setImg(i?.thumburl ? { src: i.thumburl, page: i.descriptionurl ?? "" } : "none");
     }).catch(() => setImg("none"));
   }, [term]);
-  if (img === null) return <span className="block text-xs text-muted-foreground">Carregando imagem…</span>;
+  if (img === null) return <LoadingLine className="h-44 w-72 rounded-lg" label="Carregando imagem…" />;
   if (img === "none") return <span className="block text-xs text-muted-foreground">Imagem não encontrada: {alt}</span>;
   return (
     <figure className="my-2">

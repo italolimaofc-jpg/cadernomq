@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useEffect, useMemo, useState } from "react";
 import type { Question, Attempt } from "@/lib/store";
 import { useSubjectFlashcards } from "@/lib/flashcards";
@@ -67,7 +68,7 @@ export function PainelFlashcards({ questions, attempts, topicStats }: { question
           </button>
         ))}
       </div>
-      {ownCards.isFetching && <p role="status">Carregando flashcards do assunto…</p>}
+      {ownCards.isLoading && <LoadingBlock kind="decks" label="Carregando flashcards do assunto…" />}
       {ownCards.isError && <button type="button" className="chip" onClick={() => void ownCards.refetch()}>
         Tentar carregar os flashcards do assunto novamente
       </button>}

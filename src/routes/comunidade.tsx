@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import { MaterialVotes } from "@/components/MaterialVotes";
 import { useCommunityVotes } from "@/lib/community-votes";
@@ -214,9 +215,9 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
     tab === "summary" && !!term && topicSummaries.length > 0 && searchExcerpts.isPending;
   const listQuery = tab === "summary" ? catalog : decks;
   const loading = listQuery.isPending || searchPending;
-  const error = listQuery.isError
+  const error = listQuery.isError && !listQuery.data
     ? listQuery
-    : tab === "summary" && !!term && searchExcerpts.isError
+    : tab === "summary" && !!term && searchExcerpts.isError && !searchExcerpts.data
       ? searchExcerpts
       : null;
 
@@ -432,7 +433,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <p role="status" className="text-sm text-muted-foreground">
                 {loading
-                  ? "Carregando materiais…"
+                  ? ""
                   : error
                     ? ""
                     : `${total} ${total === 1 ? "resultado" : "resultados"}`}
@@ -472,6 +473,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
                 </Button>
               </div>
             )}
+            {loading && !error && <LoadingBlock kind="list" label="Carregando materiais…" />}
             {!loading &&
               !error &&
               (!shown.length ? (
@@ -621,7 +623,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
               Prévia · {authors[preview.user_id]?.name ?? "Estudante"} · {preview.area} ·{" "}
               {preview.subject}
             </p>
-            {detail.isError ? (
+            {detail.isError && !detail.data ? (
               <div role="alert" className="status-panel">
                 Não foi possível abrir o resumo.
                 <Button variant="outline" className="ms-2" onClick={() => void detail.refetch()}>
@@ -631,9 +633,7 @@ function CommunityCatalog({ userId }: { userId: string | null }) {
             ) : detail.data ? (
               <SummaryReader content={detail.data.content} fullWidth={fullscreen} />
             ) : (
-              <p role="status" className="status-panel">
-                Carregando resumo…
-              </p>
+              <LoadingBlock kind="summary" label="Carregando resumo…" />
             )}
           </>
         )}

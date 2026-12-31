@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { useState } from "react";
 import { Bookmark, Check, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -37,7 +38,7 @@ function SaveAction({ uid, bank, questionId }: { uid: string; bank: NotebookBank
       <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)]">
         <DropdownMenuLabel>Salvar em caderno</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {query.isPending && <p role="status" className="px-2 py-2 text-sm">Carregando cadernos…</p>}
+        {query.isPending && <LoadingBlock kind="list" label="Carregando cadernos…" />}
         {query.isError && <DropdownMenuItem onSelect={event => { event.preventDefault(); void query.refetch(); }}>
           Tentar carregar cadernos novamente
         </DropdownMenuItem>}

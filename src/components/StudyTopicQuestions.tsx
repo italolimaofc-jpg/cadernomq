@@ -7,7 +7,7 @@ import { PrivateBankStatus } from "@/components/PrivateBankStatus";
 import { QuestionCard } from "@/components/QuestionCard";
 import { SaveQuestionToNotebook } from "@/components/SaveQuestionToNotebook";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchPublicExplanation, usePublicBank, usePublicQuestionMeta } from "@/lib/public-bank";
 import { PAGE_SIZE } from "@/lib/public-query";
@@ -189,12 +189,7 @@ function PrivateQuestions({ area, subject }: Topic) {
 }
 
 function LoadingQuestions({ label }: { label: string }) {
-  return (
-    <div role="status" className="min-w-0 space-y-2">
-      <span className="sr-only">{label}</span>
-      <Skeleton aria-hidden="true" className="h-32 rounded-xl" />
-    </div>
-  );
+  return <LoadingBlock kind="question" label={label} />;
 }
 
 function PageButtons({

@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { ProfileAvatar, ProfileEditor } from "@/components/ProfileIdentity";
 import { takeGroupInviteAfterLogin } from "@/lib/study-groups";
 import { takeKitAfterLogin } from "@/lib/study-kits";
@@ -58,6 +59,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { RecoveryForm } from "@/components/RecoveryForm";
+import { NotFoundComponent } from "@/components/NotFound";
 import { AuthForm } from "@/components/AuthForm";
 import { ReturnToApp } from "@/components/ReturnToApp";
 import { NativeRuntime } from "@/components/NativeRuntime";
@@ -77,27 +79,7 @@ import { TutorialDialog, OPEN_TUTORIAL_EVENT } from "@/components/TutorialDialog
 import { useSession } from "@/lib/store";
 import { supabase } from "@/integrations/supabase/client";
 
-function NotFoundComponent() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Página não encontrada</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          A página pode ter sido movida ou removida.
-        </p>
-        <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            Voltar ao início
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
-}
+
 
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
@@ -195,6 +177,8 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const path = useRouterState({select:r=>r.location.pathname});
+  const unmatched = useRouterState({ select: state => state.matches[0]?._notFound });
+  if (unmatched) return <Outlet />;
   if (path.replace(/\/$/,"") === "/colaborar-ia") {
     return <QueryClientProvider client={queryClient}><Outlet /></QueryClientProvider>;
   }
@@ -216,7 +200,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   const offline = useCadernoOffline();
   usePrepareCadernoOffline();
   useOfflineFlashcardSync(ready, session?.user.id ?? null, reportPendingOfflineReviews);
-  const { data: identity } = useAccountIdentity();
+  const { data: identity, isLoading: loadingIdentity, isError: identityError } = useAccountIdentity();
   const displayName = identity?.display_name;
   const { data: isAdmin } = useAdminRole();
   const [accountOpen, setAccountOpen] = useState(false);
@@ -449,6 +433,12 @@ function App({ queryClient }: { queryClient: QueryClient }) {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2.5">
+            {session?.user.id && !offline && loadingIdentity && (
+              <LoadingBlock kind="account" label="Carregando perfil…" />
+            )}
+            {session?.user.id && !offline && identityError && !identity && (
+              <p role="alert">Não foi possível carregar o perfil.</p>
+            )}
             {session?.user.id && !offline && identity && (
               <ProfileEditor owner={session.user.id} identity={identity} />
             )}
@@ -578,7 +568,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
         ) : isCallback ? (
           <Outlet />
         ) : !ready ? (
-          <p className="py-16 text-center text-muted-foreground">Carregando…</p>
+          <LoadingBlock kind="text" className="mx-auto max-w-md py-16" label="Carregando sessão…" />
         ) : recovering ? (
           <RecoveryForm />
         ) : session ? (

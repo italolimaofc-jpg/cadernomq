@@ -1,3 +1,4 @@
+import { LoadingBlock } from "@/components/ui/skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Cpu, Database, HardDrive, MemoryStick, RefreshCw, Server, Users, BookOpen, Layers, MessageCircle, Thermometer, Network, Wifi, ArrowDown, ArrowUp } from "lucide-react";
@@ -120,7 +121,7 @@ export function Monitoramento() {
     refetchInterval:60_000,refetchIntervalInBackground:false,staleTime:30_000,retry:false,gcTime:0,
     queryFn:async({signal})=>{const {data,error}=await supabase.rpc("admin_server_metrics").abortSignal(signal);if(error)throw Object.assign(new Error(error.message), { code: error.code });return readMonitorPayload(data);}
   });
-  if(isPending) return <p role="status" className="py-16 text-center text-muted-foreground">Verificando acesso.</p>;
+  if(isPending) return <LoadingBlock kind="text" label="Verificando acesso." />;
   if(isError || !isAdmin) return <p role="alert" className="py-16 text-center text-muted-foreground">Página disponível apenas para administradores.</p>;
   if ((metrics.error as (Error & { code?: string }) | null)?.code === '42501') return <p role="alert" className="py-16 text-center text-muted-foreground">Acesso restrito a administradores.</p>;
   const latest=metrics.data?.latest;
@@ -132,7 +133,7 @@ export function Monitoramento() {
       <button type="button" className="chip flex items-center gap-2" disabled={metrics.isFetching} onClick={()=>void metrics.refetch()}><RefreshCw size={15} className={metrics.isFetching?"animate-spin":""}/> Atualizar</button>
     </header>
     {metrics.isError && <div role="alert" className="paper-card p-4 text-sm text-muted-foreground">Não foi possível obter as métricas atuais. {latest?"A última amostra permanece exibida abaixo.":"Tente atualizar."}</div>}
-    {metrics.isPending && <div role="status" className="paper-card p-6 text-sm text-muted-foreground">Carregando amostra do servidor…</div>}
+    {metrics.isPending && <LoadingBlock kind="monitor" label="Carregando amostra do servidor…" />}
     {!m && !metrics.isPending && !metrics.isError && <div role="status" className="paper-card p-6">Aguardando primeira coleta de métricas.</div>}
     {latest && m && <>
       <div role="status" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className={"h-2.5 w-2.5 rounded-full "+(stale||metrics.isError?"bg-amber-500":"bg-emerald-500")}/>{stale||metrics.isError?"Dados desatualizados":"Coleta recente"}<span>· Última amostra: {new Date(latest.captured_at).toLocaleString("pt-BR")}</span><span>· Coleta a cada minuto</span></div>

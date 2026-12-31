@@ -224,7 +224,11 @@ describe("Área de Estudo privada", () => {
     expect(fixture.eq).toHaveBeenCalledWith("flashcards", "user_id", "u1");
     expect(fixture.eq).toHaveBeenCalledWith("flashcard_decks", "user_id", "u1");
     expect(screen.getByRole("link", { name: "Comunidade" })).toHaveAttribute("href", "/comunidade");
-    expect(screen.queryByText("Resumo de asma")).not.toBeInTheDocument();
+    expect(within(areas).queryByText("Resumo de asma")).not.toBeInTheDocument();
+    const shelf = screen.getByRole("region", { name: "Ações de estudo" });
+    expect(
+      within(shelf).getByRole("button", { name: "Abrir resumo Resumo de asma" }),
+    ).toBeVisible();
   });
 
   it("abre os assuntos certos pelo endereço da área", async () => {

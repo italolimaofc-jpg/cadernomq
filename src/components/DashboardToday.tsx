@@ -1,3 +1,4 @@
+import { LoadingLine } from "@/components/ui/skeleton";
 import { isNativeShell } from "@/lib/platform";
 import { Link } from "@tanstack/react-router";
 import {
@@ -33,7 +34,7 @@ function StudyAction({
   children,
 }: {
   title: string;
-  description: string;
+  description: React.ReactNode;
   icon: typeof RotateCcw;
   primary?: boolean;
   illustration?: "espiral" | "revisao";
@@ -140,7 +141,7 @@ export function DashboardToday({
         : undefined;
   const fresh = cards.filter((card) => card.next_due === null).length;
   const due = cards.filter((card) => isScheduledCardDue(card.next_due, now)).length;
-  const reviewError = bank === "publico" ? pub.isError : bankStatus === "error";
+  const reviewError = bank === "publico" ? pub.isError && !pub.data : bankStatus === "error";
   const hasReady = !!ready && !reviewError;
 
   const arrow = <ArrowRight className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />;
@@ -165,7 +166,7 @@ export function DashboardToday({
         reviewError
           ? "Não foi possível carregar a fila agora."
           : ready === undefined
-            ? "Carregando a fila de revisão…"
+            ? <LoadingLine label="Carregando a fila de revisão…" />
             : hasReady
               ? "Refaça questões que já podem contar para a revisão."
               : "Consulte suas pendências e veja quando revisar."
@@ -239,7 +240,7 @@ export function DashboardToday({
                 loadError
                   ? "Não foi possível confirmar os vencimentos."
                   : !cardsReady
-                    ? "Carregando cartões…"
+                    ? <LoadingLine label="Carregando cartões…" />
                     : due
                       ? "Cartões agendados para revisão."
                       : "Nenhum cartão agendado para agora."
@@ -294,7 +295,7 @@ export function DashboardToday({
                 loadError
                   ? "Não foi possível confirmar os vencimentos."
                   : !cardsReady
-                    ? "Carregando cartões…"
+                    ? <LoadingLine label="Carregando cartões…" />
                     : fresh
                       ? "Há novos cartões para estudar."
                       : due
