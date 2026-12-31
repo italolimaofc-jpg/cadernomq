@@ -91,7 +91,8 @@ test("all exact 56 slugs are legal, cross-area save stays isolated from taxonomy
     .rows;
   await expect(v2(id, revision, "../falso")).rejects.toMatchObject({ code: "22023" });
   await expect(v2(id, revision, "ortopedia", null)).rejects.toMatchObject({ code: "22023" });
-  await expect(v2(id, revision - 1, "ortopedia")).rejects.toMatchObject({ code: "40001" });
+  await expect(v2(id, revision - 1, "ortopedia")).rejects.toMatchObject({ code: "PT409" });
+  await expect(v1(id, revision - 1)).rejects.toMatchObject({ code: "40001" });
   await expect(v2(id, revision, "ortopedia", true, image)).rejects.toMatchObject({ code: "22023" });
   expect(
     (await db.query("SELECT * FROM public.summary_covers WHERE summary_id=$1", [id])).rows,

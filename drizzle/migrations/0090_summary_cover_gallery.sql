@@ -75,6 +75,7 @@ CREATE FUNCTION public.summary_cover_save_v2(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,storage,pg_catalog AS $$
 DECLARE
   v_cover public.summary_covers;
+  v_cas_message text;
 BEGIN
   IF p_cover_original IS NULL OR (
     p_cover_area IS NOT NULL AND p_cover_area NOT IN (
@@ -99,9 +100,19 @@ BEGIN
   -- v1 locks the owner's summary row, validates the revision and image metadata
   -- and increments the revision exactly once. If this second statement fails,
   -- PostgreSQL rolls back the entire function, including v1's update.
-  v_cover := public.summary_cover_save(
-    p_summary_id,p_expected_revision,p_design,p_tone,p_image_path
-  );
+  BEGIN
+    v_cover := public.summary_cover_save(
+      p_summary_id,p_expected_revision,p_design,p_tone,p_image_path
+    );
+  EXCEPTION WHEN SQLSTATE '40001' THEN
+    -- Explicit HTTP conflict avoids automatic serialization retries for stale CAS.
+    -- A genuine serialization failure from PostgreSQL must still propagate.
+    GET STACKED DIAGNOSTICS v_cas_message = MESSAGE_TEXT;
+    IF v_cas_message = 'Capa alterada em outro dispositivo' THEN
+      RAISE EXCEPTION 'Capa alterada em outro dispositivo' USING ERRCODE='PT409';
+    END IF;
+    RAISE;
+  END;
   UPDATE public.summary_covers SET
     cover_area=p_cover_area, cover_original=p_cover_original
   WHERE summary_id=v_cover.summary_id

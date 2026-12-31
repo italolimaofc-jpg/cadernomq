@@ -482,7 +482,7 @@ export function CoverEditor({
       onClose();
     } catch (e) {
       const error = e as { code?: string; message?: string };
-      if (error.code === "40001") {
+      if (error.code === "40001" || error.code === "PT409") {
         await invalidate();
         toast.error("A capa foi alterada em outro aparelho. Abra novamente.");
         onClose();
