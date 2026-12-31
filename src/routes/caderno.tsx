@@ -2,10 +2,12 @@ import { LoadingBlock } from "@/components/ui/skeleton";
 import { EditorialPageHeading } from "@/components/EditorialPageHeading";
 import { isNativeShell } from "@/lib/platform";
 import { createFileRoute, Link, useElementScrollRestoration } from "@tanstack/react-router";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight, Pencil, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { notebookGalleryCardClass, notebookGalleryGridClass, notebookGalleryTitleClass, SavedNotebookCover } from "@/components/NotebookCover";
 import { NotebookDialog } from "@/components/NotebookDialog";
+import { StudyIconEditButton, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
+import type { StudyIconTarget } from "@/lib/study-icons";
 import { Button } from "@/components/ui/button";
 import { notebookSearch, questionCountLabel, useNotebookGallery, type NotebookSummary } from "@/lib/notebooks";
 import { useSession } from "@/lib/store";
@@ -82,14 +84,20 @@ function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSum
   const position = useElementScrollRestoration({ getElement: () => typeof window === "undefined" ? null : window });
   const x = position?.scrollX;
   const y = position?.scrollY;
+  const preferences = useStudyIcons(uid);
+  const [iconTarget, setIconTarget] = useState<StudyIconTarget | null>(null);
   useEffect(() => {
     if (x !== undefined && y !== undefined) window.scrollTo({ left: x, top: y, behavior: "instant" });
   }, [x, y]);
 
   if (!notebooks.length) return <p role="status" className="status-panel">Nenhum caderno encontrado.</p>;
   return (
+    <>
     <ul className={notebookGalleryGridClass}>
-      {notebooks.map(notebook => <li key={notebook.id} className="min-w-0">
+      {notebooks.map(notebook => {
+        const target = { notebookId: notebook.id, title: notebook.name };
+        const icon = preferences.resolve(target);
+        return <li key={notebook.id} className="group/notebook relative min-w-0">
         <Link to="/caderno/$id" params={{ id: notebook.id }} state={{ fromNotebookGallery: true }}
           className={cn(notebookGalleryCardClass, "group flex h-full min-w-0 flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:active:translate-y-px")}>
           <SavedNotebookCover userId={uid} id={notebook.id} revision={notebook.coverRevision}
@@ -102,7 +110,21 @@ function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSum
             </div>
           </div>
         </Link>
-      </li>)}
+        {icon === "book" ? (
+          <Button type="button" variant="outline" size="icon"
+            className="absolute right-2 top-2 size-11 rounded-xl bg-card/95 opacity-0 transition-opacity group-hover/notebook:opacity-100 group-focus-within/notebook:opacity-100 [@media(pointer:coarse)]:opacity-100"
+            aria-label={`Alterar ícone do caderno ${notebook.name}`} title="Alterar ícone" aria-haspopup="dialog"
+            onClick={() => setIconTarget(target)}>
+            <Pencil aria-hidden="true" className="text-primary-text" />
+          </Button>
+        ) : (
+          <StudyIconEditButton className="absolute right-2 top-2 bg-card/95"
+            icon={icon} label={`Alterar ícone do caderno ${notebook.name}`} onEdit={() => setIconTarget(target)} />
+        )}
+      </li>})}
     </ul>
+    {iconTarget && <StudyIconPicker target={iconTarget} current={preferences.resolve(iconTarget)}
+      onSave={next => preferences.update(iconTarget, next)} onClose={() => setIconTarget(null)} />}
+    </>
   );
 }

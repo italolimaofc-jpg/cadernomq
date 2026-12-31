@@ -15,6 +15,7 @@ import {
   decodeStudyIcons,
   defaultStudyIcon,
   STUDY_ICONS,
+  STUDY_ICON_GROUPS,
   studyIconStorageKey,
   studyIconTargetKey,
   type StudyIconId,
@@ -132,9 +133,14 @@ export function StudyIconPicker({
   const [selected, setSelected] = useState<StudyIconId | null>(
     current === defaultStudyIcon(target) ? null : current,
   );
+  const [query, setQuery] = useState("");
+  const normalizedQuery = query.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const visibleIcons = (Object.keys(STUDY_ICONS) as StudyIconId[]).filter((id) =>
+    STUDY_ICONS[id].label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().includes(normalizedQuery),
+  );
   const chosen = selected ?? defaultStudyIcon(target);
-  const label = "kitId" in target || "deckId" in target ? target.title : (target.subject ?? target.area);
-  const kind = "kitId" in target ? "do kit" : "deckId" in target ? "do baralho" : target.subject ? "do assunto" : "da área";
+  const label = "kitId" in target || "deckId" in target || "notebookId" in target ? target.title : (target.subject ?? target.area);
+  const kind = "kitId" in target ? "do kit" : "deckId" in target ? "do baralho" : "notebookId" in target ? "do caderno" : target.subject ? "do assunto" : "da área";
 
   return (
     <Dialog
@@ -158,12 +164,24 @@ export function StudyIconPicker({
           <span className="min-w-0 break-words font-display text-lg font-semibold">{label}</span>
           <span className="sr-only">{STUDY_ICONS[chosen].label}</span>
         </div>
-        <div
-          role="group"
-          aria-label="Ícones disponíveis"
-          className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3"
-        >
-          {(Object.keys(STUDY_ICONS) as StudyIconId[]).map((id) => {
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          Buscar ícone
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+            placeholder="Ex.: hospital, estudo, calendário"
+            className="field w-full"
+            aria-label="Buscar ícone"
+          />
+        </label>
+        {visibleIcons.length === 0 && <p role="status" className="text-sm text-muted-foreground">Nenhum ícone encontrado.</p>}
+        <div className="min-w-0 space-y-4" aria-label="Ícones disponíveis">
+          {STUDY_ICON_GROUPS.map(({name, ids}) => {
+            const matching = ids.filter((id) => visibleIcons.includes(id));
+            if (!matching.length) return null;
+            return (
+              <section key={name} role="group" aria-label={name}>
+                <h3 className="mb-2 text-xs font-medium text-muted-foreground">{name}</h3>
+                <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
+                {matching.map((id) => {
             const { Icon, label } = STUDY_ICONS[id];
             return (
               <Button
@@ -177,9 +195,13 @@ export function StudyIconPicker({
                   chosen === id && "border-ring bg-brand-wine",
                 )}
               >
-                <Icon aria-hidden="true" />
+                <Icon className="text-primary-text" aria-hidden="true" />
                 {label}
               </Button>
+            );
+                })}
+                </div>
+              </section>
             );
           })}
         </div>

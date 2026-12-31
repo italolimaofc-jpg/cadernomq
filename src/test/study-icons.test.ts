@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  STUDY_ICONS,
+  STUDY_ICON_GROUPS,
   decodeStudyIcons,
   defaultStudyIcon,
   studyIconStorageKey,
@@ -45,4 +47,27 @@ it("isola ícones por baralho, kit, área e preserva a preferência ao renomear"
   expect(studyIconTargetKey(deck)).not.toBe(studyIconTargetKey({ area: "Pediatria" }));
   expect(studyIconTargetKey(deck)).not.toBe(studyIconTargetKey({ ...deck, deckId: "def" }));
   expect(studyIconTargetKey(deck)).toBe(studyIconTargetKey({ ...deck, title: "Renomeado" }));
+});
+
+it("preserva os identificadores existentes e oferece 75 novos ícones sem colisão", () => {
+  expect(Object.keys(STUDY_ICONS)).toHaveLength(100);
+  const previous = ["book", "clinical", "heart", "baby", "women", "brain", "blood", "surgery", "bone", "skin", "breathing", "eye", "body", "lab", "microscope", "genetics", "tests", "vaccine", "medicines", "prevention", "emergency", "protocol", "folder", "kit", "deck"];
+  for (const id of previous) expect(Object.hasOwn(STUDY_ICONS, id)).toBe(true);
+  expect(decodeStudyIcons('{"a":"hospital","b":"timer","c":"favorite"}')).toEqual({
+    a: "hospital", b: "timer", c: "favorite",
+  });
+});
+
+it("agrupa todos os 100 ícones exatamente uma vez", () => {
+  const grouped = STUDY_ICON_GROUPS.flatMap(group => group.ids);
+  expect(grouped).toHaveLength(100);
+  expect(new Set(grouped)).toEqual(new Set(Object.keys(STUDY_ICONS)));
+});
+
+it("isola as preferências de cadernos sem alterar o padrão", () => {
+  const target = { notebookId: "abc", title: "Caderno" };
+  expect(defaultStudyIcon(target)).toBe("book");
+  expect(studyIconTargetKey(target)).toBe("notebook:abc");
+  expect(studyIconTargetKey(target)).not.toBe(studyIconTargetKey({ kitId: "abc", title: "Caderno" }));
+  expect(studyIconTargetKey(target)).not.toBe(studyIconTargetKey({ deckId: "abc", title: "Caderno" }));
 });
