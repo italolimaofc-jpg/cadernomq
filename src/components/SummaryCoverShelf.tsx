@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Ellipsis, Check } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis, Check, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,13 @@ import {
   coverArt,
   coverBucket,
   coverManifest,
+  coverAreaName,
+  resolveCoverArea,
+  coverGalleryRows,
+  galleryCoverUrl,
+  galleryTextIsDark,
+  coverTintOpacity,
+  type CoverGalleryArea,
   defaultSummaryCover,
   cropCover,
   saveSummaryCover,
@@ -52,19 +59,49 @@ function Artwork({
   area,
   design,
   tone,
+  coverArea,
+  original = true,
 }: {
   area: string;
   design: number;
   tone: number;
+  coverArea?: string | null | undefined;
+  original?: boolean;
 }) {
-  const { d, t, motif } = coverArt(area, design, tone);
+  const url = galleryCoverUrl(area, design, coverArea);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const { d, t, motif } = coverArt(
+    coverAreaName(resolveCoverArea(area, coverArea)) || area,
+    design,
+    tone,
+  );
   const id = useId();
+  if (url && failedUrl !== url)
+    return (
+      <>
+        <img
+          className="summary-cover-artwork"
+          aria-hidden="true"
+          alt=""
+          src={url}
+          width={768}
+          height={480}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailedUrl(url)}
+        />
+        {!original && (
+          <span
+            className="summary-cover-tint"
+            aria-hidden="true"
+            style={{ backgroundColor: t.from, opacity: coverTintOpacity }}
+          />
+        )}
+      </>
+    );
   return (
-    <svg
-      aria-hidden="true"
-      viewBox={coverManifest.viewBox}
-      preserveAspectRatio="xMidYMid slice"
-    >
+    <svg aria-hidden="true" viewBox={coverManifest.viewBox} preserveAspectRatio="xMidYMid slice">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
           <stop stopColor={t.from} />
@@ -72,12 +109,7 @@ function Artwork({
         </linearGradient>
       </defs>
       <rect width="160" height="84" fill={`url(#${id})`} />
-      <g
-        fill="none"
-        stroke={coverManifest.ink}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
+      <g fill="none" stroke={coverManifest.ink} strokeLinecap="round" strokeLinejoin="round">
         <path d={d.decoration} strokeWidth="1.1" opacity=".35" />
         <path
           d={motif}
@@ -89,26 +121,15 @@ function Artwork({
     </svg>
   );
 }
-function useCoverImage(
-  userId: string | null,
-  cover: SummaryCover | undefined,
-  visible: boolean,
-) {
+function useCoverImage(userId: string | null, cover: SummaryCover | undefined, visible: boolean) {
   const { data } = useQuery({
-    queryKey: [
-      "summary-cover-media",
-      userId,
-      cover?.summary_id,
-      cover?.revision,
-    ],
+    queryKey: ["summary-cover-media", userId, cover?.summary_id, cover?.revision],
     enabled: visible && !!userId && !!cover?.image_path,
     gcTime: 5 * 60_000,
     staleTime: 60_000,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await supabase.storage
-        .from(coverBucket)
-        .download(cover!.image_path!);
+      const { data, error } = await supabase.storage.from(coverBucket).download(cover!.image_path!);
       if (error) throw error;
       return data;
     },
@@ -132,6 +153,9 @@ function CoverFace({
   image,
   design,
   tone,
+  coverArea,
+  original,
+  showTitle = true,
 }: {
   row: CoveredSummary;
   cover?: SummaryCover | undefined;
@@ -139,6 +163,9 @@ function CoverFace({
   image?: string | undefined;
   design?: number;
   tone?: number;
+  coverArea?: string | null | undefined;
+  original?: boolean;
+  showTitle?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null),
     [visible, setVisible] = useState(false);
@@ -162,23 +189,212 @@ function CoverFace({
     return () => observer.disconnect();
   }, []);
   const url = useCoverImage(userId, cover, visible);
+  const fallback = defaultSummaryCover(row.id);
+  const activeDesign = design ?? cover?.design ?? fallback.design;
+  const activeArea = coverArea !== undefined ? coverArea : cover?.cover_area;
+  const custom = image || url;
+  const bitmap = !custom && galleryCoverUrl(row.area, activeDesign, activeArea);
+  const darkText =
+    bitmap &&
+    galleryTextIsDark(
+      row.area,
+      activeDesign,
+      activeArea,
+      tone ?? cover?.tone ?? fallback.tone,
+      original ?? cover?.cover_original ?? true,
+    );
   return (
-    <span ref={ref} className="summary-cover-face">
-      <Artwork
-        area={row.area}
-        design={design ?? cover?.design ?? defaultSummaryCover(row.id).design}
-        tone={tone ?? cover?.tone ?? defaultSummaryCover(row.id).tone}
-      />
-      {(image || url) && (
-        <img alt="" src={image || url} loading="lazy" decoding="async" />
+    <span
+      ref={ref}
+      className={`summary-cover-face${bitmap ? " summary-cover-bitmap" : ""}${darkText ? " summary-cover-light-art" : ""}${!showTitle ? " summary-cover-face-preview" : ""}`}
+    >
+      {custom ? (
+        <img alt="" src={custom} loading="lazy" decoding="async" />
+      ) : (
+        <Artwork
+          area={row.area}
+          design={activeDesign}
+          tone={tone ?? cover?.tone ?? fallback.tone}
+          coverArea={activeArea}
+          original={original ?? cover?.cover_original ?? true}
+        />
       )}
-      <span className="summary-cover-gradient" aria-hidden="true" />
-      <span className="summary-cover-label">Resumo</span>
-      <span className="summary-cover-title">{row.title}</span>
+      {showTitle && (
+        <>
+          <span className="summary-cover-gradient" aria-hidden="true" />
+          <span className="summary-cover-label">Resumo</span>
+          <span className="summary-cover-title">{row.title}</span>
+        </>
+      )}
     </span>
   );
 }
-function CoverEditor({
+
+function GalleryRail({
+  area,
+  selected,
+  design,
+  expanded,
+  disabled,
+  onExpand,
+  onSelect,
+}: {
+  area: CoverGalleryArea;
+  selected: string | null;
+  design: number;
+  expanded: boolean;
+  disabled: boolean;
+  onExpand: () => void;
+  onSelect: (slug: string, design: number) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [bounds, setBounds] = useState({ prev: false, next: true });
+  const update = () => {
+    const el = ref.current;
+    if (el)
+      setBounds({
+        prev: el.scrollLeft > 2,
+        next: el.scrollLeft < el.scrollWidth - el.clientWidth - 3,
+      });
+  };
+  useEffect(() => {
+    update();
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [expanded]);
+  function move(delta: number) {
+    const el = ref.current;
+    if (!el) return;
+    const width = el.firstElementChild?.getBoundingClientRect().width ?? 170;
+    const reduced =
+      (typeof matchMedia !== "undefined" &&
+        matchMedia("(prefers-reduced-motion: reduce)").matches) ||
+      document.documentElement.dataset["motion"] === "Reduzido";
+    el.scrollBy({ left: delta * (width + 10) * 2, behavior: reduced ? "auto" : "smooth" });
+  }
+  return (
+    <section className="summary-gallery-section" aria-label={area.name}>
+      <div className="summary-gallery-heading">
+        <h3>{area.name}</h3>
+        <div>
+          <button
+            type="button"
+            className="summary-gallery-all"
+            aria-expanded={expanded}
+            onClick={onExpand}
+          >
+            {expanded ? "Voltar" : "Ver todas"}
+          </button>
+          {!expanded && (
+            <div className="summary-gallery-arrows">
+              <button
+                type="button"
+                disabled={!bounds.prev}
+                onClick={() => move(-1)}
+                aria-label={`Capas anteriores de ${area.name}`}
+              >
+                <ChevronLeft size={17} />
+              </button>
+              <button
+                type="button"
+                disabled={!bounds.next}
+                onClick={() => move(1)}
+                aria-label={`Próximas capas de ${area.name}`}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      <div
+        className={`summary-gallery-rail${expanded ? " summary-gallery-grid" : ""}`}
+        ref={ref}
+        onScroll={update}
+      >
+        {Array.from({ length: 10 }, (_, index) => index + 1).map((slot) => {
+          const active = selected === area.slug && design === slot;
+          return (
+            <button
+              type="button"
+              className="summary-gallery-tile"
+              key={slot}
+              aria-label={`${area.name} — capa ${slot}`}
+              aria-pressed={active}
+              disabled={disabled}
+              onClick={() => onSelect(area.slug, slot)}
+            >
+              <Artwork area={area.name} coverArea={area.slug} design={slot} tone={1} original />
+              {active && (
+                <span className="summary-gallery-check" aria-hidden="true">
+                  <Check size={15} />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+function CoverTonePicker({
+  tone,
+  original,
+  disabled,
+  onPick,
+  className,
+}: {
+  tone: number;
+  original: boolean;
+  disabled: boolean;
+  onPick: (tone: number | null) => void;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`summary-gallery-tones ${className ?? ""}`}
+      role="group"
+      aria-label="Tonalidade"
+    >
+      <button
+        type="button"
+        aria-label="Arte original"
+        title="Original"
+        aria-pressed={original}
+        disabled={disabled}
+        onClick={() => onPick(null)}
+      >
+        <span className="summary-gallery-tone-dot summary-gallery-original" aria-hidden="true">
+          {original && <Check size={14} />}
+        </span>
+      </button>
+      {coverManifest.tones.map((t, i) => (
+        <button
+          type="button"
+          key={t.name}
+          aria-pressed={!original && tone === i + 1}
+          aria-label={t.name}
+          title={t.name}
+          disabled={disabled}
+          onClick={() => onPick(i + 1)}
+        >
+          <span
+            className="summary-gallery-tone-dot"
+            style={{ backgroundColor: t.from }}
+            aria-hidden="true"
+          >
+            {!original && tone === i + 1 && <Check size={14} />}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function CoverEditor({
   row,
   cover,
   userId,
@@ -189,25 +405,30 @@ function CoverEditor({
   userId: string;
   onClose: () => void;
 }) {
-  const [design, setDesign] = useState(
-      cover?.design ?? defaultSummaryCover(row.id).design,
-    ),
-    [tone, setTone] = useState(cover?.tone ?? defaultSummaryCover(row.id).tone),
-    [path, setPath] = useState(cover?.image_path ?? null),
-    [mode, setMode] = useState<"standard" | "upload">(
-      path ? "upload" : "standard",
-    );
+  const fallback = defaultSummaryCover(row.id);
+  const [design, setDesign] = useState(cover?.design ?? fallback.design),
+    [tone, setTone] = useState(cover?.tone ?? fallback.tone),
+    [coverArea, setCoverArea] = useState(cover?.cover_area ?? null),
+    [original, setOriginal] = useState(cover?.cover_original ?? true),
+    [mode, setMode] = useState<"standard" | "upload">(cover?.image_path ? "upload" : "standard");
   const [file, setFile] = useState<File>(),
     [blob, setBlob] = useState<Blob>(),
     [preview, setPreview] = useState<string>(),
     [x, setX] = useState(0.5),
     [y, setY] = useState(0.5),
     [busy, setBusy] = useState(false),
-    [cropBusy, setCropBusy] = useState(false);
+    [cropBusy, setCropBusy] = useState(false),
+    [search, setSearch] = useState(""),
+    [expanded, setExpanded] = useState<string | null>(null);
   const invalidate = useInvalidateSummaryCovers(userId);
+  const browse = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const activeArea = resolveCoverArea(row.area, coverArea);
+  const rows = useMemo(() => coverGalleryRows(row.area, search), [row.area, search]);
   useEffect(() => {
     if (!file) {
       setBlob(undefined);
+      setCropBusy(false);
       return;
     }
     let active = true;
@@ -249,10 +470,12 @@ function CoverEditor({
         userId,
         row.id,
         cover,
-        reset ? defaultSummaryCover(row.id).design : design,
-        reset ? defaultSummaryCover(row.id).tone : tone,
-        reset || mode === "standard" ? null : path,
+        reset ? fallback.design : design,
+        reset ? fallback.tone : tone,
+        reset || mode === "standard" ? null : (cover?.image_path ?? null),
         reset || mode === "standard" ? undefined : blob,
+        reset ? null : coverArea,
+        reset ? true : original,
       );
       await invalidate();
       toast.success("Capa atualizada.");
@@ -268,6 +491,11 @@ function CoverEditor({
       setBusy(false);
     }
   };
+  function pickTone(value: number | null) {
+    setOriginal(value === null);
+    if (value !== null) setTone(value);
+  }
+  const toneControls = { tone, original, disabled: busy, onPick: pickTone };
   return (
     <Dialog
       open
@@ -276,73 +504,65 @@ function CoverEditor({
       }}
     >
       <DialogContent
-        className={`summary-cover-dialog max-h-[95vh] overflow-auto ${mode === "upload" ? "sm:max-w-xl" : "sm:max-w-4xl"}`}
+        className="summary-cover-dialog"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          heading.current?.focus({ preventScroll: true });
+        }}
       >
-        <DialogHeader>
-          <DialogTitle>Escolher capa · {row.area || "Resumo"}</DialogTitle>
-          <DialogDescription>
-            10 desenhos temáticos e 10 tonalidades. Escolha a combinação ou
-            envie sua imagem.
-          </DialogDescription>
+        <DialogHeader className="summary-gallery-header">
+          <DialogTitle ref={heading} tabIndex={-1}>
+            Escolher capa
+          </DialogTitle>
+          <DialogDescription>Explore as coleções de todas as especialidades.</DialogDescription>
         </DialogHeader>
-        <div
-          className={`summary-cover-editor ${mode === "upload" ? "summary-cover-upload" : ""}`}
-        >
-          <div className="min-w-0 space-y-3">
-            <CoverFace
-              row={row}
-              userId={userId}
-              cover={mode === "upload" && !file ? cover : undefined}
-              design={design}
-              tone={tone}
-              image={mode === "upload" ? preview : undefined}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                variant={mode === "standard" ? "default" : "outline"}
-                onClick={() => setMode("standard")}
-              >
-                Capas padrão
-              </Button>
-              <Button
-                variant={mode === "upload" ? "default" : "outline"}
-                onClick={() => setMode("upload")}
-              >
-                Enviar imagem
-              </Button>
-            </div>
+        <div className="summary-gallery-content">
+          <div className="summary-gallery-browse" ref={browse}>
             {mode === "standard" ? (
               <>
-                <p className="text-sm font-medium">Tonalidade · 10 opções</p>
-                <div className="summary-cover-tones">
-                  {coverManifest.tones.map((t, i) => (
-                    <button
-                      key={t.name}
-                      type="button"
-                      aria-pressed={tone === i + 1}
-                      aria-label={t.name}
-                      title={t.name}
-                      style={{
-                        background: `linear-gradient(135deg,${t.from},${t.to})`,
-                      }}
-                      onClick={() => setTone(i + 1)}
-                    >
-                      {tone === i + 1 && <Check size={16} />}
-                    </button>
-                  ))}
+                <div className="summary-gallery-search">
+                  <Search size={18} aria-hidden="true" />
+                  <input
+                    aria-label="Buscar uma área"
+                    placeholder="Buscar uma área..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setExpanded(null);
+                      if (browse.current) browse.current.scrollTop = 0;
+                    }}
+                  />
+                  <span aria-live="polite">{rows.length * 10} capas</span>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {coverManifest.tones[tone - 1]?.name} · 100 combinações
-                </p>
+                {rows.length === 0 && (
+                  <p className="summary-gallery-empty">Nenhuma área encontrada.</p>
+                )}
+                {rows.map((area) => (
+                  <GalleryRail
+                    key={area.slug}
+                    area={area}
+                    selected={activeArea}
+                    design={design}
+                    disabled={busy}
+                    expanded={expanded === area.slug}
+                    onExpand={() => setExpanded(expanded === area.slug ? null : area.slug)}
+                    onSelect={(slug, slot) => {
+                      setCoverArea(slug);
+                      setDesign(slot);
+                    }}
+                  />
+                ))}
               </>
             ) : (
-              <div className="space-y-2">
+              <div className="summary-gallery-upload">
+                <h3>Imagem própria</h3>
                 <label className="block text-sm">
-                  Imagem própria{" "}
+                  Escolher arquivo
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     className="field mt-1 w-full"
+                    disabled={busy}
                     onChange={(e) => {
                       setFile(e.target.files?.[0]);
                       setX(0.5);
@@ -362,6 +582,7 @@ function CoverEditor({
                         step=".01"
                         value={x}
                         onChange={(e) => setX(+e.target.value)}
+                        disabled={busy}
                       />
                     </label>
                     <label className="block text-sm">
@@ -374,6 +595,7 @@ function CoverEditor({
                         step=".01"
                         value={y}
                         onChange={(e) => setY(+e.target.value)}
+                        disabled={busy}
                       />
                     </label>
                   </>
@@ -381,56 +603,98 @@ function CoverEditor({
                 <p className="text-xs text-muted-foreground">
                   Recorte 16:10, sem alterar o arquivo original.
                 </p>
+                {cropBusy && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Preparando imagem…
+                  </p>
+                )}
               </div>
             )}
           </div>
-          {mode === "standard" && (
-            <div className="summary-cover-options">
-              {coverManifest.designs.map((d, i) => (
-                <button
-                  type="button"
-                  key={d.name}
-                  aria-pressed={design === i + 1}
-                  aria-label={`Capa ${i + 1} · ${d.name}`}
-                  onClick={() => setDesign(i + 1)}
-                >
-                  <Artwork area={row.area} design={i + 1} tone={tone} />
-                  <span>
-                    {String(i + 1).padStart(2, "0")} · {d.name}
+          <aside className="summary-gallery-sidebar">
+            <p className="summary-gallery-preview-label">Capa selecionada</p>
+            <CoverFace
+              row={row}
+              userId={userId}
+              cover={mode === "upload" && !file ? cover : undefined}
+              design={design}
+              tone={tone}
+              coverArea={coverArea}
+              original={original}
+              image={mode === "upload" ? preview : undefined}
+              showTitle={false}
+            />
+            <p className="summary-gallery-selection-name">
+              {mode === "upload" ? "Imagem própria" : coverAreaName(activeArea) || "Padrão"}
+            </p>
+            {mode === "standard" && (
+              <div className="summary-gallery-side-tones">
+                <p>Tonalidade</p>
+                <CoverTonePicker {...toneControls} />
+                <small>Arte original ou escolha uma cor.</small>
+              </div>
+            )}
+            <button
+              type="button"
+              className="summary-gallery-upload-button"
+              disabled={busy}
+              aria-label={mode === "standard" ? "Imagem própria" : "Voltar às capas"}
+              onClick={() => setMode(mode === "standard" ? "upload" : "standard")}
+            >
+              {mode === "standard" ? (
+                <>
+                  <Plus size={17} />
+                  <span className="summary-gallery-upload-full">Imagem própria</span>
+                  <span className="summary-gallery-upload-short" aria-hidden="true">
+                    Imagem
                   </span>
-                  {design === i + 1 && (
-                    <Check className="summary-cover-selected" size={18} />
-                  )}
-                </button>
-              ))}
+                </>
+              ) : (
+                <>
+                  <ChevronLeft size={17} />
+                  <span>Voltar às capas</span>
+                </>
+              )}
+            </button>
+            <p className="summary-gallery-side-hint">
+              Escolha uma capa de qualquer área.
+              <br />A escolha é sincronizada entre o site e o aplicativo.
+            </p>
+          </aside>
+        </div>
+        <footer className="summary-gallery-footer">
+          {mode === "standard" && (
+            <div className="summary-gallery-mobile-tones">
+              <span>Tom</span>
+              <CoverTonePicker {...toneControls} />
             </div>
           )}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          A capa é sincronizada entre seus aparelhos sem modificar o texto do
-          resumo.
-        </p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => void save(true)}
-          >
-            Voltar à padrão
-          </Button>
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button
-            disabled={
-              busy ||
-              (mode === "upload" && (cropBusy || (!blob && (!path || !!file))))
-            }
-            onClick={() => void save()}
-          >
-            {busy ? "Salvando…" : "Salvar capa"}
-          </Button>
-        </div>
+          <div className="summary-gallery-footer-actions">
+            <button
+              type="button"
+              className="summary-gallery-reset"
+              disabled={busy}
+              onClick={() => void save(true)}
+            >
+              Restaurar padrão
+            </button>
+            <p>A capa não altera a classificação do resumo.</p>
+            <div>
+              <Button variant="outline" disabled={busy} onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                disabled={
+                  busy ||
+                  (mode === "upload" && (cropBusy || (!blob && (!cover?.image_path || !!file))))
+                }
+                onClick={() => void save()}
+              >
+                {busy ? "Salvando…" : "Salvar capa"}
+              </Button>
+            </div>
+          </div>
+        </footer>
       </DialogContent>
     </Dialog>
   );
@@ -488,8 +752,7 @@ function Rail({
     document.documentElement.dataset["motion"] === "Reduzido"
       ? "instant"
       : "smooth";
-  const move = (n: number) =>
-    ref.current?.scrollBy({ left: n * step(), behavior: behavior() });
+  const move = (n: number) => ref.current?.scrollBy({ left: n * step(), behavior: behavior() });
   const down = (e: PointerEvent<HTMLUListElement>) => {
     if (
       expanded ||
@@ -534,9 +797,7 @@ function Rail({
       const size = step(),
         target =
           Math.round(
-            (e.currentTarget.scrollLeft +
-              Math.max(-size, Math.min(size, d.vel * 150))) /
-              size,
+            (e.currentTarget.scrollLeft + Math.max(-size, Math.min(size, d.vel * 150))) / size,
           ) * size;
       e.currentTarget.scrollTo({ left: target, behavior: behavior() });
       setTimeout(() => {
@@ -631,9 +892,7 @@ export function SummaryCoverShelf({
     if (
       expanded &&
       !rows.some(
-        (r) =>
-          ((groupBy === "subject" ? r.subject : r.area) ||
-            "Sem classificação") === expanded,
+        (r) => ((groupBy === "subject" ? r.subject : r.area) || "Sem classificação") === expanded,
       )
     )
       setExpanded(null);
@@ -641,8 +900,7 @@ export function SummaryCoverShelf({
   const groups = useMemo(() => {
     const map = new Map<string, CoveredSummary[]>();
     for (const r of rows) {
-      const k =
-        (groupBy === "subject" ? r.subject : r.area) || "Sem classificação";
+      const k = (groupBy === "subject" ? r.subject : r.area) || "Sem classificação";
       const list = map.get(k) ?? [];
       list.push(r);
       map.set(k, list);
@@ -663,10 +921,7 @@ export function SummaryCoverShelf({
           >
             {list.map((row) => {
               const cover = query.data?.[row.id],
-                own =
-                  row.user_id !== undefined
-                    ? row.user_id === userId
-                    : owners.data?.has(row.id);
+                own = row.user_id !== undefined ? row.user_id === userId : owners.data?.has(row.id);
               return (
                 <li key={row.id} className="summary-cover-card">
                   <div className="relative">
@@ -694,11 +949,8 @@ export function SummaryCoverShelf({
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem
                             onSelect={() => {
-                              const b = document.getElementById(
-                                `resumo-card-${row.id}`,
-                              );
-                              if (b instanceof HTMLButtonElement)
-                                onOpen(row, b);
+                              const b = document.getElementById(`resumo-card-${row.id}`);
+                              if (b instanceof HTMLButtonElement) onOpen(row, b);
                             }}
                             disabled={row.available === false}
                           >
@@ -733,9 +985,7 @@ export function SummaryCoverShelf({
                     )}
                   </div>
                   {excerpt?.[row.id] && (
-                    <p className="text-xs text-muted-foreground line-clamp-2">
-                      {excerpt[row.id]}
-                    </p>
+                    <p className="text-xs text-muted-foreground line-clamp-2">{excerpt[row.id]}</p>
                   )}
                 </li>
               );

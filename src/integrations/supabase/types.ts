@@ -500,7 +500,7 @@ export type Database = {
         Relationships: [{ foreignKeyName: "summary_comments_summary_id_fkey"; columns: ["summary_id"]; isOneToOne: false; referencedRelation: "summaries"; referencedColumns: ["id"] }]
       }
       summary_covers: {
-        Row: { summary_id: string; design: number; tone: number; image_path: string | null; revision: number; updated_at: string }
+        Row: { summary_id: string; design: number; tone: number; image_path: string | null; revision: number; updated_at: string; cover_area: string | null; cover_original: boolean }
         Insert: never
         Update: never
         Relationships: [{ foreignKeyName: "summary_covers_summary_id_fkey"; columns: ["summary_id"]; isOneToOne: true; referencedRelation: "summaries"; referencedColumns: ["id"] }]
@@ -608,7 +608,11 @@ export type Database = {
     Functions: {
       summary_cover_save: {
         Args: { p_summary_id: string; p_expected_revision: number; p_design: number; p_tone: number; p_image_path?: string | null }
-        Returns: { summary_id: string; design: number; tone: number; image_path: string | null; revision: number; updated_at: string }
+        Returns: { summary_id: string; design: number; tone: number; image_path: string | null; revision: number; updated_at: string; cover_area: string | null; cover_original: boolean }
+      }
+      summary_cover_save_v2: {
+        Args: { p_summary_id: string; p_expected_revision: number; p_design: number; p_tone: number; p_image_path: string | null; p_cover_area: string | null; p_cover_original: boolean }
+        Returns: { summary_id: string; design: number; tone: number; image_path: string | null; revision: number; updated_at: string; cover_area: string | null; cover_original: boolean }
       }
       public_catalog_version: { Args: Record<PropertyKey, never>; Returns: Json }
       public_incidence_version: { Args: Record<PropertyKey, never>; Returns: Json }
