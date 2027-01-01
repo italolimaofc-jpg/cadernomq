@@ -1,0 +1,27 @@
+/** Original Caderno awareness ribbon assets. */
+export const CAMPAIGN_ICONS = {
+  ribbon_white: { label: "Laço branco", image: "/study-icons/campaigns/ribbon_white.webp" },
+  ribbon_pink: { label: "Laço rosa", image: "/study-icons/campaigns/ribbon_pink.webp" },
+  ribbon_red: { label: "Laço vermelho", image: "/study-icons/campaigns/ribbon_red.webp" },
+  ribbon_burgundy: { label: "Laço bordô", image: "/study-icons/campaigns/ribbon_burgundy.webp" },
+  ribbon_orange: { label: "Laço laranja", image: "/study-icons/campaigns/ribbon_orange.webp" },
+  ribbon_peach: { label: "Laço pêssego", image: "/study-icons/campaigns/ribbon_peach.webp" },
+  ribbon_yellow: { label: "Laço amarelo", image: "/study-icons/campaigns/ribbon_yellow.webp" },
+  ribbon_gold: { label: "Laço dourado", image: "/study-icons/campaigns/ribbon_gold.webp" },
+  ribbon_lime: { label: "Laço verde-limão", image: "/study-icons/campaigns/ribbon_lime.webp" },
+  ribbon_green: { label: "Laço verde", image: "/study-icons/campaigns/ribbon_green.webp" },
+  ribbon_teal: { label: "Laço verde-petróleo", image: "/study-icons/campaigns/ribbon_teal.webp" },
+  ribbon_turquoise: { label: "Laço turquesa", image: "/study-icons/campaigns/ribbon_turquoise.webp" },
+  ribbon_light_blue: { label: "Laço azul-claro", image: "/study-icons/campaigns/ribbon_light_blue.webp" },
+  ribbon_blue: { label: "Laço azul", image: "/study-icons/campaigns/ribbon_blue.webp" },
+  ribbon_navy: { label: "Laço azul-marinho", image: "/study-icons/campaigns/ribbon_navy.webp" },
+  ribbon_lilac: { label: "Laço lilás", image: "/study-icons/campaigns/ribbon_lilac.webp" },
+  ribbon_purple: { label: "Laço roxo", image: "/study-icons/campaigns/ribbon_purple.webp" },
+  ribbon_brown: { label: "Laço marrom", image: "/study-icons/campaigns/ribbon_brown.webp" },
+  ribbon_gray: { label: "Laço cinza", image: "/study-icons/campaigns/ribbon_gray.webp" },
+  ribbon_black: { label: "Laço preto", image: "/study-icons/campaigns/ribbon_black.webp" },
+  ribbon_rainbow: { label: "Laço multicolorido", image: "/study-icons/campaigns/ribbon_rainbow.webp" },
+  ribbon_zebra: { label: "Laço zebrado", image: "/study-icons/campaigns/ribbon_zebra.webp" },
+  ribbon_pink_blue: { label: "Laço rosa e azul", image: "/study-icons/campaigns/ribbon_pink_blue.webp" },
+} as const;
+export const CAMPAIGN_ICON_IDS = Object.keys(CAMPAIGN_ICONS) as (keyof typeof CAMPAIGN_ICONS)[];

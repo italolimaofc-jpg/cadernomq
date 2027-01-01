@@ -40,5 +40,13 @@ export const ANATOMICAL_ICONS = {
   aorta: { label: "Aorta", image: "/study-icons/anatomy/aorta.webp" },
   salivary_glands: { label: "Glândulas salivares", image: "/study-icons/anatomy/salivary_glands.webp" },
   skeletal_muscle: { label: "Músculo esquelético", image: "/study-icons/anatomy/skeletal_muscle.webp" },
+  femur: { label: "Fêmur", image: "/study-icons/anatomy/femur.webp" },
+  lumbar_vertebra: { label: "Vértebra lombar", image: "/study-icons/anatomy/lumbar_vertebra.webp" },
+  auditory_ossicles: { label: "Ossículos auditivos", image: "/study-icons/anatomy/auditory_ossicles.webp" },
+  retina: { label: "Retina", image: "/study-icons/anatomy/retina.webp" },
+  neuron_anatomical: { label: "Neurônio", image: "/study-icons/anatomy/neuron_anatomical.webp" },
+  hand_skeleton: { label: "Ossos da mão", image: "/study-icons/anatomy/hand_skeleton.webp" },
+  foot_skeleton: { label: "Ossos do pé", image: "/study-icons/anatomy/foot_skeleton.webp" },
+  breast_anatomical: { label: "Mama (glândula mamária)", image: "/study-icons/anatomy/breast_anatomical.webp" },
 } as const;
 export const ANATOMICAL_ICON_IDS = Object.keys(ANATOMICAL_ICONS) as (keyof typeof ANATOMICAL_ICONS)[];

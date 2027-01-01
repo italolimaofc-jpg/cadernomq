@@ -29,7 +29,7 @@ describe("seletor ampliado", () => {
     const open=()=>fireEvent.click(screen.getByRole("button",{name:"Alterar ícone"}));
     open();
     const picker=screen.getByRole("dialog");
-    expect(within(picker).getAllByRole("button").filter(b => b.hasAttribute("aria-pressed"))).toHaveLength(140);
+    expect(within(picker).getAllByRole("button").filter(b => b.hasAttribute("aria-pressed"))).toHaveLength(171);
     const query=within(picker).getByRole("searchbox",{name:"Buscar ícone"});
     fireEvent.change(query,{target:{value:"ambulancia"}});
     const item=within(picker).getByRole("button",{name:"Ambulância"});
@@ -82,4 +82,20 @@ describe("gravuras anatômicas", () => {
     fireEvent.click(screen.getByRole("button",{name:"Salvar ícone"}));
     expect(JSON.parse(localStorage.getItem(studyIconStorageKey("test-owner"))!)).not.toHaveProperty(studyIconTargetKey(target));
   });
+});
+it("busca a mama e mantém os 23 laços em categoria separada, salvando a cor selecionada",()=>{
+  const target={area:"Mastologia"};
+  render(<Harness target={target}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Alterar ícone"}));
+  const picker=screen.getByRole("dialog");
+  expect(within(within(picker).getByRole("group",{name:"Laços de conscientização"})).getAllByRole("button")).toHaveLength(23);
+  const input=within(picker).getByRole("searchbox");
+  fireEvent.change(input,{target:{value:"mama"}});
+  expect(within(picker).getByRole("button",{name:"Mama (glândula mamária)"}).querySelector("img")?.getAttribute("src")).toBe("/study-icons/anatomy/breast_anatomical.webp");
+  fireEvent.change(input,{target:{value:"laco amarelo"}});
+  const ribbon=within(picker).getByRole("button",{name:"Laço amarelo"});
+  expect(ribbon.querySelector("img")?.getAttribute("src")).toBe("/study-icons/campaigns/ribbon_yellow.webp");
+  fireEvent.click(ribbon);
+  fireEvent.click(within(picker).getByRole("button",{name:"Salvar ícone"}));
+  expect(JSON.parse(localStorage.getItem(studyIconStorageKey("test-owner"))!)[studyIconTargetKey(target)]).toBe("ribbon_yellow");
 });
