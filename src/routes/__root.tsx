@@ -1,5 +1,6 @@
 import { LoadingBlock } from "@/components/ui/skeleton";
-import { ProfileAvatar, ProfileEditor } from "@/components/ProfileIdentity";
+import { ProfileAvatar } from "@/components/ProfileIdentity";
+import { AccountDialog } from "@/components/AccountDialog";
 import { takeGroupInviteAfterLogin } from "@/lib/study-groups";
 import { takeKitAfterLogin } from "@/lib/study-kits";
 import { destinoInicialWeb } from "@/lib/entrada-web";
@@ -407,82 +408,21 @@ function App({ queryClient }: { queryClient: QueryClient }) {
           )}
         </nav>
       )}
-      <Dialog open={accountOpen} onOpenChange={setAccountOpen}>
-        <DialogContent
-          onCloseAutoFocus={restoreAccount}
-          className="max-w-lg max-h-[90dvh] overflow-auto"
-        >
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl">Minha conta</DialogTitle>
-            <DialogDescription>
-              {displayName ? `${displayName} · ` : ""}
-              {session?.user.email ?? "Sessão offline"}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2.5">
-            {session?.user.id && !offline && loadingIdentity && (
-              <LoadingBlock kind="account" label="Carregando perfil…" />
-            )}
-            {session?.user.id && !offline && identityError && !identity && (
-              <p role="alert">Não foi possível carregar o perfil.</p>
-            )}
-            {session?.user.id && !offline && identity && (
-              <ProfileEditor owner={session.user.id} identity={identity} />
-            )}
-            {isAdmin && (
-              <Button
-                asChild
-                variant="outline"
-                className="min-h-11 w-full justify-start"
-                onClick={() => setAccountOpen(false)}
-              >
-                <Link reloadDocument={offline} to="/relatos">
-                  <TriangleAlert aria-hidden="true" /> Erros reportados
-                </Link>
-              </Button>
-            )}
-            {isAdmin && (
-              <Button asChild variant="outline" className="min-h-11 w-full justify-start" onClick={() => setAccountOpen(false)}>
-                <Link reloadDocument={offline} to="/monitoramento"><Activity aria-hidden="true" /> Monitoramento</Link>
-              </Button>
-            )}
-            {isOwner && (
-              <Button
-                asChild
-                variant="outline"
-                className="min-h-11 w-full justify-start"
-                onClick={() => setAccountOpen(false)}
-              >
-                <Link reloadDocument={offline} to="/admins">
-                  <ShieldCheck aria-hidden="true" /> Administradores
-                </Link>
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 w-full justify-start"
-              onClick={() => {
-                setAccountOpen(false);
-                void switchAccount();
-              }}
-            >
-              <RefreshCw aria-hidden="true" /> Trocar conta
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 w-full justify-start text-destructive hover:text-destructive"
-              onClick={() => {
-                setAccountOpen(false);
-                void signOut();
-              }}
-            >
-              <LogOut aria-hidden="true" /> Sair
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <AccountDialog
+        open={accountOpen}
+        onOpenChange={setAccountOpen}
+        onCloseAutoFocus={restoreAccount}
+        owner={session?.user.id}
+        identity={identity}
+        email={session?.user.email}
+        offline={offline}
+        loadingIdentity={loadingIdentity}
+        identityError={identityError}
+        isAdmin={isAdmin}
+        isOwner={isOwner}
+        onSwitchAccount={() => void switchAccount()}
+        onSignOut={() => void signOut()}
+      />
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent
           onCloseAutoFocus={restoreAccount}

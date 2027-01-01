@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import { Camera, Trash2, Pencil } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BookOpen, Camera, Trash2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { groupRpc } from "@/lib/study-groups";
 import { toast } from "sonner";
 import { convertSquarePhoto } from "@/lib/identity-image";
+import { cn } from "@/lib/utils";
 
 const bucket = "caderno-profile-avatars";
 const validPath = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/i;
-export type ProfileIdentity = { display_name: string | null; avatar_path?: string | null; bio?: string; is_public?: boolean };
+export type ProfileIdentity = { display_name: string | null; avatar_path?: string | null | undefined; bio?: string | undefined; is_public?: boolean };
 
 function profileInitials(name: string) {
   return (
@@ -39,7 +40,7 @@ export function ProfileAvatar({
   const [failed, setFailed] = useState("");
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-wine text-xs font-semibold text-primary-text ${className}`}
+      className={cn("inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-wine text-xs font-semibold text-primary-text", className)}
       aria-hidden="true"
     >
       {url && failed !== url ? (
@@ -57,34 +58,50 @@ export function ProfileAvatar({
   );
 }
 
+export function ProfilePresentation({ name, path, email, bio, children }: {
+  name: string;
+  path?: string | null | undefined;
+  email?: string | undefined;
+  bio?: string | undefined;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="min-w-0 text-center">
+      <div aria-hidden="true" className="relative h-24 overflow-hidden rounded-xl bg-gradient-to-br from-[#6b2239] via-[#a32941] to-[#442131] sm:h-28">
+        <svg viewBox="0 0 180 120" className="pointer-events-none absolute bottom-0 right-0 h-full w-auto text-[#ef9fae] opacity-30" fill="none" stroke="currentColor" strokeWidth="1.3">
+          <path d="M25 140Q-35 76 29 36T174 46q60 50-1 110M44 151q-58-70 3-100t126 8q55 47-2 99M66 158q-56-69 0-92t108 9q46 41-8 83" />
+        </svg>
+        <BookOpen aria-hidden="true" strokeWidth={1.4} className="absolute right-5 top-5 size-9 text-[#f6bbc8]/80" />
+      </div>
+      <ProfileAvatar name={name} path={path} className="relative -mt-12 size-24 border-4 border-card ring-1 ring-primary text-2xl" />
+      <div className="mt-3 space-y-1 break-words">
+        <p className="font-display text-2xl font-bold leading-tight">{name}</p>
+        {email && <p className="text-sm text-muted-foreground">{email}</p>}
+        {bio?.trim() && <p className="whitespace-pre-wrap text-sm text-foreground">{bio}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
 export function ProfileEditor({
   owner,
   identity,
+  email,
   onSaved,
 }: {
   owner: string;
   identity: ProfileIdentity;
+  email?: string | undefined;
   onSaved?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   if (!editing)
     return (
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-border p-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <ProfileAvatar
-            name={identity.display_name ?? "Estudante"}
-            path={identity.avatar_path}
-            className="size-12 text-lg"
-          />
-          <div className="min-w-0">
-            <p className="font-semibold break-words">{identity.display_name ?? "Estudante"}</p>
-            <p className="text-xs text-muted-foreground">Perfil da Comunidade</p>
-          </div>
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
-          <Pencil /> Editar perfil
+      <ProfilePresentation name={identity.display_name ?? "Estudante"} path={identity.avatar_path} email={email} bio={identity.bio}>
+        <Button type="button" variant="outline" className="mx-auto mt-4 flex min-h-11 w-full max-w-52 justify-center gap-2 rounded-xl" onClick={() => setEditing(true)}>
+          <Pencil aria-hidden="true" /> Editar perfil
         </Button>
-      </div>
+      </ProfilePresentation>
     );
   return (
     <ProfileForm
