@@ -1,3 +1,4 @@
+import { semanticDeckIcon, type SemanticDeckMetadata } from "./semantic-deck-icons";
 import {
   Activity,
   Baby,
@@ -227,8 +228,8 @@ export const STUDY_ICON_GROUPS = [
 ] as const satisfies readonly { name: string; ids: readonly StudyIconId[] }[];
 
 export type StudyCatalogIconTarget = { area: string; subject?: string };
-export type StudyFolderIconTarget = { folderPath: readonly string[]; title: string };
-export type StudyIconTarget = StudyCatalogIconTarget | { kitId: string; title: string } | { deckId: string; title: string } | { notebookId: string; title: string } | StudyFolderIconTarget;
+export type StudyFolderIconTarget = { folderPath: readonly string[] } & SemanticDeckMetadata;
+export type StudyIconTarget = StudyCatalogIconTarget | { kitId: string; title: string } | ({ deckId: string } & SemanticDeckMetadata) | { notebookId: string; title: string } | StudyFolderIconTarget;
 type IconPrefs = Record<string, StudyIconId>;
 
 export const studyIconStorageKey = (account: string) => `caderno:study-icons:v1:${account}`;
@@ -240,9 +241,9 @@ const normalize = (value: string) =>
 
 export function defaultStudyIcon(target: StudyIconTarget): StudyIconId {
   if ("kitId" in target) return "kit";
-  if ("deckId" in target) return "deck";
+  if ("deckId" in target) return semanticDeckIcon(target,"deck");
   if ("notebookId" in target) return "book";
-  if ("folderPath" in target) return "folder";
+  if ("folderPath" in target) return semanticDeckIcon({...target,path:target.folderPath},"folder");
   const { area, subject } = target;
   if (subject && !["Sem assunto", "Sem vínculo"].includes(subject)) {
     const name = normalize(subject);

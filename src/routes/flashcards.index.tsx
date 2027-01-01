@@ -31,7 +31,7 @@ import {
 import { isNativeShell } from "@/lib/platform";
 import { StudyIconEditButton, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import { studyIconTargetKey, type StudyIconTarget } from "@/lib/study-icons";
-import { buildHierarchyIconResolver, folderIconTarget } from "@/lib/flashcard-hierarchy-icons";
+import { buildHierarchyIconResolver, deckIconTarget } from "@/lib/flashcard-hierarchy-icons";
 import { OfflineFlashcards } from "@/components/OfflineFlashcards";
 import { useSession } from "@/lib/store";
 import { useStore } from "@/lib/store";
@@ -272,7 +272,7 @@ function FlashcardsHome() {
     const stats = deckCounters.get(d.id) ?? emptyDeckCounters();
     const done = stats.mastered;
     const dueN = stats.due;
-    const target = { deckId: d.id, title: d.name };
+    const target = deckIconTarget(d);
     const classification = [...new Set([d.area || "Sem vínculo", d.subject || "Sem vínculo"])];
     return (
       <li
@@ -664,7 +664,7 @@ function FlashcardsHome() {
                 onEditFolderIcon={(path, trigger) => {
                   if (!owner) return;
                   iconTrigger.current = trigger;
-                  setIconEdit({ owner, target: folderIconTarget(path) });
+                  setIconEdit({ owner, target: hierarchyIcons.folderTarget(path) });
                 }}
               />
             ) : (

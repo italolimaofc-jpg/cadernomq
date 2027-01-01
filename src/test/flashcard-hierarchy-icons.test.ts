@@ -58,8 +58,8 @@ it("mantém identidades distintas para caminhos iguais em grupos classificados e
     prefs.get(studyIconTargetKey(target)),
   );
   expect(resolver.resolveDeck(first)).toBe("heart");
-  expect(resolver.resolveDeck(second)).toBe("deck");
-  expect(resolver.resolveDeck(sub)).toBe("deck");
+  expect(resolver.resolveDeck(second)).toBe("lungs");
+  expect(resolver.resolveDeck(sub)).toBe("lungs");
   prefs.set(studyIconTargetKey(folderIconTarget(["Curso", "Asma"])), "lungs");
   expect(resolver.resolveDeck(first)).toBe("heart");
   expect(resolver.resolveDeck(second)).toBe("lungs");
@@ -67,4 +67,24 @@ it("mantém identidades distintas para caminhos iguais em grupos classificados e
   expect(studyIconTargetKey(folderIconTarget(["Curso", "Asma"]))).not.toBe(
     studyIconTargetKey({ area: "Curso", subject: "Asma" }),
   );
+});
+
+it("uses semantic defaults from deck metadata and virtual folder consensus, without persisting overrides",()=>{
+  const renal=d("renal",["Medicina","Curso Renal","Lesão renal aguda"],"Nefrologia");
+  const asthma=d("asthma",["Medicina","Curso Pediátrico","Asma"],"Pediatria");
+  const other=d("p","Medicina/Curso Pediátrico/Revisão".split("/"),"Pediatria");
+  const cardiac=d("cardio",["Medicina","Curso Cardio","Arritmias"],"Cardiologia");
+  const prefs=new Map<string,StudyIconId>();
+  const resolver=buildHierarchyIconResolver([renal,asthma,other,cardiac],target=>prefs.get(studyIconTargetKey(target)));
+  expect(resolver.resolveDeck(renal)).toBe("kidneys");
+  expect(resolver.resolveDeck(asthma)).toBe("lungs");
+  expect(resolver.resolveDeck(cardiac)).toBe("heart_anatomical");
+  expect(resolver.resolveFolder(["Medicina"])).toBe("folder");
+  expect(resolver.resolveFolder(["Medicina","Curso Pediátrico"])).toBe("baby");
+  expect(resolver.resolveFolder(["Medicina","Curso Renal"])).toBe("kidneys");
+  expect(prefs.size).toBe(0);
+  prefs.set(studyIconTargetKey(folderIconTarget(["Medicina","Curso Pediátrico"])),"brain");
+  expect(resolver.resolveDeck(asthma)).toBe("brain");
+  prefs.set(studyIconTargetKey(deckIconTarget(asthma)),"lungs");
+  expect(resolver.resolveDeck(asthma)).toBe("lungs");
 });
