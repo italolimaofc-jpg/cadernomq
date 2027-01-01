@@ -1,0 +1,109 @@
+
+import { supabase } from "@/integrations/supabase/client";
+import { mediaFields } from "./card-media";
+import type { ParsedDeck } from "./flashcard-json";
+import type { MaterialLink } from "./study-material-link";
+
+const encoder=new TextEncoder();
+const MiB=1024*1024;
+export async function importUuid(parts:unknown[]):Promise<string>{
+  const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(JSON.stringify(parts))));
+  bytes[6]=(bytes[6]!&15)|0x80;
+  bytes[8]=(bytes[8]!&63)|0x80;
+  const h=Array.from(bytes.subarray(0,16),x=>x.toString(16).padStart(2,"0")).join("");
+  return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20,32);
+}
+
+export type ImportJob = {
+  version:1; owner:string; fingerprint:string;
+  destination:"subdecks"|string;
+  link:MaterialLink;
+  processed:number; confirmed:number; skipped:number;
+  reasons:Record<string,number>; finished:boolean;
+};
+
+export const jobKey=(owner:string,fingerprint:string)=>"caderno:bulk-flashcards:v1:"+owner+":"+fingerprint;
+export function readImportJob(owner:string,fingerprint:string):ImportJob|null{
+  try {
+    const job=JSON.parse(localStorage.getItem(jobKey(owner,fingerprint))??"null") as ImportJob|null;
+    if(job?.version!==1 || job.owner!==owner || job.fingerprint!==fingerprint ||
+       !Number.isSafeInteger(job.processed) || job.processed<0 || !Number.isSafeInteger(job.confirmed) ||
+       job.confirmed<0 || !job.link || typeof job.destination!=="string")return null;
+    return job;
+  } catch { return null; }
+}
+export function saveImportJob(job:ImportJob){localStorage.setItem(jobKey(job.owner,job.fingerprint),JSON.stringify(job));}
+
+async function requireOwner(job:ImportJob,signal:AbortSignal){
+  signal.throwIfAborted();
+  const {data,error}=await supabase.auth.getSession();
+  if(error||data.session?.user.id!==job.owner)throw Error("A conta mudou. Entre na conta original para retomar.");
+  signal.throwIfAborted();
+}
+
+// No image response payload or all-cards cache; each request contains only a bounded payload.
+type BulkRow = {
+  id:string; user_id:string; deck_id:string; front:string; back:string; area:string; subject:string;
+  tags:string[]; difficulty:string|null; origin:string;
+  front_images:string[]; back_images:string[]; image:string|null; image_side:string;
+};
+
+export function* boundedCardWrites(rows:BulkRow[]){
+  let batch:BulkRow[]=[], size=2;
+  for(const row of rows){
+    const cost=encoder.encode(JSON.stringify(row)).length+1;
+    if(cost>28*MiB)throw Error("Um cartão excede o limite de envio.");
+    if(batch.length&&(batch.length>=50||size+cost>4*MiB)){yield batch;batch=[];size=2;}
+    batch.push(row);size+=cost;
+    if(size>=4*MiB){yield batch;batch=[];size=2;}
+  }
+  if(batch.length)yield batch;
+}
+
+async function deckFor(job:ImportJob,name:string,signal:AbortSignal){
+  await requireOwner(job,signal);
+  const id=job.destination==="subdecks"
+    ?await importUuid(["caderno-deck-v1",job.owner,job.fingerprint,name])
+    :job.destination;
+  if(job.destination==="subdecks"){
+    const result=await supabase.from("flashcard_decks").upsert({
+      id,user_id:job.owner,name:name.trim()||"Baralho importado",area:job.link.area,subject:job.link.subject,is_public:false,
+    },{onConflict:"id",ignoreDuplicates:true}).abortSignal(signal);
+    if(result.error)throw Error("Não foi possível preparar o subbaralho.");
+  }
+  const {data,error}=await supabase.from("flashcard_decks").select("id").eq("id",id).eq("user_id",job.owner).abortSignal(signal).maybeSingle();
+  if(error||data?.id!==id)throw Error("Não foi possível confirmar o baralho de destino.");
+  return id;
+}
+
+export async function persistLargeDeckBatch(job:ImportJob,parsed:ParsedDeck,signal:AbortSignal):Promise<number>{
+  if(!parsed.cards.length)return 0;
+  if(parsed.images.length)throw Error("O arquivo grande não aceita cartões por imagem anotada.");
+  const deckId=await deckFor(job,parsed.deck,signal);
+  const unique=new Map<string,BulkRow>();
+  for(const card of parsed.cards){
+    signal.throwIfAborted();
+    // Specific source/destination/card content identity: retrying after an uncertain write is idempotent.
+    // No existing card/progress is ever updated on conflict.
+    const media=mediaFields(card);
+    const identity=await importUuid(["caderno-card-v1",job.owner,job.fingerprint,deckId,parsed.deck,
+      card.front,card.back,card.area,card.subject,card.tags,card.difficulty,media.front_images,media.back_images,card.image??null,card.image_side??"back"]);
+    unique.set(identity,{
+      id:identity,user_id:job.owner,deck_id:deckId,front:card.front,back:card.back,
+      area:card.area,subject:card.subject,tags:card.tags,difficulty:card.difficulty,origin:"json",
+      ...media,image:card.image??null,image_side:card.image_side??"back",
+    });
+  }
+  let confirmed=0;
+  for(const batch of boundedCardWrites([...unique.values()])){
+    await requireOwner(job,signal);
+    const ids=batch.map(x=>x.id);
+    const result=await supabase.from("flashcards").upsert(batch,{onConflict:"id",ignoreDuplicates:true}).abortSignal(signal);
+    if(result.error)throw Error("Não foi possível confirmar o envio deste lote. Você pode retomar sem duplicá-lo.");
+    const read=await supabase.from("flashcards").select("id").eq("deck_id",deckId).eq("user_id",job.owner).in("id",ids).abortSignal(signal);
+    if(read.error||read.data?.length!==ids.length||new Set(read.data.map(x=>x.id)).size!==ids.length)
+      throw Error("Não foi possível conferir os cartões enviados. Retome o mesmo arquivo para verificar.");
+    confirmed+=ids.length;
+  }
+  return confirmed;
+}

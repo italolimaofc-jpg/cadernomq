@@ -9,7 +9,7 @@ import {
   type MaterialLink,
 } from "@/lib/study-material-link";
 import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { toast } from "sonner";
 import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type ParsedDeck } from "@/lib/flashcard-json";
 import { splitFlashcardBack } from "@/lib/flashcard-back";
@@ -17,6 +17,8 @@ import { FlashcardComplement } from "./FlashcardComplement";
 import type { AnkiPreview } from "@/lib/anki-package";
 import type { Deck } from "@/lib/flashcards";
 import PROMPT from "@/assets/prompt-flashcards-json.txt?raw";
+
+const LargeDeckImporter = lazy(() => import("./LargeDeckImporter").then(m => ({ default: m.LargeDeckImporter })));
 
 /** Imports a deck from JSON (file or pasted text), with preview and target-deck selection. */
 export function DeckImporter({
@@ -34,6 +36,7 @@ export function DeckImporter({
   const zipInput = useRef<HTMLInputElement>(null);
   const ankiInput = useRef<HTMLInputElement>(null);
   const [anki, setAnki] = useState<AnkiPreview | null>(null);
+  const [largeFile, setLargeFile] = useState<File | null>(null);
   const [acceptAnkiLoss, setAcceptAnkiLoss] = useState(false);
   const [reading, setReading] = useState(false);
   const [pasted, setPasted] = useState("");
@@ -89,6 +92,11 @@ export function DeckImporter({
     setAnki(null);
     setAcceptAnkiLoss(false);
     try {
+      if ((/\.apkg$/i.test(file.name) && file.size > 100 * 1024 * 1024) ||
+          (/\.zip$/i.test(file.name) && file.size > 20 * 1024 * 1024)) {
+        setLargeFile(file);
+        return;
+      }
       if (/\.apkg$/i.test(file.name)) {
         const { readAnkiPackage } = await import("@/lib/anki-reader");
         const result = await readAnkiPackage(file);
@@ -105,7 +113,10 @@ export function DeckImporter({
         await previewJson(await file.text());
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível ler o arquivo.");
+      const message = error instanceof Error ? error.message : "Não foi possível ler o arquivo.";
+      // A compact package can still exceed the older aggregate card/media limits.
+      if (/\.(apkg|zip)$/i.test(file.name) && /limite|cartões; exporte|cartões no flashcards|acima de|excede|arquivos demais|divida o baralho|estrutura ZIP não suportada/i.test(message)) setLargeFile(file);
+      else toast.error(message);
     } finally {
       setReading(false);
       if (input.current) input.current.value = "";
@@ -194,6 +205,8 @@ export function DeckImporter({
     URL.revokeObjectURL(url);
   }
 
+  if (largeFile) return <Suspense fallback={<p role="status">Preparando importação em lotes…</p>}><LargeDeckImporter file={largeFile} decks={decks} {...(defaultDeckId ? {defaultDeckId} : {})} onClose={() => setLargeFile(null)} /></Suspense>;
+
   return (
     <div className="paper-card space-y-3 p-6">
       <p className="font-display text-2xl">Importar flashcards</p>
@@ -260,11 +273,10 @@ export function DeckImporter({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        ZIP de até 20 MB com <code>flashcards.json</code> e imagens PNG, JPEG ou WebP. Use{" "}
+        APKG e ZIP de até 4 GiB por arquivo. Arquivos grandes são importados em lotes com retomada. Para ZIP, use <code>flashcards.json</code> e imagens PNG, JPEG ou WebP. Use{" "}
         <code>back</code> para a resposta curta e <code>complemento</code> para a explicação
         opcional. Use <code>front_images</code> e <code>back_images</code> com até 12 imagens por
-        lado, em ordem. No JSON, use Base64. No ZIP, use caminhos internos (150 cartões, 300
-        referências, 20 MB). Setas e máscaras continuam no JSON.
+        lado, em ordem. No JSON, use Base64. No ZIP, use caminhos internos. A leitura em lotes mantém as cotas de mídia por lote; setas e máscaras continuam no JSON.
       </p>
       <textarea
         aria-label="Conteúdo JSON dos flashcards"
@@ -318,7 +330,7 @@ export function DeckImporter({
             cartão(ões) não importável(is).
           </p>
           <p>
-            Subbaralhos mantêm o caminho no nome e são confirmados separadamente. APKG até 100 MB.
+            Subbaralhos mantêm o caminho no nome. Para arquivos grandes, use importação em lotes de até 4 GiB.
             Histórico de estudo, áudio e estilos personalizados não são importados. Duplicados são
             detectados dentro deste arquivo; ao adicionar a um baralho existente, verifique se os
             cartões já estão nele.

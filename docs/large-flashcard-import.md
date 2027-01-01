@@ -1,0 +1,19 @@
+# Importação incremental de baralhos grandes
+
+O importador normal de JSON, ZIP pequeno e APKG pequeno continua disponível. O fluxo de arquivos grandes usa um Worker com leitura por intervalos do ZIP, e pede confirmação antes de qualquer gravação.
+
+- Limite físico e lógico de 4 GiB por arquivo compactado, incluindo ZIP64. Diretório central limitado a 64 MiB e 200 mil entradas; validação dos caminhos, tamanhos, métodos e CRC32.
+- APKG: até 250 mil cartões e coleção SQLite descompactada de até 256 MiB; tipos de notas, subbaralhos, cloze, imagens compatíveis e etiquetas mantidos. Não são executados scripts de modelos Anki. Audio, vídeo, modelos interativos, imagens com formatos/dimensões incompatíveis ou ausentes são registrados como ignorados, sem modificar o arquivo original.
+- ZIP: até 500 mil cartões no manifesto (até 64 MiB), sem anexos anotados de setas/máscaras. Imagens PNG/JPEG/WebP.
+- Leitura de um lote por vez, até 100 cartões no APKG e 150 no ZIP, cota de referência/imagens, máximo individual de 10 MiB por imagem e 20 MiB por cartão. As imagens não são armazenadas na memória de todo o catálogo.
+- Gravações privadas são seriadas e limitadas a 50 cartões ou ~4 MiB de payload por chamada (cartão individual grande pode exceder a meta, até 28 MiB). IDs determinísticos por conta, arquivo, destino e conteúdo, inserção com conflito ignorado e confirmação por leitura. Progresso e revisões existentes não são sobrescritos. Nenhum dado é enviado antes de escolher o destino/vínculo e confirmar.
+- O checkpoint guarda apenas metadados locais por conta e fingerprint do diretório central ZIP. Ao selecionar o mesmo arquivo, a leitura reencontra o último lote confirmado (sem regravação); as tentativas cujo retorno foi incerto podem ser repetidas com os mesmos IDs. Arquivo original, permissões e banco público não são alterados.
+- Em pausa ou término, o catálogo é atualizado sem carregar as imagens de todos os cartões. O app Android não recebe os limites web até concluir a adaptação de SQLite nativo, extração e sincronização por blocos e homologação de memória.
+
+## Homologação reproduzível
+
+`vitest run src/test/large-zip.test.ts src/test/large-anki.test.ts src/test/large-flashcard-import.test.ts src/test/large-deck-importer-ui.test.tsx`
+
+O teste opcional `CADERNO_LARGE_ANKI_TEST_FILE` recebe um APKG local de 60.674 cartões. `CADERNO_LARGE_ANKI_TEST_REPORT` define uma saída de relatório opcional. Execute somente em ambiente com acesso autorizado ao arquivo. Esse teste sem gravação mede leitura em intervalos, CRC, número de cartões resultantes e memória; decodificação de pixels deve ser confirmada no navegador real. Em testes de regressão padrão, não há acesso ao arquivo local.
+
+O fluxo grande não importa o histórico de estudo do Anki nem executa HTML ativo. Cartões não suportados persistem no arquivo original.

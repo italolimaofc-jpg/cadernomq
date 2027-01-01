@@ -640,3 +640,6 @@ export async function parseAnkiPackage(
     db.close();
   }
 }
+
+export { inflateZstd, protobuf, protoString, rows, str, num, blob, modelsFromDb, render, splitHtml, dataUrl, Skip };
+export type { Model };
