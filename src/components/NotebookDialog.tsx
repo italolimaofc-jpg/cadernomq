@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { NotebookCover, NOTEBOOK_COVER_MAX_BYTES, NOTEBOOK_COVER_TYPES } from "@/components/NotebookCover";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useNotebookActions, useNotebookCover, type NotebookCoverChange, type NotebookDetail } from "@/lib/notebooks";
+import { useNotebookActions, useNotebookCover, type NotebookCoverChange, type NotebookDetail, type NotebookSummary } from "@/lib/notebooks";
 
 type Props = {
   userId: string;
   mode: "create" | "edit" | "delete";
-  notebook?: Pick<NotebookDetail, "id" | "name" | "isDefault" | "coverRevision">;
+  notebook?: NotebookDetail | NotebookSummary;
   onClose: () => void;
   onDelete?: () => void;
 };
