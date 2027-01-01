@@ -21,6 +21,7 @@ import { parsePublicSearch } from "@/lib/public-query";
 import { isDue } from "@/lib/srs";
 import { DeckImporter } from "@/components/DeckImporter";
 import { BlankFlashcardManager } from "@/components/BlankFlashcardManager";
+import { FlashcardDeckBulkManager } from "@/components/FlashcardDeckBulkManager";
 import { ankiDeckLeafName } from "@/lib/anki-deck-name";
 import { AiCardPreview } from "@/components/AiCardPreview";
 import { FlashcardStats } from "@/components/FlashcardStats";
@@ -72,6 +73,7 @@ function FlashcardsHome() {
   const pub = usePublicStats();
   const [showImport, setShowImport] = useState(false);
   const [showBlankManager, setShowBlankManager] = useState(false);
+  const [showDeckManager, setShowDeckManager] = useState(false);
   const [aiSubject, setAiSubject] = useState<string | null>(null);
   const [aiCards, setAiCards] = useState<GeneratedCard[] | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -351,6 +353,30 @@ function FlashcardsHome() {
               Localizar lacunas
             </button>
           </div>
+        )}
+        {owner && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm">
+            <div>
+              <p className="font-semibold">Gerenciar baralhos em lote</p>
+              <p className="text-muted-foreground">
+                Edite títulos, vínculos e descrições ou exclua baralhos selecionados.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="chip min-h-11"
+              onClick={() => setShowDeckManager(true)}
+            >
+              Selecionar baralhos
+            </button>
+          </div>
+        )}
+        {owner && showDeckManager && (
+          <FlashcardDeckBulkManager
+            key={owner}
+            owner={owner}
+            onClose={() => setShowDeckManager(false)}
+          />
         )}
         {owner && showBlankManager && (
           <BlankFlashcardManager owner={owner} onClose={() => setShowBlankManager(false)} />
