@@ -58,3 +58,13 @@ it("preserves source details, changes only the imported canonical link",()=>{
   expect(next.cards[0]).toEqual({...original.cards[0],area:"Pediatria",subject:"Asma na infância e adolescência"});
   expect(original.cards[0]?.area).toBe("Geral");
 });
+
+it("honors explicit organized canonical paths and private Geral without inventing public topics",()=>{
+  const path="Caderno organizado v1::Pediatria::Asma na infância e adolescência::Curso fonte 42::Asma";
+  expect(c.deck(path).link).toEqual({area:"Pediatria",subject:"Asma na infância e adolescência"});
+  expect(c.card(path,["Pneumologia::Asma","Bronquiolite"]).link).toEqual(c.deck(path).link);
+  expect(c.card("Caderno organizado v1::Pediatria::Geral::Temas diversos",["Asma"]).link).toEqual({area:"Pediatria",subject:"Geral"});
+  expect(c.deck("Caderno organizado v1::Geral::Geral::Tema incerto").link).toEqual({area:"Geral",subject:"Geral"});
+  expect(c.deck("Caderno organizado v1::Pediatria::Assunto inventado::Asma").link).toEqual({area:"Sem vínculo",subject:"Sem vínculo"});
+  expect(c.deck("Caderno organizado v1::Área inventada::Geral::Asma").link).toEqual({area:"Sem vínculo",subject:"Sem vínculo"});
+});

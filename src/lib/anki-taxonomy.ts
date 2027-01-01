@@ -3,6 +3,8 @@ import type {TaxonomyV2} from "./canonical-taxonomy";
 import {AREA_ONLY_SUBJECT,UNLINKED,type MaterialLink} from "./study-material-link";
 import type {ParsedDeck} from "./flashcard-json";
 
+export const PREPARED_ANKI_ROOT = "Caderno organizado v1";
+export const isPreparedAnkiPath = (path:string) => path.split("::")[0] === PREPARED_ANKI_ROOT;
 type Pair=MaterialLink & {id:string;forms:string[]};
 type Evidence={link:MaterialLink;kind:"subject"|"area"|"unlinked";reason:string};
 export type AnkiTaxonomyClassifier={
@@ -200,12 +202,27 @@ export function makeAnkiTaxonomyClassifier(taxonomy:TaxonomyV2):AnkiTaxonomyClas
     }
     return scope.size===1?areaOnly([...scope][0]!,"Área reconhecida; assunto não identificado"):unlinked(scope.size?"Área ambígua":"Caminho não identificado");
   }
+  // Explicitly organized private APKGs opt in by this exact schema.
+  // Validate both labels against the current catalog; never create a public area or topic.
+  function prepared(path:string):Evidence|null {
+    if(!isPreparedAnkiPath(path))return null;
+    const [,area,subjectName,...title]=path.split("::");
+    if(!area||!subjectName||!title.length||title.some(s=>!s.trim()))return unlinked("Estrutura do baralho organizado inválida");
+    if(area==="Geral"&&subjectName==="Geral")return {link:{area,subject:subjectName},kind:"unlinked",reason:"Geral: sem classificação segura"};
+    if(!areas.has(area))return unlinked("Área do baralho organizado não cadastrada");
+    if(subjectName==="Geral")return {link:{area,subject:subjectName},kind:"area",reason:"Área revisada; assunto Geral"};
+    const match=pairs.find(p=>p.area===area&&p.subject===subjectName);
+    return match?subject(match,"Classificação explícita validada do baralho organizado"):unlinked("Assunto do baralho organizado não cadastrado");
+  }
   function deck(path:string){
+    const explicit=prepared(path);
+    if(explicit)return explicit;
     let m=cached.get(path);
     if(!m){m=fromPath(path);cached.set(path,m);}
     return m;
   }
   function card(path:string,tags:readonly string[]):Evidence{
+    const explicit=prepared(path); if(explicit)return explicit;
     const byDeck=deck(path);
     if(!tags.length)return byDeck;
     const scope=byDeck.kind==="unlinked"?new Set<string>():new Set([byDeck.link.area]);

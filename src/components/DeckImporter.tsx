@@ -10,7 +10,7 @@ import {
 } from "@/lib/study-material-link";
 import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { classifyAnkiDeck, makeAnkiTaxonomyClassifier } from "@/lib/anki-taxonomy";
+import { classifyAnkiDeck, makeAnkiTaxonomyClassifier, isPreparedAnkiPath } from "@/lib/anki-taxonomy";
 import { ankiDeckLeafName } from "@/lib/anki-deck-name";
 import { toast } from "sonner";
 import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type ParsedDeck } from "@/lib/flashcard-json";
@@ -50,7 +50,10 @@ export function DeckImporter({
   const ankiClassifier=useMemo(()=>catalog.taxonomy?makeAnkiTaxonomyClassifier(catalog.taxonomy):undefined,[catalog.taxonomy]);
   const [link, setLink] = useState<MaterialLink>(UNDECIDED);
   const pendingNewDeck = useRef<{ id: string; name: string } | null>(null);
-  const resolvedLink = resolveMaterialLink(link, catalog.facets, catalog.taxonomy);
+  const preparedLink = anki && autoAnki && preview && ankiClassifier && isPreparedAnkiPath(preview.deck)
+    ? ankiClassifier.deck(preview.deck).link : undefined;
+  const resolvedLink = preparedLink && preparedLink.area===link.area && preparedLink.subject===link.subject
+    ? preparedLink : resolveMaterialLink(link, catalog.facets, catalog.taxonomy);
   const previewName = preview ? (anki ? ankiDeckLeafName(preview.deck) : preview.deck) : "";
   const previewCards = preview
     ? [...preview.cards, ...preview.images.flatMap((image) => image.cards)]

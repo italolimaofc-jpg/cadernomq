@@ -90,3 +90,24 @@ it("keeps the original title when importing a large ZIP or resuming a legacy job
   await persistLargeDeckBatch(job,parsed,new AbortController().signal);
   expect([...M.decks.values()][0].name).toBe("Med::Cardio");
 });
+it("preserves precise organized deck titles and stores explicit private Geral classification",async()=>{
+  const {makeAnkiTaxonomyClassifier}=await import("@/lib/anki-taxonomy");
+  const taxonomy={
+    version:2 as const,manifestHash:"a".repeat(64),revision:1,
+    areas:[{id:"ped",nome:"Pediatria",slug:"pediatria",grupo_navegacao:"x"}],
+    assuntos:[{id:"asma",area_id:"ped",nome:"Asma na infância e adolescência",slug:"asma"}],
+    aliases:[],legados:[],destinos:[],facetas:[{area:"Pediatria",assunto:"Asma na infância e adolescência",quantidade:2,canonico:true}]
+  };
+  const classifier=makeAnkiTaxonomyClassifier(taxonomy);
+  const auto={...job,classification:{mode:"auto" as const,manifestHash:classifier.manifestHash}};
+  const signal=new AbortController().signal;
+  await persistLargeDeckBatch(auto,{...parsed,deck:"Caderno organizado v1::Pediatria::Asma na infância e adolescência::Asma clínica"},signal,classifier);
+  await persistLargeDeckBatch(auto,{...parsed,deck:"Caderno organizado v1::Pediatria::Geral::Temas mistos"},signal,classifier);
+  await persistLargeDeckBatch(auto,{...parsed,deck:"Caderno organizado v1::Geral::Geral::Miscelânea"},signal,classifier);
+  expect([...M.decks.values()].map(d=>[d.name,d.area,d.subject])).toEqual([
+    ["Asma clínica","Pediatria","Asma na infância e adolescência"],["Temas mistos","Pediatria","Geral"],["Miscelânea","Geral","Geral"]
+  ]);
+  expect([...M.cards.values()].map(d=>[d.area,d.subject])).toEqual([
+    ["Pediatria","Asma na infância e adolescência"],["Pediatria","Geral"],["Geral","Geral"]
+  ]);
+});
