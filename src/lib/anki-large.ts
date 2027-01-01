@@ -17,6 +17,8 @@ const RAW_BATCH = 12 * MiB;
 const CARD_RAW = 20 * MiB;
 const IMAGE_MAX = 10 * MiB;
 const MAX_BATCH = 100;
+const MEDIA_REUSE_BYTES = 8 * MiB; // conservative two bytes per base64 code unit
+const MEDIA_REUSE_ITEMS = 256;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 export type LargeImportBatch = {
@@ -126,6 +128,19 @@ export async function parseLargeAnkiPackage(
       const reasons: Record<string,number> = Object.create(null);
       let drafts:CardDraft[]=[];
       let cache=new Map<string,string>();
+      // Scope to this archive only. Keep a small LRU beyond flush(), without changing
+      // batch costs, ordering, checkpoint boundaries, or CRC/decoder validation.
+      const reuse=new Map<string,string>();
+      let reuseBytes=0;
+      function remember(name:string,url:string){
+        const cost=url.length*2;
+        if(cost>MEDIA_REUSE_BYTES)return;
+        while(reuse.size && (reuseBytes+cost>MEDIA_REUSE_BYTES || reuse.size>=MEDIA_REUSE_ITEMS)){
+          const oldest=reuse.keys().next().value!;
+          reuseBytes-=reuse.get(oldest)!.length*2;reuse.delete(oldest);
+        }
+        reuse.set(name,url);reuseBytes+=cost;
+      }
       const flush=():LargeImportBatch => {
         const unique = new Map<string,CardDraft>();
         const norm=(t:string)=>t.toLowerCase().replace(/\s+/g," ").trim();
@@ -144,6 +159,8 @@ export async function parseLargeAnkiPackage(
       };
       async function image(name:string) {
         const cached=cache.get(name);if(cached)return cached;
+        const recent=reuse.get(name);
+        if(recent){reuse.delete(name);reuse.set(name,recent);cache.set(name,recent);return recent;}
         const m=media.get(name);
         if(!m||!zip.entries.has(m.key))throw new Skip("Imagem ausente");
         if(m.size>IMAGE_MAX)throw new Skip("Imagem acima de 10 MB");
@@ -152,7 +169,7 @@ export async function parseLargeAnkiPackage(
         if(data.length!==m.size)throw new Skip("Imagem corrompida");
         const url=dataUrl(data,name);
         try { await decode(data,url,name); } catch { throw new Skip("Imagem inválida"); }
-        cache.set(name,url);
+        cache.set(name,url);remember(name,url);
         return url;
       }
 

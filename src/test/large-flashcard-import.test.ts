@@ -3,15 +3,22 @@
 import {beforeEach,expect,it,vi} from "vitest";
 import {boundedCardWrites,importUuid,persistLargeDeckBatch,type ImportJob} from "@/lib/large-flashcard-import";
 
-const M=vi.hoisted(()=>({decks:new Map<string,any>(),paths:new Map<string,string[]>(),prepareCalls:0,cards:new Map<string,any>(),requests:[] as any[],owner:"u",readFailure:false}));
+const M=vi.hoisted(()=>({decks:new Map<string,any>(),paths:new Map<string,string[]>(),prepareCalls:0,cards:new Map<string,any>(),requests:[] as any[],owner:"u",readFailure:false,rpcMissing:true,rpcFailure:false,rpcWrong:false,rpcCalls:0}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{
   auth:{getSession:async()=>({data:{session:{user:{id:M.owner}}},error:null})},
   rpc:(name:string,args:any)=>({abortSignal:async()=>{
-    if(name!=="prepare_flashcard_deck_path")throw Error(name);
-    M.prepareCalls++;
-    if(!M.decks.has(args.p_deck_id))M.decks.set(args.p_deck_id,{id:args.p_deck_id,user_id:M.owner,name:args.p_name,area:args.p_area,subject:args.p_subject});
-    if(!M.paths.has(args.p_deck_id))M.paths.set(args.p_deck_id,args.p_path);
-    return {data:args.p_deck_id,error:null};
+    if(name==="prepare_flashcard_deck_path"){
+      M.prepareCalls++;
+      if(!M.decks.has(args.p_deck_id))M.decks.set(args.p_deck_id,{id:args.p_deck_id,user_id:M.owner,name:args.p_name,area:args.p_area,subject:args.p_subject});
+      if(!M.paths.has(args.p_deck_id))M.paths.set(args.p_deck_id,args.p_path);
+      return {data:args.p_deck_id,error:null};
+    }
+    if(name!=="caderno_import_flashcards_batch")throw Error(name);
+    M.rpcCalls++;
+    if(M.rpcMissing)return {error:{code:"PGRST202"},data:null};
+    for(const card of args.p_cards)if(!M.cards.has(card.id))M.cards.set(card.id,{...card});
+    if(M.rpcFailure)return {error:{code:"FETCH"},data:null};
+    return {error:null,data:M.rpcWrong?["other"]:args.p_cards.map((card:any)=>card.id)};
   }}),
   from:(table:string)=>{
     const map=table==="flashcard_decks"?M.decks:M.cards;
@@ -38,7 +45,7 @@ vi.mock("@/integrations/supabase/client",()=>({supabase:{
 const job:ImportJob={version:1,owner:"u",fingerprint:"abc",destination:"subdecks",link:{area:"Geral",subject:"Geral"},processed:0,confirmed:0,skipped:0,reasons:{},finished:false};
 const card={front:"Pergunta",back:"Resposta",area:"Geral",subject:"Geral",tags:["tag"],difficulty:null};
 const parsed={deck:"Med::Cardio",cards:[card],images:[],duplicates:0};
-beforeEach(()=>{M.decks.clear();M.paths.clear();M.prepareCalls=0;M.cards.clear();M.requests=[];M.owner="u";M.readFailure=false;});
+beforeEach(()=>{M.decks.clear();M.paths.clear();M.prepareCalls=0;M.cards.clear();M.requests=[];M.owner="u";M.readFailure=false;M.rpcMissing=true;M.rpcFailure=false;M.rpcWrong=false;M.rpcCalls=0;});
 it("keeps stable identities and no overwrite after an ambiguous acknowledgement",async()=>{
   M.readFailure=true;
   await expect(persistLargeDeckBatch(job,parsed,new AbortController().signal)).rejects.toThrow();
@@ -128,3 +135,15 @@ it("persists full organized paths once per deck per import run without merging p
  expect([...M.paths.values()]).toEqual([a.deck.split("::"),b.deck.split("::")]);
 });
 
+it("uses one RPC per card batch, with exact acknowledgement and no fallback after uncertain outcomes",async()=>{
+  M.rpcMissing=false;M.rpcFailure=true;
+  await expect(persistLargeDeckBatch(job,parsed,new AbortController().signal)).rejects.toThrow();
+  expect(M.rpcCalls).toBe(1);expect(M.requests.filter(r=>r.table==="flashcards")).toHaveLength(0);
+  const row=[...M.cards.values()][0];row.reps=8;
+  M.rpcFailure=false;
+  await expect(persistLargeDeckBatch(job,parsed,new AbortController().signal)).resolves.toBe(1);
+  expect(M.cards.size).toBe(1);expect(row.reps).toBe(8);
+  M.rpcWrong=true;
+  await expect(persistLargeDeckBatch(job,parsed,new AbortController().signal)).rejects.toThrow();
+  expect(M.requests.filter(r=>r.table==="flashcards")).toHaveLength(0);
+});

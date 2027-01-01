@@ -122,11 +122,22 @@ export async function persistLargeDeckBatch(job:ImportJob,parsed:ParsedDeck,sign
   for(const batch of boundedCardWrites([...unique.values()])){
     await requireOwner(job,signal);
     const ids=batch.map(x=>x.id);
-    const result=await supabase.from("flashcards").upsert(batch,{onConflict:"id",ignoreDuplicates:true}).abortSignal(signal);
-    if(result.error)throw Error("Não foi possível confirmar o envio deste lote. Você pode retomar sem duplicá-lo.");
-    const read=await supabase.from("flashcards").select("id").eq("deck_id",deckId).eq("user_id",job.owner).in("id",ids).abortSignal(signal);
-    if(read.error||read.data?.length!==ids.length||new Set(read.data.map(x=>x.id)).size!==ids.length)
-      throw Error("Não foi possível conferir os cartões enviados. Retome o mesmo arquivo para verificar.");
+    const rpc=await supabase.rpc("caderno_import_flashcards_batch" as never,
+      {p_deck_id:deckId,p_cards:batch} as never).abortSignal(signal);
+    const exactly=(value:unknown) => Array.isArray(value) && value.length===ids.length &&
+      new Set(value).size===ids.length && ids.every(id=>value.includes(id));
+    if(!rpc.error){
+      if(!exactly(rpc.data))throw Error("Não foi possível conferir os cartões enviados. Retome o mesmo arquivo para verificar.");
+    }else if(rpc.error.code==="PGRST202"||rpc.error.code==="42883"){
+      // Compatibility with a server not yet migrated. Unknown/ambiguous outcomes never
+      // enter this path; a retry uses the same IDs and does not overwrite progress.
+      await requireOwner(job,signal);
+      const result=await supabase.from("flashcards").upsert(batch,{onConflict:"id",ignoreDuplicates:true}).abortSignal(signal);
+      if(result.error)throw Error("Não foi possível confirmar o envio deste lote. Você pode retomar sem duplicá-lo.");
+      const read=await supabase.from("flashcards").select("id").eq("deck_id",deckId).eq("user_id",job.owner).in("id",ids).abortSignal(signal);
+      if(read.error||!exactly(read.data?.map(x=>x.id)))
+        throw Error("Não foi possível conferir os cartões enviados. Retome o mesmo arquivo para verificar.");
+    }else throw Error("Não foi possível confirmar o envio deste lote. Você pode retomar sem duplicá-lo.");
     confirmed+=ids.length;
   }
   return confirmed;
