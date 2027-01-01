@@ -2600,3 +2600,21 @@ html:not(.native-app) .editorial-planning-content > section[aria-labelledby="inc
   .summary-gallery-upload-short {display:inline}
   .summary-gallery-upload-button {max-width:108px;min-width:94px}
 }
+
+/* Normal web tabs share the previous broad Flashcards content width, including
+   loading/error states. A 75rem border box at lg leaves 72rem of usable content
+   with the existing 1.5rem gutters. Focused study and editor rules stay separate;
+   this never changes native-shell layout. */
+html:not(.native-app) main.app-container[data-web-layout="catalog"] {
+  width: 100%;
+  max-width: 75rem;
+}
+html:not(.native-app) main.app-container[data-web-layout="catalog"] :is(
+  .app-catalog-surface, .dashboard-page, .bank-page, .notebook-shelf,
+  .study-catalog, .flashcards-catalog, .deck-detail, .community-catalog,
+  .review-catalog, .exam-builder
+) {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}

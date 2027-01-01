@@ -42,6 +42,7 @@ import { useAiSettings } from "@/lib/use-ai-settings";
 import { ReviewSettings } from "@/components/ReviewSettings";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OWNER_EMAIL } from "@/lib/owner";
+import { usesCatalogShell } from "@/lib/web-page-layout";
 import {
   Outlet,
   Link,
@@ -235,21 +236,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
   }, [conta, ready, offline, isCallback, pathname, navigateAfterLogin]);
   const flashcardsTab = pathname === "/flashcards" || pathname.startsWith("/flashcards/");
   const isOwner = session?.user.email?.toLowerCase() === OWNER_EMAIL;
-  const wide =
-    [
-      "/",
-      "/banco-publico",
-      "/meu-banco",
-      "/erros",
-      "/area-estudo",
-      "/comunidade",
-      "/flashcards",
-      "/painel",
-      "/simulado",
-      "/caderno",
-    ].includes(pathname.replace(/\/$/, "") || "/") ||
-    pathname.startsWith("/caderno/") ||
-    pathname.startsWith("/area-estudo/");
+  const wide = usesCatalogShell(pathname);
 
   function restoreAccount(event: Event) {
     const anchor = document.getElementById("web-more-trigger");
@@ -540,6 +527,7 @@ function App({ queryClient }: { queryClient: QueryClient }) {
         id="conteudo"
         tabIndex={-1}
         data-session={session ? "" : undefined}
+        data-web-layout={wide ? "catalog" : "focused"}
         className={`app-container mx-auto px-4 pb-12 lg:px-6 ${session && wide ? "max-w-7xl" : "max-w-3xl"}`}
       >
         {offline && (

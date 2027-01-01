@@ -240,7 +240,7 @@ function Painel() {
   );
   if (isNativeShell)
     return (
-      <div className="mx-auto min-w-0 max-w-6xl space-y-8 pb-5 sm:space-y-10">
+      <div className="mx-auto min-w-0 max-w-6xl app-catalog-surface space-y-8 pb-5 sm:space-y-10">
         <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border pb-3 sm:gap-4">
           <div className="min-w-0">
             <h1 className="study-title">Painel</h1>

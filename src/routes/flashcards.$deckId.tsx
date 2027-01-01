@@ -147,7 +147,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
   if (!ready) return <LoadingBlock kind="decks" label="Carregando…" />;
   if (loadError)
     return (
-      <div className="mx-auto max-w-2xl space-y-4">
+      <div className="mx-auto max-w-2xl app-catalog-surface space-y-4">
         <FlashcardsBackLink origin={origin} className="study-back-link">
           <ArrowLeft aria-hidden="true" /> Voltar aos flashcards
         </FlashcardsBackLink>
