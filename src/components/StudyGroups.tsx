@@ -1567,7 +1567,7 @@ function Chat({
       refresh(),
     ]);
   function send() {
-    if (!body.trim()) return;
+    if (!body.trim() || op.busy) return;
     void op.run(async () => {
       await groupRpc("study_group_send", {
         p_group: g.id,
@@ -1813,12 +1813,22 @@ function Chat({
         </Button>
         <textarea
           className="field flex-1 min-h-11"
-          rows={1}
+          rows={Math.min(4, body.split("\n").length)}
           maxLength={4000}
           aria-label="Escreva uma mensagem"
           placeholder="Escreva uma mensagem…"
           value={body}
           onChange={(e) => setBody(e.target.value)}
+          onKeyDown={(e) => {
+            if (
+              e.key !== "Enter" ||
+              e.shiftKey || e.ctrlKey || e.altKey || e.metaKey ||
+              e.nativeEvent.isComposing || e.keyCode === 229 ||
+              isNativeShell || window.matchMedia("(hover: none) and (pointer: coarse)").matches
+            ) return;
+            e.preventDefault();
+            if (!e.repeat) send();
+          }}
         />
         <Button
           disabled={op.busy || !body.trim()}

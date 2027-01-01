@@ -398,3 +398,59 @@ it("separa convites de configurações e só gera link após ação explícita",
     }),
   );
 });
+
+it("envia com Enter e preserva espacos, quebras de linha e composicao de texto", async () => {
+  let releaseSend!: (seq: number) => void;
+  const pending = new Promise<number>((resolve) => { releaseSend = resolve; });
+  const sent = () => M.rpc.mock.calls.filter(([name]) => name === "study_group_send");
+  M.rpc.mockImplementation(async (name: string) => {
+    if (name === "study_group_list") return [g];
+    if (name === "study_group_messages_list") return [];
+    if (name === "study_group_send") return pending;
+    throw Error(name);
+  });
+  mount({ group: g.id });
+  const input = await screen.findByLabelText("Escreva uma mensagem");
+  expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+  expect(sent()).toHaveLength(0);
+  fireEvent.change(input, { target: { value: "Bom dia" } });
+  expect(fireEvent.keyDown(input, { key: " " })).toBe(true);
+  expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(true);
+  expect(fireEvent.keyDown(input, { key: "Enter", isComposing: true, keyCode: 229 })).toBe(true);
+  expect(sent()).toHaveLength(0);
+  fireEvent.change(input, { target: { value: "Bom dia\nVamos estudar." } });
+  expect(input).toHaveAttribute("rows", "2");
+  expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+  fireEvent.keyDown(input, { key: "Enter", repeat: true });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(sent()).toHaveLength(1);
+  expect(sent()[0]?.[1]).toMatchObject({ p_group: g.id, p_body: "Bom dia\nVamos estudar." });
+  releaseSend(1);
+  await waitFor(() => expect(input).toHaveValue(""));
+});
+
+it("mantem Enter como quebra de linha no teclado virtual e botao de envio funcional", async () => {
+  const original = window.matchMedia.bind(window);
+  const touch = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...original(query),
+    matches: query === "(hover: none) and (pointer: coarse)",
+  }));
+  try {
+    M.rpc.mockImplementation(async (name: string) => {
+      if (name === "study_group_list") return [g];
+      if (name === "study_group_messages_list") return [];
+      if (name === "study_group_send") return 1;
+      throw Error(name);
+    });
+    mount({ group: g.id });
+    const input = await screen.findByLabelText("Escreva uma mensagem");
+    fireEvent.change(input, { target: { value: "Mensagem" } });
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
+    expect(M.rpc.mock.calls.some(([name]) => name === "study_group_send")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(input).toHaveValue(""));
+    expect(M.rpc).toHaveBeenCalledWith("study_group_send", expect.objectContaining({ p_body: "Mensagem" }));
+  } finally {
+    touch.mockRestore();
+  }
+});
