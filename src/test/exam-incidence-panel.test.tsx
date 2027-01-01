@@ -4,7 +4,7 @@ import { afterEach,beforeEach,expect,it,vi } from "vitest";
 import ExamIncidencePanel from "@/components/ExamIncidencePanel";
 import { addPlannedExam,readPanelPlan,readChecklist,addTopicToChecklist } from "@/lib/exam-checklists";
 import { incidenceBankFilters,emptyIncidenceScope,incidenceRowKey,incidenceRetry } from "@/lib/public-incidence";
-const f=vi.hoisted(()=>({calls:[] as [string,unknown][],refetch:vi.fn(),success:vi.fn(),failRank:false}));
+const f=vi.hoisted(()=>({calls:[] as [string,unknown][],refetch:vi.fn(),success:vi.fn(),failRank:false,longRank:false}));
 vi.mock("@/lib/public-bank",()=>({usePublicQuestionMeta:()=>({data:[{kind:"area",value:"Clínica",parent:"",n:3},{kind:"institution",value:"SES-PE",parent:"",n:3}],isPending:false,isError:false,refetch:f.refetch})}));
 vi.mock("sonner",()=>({toast:{success:f.success,info:vi.fn(),error:vi.fn()}}));
 vi.mock("@tanstack/react-router",()=>({Link:({children,search}:{children:React.ReactNode;search:unknown})=><a href="#" data-search={JSON.stringify(search)}>{children}</a>}));
@@ -12,11 +12,12 @@ vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:(name:string,args:u
  if(name==="public_incidence_version")return {data:{geracao:"g",revisao:"1"},error:null};
  if(name==="public_incidence_options")return {data:{generation:"g",revision:"1",years:[2024],modalities:["acesso_direto"],origins:["SES-PE 2024.I Grupo 01"]},error:null};
  if(name==="public_incidence_rank"&&f.failRank)return {data:null,error:{code:"XX000",message:"fixture"}};
+ if(name==="public_incidence_rank"&&f.longRank){const {p_offset,p_limit}=args as {p_offset:number,p_limit:number};const rows=Array.from({length:62},(_,i)=>({area:"Clínica",subject:"Tema "+(i+1),total:62-i,topTag:null,tagTotal:null,ties:0}));return {data:{generation:"g",revision:"1",total:1953,tagged:0,classified:1953,subjects:62,rows:rows.slice(p_offset,p_offset+p_limit)},error:null};}
  if(name==="public_incidence_rank")return {data:{generation:"g",revision:"1",total:3,tagged:2,classified:3,subjects:2,rows:[{area:"Clínica",subject:"Asma",total:2,topTag:"Terapia",tagTotal:2,ties:1},{area:"Clínica",subject:"Sono",total:1,topTag:null,tagTotal:null,ties:0}]},error:null};
  return {data:{generation:"g",revision:"1",total:2,tagCount:1,tags:[{tag:"Terapia",key:"terapia",total:2}]},error:null};
  }}}}}));
 let qc:QueryClient;
-beforeEach(()=>{localStorage.clear();f.failRank=false;f.calls=[];f.success.mockClear();qc=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});});
+beforeEach(()=>{localStorage.clear();f.failRank=false;f.longRank=false;f.calls=[];f.success.mockClear();qc=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});});
 afterEach(()=>{cleanup();qc.clear();});
 const setup=()=>render(<QueryClientProvider client={qc}><ExamIncidencePanel owner="fixture"/></QueryClientProvider>);
 it("mostra ranking, detalhes e acesso à questão com tag e escopo exato",async()=>{
@@ -78,4 +79,23 @@ it("mantém o ranking do mesmo recorte após falha de recarga e não mistura out
  expect(screen.queryByText("Assuntos mais cobrados")).toBeNull();
  expect(incidenceRetry(0,{code:"57014"})).toBe(true);
  expect(incidenceRetry(3,{code:"57014"})).toBe(false);
+});
+
+it("exibe o top 10 e mantém Ver todos e retorno ao resumo",async()=>{
+ f.longRank=true;setup();
+ expect(await screen.findByRole("button",{name:/10 Tema 10/})).toBeVisible();
+ expect(screen.queryByRole("button",{name:/11 Tema 11/})).toBeNull();
+ expect(f.calls.some(([n,a])=>n==="public_incidence_rank"&&(a as {p_limit:number}).p_limit===10)).toBe(true);
+ fireEvent.click(screen.getByRole("button",{name:"Ver todos"}));
+ expect(await screen.findByRole("button",{name:/12 Tema 12/})).toBeVisible();
+ const search=screen.getByRole("searchbox",{name:"Pesquisar assunto"});
+ fireEvent.change(search,{target:{value:"TÉMA 57"}});
+ expect(await screen.findByRole("button",{name:/57 Tema 57/})).toBeVisible();
+ expect(screen.queryByRole("button",{name:/01 Tema 57/})).toBeNull();
+ expect(f.calls.some(([n,a])=>n==="public_incidence_rank"&&(a as {p_offset:number}).p_offset===50)).toBe(true);
+ fireEvent.click(screen.getByRole("button",{name:"Limpar pesquisa"}));
+ expect(await screen.findByRole("button",{name:/12 Tema 12/})).toBeVisible();
+ fireEvent.click(screen.getByRole("button",{name:"Ver resumo"}));
+ expect(await screen.findByRole("button",{name:/10 Tema 10/})).toBeVisible();
+ expect(screen.queryByRole("button",{name:/11 Tema 11/})).toBeNull();
 });

@@ -154,22 +154,22 @@ export function StudyIconPicker({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-xl flex-col gap-3 overflow-hidden p-4 sm:p-6">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Ícone {kind}</DialogTitle>
           <DialogDescription className="break-words">
             Escolha um ícone para {label}. A preferência fica salva neste navegador.
           </DialogDescription>
         </DialogHeader>
         <div
-          className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card p-3"
+          className="flex min-w-0 shrink-0 items-center gap-2 rounded-xl border border-border bg-card p-3"
           aria-live="polite"
         >
           <StudyIconBadge id={chosen} />
           <span className="min-w-0 break-words font-display text-lg font-semibold">{label}</span>
           <span className="sr-only">{STUDY_ICONS[chosen].label}</span>
         </div>
-        <label className="grid gap-1 text-xs text-muted-foreground">
+        <label className="grid shrink-0 gap-1 text-xs text-muted-foreground">
           Buscar ícone
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
             placeholder="Ex.: coração, pulmões, hospital"
@@ -177,8 +177,8 @@ export function StudyIconPicker({
             aria-label="Buscar ícone"
           />
         </label>
-        {visibleIcons.length === 0 && <p role="status" className="text-sm text-muted-foreground">Nenhum ícone encontrado.</p>}
-        <div className="min-w-0 space-y-4" aria-label="Ícones disponíveis">
+        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1" aria-label="Ícones disponíveis">
+          {visibleIcons.length === 0 && <p role="status" className="text-sm text-muted-foreground">Nenhum ícone encontrado.</p>}
           {STUDY_ICON_GROUPS.map(({name, ids}) => {
             const matching = ids.filter((id) => visibleIcons.includes(id));
             if (!matching.length) return null;
@@ -210,7 +210,7 @@ export function StudyIconPicker({
             );
           })}
         </div>
-        <DialogFooter>
+        <DialogFooter className="shrink-0 flex-row flex-wrap justify-end gap-2 border-t border-border pt-3 sm:space-x-0">
           <Button type="button" variant="outline" onClick={() => setSelected(null)}>
             Restaurar padrão
           </Button>

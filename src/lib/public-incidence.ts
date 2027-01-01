@@ -36,6 +36,22 @@ export async function loadIncidenceRank(s:IncidenceScope,offset:number,limit:num
   const {data,error}=await supabase.rpc("public_incidence_rank",{...incidenceArgs(s),p_offset:offset,p_limit:limit}).abortSignal(signal);if(error)throw error;
   return incidenceRankSchema.parse(data);
 }
+// Fetch only cached ranking summaries, in bounded sequential pages, never the questions themselves.
+export async function loadIncidenceSearchIndex(s:IncidenceScope,signal:AbortSignal) {
+  const pageSize=50;
+  const first=await loadIncidenceRank(s,0,pageSize,signal);
+  const rows=[...first.rows];
+  const snapshot=incidenceResultVersion(first);
+  while(rows.length<first.subjects){
+    if(signal.aborted)throw new DOMException("Aborted","AbortError");
+    const page=await loadIncidenceRank(s,rows.length,pageSize,signal);
+    if(incidenceResultVersion(page)!==snapshot||page.subjects!==first.subjects||!page.rows.length||page.total!==first.total)throw {code:"40001",message:"O ranking mudou durante a pesquisa."};
+    rows.push(...page.rows);
+  }
+  if(rows.length!==first.subjects||new Set(rows.map(incidenceRowKey)).size!==rows.length)throw {code:"40001",message:"Ranking inconsistente."};
+  return {...first,rows};
+}
+export const incidenceSearchText=(value:string)=>value.normalize("NFD").replace(/\p{M}/gu,"").toLocaleLowerCase("pt-BR").trim();
 export async function loadIncidenceTags(s:IncidenceScope,row:IncidenceRow,offset:number,limit:number,signal:AbortSignal) {
   const {data,error}=await supabase.rpc("public_incidence_tags",{...incidenceArgs(s),p_subject_area:row.area,p_subject:row.subject,p_offset:offset,p_limit:limit}).abortSignal(signal);if(error)throw error;
   return incidenceTagsSchema.parse(data);
