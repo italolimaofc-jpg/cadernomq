@@ -1,5 +1,5 @@
-import { Activity, ChevronRight, LogOut, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { ChevronRight, LogOut, RefreshCw } from "lucide-react";
+import { AccountStats } from "@/components/ProfileStats";
 import { LoadingBlock } from "@/components/ui/skeleton";
 import { ProfileEditor, ProfilePresentation, type ProfileIdentity } from "@/components/ProfileIdentity";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,7 +9,7 @@ const row = "min-h-12 w-full justify-start gap-3 rounded-none border-0 bg-transp
 
 export function AccountDialog({
   open, onOpenChange, onCloseAutoFocus, owner, identity, email, offline,
-  loadingIdentity, identityError, isAdmin, isOwner, onSwitchAccount, onSignOut,
+  loadingIdentity, identityError, onSwitchAccount, onSignOut,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -20,8 +20,6 @@ export function AccountDialog({
   offline: boolean;
   loadingIdentity: boolean;
   identityError: boolean;
-  isAdmin?: boolean | undefined;
-  isOwner: boolean;
   onSwitchAccount: () => void;
   onSignOut: () => void;
 }) {
@@ -54,34 +52,7 @@ export function AccountDialog({
             </Button>
           </div>
         </section>
-        {(isAdmin || isOwner) && (
-          <section aria-label="Administração" className="min-w-0 space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Administração</h3>
-            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-muted/30">
-              {isAdmin && (
-                <Button asChild variant="ghost" className={row} onClick={close}>
-                  <Link reloadDocument={offline} to="/relatos">
-                    <TriangleAlert aria-hidden="true" /> Erros reportados <ChevronRight aria-hidden="true" className="ml-auto text-muted-foreground" />
-                  </Link>
-                </Button>
-              )}
-              {isAdmin && (
-                <Button asChild variant="ghost" className={row} onClick={close}>
-                  <Link reloadDocument={offline} to="/monitoramento">
-                    <Activity aria-hidden="true" /> Monitoramento <ChevronRight aria-hidden="true" className="ml-auto text-muted-foreground" />
-                  </Link>
-                </Button>
-              )}
-              {isOwner && (
-                <Button asChild variant="ghost" className={row} onClick={close}>
-                  <Link reloadDocument={offline} to="/admins">
-                    <ShieldCheck aria-hidden="true" /> Administradores <ChevronRight aria-hidden="true" className="ml-auto text-muted-foreground" />
-                  </Link>
-                </Button>
-              )}
-            </div>
-          </section>
-        )}
+        {open && owner && <AccountStats key={"stats:" + owner} owner={owner} offline={offline} />}
         <Button type="button" variant="outline" className="min-h-12 w-full justify-start gap-3 rounded-xl border-destructive/30 bg-destructive/5 px-3 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { close(); onSignOut(); }}>
           <LogOut aria-hidden="true" /> Sair
         </Button>

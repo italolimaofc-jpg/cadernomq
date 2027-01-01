@@ -606,6 +606,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      caderno_my_profile_stats: { Args: { p_owner: string }; Returns: Json }
       summary_cover_save: {
         Args: { p_summary_id: string; p_expected_revision: number; p_design: number; p_tone: number; p_image_path?: string | null }
         Returns: { summary_id: string; design: number; tone: number; image_path: string | null; revision: number; updated_at: string; cover_area: string | null; cover_original: boolean }

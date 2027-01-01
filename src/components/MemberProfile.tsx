@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import { Lock, Menu, Maximize } from "lucide-react";
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ProfileAvatar } from "./ProfileIdentity";
+import { ProfileStatsRow, type ProfileStats } from "./ProfileStats";
 import { groupRpc } from "@/lib/study-groups";
 import { supabase } from "@/integrations/supabase/client";
 
-type Detail = { name: string; avatar_path: string | null; is_public: boolean; bio?: string; stats?: {questions:number; accuracy:number|null; flashcards:number}; groups?: {id:string; name:string; visibility:string}[] };
+type Detail = { name: string; avatar_path: string | null; is_public: boolean; bio?: string; stats?: ProfileStats; groups?: {id:string; name:string; visibility:string}[] };
 export function MemberProfileAvatar({group,member,name,path,className,disabled=false}:{group:string;member:string;name:string;path?:string|null|undefined;className?:string;disabled?:boolean}) {
  const [open,setOpen]=useState(false);
  if (disabled) return <ProfileAvatar name={name} path={path} className={className ?? "size-9"}/>;
@@ -21,7 +22,6 @@ function MemberDetails({group,member}:{group:string;member:string}) {
  const url=detail?.is_public && detail.avatar_path && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/i.test(detail.avatar_path) ? supabase.storage.from("caderno-profile-avatars").getPublicUrl(detail.avatar_path).data.publicUrl : "";
  const publicProfile = detail?.is_public === true;
  const groups = detail?.groups ?? [];
- const number = (v: number) => v.toLocaleString("pt-BR");
  const panelHeight = error ? 300 : publicProfile ? 674 : 534;
  return (
    <DialogContent
@@ -55,14 +55,7 @@ function MemberDetails({group,member}:{group:string;member:string}) {
            </div>
            <p className="mt-6 border-t border-border pt-5 text-center text-[13px] text-muted-foreground">Apenas nome e foto da conversa</p>
          </> : <>
-           <div className="mt-3 grid grid-cols-3 divide-x divide-border border-y border-border py-3 text-center">
-             {[[number(detail.stats?.questions ?? 0),"Questões"],[detail.stats?.accuracy == null ? "—" : detail.stats.accuracy+"%","Acertos"],[number(detail.stats?.flashcards ?? 0),"Flashcards"]].map(([value,label]) => (
-               <div key={label} className="min-w-0 px-1">
-                 <strong className="block text-[24px] font-extrabold leading-7 tabular-nums text-foreground">{value}</strong>
-                 <span className="mt-1 block text-[13px] leading-5 text-muted-foreground">{label}</span>
-               </div>
-             ))}
-           </div>
+           <div className="mt-3"><ProfileStatsRow stats={detail.stats ?? { questions: 0, accuracy: null, flashcards: 0 }} /></div>
            <div className="mt-3">
              <div className="mb-2 flex items-center justify-between gap-2">
                <h4 className="text-[19px] font-bold leading-tight text-foreground">Grupos de estudo</h4>

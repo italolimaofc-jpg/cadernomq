@@ -418,8 +418,6 @@ function App({ queryClient }: { queryClient: QueryClient }) {
         offline={offline}
         loadingIdentity={loadingIdentity}
         identityError={identityError}
-        isAdmin={isAdmin}
-        isOwner={isOwner}
         onSwitchAccount={() => void switchAccount()}
         onSignOut={() => void signOut()}
       />
