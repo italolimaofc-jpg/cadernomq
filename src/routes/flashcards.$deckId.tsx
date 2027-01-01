@@ -26,6 +26,14 @@ import { FlashcardEditor } from "@/components/FlashcardEditor";
 import { FlashcardArrowColor } from "@/components/FlashcardArrowColor";
 import { DeckActions } from "@/components/DeckActions";
 import { DeckImporter } from "@/components/DeckImporter";
+import { FlashcardBulkPanel } from "@/components/FlashcardBulkPanel";
+import {
+  BULK_DIFFICULTIES,
+  changeSelectedIds,
+  filterFlashcardRows,
+  hasFlashcardBlank,
+} from "@/lib/flashcard-bulk";
+import { ankiDeckLeafName } from "@/lib/anki-deck-name";
 import { supabase } from "@/integrations/supabase/client";
 import { buildDeckJson, downloadDeckPayload, type CardDraft } from "@/lib/flashcard-json";
 
@@ -94,6 +102,19 @@ function DeckDetails({ deckId }: { deckId: string }) {
   const [showImport, setShowImport] = useState(false);
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(CARD_BATCH_SIZE);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedCards, setSelectedCards] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState("");
+  const [bulkArea, setBulkArea] = useState("");
+  const [bulkSubject, setBulkSubject] = useState("");
+  const [bulkDifficulty, setBulkDifficulty] = useState("");
+  const [blankOnly, setBlankOnly] = useState(false);
+  const resetSelection = () => {
+    setSelectedCards(new Set());
+    setLimit(CARD_BATCH_SIZE);
+    setBulkNotice("");
+  };
   const deckOptions = useFlashcardDeckOptions(session?.user.id, showImport);
   const importDecks = useMemo(() => {
     const byId = new Map(deckOptions.data?.map((deck) => [deck.id, deck]));
@@ -126,13 +147,33 @@ function DeckDetails({ deckId }: { deckId: string }) {
   const editPhoto = useFlashcardPhoto(editingItem, !!editingItem, session?.user.id);
   const imageCount = imagePositions.size + Number(!!deck?.image_source);
   const filtered = useMemo(() => {
-    const term = search.toLowerCase();
-    return term
-      ? deckCards.filter((c) =>
-          `${c.front} ${c.back} ${c.tags.join(" ")}`.toLowerCase().includes(term),
-        )
-      : deckCards;
-  }, [deckCards, search]);
+    const rows = filterFlashcardRows(deckCards, {
+      search,
+      area: bulkArea,
+      subject: bulkSubject,
+      difficulty: bulkDifficulty,
+    });
+    return blankOnly ? rows.filter((card) => hasFlashcardBlank(card.front)) : rows;
+  }, [deckCards, search, bulkArea, bulkSubject, bulkDifficulty, blankOnly]);
+  const chosenCards = useMemo(
+    () => filtered.filter((card) => selectedCards.has(card.id)),
+    [filtered, selectedCards],
+  );
+  const filterAreas = useMemo(
+    () =>
+      [...new Set(deckCards.map((c) => c.area))]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [deckCards],
+  );
+  const filterSubjects = useMemo(
+    () =>
+      [...new Set(deckCards.filter((c) => !bulkArea || c.area === bulkArea).map((c) => c.subject))]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [deckCards, bulkArea],
+  );
+  const privateBulk = !!session?.user.id && deck?.is_public !== true;
   const imageGroupSizes = useMemo(() => {
     const sizes = new Map<string, number>();
     for (const card of deckCards) {
@@ -259,7 +300,9 @@ function DeckDetails({ deckId }: { deckId: string }) {
           <FlashcardsBackLink origin={origin} className="study-back-link mb-2">
             <ArrowLeft aria-hidden="true" /> Flashcards
           </FlashcardsBackLink>
-          <h1 className="study-title">{deck.name}</h1>
+          <h1 className="study-title" title={deck.name}>
+            {ankiDeckLeafName(deck.name)}
+          </h1>
           {deck.description && (
             <p className="mt-1 text-sm text-muted-foreground">{deck.description}</p>
           )}
@@ -371,6 +414,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
           type="button"
           className="chip min-h-11"
           aria-expanded={adding}
+          disabled={selectMode}
           onClick={() => setAdding((v) => !v)}
         >
           Adicionar cartão
@@ -379,7 +423,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
           type="button"
           className="chip min-h-11"
           aria-expanded={addingImage}
-          disabled={savingImage}
+          disabled={savingImage || selectMode}
           onClick={() => {
             imageRequest.current = null;
             setAddingImage((visible) => !visible);
@@ -391,6 +435,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
           type="button"
           className="chip min-h-11"
           aria-expanded={showImport}
+          disabled={selectMode}
           onClick={() => setShowImport((v) => !v)}
         >
           Importar JSON, ZIP ou Anki
@@ -400,13 +445,162 @@ function DeckDetails({ deckId }: { deckId: string }) {
           aria-label="Pesquisar cartões"
           placeholder="Pesquisar cartões…"
           value={search}
+          disabled={bulkBusy}
           onChange={(e) => {
             setSearch(e.target.value);
-            setLimit(CARD_BATCH_SIZE);
+            resetSelection();
           }}
         />
       </div>
 
+      {privateBulk && (
+        <div className="space-y-2">
+          <div className="grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="grid min-w-0 gap-1 text-sm">
+              Área dos cartões
+              <select
+                className="field"
+                value={bulkArea}
+                disabled={bulkBusy}
+                onChange={(e) => {
+                  setBulkArea(e.target.value);
+                  setBulkSubject("");
+                  resetSelection();
+                }}
+              >
+                <option value="">Todas</option>
+                {filterAreas.map((a) => (
+                  <option key={a}>{a}</option>
+                ))}
+              </select>
+            </label>
+            <label className="grid min-w-0 gap-1 text-sm">
+              Assunto dos cartões
+              <select
+                className="field"
+                value={bulkSubject}
+                disabled={bulkBusy}
+                onChange={(e) => {
+                  setBulkSubject(e.target.value);
+                  resetSelection();
+                }}
+              >
+                <option value="">Todos</option>
+                {filterSubjects.map((a) => (
+                  <option key={a}>{a}</option>
+                ))}
+              </select>
+            </label>
+            <label className="grid min-w-0 gap-1 text-sm">
+              Dificuldade dos cartões
+              <select
+                className="field"
+                value={bulkDifficulty}
+                disabled={bulkBusy}
+                onChange={(e) => {
+                  setBulkDifficulty(e.target.value);
+                  resetSelection();
+                }}
+              >
+                <option value="">Todas</option>
+                {BULK_DIFFICULTIES.map((a) => (
+                  <option key={a}>{a}</option>
+                ))}
+                <option value="__none">Sem dificuldade</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                className="size-5 accent-primary"
+                type="checkbox"
+                checked={blankOnly}
+                disabled={bulkBusy}
+                onChange={(e) => {
+                  setBlankOnly(e.target.checked);
+                  resetSelection();
+                }}
+              />{" "}
+              Somente cartões com lacunas
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p className="text-muted-foreground">
+              {filtered.length.toLocaleString("pt-BR")} cartões no filtro
+            </p>
+            <button
+              type="button"
+              className="chip min-h-11"
+              aria-pressed={selectMode}
+              disabled={bulkBusy || !!editingCard || adding || addingImage || showImport}
+              onClick={() => {
+                setSelectMode((v) => !v);
+                resetSelection();
+              }}
+            >
+              {selectMode ? "Cancelar seleção" : "Selecionar cartões"}
+            </button>
+          </div>
+          {selectMode && (
+            <div className="paper-card flex flex-wrap items-center gap-2 p-3 text-sm">
+              <button
+                type="button"
+                className="chip min-h-11"
+                disabled={bulkBusy || !filtered.length}
+                onClick={() =>
+                  setSelectedCards((old) =>
+                    changeSelectedIds(
+                      old,
+                      filtered.slice(0, limit).map((c) => c.id),
+                      true,
+                    ),
+                  )
+                }
+              >
+                Selecionar visíveis
+              </button>
+              <button
+                type="button"
+                className="chip min-h-11"
+                disabled={bulkBusy || !filtered.length}
+                onClick={() => setSelectedCards(new Set(filtered.map((c) => c.id)))}
+              >
+                Selecionar todos os {filtered.length.toLocaleString("pt-BR")}
+              </button>
+              <button
+                type="button"
+                className="chip min-h-11"
+                disabled={bulkBusy || !selectedCards.size}
+                onClick={() => setSelectedCards(new Set())}
+              >
+                Limpar seleção
+              </button>
+            </div>
+          )}
+          {selectMode && chosenCards.length > 0 && (
+            <FlashcardBulkPanel
+              owner={session!.user.id}
+              deckId={deckId}
+              deckName={deck.name}
+              selected={chosenCards}
+              deckCards={deckCards}
+              onBusy={setBulkBusy}
+              onDone={(result) => {
+                setBulkNotice(
+                  result.confirmed.length.toLocaleString("pt-BR") +
+                    " cartões confirmados." +
+                    (result.error ? " " + result.error : ""),
+                );
+                setSelectedCards(new Set(result.remaining));
+              }}
+            />
+          )}
+          {bulkNotice && (
+            <p role="status" className="text-sm">
+              {bulkNotice}
+            </p>
+          )}
+        </div>
+      )}
       {addingImage && (
         <Suspense fallback={<LoadingBlock kind="editor" label="Carregando editor…" />}>
           <ImageFlashcardPreview
@@ -466,6 +660,21 @@ function DeckDetails({ deckId }: { deckId: string }) {
       <ul className="divide-y divide-border border-y border-border">
         {filtered.slice(0, limit).map((c, index) => (
           <li key={c.id} className="min-w-0 py-3">
+            {privateBulk && selectMode && (
+              <label className="mb-2 flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-primary"
+                  aria-label={`Selecionar cartão ${index + 1}`}
+                  disabled={bulkBusy}
+                  checked={selectedCards.has(c.id)}
+                  onChange={(e) =>
+                    setSelectedCards((old) => changeSelectedIds(old, [c.id], e.target.checked))
+                  }
+                />{" "}
+                Selecionar
+              </label>
+            )}
             <p className="text-sm text-muted-foreground">
               Cartão {index + 1}
               {c.media_version
@@ -563,6 +772,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
             ) : (
               <CardRow
                 card={c}
+                selecting={selectMode}
                 owner={session?.user.id}
                 onEdit={() => setEditingCard(c.id)}
                 onDuplicate={
@@ -595,6 +805,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
       {filtered.length > limit && (
         <button
           type="button"
+          disabled={bulkBusy}
           className="chip min-h-11"
           onClick={() => setLimit((current) => current + CARD_BATCH_SIZE)}
         >
@@ -611,7 +822,9 @@ function CardRow({
   onEdit,
   onDuplicate,
   onDelete,
+  selecting,
 }: {
+  selecting?: boolean;
   card: Flashcard;
   owner?: string | undefined;
   onEdit: () => void;
@@ -686,21 +899,23 @@ function CardRow({
             title="Imagem do flashcard"
             onClose={() => setImageRequest(null)}
           />
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className="chip" onClick={onEdit}>
-              Editar
-            </button>
-            {onDuplicate && (
-              <button type="button" className="chip" onClick={onDuplicate}>
-                Duplicar
+          {!selecting && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className="chip" onClick={onEdit}>
+                Editar
               </button>
-            )}
-            {onDelete && (
-              <button type="button" className="chip" onClick={onDelete}>
-                Excluir
-              </button>
-            )}
-          </div>
+              {onDuplicate && (
+                <button type="button" className="chip" onClick={onDuplicate}>
+                  Duplicar
+                </button>
+              )}
+              {onDelete && (
+                <button type="button" className="chip" onClick={onDelete}>
+                  Excluir
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

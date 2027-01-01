@@ -20,6 +20,8 @@ import { usePublicStats, fetchPublicPage } from "@/lib/public-bank";
 import { parsePublicSearch } from "@/lib/public-query";
 import { isDue } from "@/lib/srs";
 import { DeckImporter } from "@/components/DeckImporter";
+import { BlankFlashcardManager } from "@/components/BlankFlashcardManager";
+import { ankiDeckLeafName } from "@/lib/anki-deck-name";
 import { AiCardPreview } from "@/components/AiCardPreview";
 import { FlashcardStats } from "@/components/FlashcardStats";
 import { generateFlashcardsFromErrors, type GeneratedCard } from "@/lib/flashcards.functions";
@@ -69,6 +71,7 @@ function FlashcardsHome() {
   const store = useStore();
   const pub = usePublicStats();
   const [showImport, setShowImport] = useState(false);
+  const [showBlankManager, setShowBlankManager] = useState(false);
   const [aiSubject, setAiSubject] = useState<string | null>(null);
   const [aiCards, setAiCards] = useState<GeneratedCard[] | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -227,9 +230,18 @@ function FlashcardsHome() {
   return (
     <div className="mx-auto flashcards-catalog max-w-6xl space-y-6 sm:space-y-8">
       <header className="editorial-flashcards-header">
-        <div className="web-only"><EditorialPageHeading kicker="Memória / Revisão espaçada" title="Flashcards" description="Revise o que aprendeu, um cartão de cada vez." art="baralho" /></div>
-        <div className="native-only"><h1 className="study-title">Flashcards</h1>
-      </div></header>
+        <div className="web-only">
+          <EditorialPageHeading
+            kicker="Memória / Revisão espaçada"
+            title="Flashcards"
+            description="Revise o que aprendeu, um cartão de cada vez."
+            art="baralho"
+          />
+        </div>
+        <div className="native-only">
+          <h1 className="study-title">Flashcards</h1>
+        </div>
+      </header>
 
       {loadError && <FlashcardLoadStatus scope={loadError} />}
 
@@ -272,13 +284,17 @@ function FlashcardsHome() {
             <dd className="font-display text-2xl">
               {!loadError && (l === "Baralhos" ? !decksReady : !ready) ? (
                 <LoadingLine className="h-5 w-12" label={`Carregando ${l.toLowerCase()}…`} />
-              ) : l === "Baralhos"
-                ? decksReady && !(loadError === "decks" && !decks.length)
-                  ? n
-                  : "—"
-                : haveStats
-                  ? n
-                  : "—"}
+              ) : l === "Baralhos" ? (
+                decksReady && !(loadError === "decks" && !decks.length) ? (
+                  n
+                ) : (
+                  "—"
+                )
+              ) : haveStats ? (
+                n
+              ) : (
+                "—"
+              )}
             </dd>
           </div>
         ))}
@@ -319,6 +335,26 @@ function FlashcardsHome() {
             </button>
           </div>
         </div>
+        {owner && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm">
+            <div>
+              <p className="font-semibold">Gerenciar cartões com lacunas</p>
+              <p className="text-muted-foreground">
+                Encontre cartões com [...] em todos os seus baralhos privados.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="chip min-h-11"
+              onClick={() => setShowBlankManager(true)}
+            >
+              Localizar lacunas
+            </button>
+          </div>
+        )}
+        {owner && showBlankManager && (
+          <BlankFlashcardManager owner={owner} onClose={() => setShowBlankManager(false)} />
+        )}
         {showImport && (
           <DeckImporter
             decks={decks}
@@ -458,20 +494,27 @@ function FlashcardsHome() {
                   <Link
                     to="/flashcards/$deckId"
                     params={{ deckId: d.id }}
-                    aria-label={`Abrir baralho: ${d.name}`}
+                    aria-label={`Abrir baralho: ${ankiDeckLeafName(d.name)}`}
+                    title={d.name}
                     className="flashcard-shelf-link"
                   >
                     <div className="min-w-0">
-                      <p className="flashcard-shelf-name font-display font-semibold">{d.name}</p>
+                      <p className="flashcard-shelf-name font-display font-semibold" title={d.name}>
+                        {ankiDeckLeafName(d.name)}
+                      </p>
                       <div className="flashcard-shelf-meta">
                         <span>{classification.join(" · ")}</span>
                         <span aria-hidden="true">·</span>
                         <span>
-                          {!haveStats
-                            ? loadError
-                              ? "cartões a confirmar"
-                              : <LoadingLine label="Carregando cartões…" className="w-20" />
-                            : `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}`}
+                          {!haveStats ? (
+                            loadError ? (
+                              "cartões a confirmar"
+                            ) : (
+                              <LoadingLine label="Carregando cartões…" className="w-20" />
+                            )
+                          ) : (
+                            `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}`
+                          )}
                         </span>
                         {haveStats && dueN > 0 && (
                           <span className="flashcard-shelf-due">{dueN} para revisar</span>
@@ -522,7 +565,9 @@ function FlashcardsHome() {
         <h2 id="flashcards-stats" className="study-section-title">
           Estatísticas
         </h2>
-        {!ready && !loadError && <LoadingBlock kind="flashcardStats" label="Carregando estatísticas…" />}
+        {!ready && !loadError && (
+          <LoadingBlock kind="flashcardStats" label="Carregando estatísticas…" />
+        )}
         {haveStats && <FlashcardStats cards={cards} />}
       </section>
 
@@ -535,7 +580,11 @@ function FlashcardsHome() {
         </h2>
         <AiSettings settings={ai} />
         {store.bankStatus !== "ready" ? (
-          <PrivateBankStatus kind="table" status={store.bankStatus} className="text-sm text-muted-foreground" />
+          <PrivateBankStatus
+            kind="table"
+            status={store.bankStatus}
+            className="text-sm text-muted-foreground"
+          />
         ) : !ranking.length && pub.isLoading ? (
           <LoadingBlock kind="table" label="Carregando classificação…" />
         ) : !ranking.length && pub.isError && !pub.data ? (
