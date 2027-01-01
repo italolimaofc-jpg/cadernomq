@@ -61,4 +61,3 @@ $$;
 REVOKE ALL ON FUNCTION public.prepare_flashcard_deck_path(uuid,text,text,text,text[],text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.prepare_flashcard_deck_path(uuid,text,text,text,text[],text) TO authenticated;
 COMMIT;
-
