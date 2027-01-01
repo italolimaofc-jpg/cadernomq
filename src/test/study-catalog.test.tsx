@@ -32,6 +32,17 @@ const fixture = vi.hoisted(() => ({
     },
   ],
   rows: {
+    study_area_covers: [] as {
+      user_id: string;
+      area_key: string;
+      design: number;
+      tone: number;
+      cover_area: string | null;
+      cover_original: boolean;
+      image_path: string | null;
+      revision: number;
+      updated_at: string;
+    }[],
     flashcard_decks: [
       {
         id: "d1",
@@ -56,6 +67,7 @@ const fixture = vi.hoisted(() => ({
     ],
   },
   eq: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -97,6 +109,7 @@ vi.mock("@/lib/summary-catalog", () => ({
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    rpc: fixture.rpc,
     from: (table: keyof typeof fixture.rows) => ({
       select: () => ({
         eq: (field: string, id: string) => {
@@ -104,6 +117,7 @@ vi.mock("@/integrations/supabase/client", () => ({
           const result = {
             order: () => result,
             range: () => result,
+            in: () => result,
             abortSignal: async () => ({
               data: fixture.rows[table].filter((row) => field === "user_id" && row.user_id === id),
               error: null,
@@ -171,7 +185,7 @@ describe("Área de Estudo privada", () => {
     const kits = screen.getByRole("button", { name: "Kits de estudo" });
     expect(subjects).toHaveAttribute("aria-pressed", "true");
     expect(kits).toHaveAttribute("aria-pressed", "false");
-    expect(await screen.findByRole("list", { name: "Áreas" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Áreas" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Kits de estudo" })).not.toBeInTheDocument();
     fireEvent.click(kits);
     expect(fixture.navigate).toHaveBeenCalledWith(
@@ -184,7 +198,7 @@ describe("Área de Estudo privada", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.queryByRole("list", { name: "Áreas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Áreas" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Kits de estudo" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Conteúdos por assunto" }));
     expect(fixture.navigate).toHaveBeenCalledWith(
@@ -197,30 +211,34 @@ describe("Área de Estudo privada", () => {
     const checkbox = await screen.findByRole("checkbox", { name: "Somente meus materiais" });
     expect(checkbox).toBeChecked();
     expect(checkbox).toHaveClass("accent-primary");
-    const areas = await screen.findByRole("list", { name: "Áreas" });
+    const areas = await screen.findByRole("region", { name: "Áreas" });
     const compact = screen.getByRole("button", { name: "Lista compacta" });
-    expect(areas).toHaveClass("grid", "gap-1");
+    expect(areas).toHaveClass("study-area-shelves");
     expect(compact).toHaveAttribute("aria-pressed", "false");
     expect(compact).not.toHaveClass("bg-primary");
     fireEvent.click(compact);
     expect(compact).toHaveAttribute("aria-pressed", "true");
     expect(compact).not.toHaveClass("bg-primary");
     expect(compact).toHaveClass("bg-card");
-    expect(areas).toHaveClass("sm:grid-cols-2", "xl:grid-cols-4");
+    expect(screen.getByRole("list", { name: "Áreas" })).toHaveClass(
+      "sm:grid-cols-2",
+      "xl:grid-cols-4",
+    );
     fireEvent.click(compact);
     expect(compact).toHaveAttribute("aria-pressed", "false");
     expect(compact).not.toHaveClass("bg-primary");
     expect(checkbox).toBeChecked();
-    expect(areas).toHaveClass("grid", "gap-1");
+    expect(screen.getByRole("region", { name: "Áreas" })).toHaveClass("study-area-shelves");
   });
 
   it("agrupa usando a classificação do baralho e não mostra área de baralho vazio nem de outra conta", async () => {
     renderCatalog();
-    const areas = await screen.findByRole("list", { name: "Áreas" });
+    const areas = await screen.findByRole("region", { name: "Áreas" });
     expect(within(areas).getAllByRole("link")).toHaveLength(1);
-    expect(
-      within(areas).getByRole("link", { name: /Pediatria 1 resumo · 2 flashcards/ }),
-    ).toHaveAttribute("href", `/area-estudo/${pediatria}`);
+    expect(within(areas).getByRole("link", { name: "Pediatria" })).toHaveAttribute(
+      "href",
+      `/area-estudo/${pediatria}`,
+    );
     expect(fixture.eq).toHaveBeenCalledWith("flashcards", "user_id", "u1");
     expect(fixture.eq).toHaveBeenCalledWith("flashcard_decks", "user_id", "u1");
     expect(screen.getByRole("link", { name: "Comunidade" })).toHaveAttribute("href", "/comunidade");
@@ -358,4 +376,62 @@ it("abre um novo resumo diretamente pelo atalho da navegação e consome o parâ
   expect(fixture.navigate).toHaveBeenCalledWith(
     expect.objectContaining({ to: "/area-estudo", search: { tab: "resumo" }, replace: true }),
   );
+});
+
+it("edits only the area cover, preserves icon and navigation, and persists selected cross-specialty cover", async () => {
+  fixture.rows.study_area_covers = [];
+  fixture.rpc.mockImplementation(async (name, args) => {
+    expect(name).toBe("study_area_cover_save");
+    const row = {
+      user_id: fixture.user,
+      area_key: args.p_area_key,
+      cover_area: args.p_cover_area,
+      design: args.p_design,
+      tone: args.p_tone,
+      cover_original: args.p_cover_original,
+      image_path: args.p_image_path,
+      revision: args.p_expected_revision + 1,
+      updated_at: "2027-01-01",
+    };
+    fixture.rows.study_area_covers = [row];
+    return { data: row, error: null };
+  });
+  try {
+    renderCatalog();
+    const edit = await screen.findByRole("button", { name: "Alterar capa de Pediatria" });
+    const icon = screen.getByRole("button", { name: "Alterar ícone da área Pediatria" });
+    expect(icon.querySelector("[data-study-icon]")).toHaveAttribute("data-study-icon", "baby");
+    expect(edit.closest("a")).toBeNull();
+    fireEvent.click(edit);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Buscar uma área" }), {
+      target: { value: "cardiologia" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Cardiologia .* capa 2/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar capa" }));
+    await waitFor(() =>
+      expect(fixture.rpc).toHaveBeenCalledWith(
+        "study_area_cover_save",
+        expect.objectContaining({
+          p_area_key: "pediatria",
+          p_cover_area: "cardiologia",
+          p_design: 2,
+          p_expected_revision: 0,
+        }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const area = screen.getByRole("region", { name: "Áreas" });
+    expect(within(area).getByRole("link", { name: "Pediatria" })).toHaveAttribute(
+      "href",
+      "/area-estudo/" + pediatria,
+    );
+    await waitFor(() =>
+      expect(area.querySelector('img[src$="/cardiologia/02.webp"]')).not.toBeNull(),
+    );
+    expect(icon.querySelector("[data-study-icon]")).toHaveAttribute("data-study-icon", "baby");
+  } finally {
+    fixture.rows.study_area_covers = [];
+    fixture.rpc.mockReset();
+  }
 });

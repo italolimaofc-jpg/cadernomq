@@ -1,3 +1,4 @@
+import { StudyAreaShelf } from "@/components/StudyAreaShelf";
 import { SummaryCoverShelf } from "@/components/SummaryCoverShelf";
 import { isNativeShell } from "@/lib/platform";
 import { ShareToGroupButton } from "@/components/ShareToGroupButton";
@@ -975,6 +976,16 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
         {(!loading || !!sources.publicTopics?.length || !!sources.privateTopics?.length) &&
           !subjectSlug &&
           (!areaSlug || activeArea) && (
+            !areaSlug && !compact ? <StudyAreaShelf
+              key={userId ?? "signed-out"}
+              rows={visibleRows}
+              userId={userId}
+              hasSummaries={!!catalog.data}
+              hasFlashcards={!!(deckQuery.data && cardsQuery.data)}
+              hasPublic={!!sources.publicTopics}
+              hasPrivate={!!sources.privateTopics}
+              renderIcon={(name) => <StudyIconControl target={{area:name}} icon={iconPrefs.resolve({area:name})} onEdit={userId ? editIcon : undefined}/>}
+            /> :
             <ul
               aria-label={areaSlug ? "Assuntos" : "Áreas"}
               className={
@@ -1060,7 +1071,7 @@ function StudyCatalogView({ userId, areaSlug, subjectSlug }: Location & { userId
   );
 
   return (
-    <div className="mx-auto min-w-0 max-w-5xl study-catalog space-y-5">
+    <div className={`mx-auto min-w-0 study-catalog space-y-5 ${!areaSlug && !showKits ? "max-w-7xl" : "max-w-5xl"}`}>
       {gallery}
       {!areaSlug && userId && (
         <div hidden={!showKits}>

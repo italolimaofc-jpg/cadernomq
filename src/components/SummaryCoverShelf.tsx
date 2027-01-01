@@ -190,15 +190,15 @@ function Artwork({
     );
   return fallback;
 }
-function useCoverImage(userId: string | null, cover: SummaryCover | undefined, visible: boolean) {
+function useCoverImage(userId: string | null, cover: SummaryCover | undefined, visible: boolean, bucket: string) {
   const { data, isError } = useQuery({
-    queryKey: ["summary-cover-media", userId, cover?.summary_id, cover?.revision],
+    queryKey: ["summary-cover-media", bucket, userId, cover?.summary_id, cover?.revision],
     enabled: visible && !!userId && !!cover?.image_path,
     gcTime: 5 * 60_000,
     staleTime: 60_000,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await supabase.storage.from(coverBucket).download(cover!.image_path!);
+      const { data, error } = await supabase.storage.from(bucket).download(cover!.image_path!);
       if (error) throw error;
       return data;
     },
@@ -215,7 +215,7 @@ function useCoverImage(userId: string | null, cover: SummaryCover | undefined, v
   }, [data]);
   return { url, pending: !!cover?.image_path && !url && !isError };
 }
-function CoverFace({
+export function CoverFace({
   row,
   cover,
   userId,
@@ -226,6 +226,8 @@ function CoverFace({
   original,
   showTitle = true,
   previewPending = false,
+  bucket = coverBucket,
+  defaultCover,
 }: {
   row: CoveredSummary;
   cover?: SummaryCover | undefined;
@@ -237,6 +239,8 @@ function CoverFace({
   original?: boolean;
   showTitle?: boolean;
   previewPending?: boolean;
+  bucket?: string;
+  defaultCover?: {design:number;tone:number} | undefined;
 }) {
   const ref = useRef<HTMLSpanElement>(null),
     [visible, setVisible] = useState(false);
@@ -259,8 +263,8 @@ function CoverFace({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const { url, pending } = useCoverImage(userId, cover, visible);
-  const fallback = defaultSummaryCover(row.id);
+  const { url, pending } = useCoverImage(userId, cover, visible, bucket);
+  const fallback = defaultCover ?? defaultSummaryCover(row.id);
   const activeDesign = design ?? cover?.design ?? fallback.design;
   const activeArea = coverArea !== undefined ? coverArea : cover?.cover_area;
   const custom = image || url;
@@ -490,13 +494,15 @@ export function CoverEditor({
   cover,
   userId,
   onClose,
+  adapter,
 }: {
   row: CoveredSummary;
   cover?: SummaryCover | undefined;
   userId: string;
   onClose: () => void;
+  adapter?: { bucket:string; defaultCover:{design:number;tone:number}; save:(...args:Parameters<typeof saveSummaryCover>)=>Promise<unknown>; invalidate:()=>Promise<unknown>; } | undefined;
 }) {
-  const fallback = defaultSummaryCover(row.id);
+  const fallback = adapter?.defaultCover ?? defaultSummaryCover(row.id);
   const [design, setDesign] = useState(cover?.design ?? fallback.design),
     [tone, setTone] = useState(cover?.tone ?? fallback.tone),
     [coverArea, setCoverArea] = useState(cover?.cover_area ?? null),
@@ -557,7 +563,7 @@ export function CoverEditor({
     if (busy) return;
     setBusy(true);
     try {
-      await saveSummaryCover(
+      await (adapter?.save ?? saveSummaryCover)(
         userId,
         row.id,
         cover,
@@ -568,13 +574,13 @@ export function CoverEditor({
         reset ? null : coverArea,
         reset ? true : original,
       );
-      await invalidate();
+      await (adapter?.invalidate ?? invalidate)();
       toast.success("Capa atualizada.");
       onClose();
     } catch (e) {
       const error = e as { code?: string; message?: string };
       if (error.code === "40001" || error.code === "PT409") {
-        await invalidate();
+        await (adapter?.invalidate ?? invalidate)();
         toast.error("A capa foi alterada em outro aparelho. Abra novamente.");
         onClose();
       } else toast.error(error.message ?? "Não foi possível salvar a capa.");
@@ -715,6 +721,8 @@ export function CoverEditor({
               image={mode === "upload" ? preview : undefined}
               showTitle={false}
               previewPending={mode === "upload" && !!file && !preview && cropBusy}
+              bucket={adapter?.bucket ?? coverBucket}
+              defaultCover={adapter?.defaultCover}
             />
             <p className="summary-gallery-selection-name">
               {mode === "upload" ? "Imagem própria" : coverAreaName(activeArea) || "Padrão"}
@@ -770,7 +778,7 @@ export function CoverEditor({
             >
               Restaurar padrão
             </button>
-            <p>A capa não altera a classificação do resumo.</p>
+            <p>{adapter ? "A capa não altera sua área de estudo." : "A capa não altera a classificação do resumo."}</p>
             <div>
               <Button variant="outline" disabled={busy} onClick={onClose}>
                 Cancelar
