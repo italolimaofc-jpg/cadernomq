@@ -30,7 +30,8 @@ import {
 } from "@/lib/flashcard-deck-hierarchy";
 import { isNativeShell } from "@/lib/platform";
 import { StudyIconEditButton, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
-import type { StudyIconTarget } from "@/lib/study-icons";
+import { studyIconTargetKey, type StudyIconTarget } from "@/lib/study-icons";
+import { buildHierarchyIconResolver, folderIconTarget } from "@/lib/flashcard-hierarchy-icons";
 import { OfflineFlashcards } from "@/components/OfflineFlashcards";
 import { useSession } from "@/lib/store";
 import { useStore } from "@/lib/store";
@@ -72,7 +73,7 @@ function FlashcardsHome() {
   const icons = useStudyIcons(owner);
   const [iconEdit, setIconEdit] = useState<{
     owner: string;
-    target: Extract<StudyIconTarget, { deckId: string }>;
+    target: Extract<StudyIconTarget, { deckId: string } | { folderPath: readonly string[] }>;
   } | null>(null);
   const iconTrigger = useRef<HTMLButtonElement>(null);
   const ai = useAiSettings();
@@ -87,6 +88,21 @@ function FlashcardsHome() {
     importDeckImages,
     addCards,
   } = useFlashcards("overview");
+  const hierarchyIcons = useMemo(
+    () => buildHierarchyIconResolver(decks, icons.explicit),
+    [decks, icons.explicit],
+  );
+  const editingDeckId =
+    iconEdit && "deckId" in iconEdit.target ? iconEdit.target.deckId : undefined;
+  const editingDeck = editingDeckId ? decks.find((d) => d.id === editingDeckId) : undefined;
+  const inheritedIcon =
+    !isNativeShell && iconEdit
+      ? "folderPath" in iconEdit.target
+        ? hierarchyIcons.fallbackFolder(iconEdit.target.folderPath)
+        : editingDeck
+          ? hierarchyIcons.fallbackDeck(editingDeck)
+          : undefined
+      : undefined;
   const store = useStore();
   const pub = usePublicStats();
   const [showImport, setShowImport] = useState(false);
@@ -267,7 +283,7 @@ function FlashcardsHome() {
         <StudyIconEditButton
           className="flashcard-shelf-icon"
           badgeClassName="size-11 rounded-lg bg-brand-wine"
-          icon={icons.resolve(target)}
+          icon={isNativeShell ? icons.resolve(target) : hierarchyIcons.resolveDeck(d)}
           label={`Alterar ícone do baralho: ${d.name}`}
           disabled={!owner}
           onEdit={(trigger) => {
@@ -644,11 +660,19 @@ function FlashcardsHome() {
                 haveStats={haveStats}
                 filterKey={filterKey}
                 renderDeckRow={renderDeckRow}
+                resolveFolderIcon={hierarchyIcons.resolveFolder}
+                onEditFolderIcon={(path, trigger) => {
+                  if (!owner) return;
+                  iconTrigger.current = trigger;
+                  setIconEdit({ owner, target: folderIconTarget(path) });
+                }}
               />
             ) : (
               <>
                 <ul className="flashcard-shelf-list divide-y divide-border">
-                  {shown.slice(0, isNativeShell ? shown.length : flatLimit).map((d) => renderDeckRow(d, 0))}
+                  {shown
+                    .slice(0, isNativeShell ? shown.length : flatLimit)
+                    .map((d) => renderDeckRow(d, 0))}
                 </ul>
                 {!isNativeShell && flatLimit < shown.length && (
                   <button
@@ -666,9 +690,13 @@ function FlashcardsHome() {
         )}
         {iconEdit && iconEdit.owner === owner && (
           <StudyIconPicker
-            key={iconEdit.target.deckId}
+            key={studyIconTargetKey(iconEdit.target)}
             target={iconEdit.target}
-            current={icons.resolve(iconEdit.target)}
+            current={
+              icons.explicit(iconEdit.target) ?? inheritedIcon ?? icons.resolve(iconEdit.target)
+            }
+            ownIcon={icons.explicit(iconEdit.target) ?? null}
+            inheritedIcon={inheritedIcon}
             onSave={(id) => icons.update(iconEdit.target, id)}
             onClose={() => {
               setIconEdit(null);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,9 +46,13 @@ export function useStudyIcons(owner: string | null) {
     return () => window.removeEventListener("storage", sync);
   }, [key]);
 
-  function resolve(target: StudyIconTarget) {
+  const explicit = useCallback((target: StudyIconTarget) => {
     const values = state?.key === key ? state.values : null;
-    return values?.[studyIconTargetKey(target)] ?? defaultStudyIcon(target);
+    return values?.[studyIconTargetKey(target)];
+  }, [state, key]);
+
+  function resolve(target: StudyIconTarget) {
+    return explicit(target) ?? defaultStudyIcon(target);
   }
 
   function update(target: StudyIconTarget, id: StudyIconId | null) {
@@ -67,7 +71,7 @@ export function useStudyIcons(owner: string | null) {
     }
   }
 
-  return { resolve, update };
+  return { resolve, explicit, update };
 }
 
 function StudyIconVisual({ id, className }: { id: StudyIconId; className?: string }) {
@@ -127,25 +131,30 @@ export function StudyIconEditButton({
 export function StudyIconPicker({
   target,
   current,
+  ownIcon,
+  inheritedIcon,
   onSave,
   onClose,
 }: {
   target: StudyIconTarget;
   current: StudyIconId;
+  /** null is meaningful: no override, even if current is an inherited nondefault icon. */
+  ownIcon?: StudyIconId | null | undefined;
+  inheritedIcon?: StudyIconId | undefined;
   onSave: (id: StudyIconId | null) => boolean;
   onClose: () => void;
 }) {
   const [selected, setSelected] = useState<StudyIconId | null>(
-    current === defaultStudyIcon(target) ? null : current,
+    ownIcon !== undefined ? ownIcon : current === defaultStudyIcon(target) ? null : current,
   );
   const [query, setQuery] = useState("");
   const normalizedQuery = query.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
   const visibleIcons = (Object.keys(STUDY_ICONS) as StudyIconId[]).filter((id) =>
     STUDY_ICONS[id].label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().includes(normalizedQuery),
   );
-  const chosen = selected ?? defaultStudyIcon(target);
-  const label = "kitId" in target || "deckId" in target || "notebookId" in target ? target.title : (target.subject ?? target.area);
-  const kind = "kitId" in target ? "do kit" : "deckId" in target ? "do baralho" : "notebookId" in target ? "do caderno" : target.subject ? "do assunto" : "da área";
+  const chosen = selected ?? inheritedIcon ?? defaultStudyIcon(target);
+  const label = "kitId" in target || "deckId" in target || "notebookId" in target || "folderPath" in target ? target.title : (target.subject ?? target.area);
+  const kind = "kitId" in target ? "do kit" : "deckId" in target ? "do baralho" : "notebookId" in target ? "do caderno" : "folderPath" in target ? "da pasta" : target.subject ? "do assunto" : "da área";
 
   return (
     <Dialog
@@ -159,6 +168,7 @@ export function StudyIconPicker({
           <DialogTitle>Ícone {kind}</DialogTitle>
           <DialogDescription className="break-words">
             Escolha um ícone para {label}. A preferência fica salva neste navegador.
+            {ownIcon !== undefined && " Sem escolha própria, será usado o ícone do baralho ou pasta mãe, quando houver."}
           </DialogDescription>
         </DialogHeader>
         <div
@@ -212,7 +222,7 @@ export function StudyIconPicker({
         </div>
         <DialogFooter className="shrink-0 flex-row flex-wrap justify-end gap-2 border-t border-border pt-3 sm:space-x-0">
           <Button type="button" variant="outline" onClick={() => setSelected(null)}>
-            Restaurar padrão
+            {inheritedIcon ? "Voltar a herdar" : "Restaurar padrão"}
           </Button>
           <Button
             type="button"

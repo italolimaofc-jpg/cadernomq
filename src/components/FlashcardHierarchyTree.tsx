@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Folder, FolderOpen, Layers3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StudyIconEditButton } from "@/components/StudyIconPicker";
+import type { StudyIconId } from "@/lib/study-icons";
 import type { Deck } from "@/lib/flashcards";
 import {
   buildDeckTree,
@@ -44,12 +46,16 @@ export function FlashcardHierarchyTree({
   filterKey,
   renderDeckRow,
   ownerKey,
+  resolveFolderIcon,
+  onEditFolderIcon,
 }: {
   decks: Deck[];
   counters: ReadonlyMap<string, DeckCounters>;
   haveStats: boolean;
   filterKey: string;
   ownerKey: string;
+  resolveFolderIcon?: (path: readonly string[]) => StudyIconId;
+  onEditFolderIcon?: (path: readonly string[], trigger: HTMLButtonElement) => void;
   renderDeckRow: (deck: Deck, depth: number) => ReactNode;
 }) {
   const tree = useMemo(() => buildDeckTree(decks, counters), [decks, counters]);
@@ -141,7 +147,7 @@ export function FlashcardHierarchyTree({
           return (
             <li
               key={"folder:" + node.key}
-              className="deck-hierarchy-indent"
+              className="deck-hierarchy-indent relative"
               style={hierarchyIndent(depth)}
             >
               <button
@@ -155,8 +161,9 @@ export function FlashcardHierarchyTree({
                 <span className="deck-hierarchy-chevron">
                   {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
                 </span>
-                <span className="deck-hierarchy-folder-icon">
-                  {open ? <FolderOpen aria-hidden="true" /> : <Folder aria-hidden="true" />}
+                <span className="deck-hierarchy-folder-icon" aria-hidden="true">
+                  {!resolveFolderIcon &&
+                    (open ? <FolderOpen aria-hidden="true" /> : <Folder aria-hidden="true" />)}
                 </span>
                 <span className="min-w-0 flex-1 text-left">
                   <span className="block truncate font-semibold text-foreground">{node.label}</span>
@@ -178,6 +185,15 @@ export function FlashcardHierarchyTree({
                   </span>
                 )}
               </button>
+              {resolveFolderIcon && onEditFolderIcon && (
+                <StudyIconEditButton
+                  icon={resolveFolderIcon(node.path)}
+                  label={`Alterar ícone da pasta ${node.label}`}
+                  className="deck-hierarchy-folder-edit"
+                  badgeClassName="deck-hierarchy-folder-icon"
+                  onEdit={(trigger) => onEditFolderIcon(node.path, trigger)}
+                />
+              )}
             </li>
           );
         })}

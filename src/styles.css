@@ -2731,3 +2731,14 @@ html:not(.native-app) :is(.group-management-dialog,.group-invites-dialog) {
 }
 @media(prefers-reduced-motion:reduce){.deck-hierarchy-folder{transition:none}}
 
+/* The folder icon button is a sibling of the expand control, never a nested button. */
+.deck-hierarchy-folder-edit {
+  position:absolute;top:50%;left:2.45rem;transform:translateY(-50%);
+  width:2.25rem;height:2.25rem;padding:0;z-index:2;
+}
+.deck-hierarchy-folder-edit [data-study-icon] {width:2.25rem;height:2.25rem;}
+@media(max-width:767px){
+  .deck-hierarchy-folder-edit {left:1.65rem;width:1.8rem;height:1.8rem}
+  .deck-hierarchy-folder-edit [data-study-icon] {width:1.8rem;height:1.8rem;}
+  .deck-hierarchy-folder-edit img {width:1.5rem;height:1.5rem}
+}

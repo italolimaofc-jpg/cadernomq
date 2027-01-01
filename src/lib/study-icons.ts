@@ -227,12 +227,13 @@ export const STUDY_ICON_GROUPS = [
 ] as const satisfies readonly { name: string; ids: readonly StudyIconId[] }[];
 
 export type StudyCatalogIconTarget = { area: string; subject?: string };
-export type StudyIconTarget = StudyCatalogIconTarget | { kitId: string; title: string } | { deckId: string; title: string } | { notebookId: string; title: string };
+export type StudyFolderIconTarget = { folderPath: readonly string[]; title: string };
+export type StudyIconTarget = StudyCatalogIconTarget | { kitId: string; title: string } | { deckId: string; title: string } | { notebookId: string; title: string } | StudyFolderIconTarget;
 type IconPrefs = Record<string, StudyIconId>;
 
 export const studyIconStorageKey = (account: string) => `caderno:study-icons:v1:${account}`;
 export const studyIconTargetKey = (target: StudyIconTarget) =>
-  "kitId" in target ? `kit:${target.kitId}` : "deckId" in target ? `deck:${target.deckId}` : "notebookId" in target ? `notebook:${target.notebookId}` : JSON.stringify([target.area, target.subject ?? null]);
+  "kitId" in target ? `kit:${target.kitId}` : "deckId" in target ? `deck:${target.deckId}` : "notebookId" in target ? `notebook:${target.notebookId}` : "folderPath" in target ? `deck-folder:${JSON.stringify(target.folderPath)}` : JSON.stringify([target.area, target.subject ?? null]);
 
 const normalize = (value: string) =>
   value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -241,6 +242,7 @@ export function defaultStudyIcon(target: StudyIconTarget): StudyIconId {
   if ("kitId" in target) return "kit";
   if ("deckId" in target) return "deck";
   if ("notebookId" in target) return "book";
+  if ("folderPath" in target) return "folder";
   const { area, subject } = target;
   if (subject && !["Sem assunto", "Sem vínculo"].includes(subject)) {
     const name = normalize(subject);
