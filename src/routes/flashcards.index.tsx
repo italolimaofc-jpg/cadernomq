@@ -315,7 +315,7 @@ function FlashcardsHome() {
               aria-expanded={showImport}
               onClick={() => setShowImport((v) => !v)}
             >
-              <FileUp className="size-4 shrink-0" aria-hidden="true" /> Importar JSON ou ZIP
+              <FileUp className="size-4 shrink-0" aria-hidden="true" /> Importar JSON, ZIP ou Anki
             </button>
           </div>
         </div>

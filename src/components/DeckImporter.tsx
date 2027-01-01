@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type ParsedDeck } from "@/lib/flashcard-json";
 import { splitFlashcardBack } from "@/lib/flashcard-back";
 import { FlashcardComplement } from "./FlashcardComplement";
+import type { AnkiPreview } from "@/lib/anki-package";
 import type { Deck } from "@/lib/flashcards";
 import PROMPT from "@/assets/prompt-flashcards-json.txt?raw";
 
@@ -31,6 +32,9 @@ export function DeckImporter({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const zipInput = useRef<HTMLInputElement>(null);
+  const ankiInput = useRef<HTMLInputElement>(null);
+  const [anki, setAnki] = useState<AnkiPreview | null>(null);
+  const [acceptAnkiLoss, setAcceptAnkiLoss] = useState(false);
   const [reading, setReading] = useState(false);
   const [pasted, setPasted] = useState("");
   const [preview, setPreview] = useState<ParsedDeck | null>(null);
@@ -67,6 +71,8 @@ export function DeckImporter({
     if (reading || saving) return;
     setReading(true);
     setPreview(null);
+    setAnki(null);
+    setAcceptAnkiLoss(false);
     try {
       await previewJson(raw);
     } catch (err) {
@@ -80,8 +86,18 @@ export function DeckImporter({
     if (reading || saving) return;
     setReading(true);
     setPreview(null);
+    setAnki(null);
+    setAcceptAnkiLoss(false);
     try {
-      if (/\.zip$/i.test(file.name)) {
+      if (/\.apkg$/i.test(file.name)) {
+        const { readAnkiPackage } = await import("@/lib/anki-reader");
+        const result = await readAnkiPackage(file);
+        setAnki(result);
+        if (result.decks[0]) {
+          previewDeck(result.decks[0]);
+          setTarget("novo");
+        }
+      } else if (/\.zip$/i.test(file.name)) {
         const { parseFlashcardZip } = await import("@/lib/flashcard-zip");
         previewDeck(await parseFlashcardZip(file));
       } else {
@@ -94,6 +110,7 @@ export function DeckImporter({
       setReading(false);
       if (input.current) input.current.value = "";
       if (zipInput.current) zipInput.current.value = "";
+      if (ankiInput.current) ankiInput.current.value = "";
     }
   }
 
@@ -132,7 +149,7 @@ export function DeckImporter({
   }
 
   async function confirm() {
-    if (!preview || reading || saving) return;
+    if (!preview || reading || saving || (anki && anki.skipped > 0 && !acceptAnkiLoss)) return;
     if (target === "novo" && !resolvedLink) {
       toast.error(MATERIAL_LINK_REQUIRED);
       return;
@@ -147,7 +164,17 @@ export function DeckImporter({
       }
       await onImport(destination, preview);
       toast.success(`${previewCards.length} cartões importados`);
-      setPreview(null);
+      if (anki) {
+        const remaining = anki.decks.slice(1);
+        if (remaining[0]) {
+          setAnki({ ...anki, decks: remaining });
+          previewDeck(remaining[0]);
+          setTarget("novo");
+        } else {
+          setAnki(null);
+          setPreview(null);
+        }
+      } else setPreview(null);
       setPasted("");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao importar");
@@ -171,8 +198,8 @@ export function DeckImporter({
     <div className="paper-card space-y-3 p-6">
       <p className="font-display text-2xl">Importar flashcards</p>
       <p className="text-sm text-muted-foreground">
-        Envie um JSON ou um ZIP com as imagens dos cartões de frente e verso. Nada é salvo antes da
-        prévia.
+        Envie um JSON, ZIP ou pacote Anki (.apkg) com as imagens dos cartões de frente e verso. Nada
+        é salvo antes da prévia.
       </p>
       <input
         ref={input}
@@ -188,7 +215,22 @@ export function DeckImporter({
         hidden
         onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])}
       />
+      <input
+        ref={ankiInput}
+        type="file"
+        accept=".apkg"
+        hidden
+        onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])}
+      />
       <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={saving || reading}
+          onClick={() => ankiInput.current?.click()}
+        >
+          Enviar Anki (.apkg)
+        </button>
         <button
           type="button"
           className="btn-primary"
@@ -268,6 +310,52 @@ export function DeckImporter({
           </pre>
         </div>
       </details>
+      {anki && (
+        <div role="status" className="space-y-1 rounded border border-border p-3 text-sm">
+          <p>
+            <strong>Anki:</strong> {anki.total} cartões encontrados; {anki.decks.length} baralho(s)
+            ainda por importar; {anki.duplicates} duplicado(s) no arquivo; {anki.skipped}{" "}
+            cartão(ões) não importável(is).
+          </p>
+          <p>
+            Subbaralhos mantêm o caminho no nome e são confirmados separadamente. APKG até 100 MB.
+            Histórico de estudo, áudio e estilos personalizados não são importados. Duplicados são
+            detectados dentro deste arquivo; ao adicionar a um baralho existente, verifique se os
+            cartões já estão nele.
+          </p>
+          {anki.skipped > 0 && anki.decks.length > 0 && (
+            <label className="flex gap-2 items-center">
+              <input
+                type="checkbox"
+                checked={acceptAnkiLoss}
+                onChange={(e) => setAcceptAnkiLoss(e.target.checked)}
+                disabled={saving}
+              />{" "}
+              Confirmo que os cartões não importáveis serão ignorados.
+            </label>
+          )}
+          {Object.keys(anki.reasons).length > 0 && (
+            <ul>
+              {Object.entries(anki.reasons).map(([reason, count]) => (
+                <li key={reason}>
+                  {count} — {reason}
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            type="button"
+            className="chip"
+            disabled={saving}
+            onClick={() => {
+              setAnki(null);
+              setPreview(null);
+            }}
+          >
+            Encerrar importação Anki
+          </button>
+        </div>
+      )}
       {preview && (
         <div className="space-y-3 rounded border border-border p-3">
           <p className="text-sm">
@@ -285,8 +373,13 @@ export function DeckImporter({
               </span>
             )}
           </p>
+          {previewCards.length > 100 && (
+            <p className="text-xs text-muted-foreground">
+              Mostrando os primeiros 100 cartões de {previewCards.length}.
+            </p>
+          )}
           <ul className="max-h-72 space-y-2 overflow-auto text-sm">
-            {previewCards.map((c, i) => {
+            {previewCards.slice(0, 100).map((c, i) => {
               const { answer, complement } = c.annotation
                 ? { answer: c.back, complement: "" }
                 : splitFlashcardBack(c.back);
@@ -394,14 +487,22 @@ export function DeckImporter({
             />
           )}
           <div className="flex gap-2">
-            <button type="button" className="btn-primary" disabled={saving} onClick={confirm}>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={saving || !!(anki && anki.skipped > 0 && !acceptAnkiLoss)}
+              onClick={confirm}
+            >
               {saving ? "Salvando…" : "Confirmar importação"}
             </button>
             <button
               type="button"
               className="chip"
               disabled={saving}
-              onClick={() => setPreview(null)}
+              onClick={() => {
+                setPreview(null);
+                setAnki(null);
+              }}
             >
               Cancelar
             </button>

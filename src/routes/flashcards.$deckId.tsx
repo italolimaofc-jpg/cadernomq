@@ -393,7 +393,7 @@ function DeckDetails({ deckId }: { deckId: string }) {
           aria-expanded={showImport}
           onClick={() => setShowImport((v) => !v)}
         >
-          Importar JSON ou ZIP
+          Importar JSON, ZIP ou Anki
         </button>
         <input
           className="field flex-1 basis-52 text-sm"
