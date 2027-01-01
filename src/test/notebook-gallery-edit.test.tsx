@@ -25,7 +25,7 @@ describe("ações do cartão de caderno", () => {
     render(<NotebookCards uid="test-owner" notebooks={[notebook]} />);
     const edit = screen.getByRole("button", { name:"Editar caderno Caderno de teste" });
     expect(edit).toBeVisible();
-    expect(edit).toHaveClass("z-30", "size-11", "pointer-events-auto");
+    expect(edit).toHaveClass("notebook-card-edit", "z-30", "size-11", "pointer-events-auto");
     fireEvent.click(edit);
     expect(navigateNotebook).not.toHaveBeenCalled();
     const dialog=screen.getByRole("dialog");

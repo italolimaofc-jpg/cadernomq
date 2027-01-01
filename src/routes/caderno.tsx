@@ -106,7 +106,7 @@ export function NotebookCards({ uid, notebooks }: { uid: string; notebooks: Note
           </div>
         </Link>
         <Button type="button" variant="outline" size="icon"
-          className="pointer-events-auto absolute right-2 top-2 z-30 size-11 rounded-xl bg-card/95"
+          className="notebook-card-edit pointer-events-auto absolute right-2 top-2 z-30 size-11 rounded-xl bg-card/95"
           aria-label={"Editar caderno " + notebook.name} title="Editar caderno" aria-haspopup="dialog"
           onClick={(event) => { event.preventDefault(); event.stopPropagation(); setEditing(notebook); }}>
           <Pencil aria-hidden="true" className="text-primary-text" />

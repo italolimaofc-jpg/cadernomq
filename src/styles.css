@@ -2677,3 +2677,27 @@ html:not(.native-app) :is(.group-management-dialog,.group-invites-dialog) {
 .group-management-body { min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:1rem; padding-inline-end:.125rem; }
 .group-management-body > * { flex-shrink:0; }
 .group-management-close { flex-shrink:0; align-self:flex-end; }
+
+/* Keep notebook covers clean with a mouse; touch and keyboard retain direct editing. */
+@media (hover: hover) and (pointer: fine) {
+  .notebook-grid > li > .notebook-card-edit {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .notebook-grid > li:hover > .notebook-card-edit,
+  .notebook-grid > li:focus-within > .notebook-card-edit {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .notebook-grid > li > .notebook-card-edit {
+    transition: opacity 160ms ease-out;
+  }
+}
+@media (any-pointer: coarse) {
+  .notebook-grid > li > .notebook-card-edit {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
