@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { mediaFields } from "./card-media";
 import type { ParsedDeck } from "./flashcard-json";
 import type { MaterialLink } from "./study-material-link";
+import type { AnkiTaxonomyClassifier } from "./anki-taxonomy";
 
 const encoder=new TextEncoder();
 const MiB=1024*1024;
@@ -20,6 +21,10 @@ export type ImportJob = {
   link:MaterialLink;
   processed:number; confirmed:number; skipped:number;
   reasons:Record<string,number>; finished:boolean;
+  classification?:{mode:"auto"|"manual";manifestHash?:string};
+  classificationCounts?:{subject:number;area:number;unlinked:number};
+  review?:Record<string,{area:string;subject:string;count:number}>;
+  reviewOverflow?:number;
 };
 
 export const jobKey=(owner:string,fingerprint:string)=>"caderno:bulk-flashcards:v1:"+owner+":"+fingerprint;
@@ -60,14 +65,14 @@ export function* boundedCardWrites(rows:BulkRow[]){
   if(batch.length)yield batch;
 }
 
-async function deckFor(job:ImportJob,name:string,signal:AbortSignal){
+async function deckFor(job:ImportJob,name:string,signal:AbortSignal,link:MaterialLink=job.link){
   await requireOwner(job,signal);
   const id=job.destination==="subdecks"
     ?await importUuid(["caderno-deck-v1",job.owner,job.fingerprint,name])
     :job.destination;
   if(job.destination==="subdecks"){
     const result=await supabase.from("flashcard_decks").upsert({
-      id,user_id:job.owner,name:name.trim()||"Baralho importado",area:job.link.area,subject:job.link.subject,is_public:false,
+      id,user_id:job.owner,name:name.trim()||"Baralho importado",area:link.area,subject:link.subject,is_public:false,
     },{onConflict:"id",ignoreDuplicates:true}).abortSignal(signal);
     if(result.error)throw Error("Não foi possível preparar o subbaralho.");
   }
@@ -76,10 +81,13 @@ async function deckFor(job:ImportJob,name:string,signal:AbortSignal){
   return id;
 }
 
-export async function persistLargeDeckBatch(job:ImportJob,parsed:ParsedDeck,signal:AbortSignal):Promise<number>{
+export async function persistLargeDeckBatch(job:ImportJob,parsed:ParsedDeck,signal:AbortSignal,classifier?:AnkiTaxonomyClassifier):Promise<number>{
   if(!parsed.cards.length)return 0;
   if(parsed.images.length)throw Error("O arquivo grande não aceita cartões por imagem anotada.");
-  const deckId=await deckFor(job,parsed.deck,signal);
+  const automatic=job.classification?.mode==="auto";
+  if(automatic&&(!classifier||job.classification?.manifestHash!==classifier.manifestHash))throw Error("A taxonomia mudou ou não foi carregada. Retome com o mesmo catálogo antes de gravar.");
+  const deckLink=automatic?classifier!.deck(parsed.deck).link:job.link;
+  const deckId=await deckFor(job,parsed.deck,signal,deckLink);
   const unique=new Map<string,BulkRow>();
   for(const card of parsed.cards){
     signal.throwIfAborted();
@@ -88,9 +96,12 @@ export async function persistLargeDeckBatch(job:ImportJob,parsed:ParsedDeck,sign
     const media=mediaFields(card);
     const identity=await importUuid(["caderno-card-v1",job.owner,job.fingerprint,deckId,parsed.deck,
       card.front,card.back,card.area,card.subject,card.tags,card.difficulty,media.front_images,media.back_images,card.image??null,card.image_side??"back"]);
+    // Keep identity derived from the original card, not the assigned taxonomy. Resume does not duplicate a card.
+    const assigned=automatic?classifier!.card(parsed.deck,card.tags).link:
+      job.classification?.mode==="manual"?job.link:{area:card.area,subject:card.subject};
     unique.set(identity,{
       id:identity,user_id:job.owner,deck_id:deckId,front:card.front,back:card.back,
-      area:card.area,subject:card.subject,tags:card.tags,difficulty:card.difficulty,origin:"json",
+      area:assigned.area,subject:assigned.subject,tags:card.tags,difficulty:card.difficulty,origin:"json",
       ...media,image:card.image??null,image_side:card.image_side??"back",
     });
   }

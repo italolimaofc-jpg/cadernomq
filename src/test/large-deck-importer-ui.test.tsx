@@ -13,7 +13,7 @@ vi.mock("@/lib/store",()=>({useSession:()=>({session:{user:{id:"owner-a"}}})}));
 vi.mock("@/lib/flashcards",()=>({refreshFlashcards:M.refresh}));
 vi.mock("@/lib/large-import-reader",()=>({openLargeImport:M.open}));
 vi.mock("@/lib/large-flashcard-import",async original=>({...await original<object>(),persistLargeDeckBatch:M.persist}));
-vi.mock("@/lib/use-study-material-catalog",()=>({useStudyMaterialCatalog:()=>({facets:[],pending:false,partial:false,retry:()=>{}})}));
+vi.mock("@/lib/use-study-material-catalog",()=>({useStudyMaterialCatalog:()=>({facets:[],pending:false,partial:false,retry:()=>{},taxonomy:{manifestHash:"test-taxonomy",areas:[],assuntos:[],aliases:[],facetas:[]}})}));
 
 const file=new File(["x"],"large.apkg");
 const deck={id:"existing",name:"A",description:null,area:"Geral",subject:"Geral",created_at:"2027-01-01"};
@@ -39,7 +39,7 @@ it("does not write before consent; confirms and checkpoints each batch",async()=
   await accept();fireEvent.click(confirm);
   await screen.findByText(/Importação concluída/);
   expect(M.persist).toHaveBeenCalledTimes(2);
-  expect(readImportJob("owner-a","signature")).toMatchObject({processed:2,confirmed:2,finished:true});
+  expect(readImportJob("owner-a","signature")).toMatchObject({processed:2,confirmed:2,finished:true,classification:{mode:"auto"},classificationCounts:{subject:0,area:0,unlinked:2}});
 });
 
 it("keeps the pending batch on error, retries without advancing checkpoint",async()=>{

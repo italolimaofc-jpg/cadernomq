@@ -4,7 +4,9 @@ import { expect, it } from "vitest";
 import initSqlJs from "sql.js";
 import JSZip from "jszip";
 import { parseLargeAnkiPackage } from "../lib/anki-large";
-import { openSync, readSync, closeSync, statSync, writeFileSync } from "node:fs";
+import { openSync, readSync, closeSync, statSync, writeFileSync, readFileSync } from "node:fs";
+import {makeAnkiTaxonomyClassifier} from "../lib/anki-taxonomy";
+import {parseTaxonomyV2} from "../lib/canonical-taxonomy";
 import { Blob as NodeBlob } from "node:buffer";
 
 const png=Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/HMsAAAAASUVORK5CYII=","base64"));
@@ -69,17 +71,22 @@ it.skipIf(!realFile)("real archive: process locally with bounded slices and no w
     expect(source.total).toBe(60674);
     let processed=0,compatible=0,skipped=0,duplicates=0,peak=process.memoryUsage().rss,batches=0;
     let reasons:Record<string,number>={};
+    const taxonomyFile=process.env["CADERNO_LARGE_ANKI_TAXONOMY_FILE"];
+    const classifier=taxonomyFile?makeAnkiTaxonomyClassifier(parseTaxonomyV2(JSON.parse(readFileSync(taxonomyFile,"utf8")))):null;
+    const classifications={subject:0,area:0,unlinked:0};
     for await(const result of source.batches){
       expect(result.deck.cards.length).toBeLessThanOrEqual(100);
       expect(result.processed).toBeGreaterThan(processed);
       processed=result.processed;compatible+=result.deck.cards.length;skipped=result.skipped;duplicates+=result.deck.duplicates;reasons=result.reasons;
       peak=Math.max(peak,process.memoryUsage().rss);batches++;
+      if(classifier)for(const card of result.deck.cards)classifications[classifier.card(result.deck.deck,card.tags).kind]++;
       if(batches%100===0)console.log(JSON.stringify({processed,compatible,skipped,batches,peakMiB:Math.round(peak/1048576)}));
     }
     expect(processed).toBe(source.total);expect(compatible+skipped+duplicates).toBe(source.total);
     expect(maxRead).toBeLessThan(64*1024*1024);
     expect(statSync(path).mtimeMs).toBe(before.mtimeMs);
-    const report={processed,compatible,skipped,duplicates,reasons,batches,maxRead,bytesRead,calls,peakMiB:Math.round(peak/1048576)};
+    if(classifier)expect(Object.values(classifications).reduce((a,b)=>a+b,0)).toBe(compatible);
+    const report={processed,compatible,skipped,duplicates,reasons,batches,maxRead,bytesRead,calls,peakMiB:Math.round(peak/1048576),...(classifier?{classifications}:{})};
     const destination=process.env["CADERNO_LARGE_ANKI_TEST_REPORT"];
     if(destination)writeFileSync(destination,JSON.stringify(report,null,2));
     console.log(JSON.stringify(report));

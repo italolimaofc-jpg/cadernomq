@@ -9,7 +9,8 @@ import {
   type MaterialLink,
 } from "@/lib/study-material-link";
 import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { classifyAnkiDeck, makeAnkiTaxonomyClassifier } from "@/lib/anki-taxonomy";
 import { toast } from "sonner";
 import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type ParsedDeck } from "@/lib/flashcard-json";
 import { splitFlashcardBack } from "@/lib/flashcard-back";
@@ -36,6 +37,7 @@ export function DeckImporter({
   const zipInput = useRef<HTMLInputElement>(null);
   const ankiInput = useRef<HTMLInputElement>(null);
   const [anki, setAnki] = useState<AnkiPreview | null>(null);
+  const [autoAnki,setAutoAnki]=useState(true);
   const [largeFile, setLargeFile] = useState<File | null>(null);
   const [acceptAnkiLoss, setAcceptAnkiLoss] = useState(false);
   const [reading, setReading] = useState(false);
@@ -44,6 +46,7 @@ export function DeckImporter({
   const [target, setTarget] = useState<string>("novo");
   const [saving, setSaving] = useState(false);
   const catalog = useStudyMaterialCatalog();
+  const ankiClassifier=useMemo(()=>catalog.taxonomy?makeAnkiTaxonomyClassifier(catalog.taxonomy):undefined,[catalog.taxonomy]);
   const [link, setLink] = useState<MaterialLink>(UNDECIDED);
   const pendingNewDeck = useRef<{ id: string; name: string } | null>(null);
   const resolvedLink = resolveMaterialLink(link, catalog.facets, catalog.taxonomy);
@@ -51,14 +54,26 @@ export function DeckImporter({
     ? [...preview.cards, ...preview.images.flatMap((image) => image.cards)]
     : [];
 
-  function previewDeck(parsed: ParsedDeck) {
-    setPreview(parsed);
+  function previewDeck(parsed: ParsedDeck, classify=false) {
+    setPreview(classify&&ankiClassifier?classifyAnkiDeck(parsed,ankiClassifier):parsed);
     pendingNewDeck.current = null;
     setLink(
-      suggestMaterialLink([...parsed.cards, ...parsed.images.flatMap((image) => image.cards)]),
+      classify&&ankiClassifier?ankiClassifier.deck(parsed.deck).link:suggestMaterialLink([...parsed.cards, ...parsed.images.flatMap((image) => image.cards)]),
     );
     setTarget(parsed.images.length ? "novo" : (defaultDeckId ?? "novo"));
   }
+
+  // If the canonical catalog finishes loading after the APKG preview, suggest the exact
+  // canonical links without overwriting an explicit manual choice.
+  const activeAnkiDeck=anki?.decks[0];
+  const appliedAutoLink=useRef<{deck:ParsedDeck;hash:string}|null>(null);
+  useEffect(()=>{
+    if(!activeAnkiDeck||!autoAnki||!ankiClassifier){appliedAutoLink.current=null;return;}
+    if(appliedAutoLink.current?.deck===activeAnkiDeck&&appliedAutoLink.current.hash===ankiClassifier.manifestHash)return;
+    appliedAutoLink.current={deck:activeAnkiDeck,hash:ankiClassifier.manifestHash};
+    setPreview(p=>p&&p.deck===activeAnkiDeck.deck?classifyAnkiDeck(p,ankiClassifier):p);
+    setLink(ankiClassifier.deck(activeAnkiDeck.deck).link);
+  },[activeAnkiDeck,autoAnki,ankiClassifier]);
 
   async function previewJson(raw: string) {
     const parsed = parseDeckJson(raw);
@@ -100,9 +115,10 @@ export function DeckImporter({
       if (/\.apkg$/i.test(file.name)) {
         const { readAnkiPackage } = await import("@/lib/anki-reader");
         const result = await readAnkiPackage(file);
+        setAutoAnki(true);
         setAnki(result);
         if (result.decks[0]) {
-          previewDeck(result.decks[0]);
+          previewDeck(result.decks[0],true);
           setTarget("novo");
         }
       } else if (/\.zip$/i.test(file.name)) {
@@ -173,13 +189,17 @@ export function DeckImporter({
         pendingNewDeck.current = { id: destination, name: preview.deck };
         setTarget(destination);
       }
-      await onImport(destination, preview);
+      const prepared=anki
+        ?autoAnki&&ankiClassifier?classifyAnkiDeck(preview,ankiClassifier)
+          :target==="novo"&&resolvedLink?{...preview,cards:preview.cards.map(c=>({...c,...resolvedLink}))}:preview
+        :preview;
+      await onImport(destination, prepared);
       toast.success(`${previewCards.length} cartões importados`);
       if (anki) {
         const remaining = anki.decks.slice(1);
         if (remaining[0]) {
           setAnki({ ...anki, decks: remaining });
-          previewDeck(remaining[0]);
+          previewDeck(remaining[0],autoAnki);
           setTarget("novo");
         } else {
           setAnki(null);
@@ -335,6 +355,18 @@ export function DeckImporter({
             detectados dentro deste arquivo; ao adicionar a um baralho existente, verifique se os
             cartões já estão nele.
           </p>
+          {ankiClassifier&&<label className="flex gap-2 items-center">
+            <input type="checkbox" checked={autoAnki} disabled={saving} onChange={e=>{
+              const enabled=e.target.checked;setAutoAnki(enabled);
+              if(!enabled&&anki.decks[0]){
+                const original=anki.decks[0];
+                setPreview(p=>p?{...p,cards:p.cards.map((c,i)=>({...c,area:original.cards[i]?.area??c.area,subject:original.cards[i]?.subject??c.subject}))}:p);
+                setLink(suggestMaterialLink(original.cards));
+              }
+            }}/>
+            Identificar áreas e assuntos pelo caminho do subbaralho e pelas tags
+          </label>}
+          {ankiClassifier&&autoAnki&&<p className="text-xs text-muted-foreground">Apenas vínculos canônicos existentes. Assuntos ambíguos ficam sem assunto ou sem vínculo.</p>}
           {anki.skipped > 0 && anki.decks.length > 0 && (
             <label className="flex gap-2 items-center">
               <input
@@ -493,7 +525,7 @@ export function DeckImporter({
           {target === "novo" && (
             <StudyMaterialLinkFields
               value={link}
-              onChange={setLink}
+              onChange={value=>{setLink(value);if(anki){setAutoAnki(false);setPreview(p=>p?{...p,cards:p.cards.map(c=>({...c,...value}))}:p);}}}
               catalog={catalog}
               disabled={saving}
             />

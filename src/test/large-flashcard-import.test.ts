@@ -52,3 +52,23 @@ it("bounded request size and row count; stable UUIDs",async()=>{
   const id=await importUuid(["u","a"]);
   expect(id).toMatch(/^[0-9a-f-]{36}$/);expect(await importUuid(["u","a"])).toBe(id);expect(await importUuid(["u","b"])).not.toBe(id);
 });
+
+it("stores canonical deck and card links while keeping the same import identity",async()=>{
+  const classifier={manifestHash:"manifest",deck:()=>({kind:"area" as const,reason:"path",link:{area:"Pediatria",subject:"Sem assunto"}}),card:()=>({kind:"subject" as const,reason:"tag",link:{area:"Pediatria",subject:"Asma na infância e adolescência"}})};
+  const auto={...job,classification:{mode:"auto" as const,manifestHash:"manifest"}};
+  await expect(persistLargeDeckBatch(auto,parsed,new AbortController().signal,classifier)).resolves.toBe(1);
+  expect([...M.decks.values()][0]).toMatchObject({area:"Pediatria",subject:"Sem assunto"});
+  const row=[...M.cards.values()][0];expect(row).toMatchObject({area:"Pediatria",subject:"Asma na infância e adolescência",tags:card.tags});
+  row.reps=7;
+  await expect(persistLargeDeckBatch(auto,parsed,new AbortController().signal,classifier)).resolves.toBe(1);
+  expect(M.cards.size).toBe(1);expect([...M.cards.values()][0].reps).toBe(7);
+  await expect(persistLargeDeckBatch({...auto,classification:{mode:"auto",manifestHash:"other"}},parsed,new AbortController().signal,classifier)).rejects.toThrow(/taxonomia mudou/);
+});
+
+it("keeps an existing deck linkage when categorizing imported cards",async()=>{
+  M.decks.set("already",{id:"already",user_id:"u",area:"Ginecologia",subject:"Endometriose e adenomiose"});
+  const classifier={manifestHash:"manifest",deck:()=>({kind:"area" as const,reason:"path",link:{area:"Pediatria",subject:"Sem assunto"}}),card:()=>({kind:"subject" as const,reason:"tag",link:{area:"Pediatria",subject:"Asma na infância e adolescência"}})};
+  await persistLargeDeckBatch({...job,destination:"already",classification:{mode:"auto",manifestHash:"manifest"}},parsed,new AbortController().signal,classifier);
+  expect(M.decks.get("already")).toMatchObject({area:"Ginecologia",subject:"Endometriose e adenomiose"});
+  expect([...M.cards.values()][0]).toMatchObject({deck_id:"already",area:"Pediatria",subject:"Asma na infância e adolescência"});
+});
