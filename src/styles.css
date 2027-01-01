@@ -2789,3 +2789,16 @@ html:not(.native-app) :is(.group-management-dialog,.group-invites-dialog) {
 @media(prefers-reduced-motion:reduce) {.study-area-rail{scroll-behavior:auto}.study-area-tile{transition:none}}
 html[data-motion="Reduzido"] .study-area-rail {scroll-behavior:auto}
 .study-area-rail.study-area-dragging {scroll-snap-type:none;scroll-behavior:auto;cursor:grabbing;user-select:none}
+/* Match the notebook cover pencil: hidden until hover/focus, always available on touch. */
+@media (hover:hover) and (pointer:fine) {
+  .study-area-tile > .study-area-edit-cover {opacity:0;pointer-events:none}
+  .study-area-tile:hover > .study-area-edit-cover,
+  .study-area-tile:focus-within > .study-area-edit-cover {opacity:1;pointer-events:auto}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .study-area-tile > .study-area-edit-cover {transition:opacity 160ms ease-out}
+}
+@media (any-pointer:coarse) {
+  .study-area-tile > .study-area-edit-cover {opacity:1;pointer-events:auto}
+}
+html[data-motion="Reduzido"] .study-area-tile > .study-area-edit-cover {transition:none}

@@ -8,7 +8,7 @@
 
 ## Homologação
 
-1. Executar TypeScript, testes focados e suíte integral no checkout. Testes focados: `study-area-covers-db.test.ts`, `study-catalog.test.tsx`, `summary-cover-gallery-ui.test.tsx`. Mobile: testes Bun, TypeScript native/web, APK assinado e fixture nativa/web. 
+1. Executar TypeScript, testes focados e suíte integral no checkout. Testes focados: `study-area-covers-db.test.ts`, `study-catalog.test.tsx`, `summary-cover-gallery-ui.test.tsx`. Mobile: testes Bun, TypeScript native/web, APK assinado e fixture nativa/web.
 2. Criar uma instância isolada de PostgreSQL/PostgREST/Storage com a mesma configuração do ambiente alvo, dados sintéticos e duas contas de teste A/B. Não reutilizar tokens/contas de produção. Aplicar 0095 em transação somente nessa instância, confirmar NOTIFY/reload.
 3. Usar Bearer da conta A (e apikey da HML, quando exigida) para GET `/rest/v1/study_area_covers?select=*` (vazio inicialmente). POST `/rest/v1/rpc/study_area_cover_save` JSON:
    ```json
