@@ -72,3 +72,21 @@ it("keeps an existing deck linkage when categorizing imported cards",async()=>{
   expect(M.decks.get("already")).toMatchObject({area:"Ginecologia",subject:"Endometriose e adenomiose"});
   expect([...M.cards.values()][0]).toMatchObject({deck_id:"already",area:"Pediatria",subject:"Asma na infância e adolescência"});
 });
+
+it("names distinct Anki subdecks by their leaf without merging their original paths",async()=>{
+  const manual={...job,classification:{mode:"manual" as const}};
+  const signal=new AbortController().signal;
+  await persistLargeDeckBatch(manual,{...parsed,deck:"Medicina::Pediatria::Asma"},signal);
+  await persistLargeDeckBatch(manual,{...parsed,deck:"Medicina::Pneumologia::Asma"},signal);
+  expect(M.decks.size).toBe(2);
+  expect(new Set([...M.decks.values()].map(d=>d.name))).toEqual(new Set(["Asma"]));
+  expect(M.cards.size).toBe(2);
+  const ids=[...M.decks.keys()];
+  await persistLargeDeckBatch(manual,{...parsed,deck:"Medicina::Pediatria::Asma"},signal);
+  expect([...M.decks.keys()]).toEqual(ids);
+  expect(M.cards.size).toBe(2);
+});
+it("keeps the original title when importing a large ZIP or resuming a legacy job",async()=>{
+  await persistLargeDeckBatch(job,parsed,new AbortController().signal);
+  expect([...M.decks.values()][0].name).toBe("Med::Cardio");
+});

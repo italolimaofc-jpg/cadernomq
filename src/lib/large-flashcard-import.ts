@@ -1,6 +1,7 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import { mediaFields } from "./card-media";
+import { ankiDeckLeafName } from "./anki-deck-name";
 import type { ParsedDeck } from "./flashcard-json";
 import type { MaterialLink } from "./study-material-link";
 import type { AnkiTaxonomyClassifier } from "./anki-taxonomy";
@@ -72,7 +73,7 @@ async function deckFor(job:ImportJob,name:string,signal:AbortSignal,link:Materia
     :job.destination;
   if(job.destination==="subdecks"){
     const result=await supabase.from("flashcard_decks").upsert({
-      id,user_id:job.owner,name:name.trim()||"Baralho importado",area:link.area,subject:link.subject,is_public:false,
+      id,user_id:job.owner,name:job.classification?ankiDeckLeafName(name):name.trim()||"Baralho importado",area:link.area,subject:link.subject,is_public:false,
     },{onConflict:"id",ignoreDuplicates:true}).abortSignal(signal);
     if(result.error)throw Error("Não foi possível preparar o subbaralho.");
   }

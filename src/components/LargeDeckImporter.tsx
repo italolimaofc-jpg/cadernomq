@@ -219,7 +219,7 @@ export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
                 <h3 className="flex items-center gap-2 text-sm font-semibold"><FolderOpen className="size-4 text-primary-text" aria-hidden="true"/> Destino dos cartões</h3>
                 <label className="block space-y-1.5 text-sm text-muted-foreground"><span>Destino</span>
                   <select className="field w-full" value={destination} onChange={e=>setDestination(e.target.value)} disabled={busy}>
-                    <option value="subdecks">Criar baralhos mantendo os nomes originais</option>
+                    <option value="subdecks">{isAnki?"Criar baralhos com os títulos específicos":"Criar baralhos mantendo os nomes originais"}</option>
                     {decks.map(d=><option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
                   </select>
                 </label>

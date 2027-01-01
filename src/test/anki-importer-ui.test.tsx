@@ -49,11 +49,12 @@ it("exige confirmação da prévia e da perda explícita; importa subbaralhos se
   expect(confirm).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox", { name: /Confirmo que os cartões/ }));
   fireEvent.click(confirm);
-  await screen.findByText("Med::Sub", { selector: "em" });
+  await screen.findByText("Sub", { selector: "em" });
   expect(onCreate).toHaveBeenCalledWith("Med", { area: "Cardiologia", subject: "Arritmias" });
   expect(onImport).toHaveBeenCalledWith("a", first);
   expect(onImport).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Confirmar importação" }));
   await waitFor(() => expect(onImport).toHaveBeenCalledWith("b", second));
   expect(onCreate).toHaveBeenCalledTimes(2);
+  expect(onCreate).toHaveBeenCalledWith("Sub", { area: "Cardiologia", subject: "Arritmias" });
 });

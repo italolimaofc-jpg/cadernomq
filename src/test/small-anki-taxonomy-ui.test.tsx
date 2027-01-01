@@ -11,11 +11,11 @@ it("shows and imports a small Anki deck and its cards with the existing canonica
  const onCreate=vi.fn().mockResolvedValue("deck"),onImport=vi.fn().mockResolvedValue(undefined);
  const {container}=render(<DeckImporter decks={[]} onCreate={onCreate} onImport={onImport}/>);
  fireEvent.change(container.querySelector('input[accept=".apkg"]')!,{target:{files:[new File(["x"],"small.apkg")]}});
- await screen.findByText("Medicina::Pediatria::Asma",{selector:"em"});
+ await screen.findByText("Asma",{selector:"em"});
  expect(screen.getByRole("checkbox",{name:/Identificar áreas e assuntos/})).toBeChecked();
  expect(onCreate).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole("button",{name:"Confirmar importação"}));
  await waitFor(()=>expect(onImport).toHaveBeenCalledWith("deck",expect.objectContaining({cards:[{...card,area:"Pediatria",subject:"Asma na infância e adolescência"}]})));
- expect(onCreate).toHaveBeenCalledWith(source.deck,{area:"Pediatria",subject:"Asma na infância e adolescência"});
+ expect(onCreate).toHaveBeenCalledWith("Asma",{area:"Pediatria",subject:"Asma na infância e adolescência"});
  expect(source.cards[0]?.area).toBe("Geral");
 });

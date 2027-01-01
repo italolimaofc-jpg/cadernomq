@@ -11,6 +11,7 @@ import {
 import { useStudyMaterialCatalog } from "@/lib/use-study-material-catalog";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { classifyAnkiDeck, makeAnkiTaxonomyClassifier } from "@/lib/anki-taxonomy";
+import { ankiDeckLeafName } from "@/lib/anki-deck-name";
 import { toast } from "sonner";
 import { parseDeckJson, FLASHCARD_JSON_TEMPLATE, type ParsedDeck } from "@/lib/flashcard-json";
 import { splitFlashcardBack } from "@/lib/flashcard-back";
@@ -50,6 +51,7 @@ export function DeckImporter({
   const [link, setLink] = useState<MaterialLink>(UNDECIDED);
   const pendingNewDeck = useRef<{ id: string; name: string } | null>(null);
   const resolvedLink = resolveMaterialLink(link, catalog.facets, catalog.taxonomy);
+  const previewName = preview ? (anki ? ankiDeckLeafName(preview.deck) : preview.deck) : "";
   const previewCards = preview
     ? [...preview.cards, ...preview.images.flatMap((image) => image.cards)]
     : [];
@@ -185,8 +187,8 @@ export function DeckImporter({
     try {
       let destination = target;
       if (destination === "novo" && resolvedLink) {
-        destination = await onCreate(preview.deck, resolvedLink);
-        pendingNewDeck.current = { id: destination, name: preview.deck };
+        destination = await onCreate(previewName, resolvedLink);
+        pendingNewDeck.current = { id: destination, name: previewName };
         setTarget(destination);
       }
       const prepared=anki
@@ -350,7 +352,7 @@ export function DeckImporter({
             cartão(ões) não importável(is).
           </p>
           <p>
-            Subbaralhos mantêm o caminho no nome. Para arquivos grandes, use importação em lotes de até 4 GiB.
+            Subbaralhos usam somente o título específico; o caminho original é usado na classificação. Para arquivos grandes, use importação em lotes de até 4 GiB.
             Histórico de estudo, áudio e estilos personalizados não são importados. Duplicados são
             detectados dentro deste arquivo; ao adicionar a um baralho existente, verifique se os
             cartões já estão nele.
@@ -403,7 +405,7 @@ export function DeckImporter({
       {preview && (
         <div className="space-y-3 rounded border border-border p-3">
           <p className="text-sm">
-            <strong>{previewCards.length}</strong> cartões em <em>{preview.deck}</em>
+            <strong>{previewCards.length}</strong> cartões em <em title={preview.deck}>{previewName}</em>
             {preview.images.length > 0 && (
               <span>
                 {" "}
@@ -508,7 +510,7 @@ export function DeckImporter({
               value={target}
               onChange={(e) => setTarget(e.target.value)}
             >
-              <option value="novo">Criar novo: {preview.deck}</option>
+              <option value="novo">Criar novo: {previewName}</option>
               {pendingNewDeck.current &&
                 !decks.some((d) => d.id === pendingNewDeck.current?.id) && (
                   <option value={pendingNewDeck.current.id}>

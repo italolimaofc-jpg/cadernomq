@@ -34,6 +34,7 @@ import { nativeFeedback } from "@/lib/native";
 import { isNativeShell } from "@/lib/platform";
 import { FlashcardComplement } from "@/components/FlashcardComplement";
 import { splitFlashcardBack } from "@/lib/flashcard-back";
+import { ankiDeckLeafName } from "@/lib/anki-deck-name";
 import { ImageViewer, type GalleryRequest } from "@/components/ImageViewer";
 import { ImageFlashcardStudy } from "@/components/ImageFlashcardPreview";
 
@@ -461,7 +462,7 @@ function StudySession({ deckId }: { deckId: string }) {
     ? "Flashcards vencidos"
     : reviewAll
       ? "Revisão de hoje"
-      : (deck?.name ?? "Estudo");
+      : (deck ? ankiDeckLeafName(deck.name) : "Estudo");
   const totalUnique = new Set(queue.map((item) => item.id)).size;
   const uniqueRatings = Object.values(reviewRatings);
   const uniqueDone = uniqueRatings.length;
@@ -538,7 +539,7 @@ function StudySession({ deckId }: { deckId: string }) {
                   ? "Flashcards vencidos"
                   : reviewAll
                     ? "Revisão de hoje"
-                    : (deck?.name ?? "Estudo")}
+                    : (deck ? ankiDeckLeafName(deck.name) : "Estudo")}
               </h1>
             </div>
             {(reviewAll || base.some((item) => !item.image_annotation)) && (
@@ -593,7 +594,7 @@ function StudySession({ deckId }: { deckId: string }) {
               </FlashcardsBackLink>
               <div className="min-w-0">
                 <p className="fc-review-eyebrow">Revisão de flashcards</p>
-                <h1 className="fc-review-title">{deckTitle}</h1>
+                <h1 className="fc-review-title" title={!reviewAll ? deck?.name : undefined}>{deckTitle}</h1>
                 {!imageKey && !finished && (
                   <p className="fc-review-position">
                     Cartão {idx + 1} de {queue.length}
