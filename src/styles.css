@@ -2618,3 +2618,62 @@ html:not(.native-app) main.app-container[data-web-layout="catalog"] :is(
   max-width: none;
   min-width: 0;
 }
+/* Web: groups are a dedicated inbox, without changing other community catalogs. */
+html:not(.native-app):has(.group-community) .topbar-shell { margin-bottom: 0; }
+html:not(.native-app) main.app-container:has(.group-community) {
+  max-width: 96rem;
+  padding-bottom: calc(var(--bottom-nav-h) + .75rem + env(safe-area-inset-bottom, 0px));
+}
+html:not(.native-app) .group-community > .editorial-community-header { display: none; }
+html:not(.native-app) .group-community > div { margin-top: 0; }
+html:not(.native-app) .group-community .community-section-tabs {
+  display: flex !important;
+  flex-wrap: nowrap;
+  margin-top: 0;
+  padding-block: 0;
+}
+html:not(.native-app) .group-community .community-section-tabs [role="tab"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding-block: .5rem;
+}
+html:not(.native-app) .group-community .group-workspace {
+  height: max(300px, calc(100dvh - var(--group-workspace-top, 140px) - var(--group-workspace-bottom, var(--bottom-nav-h)) - .75rem));
+  max-height: none;
+}
+html:not(.native-app) .group-community :is(.group-room-header,.group-chat-tools,.group-composer) { flex-shrink:0; }
+.group-management-dialog { max-width: 49rem; }
+.group-invites-dialog { max-width: 41rem; }
+.group-management-banner {
+  display:flex; align-items:center; gap:1rem; min-width:0; padding:1rem;
+  background:linear-gradient(115deg,var(--brand-wine),var(--card));
+  border:1px solid color-mix(in oklab,var(--primary) 38%,var(--border)); border-radius:1rem;
+}
+.group-management-section {font-size:.72rem; text-transform:uppercase; font-weight:600; letter-spacing:.12em; color:var(--muted-foreground);}
+.group-member-grid {display:grid; grid-template-columns:repeat(auto-fill,minmax(115px,1fr)); gap:.5rem;}
+.group-member-tile {
+  position:relative; min-width:0; text-align:center; padding:.75rem .45rem;
+  background:var(--card); border:1px solid var(--border); border-radius:.75rem;
+}
+.group-member-identity {display:flex; flex-direction:column; align-items:center; gap:.5rem; min-width:0;}
+.group-member-identity strong {font-size:.8rem; line-height:1.15; overflow-wrap:anywhere;}
+.group-member-tile p {font-size:.72rem; margin-top:.25rem;}
+.group-member-menu {position:absolute; top:.15rem; right:.15rem; width:1.75rem; height:1.75rem;}
+@media(max-width:767px) {
+  html:not(.native-app) .group-community .group-room-header [aria-label="Convidar"] {display:inline-flex;}
+  html:not(.native-app) .group-community .group-room-header {gap:.3rem;}
+  html:not(.native-app) .group-community .group-room-header button {width:2.25rem; height:2.25rem;}
+  html:not(.native-app) .group-community .community-section-tabs {gap:0;}
+  html:not(.native-app) .group-community .community-section-tabs [role="tab"] {font-size:.72rem; padding-inline:.125rem;}
+  .group-management-dialog,.group-invites-dialog {padding:1rem;}
+  .group-member-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .group-management-banner {padding:.75rem;gap:.7rem;}
+}
+
+html:not(.native-app) :is(.group-management-dialog,.group-invites-dialog) {
+  display:flex; flex-direction:column; overflow:hidden; max-height:calc(100dvh - 1.5rem);
+}
+.group-management-body { min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:1rem; padding-inline-end:.125rem; }
+.group-management-body > * { flex-shrink:0; }
+.group-management-close { flex-shrink:0; align-self:flex-end; }

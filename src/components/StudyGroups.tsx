@@ -28,6 +28,15 @@ import {
 import { GroupCover, GroupPhotoField } from "@/components/GroupCover";
 import { setGroupCover, useGroupCovers } from "@/lib/group-covers";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { isNativeShell } from "@/lib/platform";
 import {
   Dialog,
   DialogContent,
@@ -95,11 +104,13 @@ function Modal({
   desc,
   close,
   children,
+  className,
 }: {
   title: string;
   desc: string;
   close: () => void;
   children: React.ReactNode;
+  className?: string | undefined;
 }) {
   return (
     <Dialog
@@ -108,7 +119,7 @@ function Modal({
         if (!v) close();
       }}
     >
-      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-auto">
+      <DialogContent className={`max-h-[90dvh] max-w-2xl overflow-auto ${className ?? ""}`}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{desc}</DialogDescription>
@@ -254,10 +265,40 @@ export function StudyGroups({
         .toLocaleLowerCase("pt-BR")
         .includes(search.toLocaleLowerCase("pt-BR")),
   );
-  if (list.isPending) return <LoadingBlock kind="groups" label="Carregando grupos…" />;
-  if (list.isError && !list.data) return <ErrorBox error={list.error} retry={() => void list.refetch()} />;
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = workspaceRef.current;
+    if (!element || isNativeShell) return;
+    const measure = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      const bottomNav = document.querySelector<HTMLElement>(".bottom-nav");
+      const bottomHeight = bottomNav?.getBoundingClientRect().height ?? 0;
+      element.style.setProperty("--group-workspace-top", top + "px");
+      element.style.setProperty("--group-workspace-bottom", bottomHeight + "px");
+    };
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    for (const target of [
+      document.querySelector(".topbar-shell"),
+      document.querySelector(".community-section-tabs"),
+      document.querySelector(".bottom-nav"),
+      element.closest("main"),
+    ]) {
+      if (target) observer?.observe(target);
+    }
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [list.isPending, list.isError]);
+  if (list.isPending) return <LoadingBlock kind="groups" label="Carregando grupos." />;
+  if (list.isError && !list.data)
+    return <ErrorBox error={list.error} retry={() => void list.refetch()} />;
   return (
-    <div className={`group-workspace ${chosen ? "has-group" : ""}`}>
+    <div ref={workspaceRef} className={`group-workspace ${chosen ? "has-group" : ""}`}>
       <aside className="group-conversation-list">
         <div className="group-list-controls">
           <div className="flex items-center gap-2">
@@ -802,12 +843,16 @@ function JoinGroup({
 function MembersPanel({
   owner,
   g,
+  coverUrl,
+  mode,
   close,
   left,
   refresh,
 }: {
   owner: string;
   g: Group;
+  coverUrl?: string | undefined;
+  mode: "members" | "invites" | "combined";
   close: () => void;
   left: () => void;
   refresh: () => Promise<unknown>;
@@ -818,12 +863,25 @@ function MembersPanel({
   const [joinMode, setJoinMode] = useState<GroupJoinMode>(g.join_mode ?? "approval");
   const [confirm, setConfirm] = useState<string>();
   const admin = g.role !== "member";
+  const showMembers = mode !== "invites";
+  const showInvites = mode !== "members" && admin && g.visibility !== "public";
   const m = useQuery({
     queryKey: ["group-members", owner, g.id],
     queryFn: ({ signal }) =>
       groupRpc<Member[]>("study_group_members_list", { p_group: g.id }, signal),
+    enabled: showMembers,
     retry: false,
   });
+  const setCompetition = (enabled: boolean) => {
+    void op.run(async () => {
+      await groupRpc("study_group_set_competition", {
+        p_group: g.id,
+        p_enabled: enabled,
+      });
+      await refresh();
+      toast.success(enabled ? "Competição ativada." : "Competição desativada.");
+    });
+  };
   const manage = (action: string, id: string) =>
     void op.run(async () => {
       await groupRpc("study_group_manage", {
@@ -839,224 +897,337 @@ function MembersPanel({
     });
   return (
     <Modal
-      title="Membros e convites"
-      desc="Gerencie quem pode participar deste grupo."
+      title={
+        mode === "invites"
+          ? "Convites do grupo"
+          : mode === "combined"
+            ? "Membros e convites"
+            : "Configurações e membros"
+      }
+      desc={
+        mode === "invites"
+          ? "Crie, copie ou revogue links de acesso."
+          : "Gerencie quem pode participar deste grupo."
+      }
+      className={
+        mode === "members"
+          ? "group-management-dialog"
+          : mode === "invites"
+            ? "group-invites-dialog"
+            : undefined
+      }
       close={() => !op.busy && close()}
     >
-      {g.role === "owner" && (
-        <div className="paper-card p-3 flex items-center gap-3">
-          <Trophy className="size-5 text-primary-text" />
-          <div className="flex-1">
-            <p className="font-semibold">Modo competição</p>
-            <p className="text-xs text-muted-foreground">
-              Desative para esconder o ranking e pausar pontos. O histórico será preservado.
+      <div className={mode === "combined" ? "contents" : "group-management-body"}>
+        {mode === "members" && (
+          <div className="group-management-banner">
+            <GroupCover name={g.name} url={coverUrl} className="size-16 rounded-xl shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold tracking-widest text-primary-text">
+                GRUPO DE ESTUDO
+              </p>
+              <h3 className="font-display text-2xl break-words">{g.name}</h3>
+              <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                {g.visibility === "public" ? "Público" : "Privado"} · {g.members} membros
+                {g.competition_enabled && (
+                  <span className="chip">
+                    <Trophy className="size-3" /> Competição ativa
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+        )}
+        {mode === "members" && g.role === "owner" && (
+          <h3 className="group-management-section">Configurações do grupo</h3>
+        )}
+        {showMembers && g.role === "owner" && (
+          <div className="paper-card p-3 flex items-center gap-3">
+            <Trophy className="size-5 text-primary-text" />
+            <div className="flex-1">
+              <p className="font-semibold">Modo competição</p>
+              <p className="text-xs text-muted-foreground">
+                Desative para esconder o ranking e pausar pontos. O histórico será preservado.
+              </p>
+            </div>
+            {mode === "combined" ? (
+              <input
+                aria-label="Modo competição"
+                type="checkbox"
+                role="switch"
+                className="size-5 accent-primary"
+                disabled={op.busy}
+                checked={!!g.competition_enabled}
+                onChange={(e) => setCompetition(e.target.checked)}
+              />
+            ) : (
+              <Switch
+                aria-label="Modo competição"
+                disabled={op.busy}
+                checked={!!g.competition_enabled}
+                onCheckedChange={setCompetition}
+              />
+            )}
+          </div>
+        )}
+        {showMembers && g.role === "owner" && g.visibility !== "public" && (
+          <div className="paper-card space-y-3 p-3">
+            <JoinModeOptions value={joinMode} onChange={setJoinMode} disabled={op.busy} />
+            {joinMode !== (g.join_mode ?? "approval") && (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  A alteração revogará os convites existentes. Os pedidos pendentes continuarão
+                  aguardando aprovação.
+                </p>
+                <Button
+                  disabled={op.busy}
+                  onClick={() =>
+                    void op.run(async () => {
+                      await groupRpc("study_group_set_join_mode", {
+                        p_group: g.id,
+                        p_join_mode: joinMode,
+                      });
+                      setLink("");
+                      await refresh();
+                      toast.success("Modo de entrada atualizado.");
+                    })
+                  }
+                >
+                  Salvar modo de entrada
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+        {showInvites && (
+          <div className="paper-card space-y-2 p-3">
+            <Button
+              disabled={op.busy}
+              onClick={() =>
+                void op.run(async () => {
+                  const token = await groupRpc<string>("study_group_invite", {
+                    p_group: g.id,
+                  });
+                  setLink(location.origin + "/comunidade?groupInvite=" + token);
+                })
+              }
+            >
+              Gerar convite
+            </Button>
+            {link && (
+              <div className="flex gap-2">
+                <input readOnly aria-label="Link do convite" className="field" value={link} />
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    void navigator.clipboard.writeText(link).then(
+                      () => toast.success("Link copiado."),
+                      () => toast.error("Copie o link manualmente."),
+                    )
+                  }
+                >
+                  Copiar
+                </Button>
+              </div>
+            )}
+            <Button
+              variant="ghost"
+              className="text-destructive"
+              disabled={op.busy}
+              onClick={() =>
+                void op.run(async () => {
+                  await groupRpc("study_group_manage", {
+                    p_group: g.id,
+                    p_action: "revoke_invites",
+                    p_user: null,
+                  });
+                  setLink("");
+                  toast.success("Convites retirados.");
+                })
+              }
+            >
+              Revogar convites
+            </Button>
+            <p className="text-sm text-muted-foreground">
+              Convites expiram em 7 dias.{" "}
+              {g.join_mode === "direct"
+                ? "Quem possui um convite válido entra diretamente. Ao remover um membro, os convites atuais são revogados."
+                : "Novos pedidos precisam de aprovação."}
             </p>
           </div>
-          <input
-            aria-label="Modo competição"
-            type="checkbox"
-            role="switch"
-            className="size-5 accent-primary"
-            disabled={op.busy}
-            checked={!!g.competition_enabled}
-            onChange={(e) => {
-              const enabled = e.target.checked;
-              void op.run(async () => {
-                await groupRpc("study_group_set_competition", {
-                  p_group: g.id,
-                  p_enabled: enabled,
-                });
-                await refresh();
-                toast.success(enabled ? "Competição ativada." : "Competição desativada.");
-              });
-            }}
-          />
-        </div>
-      )}
-      {g.role === "owner" && g.visibility !== "public" && (
-        <div className="paper-card space-y-3 p-3">
-          <JoinModeOptions value={joinMode} onChange={setJoinMode} disabled={op.busy} />
-          {joinMode !== (g.join_mode ?? "approval") && (
-            <>
-              <p className="text-sm text-muted-foreground">
-                A alteração revogará os convites existentes. Os pedidos pendentes continuarão
-                aguardando aprovação.
-              </p>
-              <Button
-                disabled={op.busy}
-                onClick={() =>
-                  void op.run(async () => {
-                    await groupRpc("study_group_set_join_mode", {
-                      p_group: g.id,
-                      p_join_mode: joinMode,
-                    });
-                    setLink("");
-                    await refresh();
-                    toast.success("Modo de entrada atualizado.");
-                  })
-                }
-              >
-                Salvar modo de entrada
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-      {admin && g.visibility !== "public" && (
-        <div className="paper-card space-y-2 p-3">
-          <Button
-            disabled={op.busy}
-            onClick={() =>
-              void op.run(async () => {
-                const token = await groupRpc<string>("study_group_invite", {
-                  p_group: g.id,
-                });
-                setLink(location.origin + "/comunidade?groupInvite=" + token);
-              })
-            }
-          >
-            Gerar convite
-          </Button>
-          {link && (
-            <div className="flex gap-2">
-              <input readOnly aria-label="Link do convite" className="field" value={link} />
-              <Button
-                variant="outline"
-                onClick={() =>
-                  void navigator.clipboard.writeText(link).then(
-                    () => toast.success("Link copiado."),
-                    () => toast.error("Copie o link manualmente."),
-                  )
-                }
-              >
-                Copiar
-              </Button>
-            </div>
-          )}
-          <Button
-            variant="ghost"
-            disabled={op.busy}
-            onClick={() =>
-              void op.run(async () => {
-                await groupRpc("study_group_manage", {
-                  p_group: g.id,
-                  p_action: "revoke_invites",
-                  p_user: null,
-                });
-                setLink("");
-                toast.success("Convites retirados.");
-              })
-            }
-          >
-            Revogar convites
-          </Button>
-          <p className="text-sm text-muted-foreground">
-            Convites expiram em 7 dias.{" "}
-            {g.join_mode === "direct"
-              ? "Quem possui um convite válido entra diretamente. Ao remover um membro, os convites atuais são revogados."
-              : "Novos pedidos precisam de aprovação."}
-          </p>
-        </div>
-      )}
-      {m.isError && !m.data ? (
-        <ErrorBox error={m.error} retry={() => void m.refetch()} />
-      ) : m.isPending ? (
-        <LoadingBlock kind="people" label="Carregando membros…" />
-      ) : (
-        <ul className="space-y-2">
-          {m.data?.map((x) => (
-            <li
-              key={x.id}
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <MemberProfileAvatar
-                    group={g.id}
-                    member={x.id}
-                    name={x.name}
-                    path={x.avatar_path}
-                    disabled={!x.active}
-                    className="size-7"
-                  />
-                  <strong>{x.name}</strong>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {!x.active
-                    ? "Pedido de entrada"
-                    : x.role === "owner"
-                      ? "Dono"
-                      : x.role === "admin"
-                        ? "Administrador"
-                        : "Membro"}
-                </p>
-              </div>
-              {admin &&
-                x.id !== owner &&
-                x.role !== "owner" &&
-                (g.role === "owner" || x.role !== "admin") && (
-                  <div className="flex flex-wrap gap-1">
-                    {!x.active ? (
-                      <Button disabled={op.busy} size="sm" onClick={() => manage("approve", x.id)}>
-                        Aprovar
-                      </Button>
-                    ) : null}
-                    {g.role === "owner" && x.active && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={op.busy}
-                          onClick={() => manage(x.role === "admin" ? "demote" : "promote", x.id)}
-                        >
-                          {x.role === "admin" ? "Retirar admin" : "Tornar admin"}
-                        </Button>
+        )}
+        {mode === "members" && <h3 className="group-management-section">Membros · {g.members}</h3>}
+        {showMembers &&
+          (m.isError && !m.data ? (
+            <ErrorBox error={m.error} retry={() => void m.refetch()} />
+          ) : m.isPending ? (
+            <LoadingBlock kind="people" label="Carregando membros…" />
+          ) : (
+            <ul className={mode === "members" ? "group-member-grid" : "space-y-2"}>
+              {m.data?.map((x) => (
+                <li
+                  key={x.id}
+                  className={
+                    mode === "members"
+                      ? "group-member-tile"
+                      : "flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2"
+                  }
+                >
+                  <div>
+                    <div
+                      className={
+                        mode === "members" ? "group-member-identity" : "flex items-center gap-2"
+                      }
+                    >
+                      <MemberProfileAvatar
+                        group={g.id}
+                        member={x.id}
+                        name={x.name}
+                        path={x.avatar_path}
+                        disabled={!x.active}
+                        className={mode === "members" ? "size-12" : "size-7"}
+                      />
+                      <strong>{x.name}</strong>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {!x.active
+                        ? "Pedido de entrada"
+                        : x.role === "owner"
+                          ? "Dono"
+                          : x.role === "admin"
+                            ? "Administrador"
+                            : "Membro"}
+                    </p>
+                  </div>
+                  {admin &&
+                    x.id !== owner &&
+                    x.role !== "owner" &&
+                    (g.role === "owner" || x.role !== "admin") &&
+                    (mode === "members" ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="group-member-menu"
+                            disabled={op.busy}
+                            aria-label={`Ações de ${x.name}`}
+                          >
+                            <MoreVertical className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {!x.active && (
+                            <DropdownMenuItem
+                              disabled={op.busy}
+                              onSelect={() => manage("approve", x.id)}
+                            >
+                              Aprovar
+                            </DropdownMenuItem>
+                          )}
+                          {g.role === "owner" && x.active && (
+                            <>
+                              <DropdownMenuItem
+                                disabled={op.busy}
+                                onSelect={() =>
+                                  manage(x.role === "admin" ? "demote" : "promote", x.id)
+                                }
+                              >
+                                {x.role === "admin" ? "Retirar admin" : "Tornar admin"}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                disabled={op.busy}
+                                onSelect={() => setConfirm("transfer:" + x.id)}
+                              >
+                                Transferir propriedade
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                            </>
+                          )}
+                          <DropdownMenuItem
+                            className="text-destructive"
+                            disabled={op.busy}
+                            onSelect={() => setConfirm("remove:" + x.id)}
+                          >
+                            {x.active ? "Remover" : "Recusar"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {!x.active ? (
+                          <Button
+                            disabled={op.busy}
+                            size="sm"
+                            onClick={() => manage("approve", x.id)}
+                          >
+                            Aprovar
+                          </Button>
+                        ) : null}
+                        {g.role === "owner" && x.active && (
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={op.busy}
+                              onClick={() =>
+                                manage(x.role === "admin" ? "demote" : "promote", x.id)
+                              }
+                            >
+                              {x.role === "admin" ? "Retirar admin" : "Tornar admin"}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setConfirm("transfer:" + x.id)}
+                            >
+                              Transferir propriedade
+                            </Button>
+                          </>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => setConfirm("transfer:" + x.id)}
+                          onClick={() => setConfirm("remove:" + x.id)}
                         >
-                          Transferir propriedade
+                          {x.active ? "Remover" : "Recusar"}
                         </Button>
-                      </>
-                    )}
-                    <Button variant="ghost" size="sm" onClick={() => setConfirm("remove:" + x.id)}>
-                      {x.active ? "Remover" : "Recusar"}
-                    </Button>
-                  </div>
-                )}
-            </li>
+                      </div>
+                    ))}
+                </li>
+              ))}
+            </ul>
           ))}
-        </ul>
-      )}
-      {g.role !== "owner" && (
-        <Button variant="outline" onClick={() => setConfirm("leave:" + owner)}>
-          Sair do grupo
-        </Button>
-      )}
-      {confirm && (
-        <div className="status-panel space-y-2">
-          <p>
-            {confirm.startsWith("remove:") && g.visibility === "public"
-              ? "Remover este membro também impedirá sua entrada direta neste grupo público. Confirma?"
-              : "Confirma esta alteração de acesso ao grupo?"}
-          </p>
-          <Button variant="outline" onClick={() => setConfirm(undefined)}>
-            Cancelar
-          </Button>{" "}
-          <Button
-            disabled={op.busy}
-            onClick={() => {
-              const [a, id] = confirm.split(":");
-              manage(a!, id!);
-            }}
-          >
-            Confirmar
+        {showMembers && g.role !== "owner" && (
+          <Button variant="outline" onClick={() => setConfirm("leave:" + owner)}>
+            Sair do grupo
           </Button>
-        </div>
-      )}
-      {op.error && <ErrorBox error={op.error} />}
+        )}
+        {confirm && (
+          <div className="status-panel space-y-2">
+            <p>
+              {confirm.startsWith("remove:") && g.visibility === "public"
+                ? "Remover este membro também impedirá sua entrada direta neste grupo público. Confirma?"
+                : "Confirma esta alteração de acesso ao grupo?"}
+            </p>
+            <Button variant="outline" onClick={() => setConfirm(undefined)}>
+              Cancelar
+            </Button>{" "}
+            <Button
+              disabled={op.busy}
+              onClick={() => {
+                const [a, id] = confirm.split(":");
+                manage(a!, id!);
+              }}
+            >
+              Confirmar
+            </Button>
+          </div>
+        )}
+        {op.error && <ErrorBox error={op.error} />}
+      </div>
       <Button
+        className={mode === "combined" ? "" : "group-management-close"}
         variant="outline"
         disabled={op.busy}
         onClick={() => {
@@ -1085,7 +1256,7 @@ function GroupRoom({
   refresh: () => Promise<unknown>;
 }) {
   const [photoEditor, setPhotoEditor] = useState(false);
-  const [members, setMembers] = useState(false),
+  const [members, setMembers] = useState<"members" | "invites" | "combined" | null>(null),
     [picker, setPicker] = useState(false),
     [preview, setPreview] = useState<{ id: string; title: string } | null>(null);
   const client = useQueryClient();
@@ -1139,7 +1310,7 @@ function GroupRoom({
           <Button
             size="icon"
             variant="ghost"
-            onClick={() => setMembers(true)}
+            onClick={() => setMembers(isNativeShell ? "combined" : "invites")}
             aria-label="Convidar"
             title="Convidar"
           >
@@ -1149,7 +1320,7 @@ function GroupRoom({
         <Button
           size="icon"
           variant="secondary"
-          onClick={() => setMembers(true)}
+          onClick={() => setMembers(isNativeShell ? "combined" : "members")}
           aria-label={g.role === "owner" ? "Gerenciar" : "Membros"}
           title={g.role === "owner" ? "Gerenciar" : "Membros"}
         >
@@ -1221,7 +1392,9 @@ function GroupRoom({
         <MembersPanel
           owner={owner}
           g={g}
-          close={() => setMembers(false)}
+          coverUrl={coverUrl}
+          mode={members}
+          close={() => setMembers(null)}
           left={() => change({})}
           refresh={refresh}
         />

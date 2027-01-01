@@ -342,3 +342,59 @@ it("permite ao administrador abrir o editor de foto e mantém criação com foto
     within(await screen.findByRole("dialog")).getByLabelText("Escolher foto do grupo"),
   ).toBeInTheDocument();
 });
+
+it("separa convites de configurações e só gera link após ação explícita", async () => {
+  M.rpc.mockImplementation(async (name: string) => {
+    if (name === "study_group_list")
+      return [{ ...g, visibility: "private", join_mode: "approval" }];
+    if (name === "study_group_messages_list") return [];
+    if (name === "study_group_members_list")
+      return [
+        { id: "autora", name: "Ana", role: "owner", active: true, avatar_path: null },
+        { id: "membro", name: "Lucas", role: "member", active: true, avatar_path: null },
+      ];
+    if (name === "study_group_invite") return "token-de-teste";
+    if (name === "study_group_manage") return null;
+    throw Error(name);
+  });
+  mount({ group: g.id });
+  fireEvent.click(await screen.findByRole("button", { name: "Convidar" }));
+  let d = within(await screen.findByRole("dialog", { name: "Convites do grupo" }));
+  expect(d.queryByRole("switch")).not.toBeInTheDocument();
+  expect(d.queryByText("Membros · 3")).not.toBeInTheDocument();
+  expect(M.rpc.mock.calls.some(([name]) => name === "study_group_invite")).toBe(false);
+  fireEvent.click(d.getByRole("button", { name: "Gerar convite" }));
+  await waitFor(() =>
+    expect(d.getByLabelText("Link do convite")).toHaveValue(
+      window.location.origin + "/comunidade?groupInvite=token-de-teste",
+    ),
+  );
+  fireEvent.click(d.getByRole("button", { name: "Revogar convites" }));
+  await waitFor(() => expect(d.queryByLabelText("Link do convite")).not.toBeInTheDocument());
+  fireEvent.click(d.getAllByRole("button", { name: "Fechar" })[0]!);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Gerenciar" }));
+  d = within(await screen.findByRole("dialog", { name: "Configurações e membros" }));
+  expect(d.queryByRole("button", { name: "Gerar convite" })).not.toBeInTheDocument();
+  expect(d.queryByRole("button", { name: "Revogar convites" })).not.toBeInTheDocument();
+  expect(d.getByRole("switch", { name: "Modo competição" })).toBeVisible();
+  expect(await d.findByText("Lucas")).toBeVisible();
+  expect(d.queryByRole("button", { name: "Ações de Ana" })).not.toBeInTheDocument();
+  const menu = d.getByRole("button", { name: "Ações de Lucas" });
+  fireEvent.keyDown(menu, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Remover" }));
+  expect(d.getByText("Confirma esta alteração de acesso ao grupo?")).toBeVisible();
+  expect(
+    M.rpc.mock.calls.some(
+      ([name, args]) => name === "study_group_manage" && args?.p_action === "remove",
+    ),
+  ).toBe(false);
+  fireEvent.click(d.getByRole("button", { name: "Confirmar" }));
+  await waitFor(() =>
+    expect(M.rpc).toHaveBeenCalledWith("study_group_manage", {
+      p_group: g.id,
+      p_action: "remove",
+      p_user: "membro",
+    }),
+  );
+});
