@@ -1,5 +1,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, ChevronDown, CircleAlert, Download, Eye, FileArchive, FolderOpen, Layers3, Loader2, Pause, ShieldCheck, Sparkles, Upload, X } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/store";
 import { StudyMaterialLinkFields } from "./StudyMaterialLinkFields";
@@ -171,54 +173,107 @@ export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
     const a=document.createElement("a");a.href=url;a.download="vinculos-anki-revisar.csv";a.click();URL.revokeObjectURL(url);
   }
 
-  return <section className="paper-card space-y-4 p-4 sm:p-6" aria-label="Importação de arquivo grande">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><h2 className="font-display text-2xl">Importação em lotes</h2>
-        <p className="text-sm text-muted-foreground break-all">{file.name} · {(file.size/1024/1024).toFixed(1)} MB</p>
-      </div>
-      <button type="button" className="chip" onClick={onClose} disabled={busy}>Fechar</button>
-    </div>
-    {opening&&<p role="status">Conferindo o diretório, o banco e os primeiros cartões… Nenhum dado foi salvo.</p>}
-    {info&&<>
-      <div className="space-y-1">
-        <p className="text-sm"><strong>{completed.toLocaleString("pt-BR")} / {info.total.toLocaleString("pt-BR")}</strong> processados · {(job?.confirmed??0).toLocaleString("pt-BR")} confirmados</p>
-        <progress className="w-full" max={info.total} value={completed} aria-label="Progresso de importação"/>
-        <p className="text-xs text-muted-foreground">{pct}% · {Math.max(0,completed-(job?.confirmed??0)).toLocaleString("pt-BR")} ignorados ou duplicados. {busy&&readProgress<completed?"Relendo até o último lote confirmado…":""}</p>
-      </div>
-      {!job?.finished&&!opening&&!readerFailed&&<>
-        {isAnki&&!fixed&&<div className="space-y-2 rounded border border-border p-3 text-sm">
-          <label className="flex items-start gap-2"><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)} disabled={busy}/><span>Identificar áreas e assuntos automaticamente pela pasta e pelas tags</span></label>
-          {auto?<p className="text-muted-foreground">{classifier?"Somente áreas e assuntos canônicos existentes. Casos ambíguos ficam sem assunto ou sem vínculo para revisão.":"Aguardando a taxonomia canônica do Caderno."}</p>:<p className="text-muted-foreground">Escolha um vínculo comum para os cartões importados.</p>}
-        </div>}
-        {sample.length>0&&!fixed&&<details className="rounded border border-border p-3"><summary>Prévia dos primeiros cartões compatíveis</summary>
-          <ul className="space-y-2 mt-2 text-sm">{sample.map((c,i)=><li key={i} className="rounded bg-muted p-2"><p className="line-clamp-2 font-medium">{c.front||"Cartão com imagem na frente"}</p><p className="line-clamp-2 text-muted-foreground">{c.back||"Cartão com imagem no verso"}</p>{autoEffective&&classifier&&<p className="mt-1 text-xs text-primary-text">{classifier.card(c.deck,c.tags).link.area} · {classifier.card(c.deck,c.tags).link.subject}</p>}</li>)}</ul>
-        </details>}
-        {!fixed?<div className="space-y-3">
-          <label className="block text-sm">Destino<select className="field w-full" value={destination} onChange={e=>setDestination(e.target.value)} disabled={busy}>
-            <option value="subdecks">Criar baralhos mantendo os nomes originais</option>
-            {decks.map(d=><option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
-          </select></label>
-          {!autoEffective&&(destination==="subdecks"||isAnki)&&<StudyMaterialLinkFields value={link} onChange={setLink} catalog={catalog} disabled={busy}/>}
-        </div>:<p className="text-sm text-muted-foreground">Destino e vínculo preservados do ponto de retomada. Os lotes confirmados não serão enviados novamente.</p>}
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" checked={accept} onChange={e=>setAccept(e.target.checked)} disabled={busy}/>
-          <span>Importar os cartões compatíveis. Formatos interativos, áudio e mídias incompatíveis serão contabilizados separadamente, sem alterar o arquivo original.</span>
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-primary" disabled={busy||!accept||autoUnavailable||(!fixed&&!autoEffective&&(destination==="subdecks"||isAnki)&&!resolvedLink)} onClick={start}>{busy?"Importando…":fixed?"Retomar importação":"Confirmar importação em lotes"}</button>
-          {busy&&<button type="button" className="chip" disabled={pausing} onClick={()=>{pause.current=true;setPausing(true);}}>{pausing?"Pausando após este lote…":"Pausar"}</button>}
+  const number=(value:number)=>value.toLocaleString("pt-BR");
+  const ignored=Math.max(0,completed-(job?.confirmed??0));
+  const ready=!opening&&!readerFailed&&!job?.finished;
+  const total=info?.total??0;
+  return (
+    <section className="paper-card min-w-0 overflow-hidden" aria-label="Importação de arquivo grande">
+      <header className="flex items-start justify-between gap-4 border-b border-border px-4 py-5 sm:px-7 sm:py-6">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-primary-text/20 bg-brand-wine text-primary-text sm:size-14">
+            <FileArchive className="size-6" aria-hidden="true"/>
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary-text">Flashcards · {isAnki?"Anki":"Arquivo ZIP"}</p>
+            <h2 className="font-display text-xl font-semibold leading-tight sm:text-2xl">Importação em lotes</h2>
+            <p className="mt-1 break-all text-sm text-muted-foreground">{file.name} <span className="whitespace-nowrap">· {(file.size/1024/1024).toFixed(1)} MB</span></p>
+          </div>
         </div>
-      </>}
-      {autoUnavailable&&!opening&&<div role="status" className="space-y-2 text-sm text-muted-foreground"><p>A classificação automática aguarda o catálogo canônico compatível.</p>{fixed&&classifier&&job?.classification?.mode==="auto"&&<button type="button" className="chip" disabled={busy} onClick={()=>{try{const current=checkpoint.current;if(!current)return;save({...current,classification:{mode:"auto",manifestHash:classifier.manifestHash}});setError("");}catch(e){setError(e instanceof Error?e.message:"Não foi possível salvar o catálogo.");}}}>Usar catálogo atualizado nos próximos lotes (preservar já salvos)</button>}</div>}
-      {!!job?.classificationCounts&&<div className="rounded border border-border p-3 space-y-2 text-sm">
-        <p><strong>{job.classificationCounts.subject.toLocaleString("pt-BR")}</strong> com assunto · {job.classificationCounts.area.toLocaleString("pt-BR")} somente área · {job.classificationCounts.unlinked.toLocaleString("pt-BR")} sem vínculo</p>
-        {reviewCount>0&&<button type="button" className="chip" onClick={downloadReview}>Baixar lista de vínculos para revisar</button>}
-        {!!job.reviewOverflow&&<p className="text-xs text-muted-foreground">{job.reviewOverflow} cartões adicionais sem grupo listado.</p>}
-      </div>}
-      {!!job?.finished&&<p role="status" className="text-primary-text font-medium">Importação concluída. {job.confirmed.toLocaleString("pt-BR")} cartões confirmados.</p>}
-      {!!job&&Object.keys(job.reasons).length>0&&<details className="rounded border border-border p-3"><summary>Motivos de cartões ignorados</summary><ul className="text-sm mt-2">{Object.entries(job.reasons).map(([reason,count])=><li key={reason}>{count.toLocaleString("pt-BR")} · {reason}</li>)}</ul></details>}
-    </>}
-    {error&&<p role="alert" className="status-panel">{error}{readerFailed?" Feche e selecione novamente o arquivo para retomar.":""}</p>}
-    <p className="text-xs text-muted-foreground">O arquivo é lido localmente e enviado em lotes. Para retomar após fechar a página, selecione o mesmo arquivo nesta conta. Não há envio antes da confirmação.</p>
-  </section>;
+        <button type="button" className="chip inline-flex shrink-0 items-center gap-1.5" onClick={onClose} disabled={busy}><X className="size-4" aria-hidden="true"/> Fechar</button>
+      </header>
+      <div className="space-y-5 px-4 py-5 sm:px-7 sm:py-6">
+        {opening&&<div role="status" className="flex items-center gap-3 rounded-xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+          <Loader2 className="size-5 shrink-0 animate-spin text-primary-text motion-reduce:animate-none" aria-hidden="true"/>Conferindo o diretório, o banco e os primeiros cartões. Nenhum dado foi salvo.
+        </div>}
+        {info&&<>
+          <div className="rounded-2xl border border-border bg-background/40 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold">Progresso da importação</h3>
+                <p className="text-xs text-muted-foreground">{job?.finished?"Importação finalizada":busy?"Enviando e conferindo lotes":fixed?"Ponto de retomada salvo":"Pronto para configurar a importação"}</p>
+              </div>
+              <span className="rounded-full bg-brand-wine px-3 py-1 text-sm font-semibold tabular-nums text-primary-text">{pct}%</span>
+            </div>
+            <Progress className="my-4 h-2.5 bg-muted [&>div]:motion-reduce:transition-none" value={total>0?completed*100/total:0} aria-label="Progresso de importação"/>
+            <div className="grid grid-cols-3 divide-x divide-border text-left">
+              <div className="min-w-0 pr-2 sm:pr-4"><p className="text-lg font-semibold tabular-nums sm:text-2xl">{number(completed)}<span className="text-xs font-normal text-muted-foreground sm:text-sm"> / {number(total)}</span></p><p className="text-xs text-muted-foreground">Processados</p></div>
+              <div className="min-w-0 px-2 sm:px-4"><p className="text-lg font-semibold tabular-nums text-success sm:text-2xl">{number(job?.confirmed??0)}</p><p className="text-xs text-muted-foreground">Confirmados</p></div>
+              <div className="min-w-0 pl-2 sm:pl-4"><p className="text-lg font-semibold tabular-nums sm:text-2xl">{number(ignored)}</p><p className="text-xs text-muted-foreground">Ignorados ou duplicados</p></div>
+            </div>
+            {busy&&readProgress<completed&&<p role="status" className="mt-3 text-xs text-muted-foreground">Relendo até o último lote confirmado.</p>}
+          </div>
+          {ready&&<>
+            {!fixed?<div className="grid min-w-0 gap-5 lg:grid-cols-2">
+              <div className="min-w-0 space-y-3">
+                <h3 className="flex items-center gap-2 text-sm font-semibold"><FolderOpen className="size-4 text-primary-text" aria-hidden="true"/> Destino dos cartões</h3>
+                <label className="block space-y-1.5 text-sm text-muted-foreground"><span>Destino</span>
+                  <select className="field w-full" value={destination} onChange={e=>setDestination(e.target.value)} disabled={busy}>
+                    <option value="subdecks">Criar baralhos mantendo os nomes originais</option>
+                    {decks.map(d=><option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
+                  </select>
+                </label>
+                {isAnki&&<div className={`rounded-xl border p-3 transition-colors motion-reduce:transition-none ${auto?"border-primary-text/30 bg-brand-wine/35":"border-border bg-background/30"}`}>
+                  <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+                    <input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)} disabled={busy} className="mt-1 size-5 shrink-0 cursor-pointer accent-primary"/>
+                    <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5 font-semibold"><Sparkles className="size-4 text-primary-text" aria-hidden="true"/>Classificação automática</span><span className="mt-1 block leading-relaxed">Identificar áreas e assuntos automaticamente pela pasta e pelas tags</span></span>
+                  </label>
+                  <p className="ml-8 mt-1 text-xs leading-relaxed text-muted-foreground">{auto?(classifier?"Somente áreas e assuntos canônicos existentes. Casos ambíguos ficam sem assunto ou sem vínculo para revisão.":"Aguardando a taxonomia canônica do Caderno."):"Escolha um vínculo comum para os cartões importados."}</p>
+                </div>}
+                {!autoEffective&&(destination==="subdecks"||isAnki)&&<StudyMaterialLinkFields value={link} onChange={setLink} catalog={catalog} disabled={busy}/>}
+              </div>
+              <div className="min-w-0 space-y-3">
+                <h3 className="flex items-center gap-2 text-sm font-semibold"><Eye className="size-4 text-primary-text" aria-hidden="true"/> Conferência dos cartões</h3>
+                {sample.length>0?<details className="group rounded-xl border border-border bg-background/30">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-xl p-3 text-sm transition-colors hover:bg-muted/40 motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-primary-text"><Layers3 className="size-5" aria-hidden="true"/></span>
+                    <span className="min-w-0 flex-1"><span className="block font-medium">Prévia dos primeiros cartões compatíveis</span><span className="mt-0.5 block text-xs text-muted-foreground">{sample.length} {sample.length===1?"cartão de exemplo":"cartões de exemplo"}</span></span>
+                    <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true"/>
+                  </summary>
+                  <ul className="space-y-2 border-t border-border p-3 text-sm">{sample.map((c,i)=><li key={i} className="rounded-lg bg-muted/60 p-3">
+                    <p className="mb-1 text-xs font-semibold text-muted-foreground">Cartão {i+1}</p>
+                    <p className="line-clamp-2 break-words font-medium">{c.front||"Cartão com imagem na frente"}</p>
+                    <p className="mt-1 line-clamp-2 break-words text-muted-foreground">{c.back||"Cartão com imagem no verso"}</p>
+                    {autoEffective&&classifier&&<p className="mt-2 break-words text-xs text-primary-text">{classifier.card(c.deck,c.tags).link.area} · {classifier.card(c.deck,c.tags).link.subject}</p>}
+                  </li>)}</ul>
+                </details>:<p className="rounded-xl border border-border p-3 text-sm text-muted-foreground">Nenhum cartão compatível disponível na amostra inicial.</p>}
+                <p className="flex gap-2 rounded-xl border border-border bg-background/30 p-3 text-xs leading-relaxed text-muted-foreground"><ShieldCheck className="size-4 shrink-0 text-primary-text" aria-hidden="true"/><span>A prévia mostra apenas a amostra inicial. Os totais e vínculos serão atualizados durante a importação.</span></p>
+              </div>
+            </div>:<div className="flex gap-3 rounded-xl border border-border bg-background/30 p-4 text-sm text-muted-foreground"><ShieldCheck className="size-5 shrink-0 text-primary-text" aria-hidden="true"/><p>Destino e vínculo preservados do ponto de retomada. Os lotes confirmados não serão enviados novamente.</p></div>}
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/30 p-3 text-sm">
+              <input type="checkbox" checked={accept} onChange={e=>setAccept(e.target.checked)} disabled={busy} className="mt-1 size-5 shrink-0 cursor-pointer accent-primary"/>
+              <span><span className="font-semibold">Importar os cartões compatíveis.</span><span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">Formatos interativos, áudio e mídias incompatíveis serão contabilizados separadamente, sem alterar o arquivo original.</span></span>
+            </label>
+          </>}
+          {autoUnavailable&&!opening&&<div role="status" className="space-y-2 rounded-xl border border-warning/25 bg-warning-soft p-3 text-sm text-warning"><p>A classificação automática aguarda o catálogo canônico compatível.</p>{fixed&&classifier&&job?.classification?.mode==="auto"&&<button type="button" className="chip" disabled={busy} onClick={()=>{try{const current=checkpoint.current;if(!current)return;save({...current,classification:{mode:"auto",manifestHash:classifier.manifestHash}});setError("");}catch(e){setError(e instanceof Error?e.message:"Não foi possível salvar o catálogo.");}}}>Usar catálogo atualizado nos próximos lotes (preservar já salvos)</button>}</div>}
+          {!!job?.classificationCounts&&<div className="space-y-3 rounded-xl border border-border p-4 text-sm">
+            <h3 className="font-semibold">Vínculos com a Área de Estudo</h3>
+            <div className="grid grid-cols-3 gap-2 text-xs text-muted-foreground">{[["Com assunto",job.classificationCounts.subject],["Somente área",job.classificationCounts.area],["Sem vínculo",job.classificationCounts.unlinked]].map(([label,count])=><div key={label} className="min-w-0 rounded-lg bg-muted/50 p-2"><p className="text-lg font-semibold tabular-nums text-foreground">{number(Number(count))}</p>{label}</div>)}</div>
+            {reviewCount>0&&<button type="button" className="chip inline-flex items-center gap-2" onClick={downloadReview}><Download className="size-4" aria-hidden="true"/> Baixar lista de vínculos para revisar</button>}
+            {!!job.reviewOverflow&&<p className="text-xs text-muted-foreground">{job.reviewOverflow} cartões adicionais sem grupo listado.</p>}
+          </div>}
+          {!!job?.finished&&<p role="status" className="flex items-center gap-2 rounded-xl border border-success/30 bg-success-soft p-4 font-medium text-success"><CheckCircle2 className="size-5 shrink-0" aria-hidden="true"/>Importação concluída. {number(job.confirmed)} cartões confirmados.</p>}
+          {!!job&&Object.keys(job.reasons).length>0&&<details className="group rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Motivos de cartões ignorados</summary><ul className="mt-2 space-y-1 text-sm text-muted-foreground">{Object.entries(job.reasons).map(([reason,count])=><li key={reason}>{number(count)} · {reason}</li>)}</ul></details>}
+        </>}
+        {error&&<p role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft p-3 text-sm text-destructive"><CircleAlert className="size-5 shrink-0" aria-hidden="true"/><span>{error}{readerFailed?" Feche e selecione novamente o arquivo para retomar.":""}</span></p>}
+      </div>
+      <footer className="flex flex-col gap-3 border-t border-border bg-background/25 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+        <p className="flex max-w-lg items-start gap-2 text-xs leading-relaxed text-muted-foreground"><ShieldCheck className="size-4 shrink-0 text-primary-text" aria-hidden="true"/><span>O arquivo é lido localmente e enviado em lotes. Para retomar após fechar a página, selecione o mesmo arquivo nesta conta. Não há envio antes da confirmação.</span></p>
+        {info&&ready&&<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {busy&&<button type="button" className="chip inline-flex items-center justify-center gap-2" disabled={pausing} onClick={()=>{pause.current=true;setPausing(true);}}><Pause className="size-4" aria-hidden="true"/>{pausing?"Pausando após este lote.":"Pausar"}</button>}
+          <button type="button" className="btn-primary min-h-12 justify-center whitespace-normal text-sm" disabled={busy||!accept||autoUnavailable||(!fixed&&!autoEffective&&(destination==="subdecks"||isAnki)&&!resolvedLink)} onClick={start}>{busy?<Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true"/>:<Upload className="size-4" aria-hidden="true"/>}{busy?"Importando.":fixed?"Retomar importação":"Confirmar importação em lotes"}</button>
+        </div>}
+      </footer>
+    </section>
+  );
 }
