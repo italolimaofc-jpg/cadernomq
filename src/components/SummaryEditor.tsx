@@ -60,6 +60,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   const importInput = useRef<HTMLInputElement>(null);
   const splitInput = useRef<HTMLInputElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
+  const workspaceRef = useRef<HTMLElement>(null);
   const titleId = useId();
   const pdfTab = useRef<HTMLButtonElement>(null);
   const summaryTab = useRef<HTMLButtonElement>(null);
@@ -179,6 +180,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
     }
     window.addEventListener("beforeunload", beforeUnload);
     function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey || !(event.target instanceof Node) || !workspaceRef.current?.contains(event.target)) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); void save(true); }
     }
     window.addEventListener("keydown", shortcut);
@@ -267,7 +269,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
   }
 
   return (
-    <section className={`min-w-0 space-y-4 ${pdf || fullWidth ? "" : "mx-auto max-w-4xl"}`}>
+    <section ref={workspaceRef} className={`min-w-0 space-y-4 ${pdf || fullWidth ? "" : "mx-auto max-w-4xl"}`}>
       <div className="space-y-2">
         <label className="block space-y-1">
           <span className="sr-only">Título</span>
@@ -390,7 +392,7 @@ export function SummaryEditor({ summary, defaultArea, defaultSubject, fullWidth,
           <div className={preview ? "hidden" : "min-w-0"}>
             <ClientOnly fallback={<LoadingBlock kind="editor" label="Carregando editor…" />}>
               <Suspense fallback={<LoadingBlock kind="editor" label="Carregando editor…" />}>
-                <RichSummaryEditor ref={editor} compactToolbar area={area} subject={subject}
+                <RichSummaryEditor ref={editor} onSaveShortcut={() => { void save(true); }} compactToolbar area={area} subject={subject}
                   {...(onShowOutline ? { onShowOutline } : {})} content={content} onChange={(html) => { setContent(html); setFailed(false); }} onUploading={setUploading} />
               </Suspense>
             </ClientOnly>

@@ -14,7 +14,7 @@ import TableCell from "@tiptap/extension-table-cell";
 import Placeholder from "@tiptap/extension-placeholder";
 import Link from "@tiptap/extension-link";
 import { TextSelection, type Selection, type SelectionBookmark } from "@tiptap/pm/state";
-import { Bold, Italic, Underline as UnderlineIcon, Strikethrough, Highlighter, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, Quote, Code, Minus, ImagePlus, Link2, Undo2, Redo2, Table2, type LucideIcon } from "lucide-react";
+import { AlignJustify, Bold, Italic, Underline as UnderlineIcon, Strikethrough, Highlighter, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, ListTodo, Quote, Code, Minus, ImagePlus, Link2, Undo2, Redo2, Table2, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -36,6 +36,7 @@ type Props = {
   content: string;
   onChange: (html: string) => void;
   onUploading: (uploading: boolean) => void;
+  onSaveShortcut?: () => void;
   ref?: Ref<RichSummaryEditorHandle>;
   compactToolbar?: boolean;
   onShowOutline?: () => void;
@@ -52,6 +53,7 @@ const tools: Tool[] = [
   { label: "Alinhar à esquerda", icon: AlignLeft, command: (e) => { e.chain().focus().setTextAlign("left").run(); }, active: { textAlign: "left" } },
   { label: "Centralizar", icon: AlignCenter, command: (e) => { e.chain().focus().setTextAlign("center").run(); }, active: { textAlign: "center" } },
   { label: "Alinhar à direita", icon: AlignRight, command: (e) => { e.chain().focus().setTextAlign("right").run(); }, active: { textAlign: "right" } },
+  { label: "Justificar", icon: AlignJustify, command: (e) => { e.chain().focus().setTextAlign("justify").run(); }, active: { textAlign: "justify" } },
   { label: "Lista com marcadores", icon: List, command: (e) => { e.chain().focus().toggleBulletList().run(); }, active: "bulletList" },
   { label: "Lista numerada", icon: ListOrdered, command: (e) => { e.chain().focus().toggleOrderedList().run(); }, active: "orderedList" },
   { label: "Lista de tarefas", icon: ListTodo, command: (e) => { e.chain().focus().toggleTaskList().run(); }, active: "taskList" },
@@ -69,13 +71,15 @@ function sameSlash(a: SummarySlashMatch | null | undefined, b: SummarySlashMatch
   return !!a && !!b && a.from === b.from && a.to === b.to && a.text === b.text;
 }
 
-export function RichSummaryEditor({ content, onChange, onUploading, ref, compactToolbar, onShowOutline, area = "", subject = "" }: Props) {
+export function RichSummaryEditor({ content, onChange, onUploading, onSaveShortcut, ref, compactToolbar, onShowOutline, area = "", subject = "" }: Props) {
   const [more, setMore] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const changeRef = useRef(onChange);
   const uploadingRef = useRef(onUploading);
+  const saveShortcutRef = useRef(onSaveShortcut);
+  saveShortcutRef.current = onSaveShortcut;
   changeRef.current = onChange;
   uploadingRef.current = onUploading;
   const jobs = useRef(new Set<{ bookmark: SelectionBookmark }>());
@@ -206,6 +210,43 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
     editorProps: {
       attributes: { "aria-label": "Conteúdo do resumo", role: "textbox", "aria-multiline": "true" },
       handleKeyDown: (view, event) => {
+        if (!event.isComposing && !linkJob.current && event.ctrlKey && !event.metaKey && !event.altKey && !event.getModifierState?.("AltGraph")) {
+          // Word PT-BR: localize only while this editable document has focus.
+          // Keep native selection, clipboard, navigation and the Mac Cmd shortcuts.
+          const instance = editorRef.current;
+          if (instance?.isEditable && !instance.isDestroyed) {
+            const key = event.key.toLowerCase();
+            const commands = instance.commands;
+            let action: (() => unknown) | undefined;
+            if (event.shiftKey) {
+              if (key === "l") action = () => commands.toggleBulletList();
+              if (key === "n") action = () => commands.setParagraph();
+            } else {
+              switch (key) {
+                case "n": action = () => commands.toggleBold(); break;
+                case "b": if (saveShortcutRef.current) action = () => saveShortcutRef.current?.(); break;
+                case "s": action = () => commands.toggleUnderline(); break;
+                case "i": action = () => commands.toggleItalic(); break;
+                case "e": action = () => commands.setTextAlign("center"); break;
+                case "q": action = () => commands.setTextAlign("left"); break;
+                case "r": action = () => commands.setTextAlign("right"); break;
+                case "j": action = () => commands.setTextAlign("justify"); break;
+                case ".": action = () => commands.toggleBulletList(); break;
+                case "/": action = () => commands.toggleOrderedList(); break;
+                case " ": action = () => commands.unsetAllMarks(); break;
+                case "z": action = () => commands.undo(); break;
+                case "y": action = () => commands.redo(); break;
+              }
+            }
+            if (action) {
+              // Prevent browser defaults even if the command cannot run in the current node.
+              event.preventDefault();
+              event.stopPropagation();
+              action();
+              return true;
+            }
+          }
+        }
         if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing || linkJob.current) return false;
         const match = getSummarySlashMatch(view.state);
         if (!match || sameSlash(match, dismissedSlash.current)) return false;
@@ -301,6 +342,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
   const overlayClass = compactToolbar ? "z-[92]" : undefined;
   const renderTool = (tool: Tool) => {
     const active = tool.active ? editor.isActive(tool.active) : false;
+    const shortcut = new Map<LucideIcon, string>([[Bold, "Ctrl+N"], [Italic, "Ctrl+I"], [UnderlineIcon, "Ctrl+S"], [AlignLeft, "Ctrl+Q"], [AlignCenter, "Ctrl+E"], [AlignRight, "Ctrl+R"], [AlignJustify, "Ctrl+J"], [List, "Ctrl+Shift+L"], [ListOrdered, "Ctrl+/"], [Undo2, "Ctrl+Z"], [Redo2, "Ctrl+Y"]]).get(tool.icon);
     return (
       <Tooltip key={tool.label}>
         <TooltipTrigger asChild>
@@ -311,6 +353,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
             className="size-11 shrink-0"
             data-quick={quickTools.includes(tool)}
             aria-label={tool.label}
+            aria-keyshortcuts={shortcut?.replace("Ctrl", "Control")}
             aria-pressed={active}
             disabled={tool.disabled?.(editor) ?? false}
             onMouseDown={(e) => e.preventDefault()}
@@ -319,7 +362,7 @@ export function RichSummaryEditor({ content, onChange, onUploading, ref, compact
             <tool.icon />
           </Button>
         </TooltipTrigger>
-        <TooltipContent className={overlayClass}>{tool.label}</TooltipContent>
+        <TooltipContent className={overlayClass}>{tool.label}{shortcut && ` (${shortcut})`}</TooltipContent>
       </Tooltip>
     );
   };

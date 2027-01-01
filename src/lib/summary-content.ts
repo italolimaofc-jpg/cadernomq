@@ -52,7 +52,7 @@ function normalizeFormatting() {
       for (const child of node.children) {
         if (child.type !== "element") continue;
         if (typeof child.properties["style"] === "string") {
-          const alignment = /^\s*text-align:\s*(left|center|right);?\s*$/.exec(
+          const alignment = /^\s*text-align:\s*(left|center|right|justify);?\s*$/.exec(
             child.properties["style"],
           );
           if (alignment?.[1]) child.properties["style"] = `text-align: ${alignment[1]}`;
