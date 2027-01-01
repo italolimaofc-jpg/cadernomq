@@ -100,6 +100,7 @@ import {
   Globe,
   UsersRound,
 } from "lucide-react";
+import { ANATOMICAL_ICONS, ANATOMICAL_ICON_IDS } from "./anatomical-icons";
 
 // Original pregnancy silhouette, using Lucide's stroke and viewbox.
 const Gestante = createLucideIcon("Gestante", [
@@ -208,11 +209,13 @@ export const STUDY_ICONS = {
   music: { label: "Sons", Icon: Music },
   globe: { label: "Saúde global", Icon: Globe },
   teams: { label: "Equipes / colaboração", Icon: UsersRound },
+  ...ANATOMICAL_ICONS,
 } as const;
 
 export type StudyIconId = keyof typeof STUDY_ICONS;
 /** Agrupamentos visuais do seletor; não alteram a taxonomia clínica. */
 export const STUDY_ICON_GROUPS = [
+  { name: "Órgãos e estruturas anatômicas", ids: ANATOMICAL_ICON_IDS },
   { name: "Saúde e assistência", ids: ["clinical", "heart", "baby", "gestante", "women", "brain", "blood", "surgery", "skin", "vaccine", "medicines", "prevention", "emergency", "hospital", "ambulance", "hospital_bed", "rehabilitation", "palliative", "temperature", "nutrition", "first_aid", "briefcase_medical", "cardiac_care", "medical_record", "pharmacy", "triage_risk", "food", "sexual_health", "warning"] },
   { name: "Anatomia e diagnóstico", ids: ["bone", "breathing", "eye", "body", "lab", "microscope", "genetics", "tests", "hearing", "infectious", "radiation", "imaging", "chemistry", "immune", "microbiology", "muscle", "gait", "hand", "audiometry", "fluids", "echo", "neuroscience", "research"] },
   { name: "Estudo e revisão", ids: ["book", "protocol", "kit", "deck", "document", "notebook", "graduation", "idea", "goal", "puzzle", "timer", "chart", "reading_done", "references", "library", "article_review", "assessment", "question_help", "mind_map", "algorithms", "slides", "calculations", "measures", "draft", "spaced_review"] },

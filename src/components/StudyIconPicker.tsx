@@ -70,15 +70,20 @@ export function useStudyIcons(owner: string | null) {
   return { resolve, update };
 }
 
+function StudyIconVisual({ id, className }: { id: StudyIconId; className?: string }) {
+  const item = STUDY_ICONS[id];
+  if ("image" in item) return <img src={item.image} alt="" aria-hidden="true" decoding="async" loading="lazy" className={cn("size-8 shrink-0 object-contain", className)} />;
+  const { Icon } = item;
+  return <Icon className={cn("size-5 shrink-0", className)} aria-hidden="true" />;
+}
 export function StudyIconBadge({ id, className }: { id: StudyIconId; className?: string }) {
-  const { Icon } = STUDY_ICONS[id];
   return (
     <span
       aria-hidden="true"
       data-study-icon={id}
       className={cn("inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-primary-text", className)}
     >
-      <Icon className="size-5" />
+      <StudyIconVisual id={id} />
     </span>
   );
 }
@@ -167,7 +172,7 @@ export function StudyIconPicker({
         <label className="grid gap-1 text-xs text-muted-foreground">
           Buscar ícone
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
-            placeholder="Ex.: hospital, estudo, calendário"
+            placeholder="Ex.: coração, pulmões, hospital"
             className="field w-full"
             aria-label="Buscar ícone"
           />
@@ -182,7 +187,7 @@ export function StudyIconPicker({
                 <h3 className="mb-2 text-xs font-medium text-muted-foreground">{name}</h3>
                 <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
                 {matching.map((id) => {
-            const { Icon, label } = STUDY_ICONS[id];
+            const { label } = STUDY_ICONS[id];
             return (
               <Button
                 key={id}
@@ -195,7 +200,7 @@ export function StudyIconPicker({
                   chosen === id && "border-ring bg-brand-wine",
                 )}
               >
-                <Icon className="text-primary-text" aria-hidden="true" />
+                <StudyIconVisual id={id} className="text-primary-text" />
                 {label}
               </Button>
             );
