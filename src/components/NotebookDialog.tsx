@@ -10,7 +10,7 @@ import { useNotebookActions, useNotebookCover, type NotebookCoverChange, type No
 type Props = {
   userId: string;
   mode: "create" | "edit" | "delete";
-  notebook?: NotebookDetail;
+  notebook?: Pick<NotebookDetail, "id" | "name" | "isDefault" | "coverRevision">;
   onClose: () => void;
   onDelete?: () => void;
 };

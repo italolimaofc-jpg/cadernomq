@@ -6,7 +6,7 @@ import { ArrowUpRight, Pencil, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { notebookGalleryCardClass, notebookGalleryGridClass, notebookGalleryTitleClass, SavedNotebookCover } from "@/components/NotebookCover";
 import { NotebookDialog } from "@/components/NotebookDialog";
-import { StudyIconEditButton, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
+import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconTarget } from "@/lib/study-icons";
 import { Button } from "@/components/ui/button";
 import { notebookSearch, questionCountLabel, useNotebookGallery, type NotebookSummary } from "@/lib/notebooks";
@@ -79,13 +79,14 @@ function NotebookGallery({ uid }: { uid: string }) {
   );
 }
 
-function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSummary[] }) {
+export function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSummary[] }) {
   // Restore after the grid mounts, even when the gallery query had to reload.
   const position = useElementScrollRestoration({ getElement: () => typeof window === "undefined" ? null : window });
   const x = position?.scrollX;
   const y = position?.scrollY;
   const preferences = useStudyIcons(uid);
   const [iconTarget, setIconTarget] = useState<StudyIconTarget | null>(null);
+  const [editing, setEditing] = useState<NotebookSummary | null>(null);
   useEffect(() => {
     if (x !== undefined && y !== undefined) window.scrollTo({ left: x, top: y, behavior: "instant" });
   }, [x, y]);
@@ -110,19 +111,22 @@ function NotebookCards({ uid, notebooks }: { uid: string; notebooks: NotebookSum
             </div>
           </div>
         </Link>
-        {icon === "book" ? (
-          <Button type="button" variant="outline" size="icon"
-            className="absolute right-2 top-2 size-11 rounded-xl bg-card/95 opacity-0 transition-opacity group-hover/notebook:opacity-100 group-focus-within/notebook:opacity-100 [@media(pointer:coarse)]:opacity-100"
-            aria-label={`Alterar ícone do caderno ${notebook.name}`} title="Alterar ícone" aria-haspopup="dialog"
-            onClick={() => setIconTarget(target)}>
-            <Pencil aria-hidden="true" className="text-primary-text" />
-          </Button>
-        ) : (
-          <StudyIconEditButton className="absolute right-2 top-2 bg-card/95"
-            icon={icon} label={`Alterar ícone do caderno ${notebook.name}`} onEdit={() => setIconTarget(target)} />
-        )}
+        <Button type="button" variant="outline" size="icon"
+          className="absolute right-2 top-2 size-11 rounded-xl bg-card/95 opacity-0 transition-opacity group-hover/notebook:opacity-100 group-focus-within/notebook:opacity-100 [@media(pointer:coarse)]:opacity-100"
+          aria-label={"Editar caderno " + notebook.name} title="Editar caderno" aria-haspopup="dialog"
+          onClick={() => setEditing(notebook)}>
+          <Pencil aria-hidden="true" className="text-primary-text" />
+        </Button>
+        <Button type="button" variant="outline" size="icon"
+          className={cn("absolute left-2 top-2 size-11 rounded-xl bg-card/95 p-0 transition-opacity group-hover/notebook:opacity-100 group-focus-within/notebook:opacity-100 [@media(pointer:coarse)]:opacity-100",
+            icon === "book" && "opacity-0")}
+          aria-label={"Alterar ícone do caderno " + notebook.name} title="Alterar ícone" aria-haspopup="dialog"
+          onClick={() => setIconTarget(target)}>
+          <StudyIconBadge id={icon} className="bg-transparent" />
+        </Button>
       </li>})}
     </ul>
+    {editing && <NotebookDialog userId={uid} notebook={editing} mode="edit" onClose={() => setEditing(null)} />}
     {iconTarget && <StudyIconPicker target={iconTarget} current={preferences.resolve(iconTarget)}
       onSave={next => preferences.update(iconTarget, next)} onClose={() => setIconTarget(null)} />}
     </>

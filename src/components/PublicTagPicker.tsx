@@ -5,8 +5,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/lib/store";
 import {
   cleanPublicTag,
-  collectPublicTagOptions,
-  filterPublicTagOptions,
   isMissingPublicTagSchema,
   PUBLIC_TAGS_UNAVAILABLE,
   MAX_PUBLIC_TAG_LENGTH,
@@ -16,7 +14,6 @@ import {
 } from "@/lib/public-tags";
 
 const NO_SCOPE: string[] = [];
-const SCOPED_PAGE_SIZE = 500;
 const SUGGESTION_LIMIT = 12;
 
 export function PublicTagPicker({
@@ -47,47 +44,35 @@ export function PublicTagPicker({
   const canAdd = !!key && !selected.has(key) && !invalidLength && !atLimit && !disabled;
 
   const scoped = !editable && (areas.length > 0 || subjects.length > 0);
-  const activeTerm = scoped ? key : term;
+  const activeTerm = term;
   useEffect(() => {
-    if (scoped) return;
     const timer = setTimeout(() => setTerm(key), 250);
     return () => clearTimeout(timer);
-  }, [key, scoped]);
+  }, [key]);
 
-  // Normalize the selection order so the same scope reuses its tag cache.
+  // Scope and selected labels are normalized so each query has a stable cache key.
   const areaScope = scoped ? [...new Set(areas)].sort() : NO_SCOPE;
   const subjectScope = scoped ? [...new Set(subjects)].sort() : NO_SCOPE;
+  const excluded = [...selected].sort();
   const suggestions = useQuery({
-    queryKey: scoped
-      ? ["public-tags", session?.user.id, "scope", areaScope, subjectScope]
-      : ["public-tags", session?.user.id, term],
-    enabled: !!session && showSuggestions && !atLimit && !disabled && !invalidLength,
+    queryKey: ["public-tags", session?.user.id, "scoped-v2", areaScope, subjectScope, term, excluded],
+    enabled: !!session && showSuggestions && !atLimit && !disabled && !invalidLength && activeTerm === key,
     staleTime: 60_000,
+    retry: 1,
     queryFn: async ({ signal }) => {
-      if (scoped) {
-        return collectPublicTagOptions(async (after) => {
-          let page = supabase.from("public_questions").select("id,tags")
-            .not("tags", "eq", "{}").order("id").limit(SCOPED_PAGE_SIZE);
-          if (areaScope.length) page = page.in("area", areaScope);
-          if (subjectScope.length) page = page.in("subject", subjectScope);
-          if (after) page = page.gt("id", after);
-          const { data, error } = await page.abortSignal(signal);
-          if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
-          if (error) throw error;
-          return data ?? [];
-        }, SCOPED_PAGE_SIZE);
-      }
-      const { data, error } = await supabase
-        .rpc("search_public_tags" as never, { p_search: term, p_limit: SUGGESTION_LIMIT } as never)
-        .abortSignal(signal);
+      const { data, error } = await supabase.rpc("search_public_tags_scoped", {
+        p_search: term,
+        p_limit: SUGGESTION_LIMIT,
+        p_areas: areaScope,
+        p_subjects: subjectScope,
+        p_excluded: excluded,
+      }).abortSignal(signal);
       if (error && isMissingPublicTagSchema(error)) throw new Error(PUBLIC_TAGS_UNAVAILABLE);
       if (error) throw error;
       return (data ?? []) as PublicTagOption[];
     },
   });
-  const options = scoped
-    ? filterPublicTagOptions(suggestions.data ?? [], activeTerm, selected, SUGGESTION_LIMIT)
-    : (suggestions.data ?? []).filter((tag) => !selected.has(tag.key));
+  const options = (suggestions.data ?? []).filter((tag) => !selected.has(tag.key));
 
   function addTag(value: string) {
     onChange([...tags, value]);

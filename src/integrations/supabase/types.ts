@@ -767,6 +767,10 @@ export type Database = {
           label: string
         }[]
       }
+      search_public_tags_scoped: {
+        Args: { p_search?: string; p_limit?: number; p_areas?: string[]; p_subjects?: string[]; p_excluded?: string[] }
+        Returns: { key: string; label: string }[]
+      }
       simulado_pick_ids: {
         Args: { p_filters?: Json; p_n?: number; p_unanswered?: boolean }
         Returns: string[]
