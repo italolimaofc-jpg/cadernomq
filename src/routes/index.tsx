@@ -57,14 +57,14 @@ const QUESTIONS_PER_BATCH = 25;
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Caderno — resolva questões do seu PDF" },
+      { title: "Caderno — A experiência de estudo perfeita para você" },
       {
         name: "description",
         content:
-          "Envie um PDF de prova e resolva as questões, filtre por assunto e revise seus erros.",
+          "Questões, resumos, flashcards e planejamento em um só lugar, para estudar do seu jeito.",
       },
       { property: "og:title", content: "Caderno" },
-      { property: "og:description", content: "Transforme PDFs de provas em questões interativas." },
+      { property: "og:description", content: "A experiência de estudo perfeita para você." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

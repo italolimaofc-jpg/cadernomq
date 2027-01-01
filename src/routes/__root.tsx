@@ -137,7 +137,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Caderno" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
-      { name: "description", content: "Resolva questões dos seus PDFs de prova." },
+      { name: "description", content: "A experiência de estudo perfeita para você." },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
