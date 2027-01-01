@@ -7,10 +7,28 @@ import { useServerFn } from "@tanstack/react-start";
 import { useAiSettings } from "@/lib/use-ai-settings";
 import { AiSettings } from "@/components/ByokDialog";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, ChevronRight, FileUp, Plus, Search, Sparkles } from "lucide-react";
-import { useFlashcards } from "@/lib/flashcards";
+import {
+  ArrowRight,
+  ChevronRight,
+  FileUp,
+  Plus,
+  Search,
+  Sparkles,
+  FolderTree,
+  List,
+} from "lucide-react";
+import { useFlashcards, type Deck } from "@/lib/flashcards";
+import { FlashcardHierarchyTree, hierarchyIndent } from "@/components/FlashcardHierarchyTree";
+import {
+  collectDeckCounters,
+  emptyDeckCounters,
+  searchHierarchy,
+  deckHierarchyPath,
+  compareHierarchicalDeckNames,
+} from "@/lib/flashcard-deck-hierarchy";
+import { isNativeShell } from "@/lib/platform";
 import { StudyIconEditButton, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
 import type { StudyIconTarget } from "@/lib/study-icons";
 import { OfflineFlashcards } from "@/components/OfflineFlashcards";
@@ -79,7 +97,8 @@ function FlashcardsHome() {
   const [generating, setGenerating] = useState(false);
 
   const haveStats = ready && !loadError;
-  const now = Date.now();
+  const now = useMemo(() => Date.now(), [cards]);
+  const deckCounters = useMemo(() => collectDeckCounters(cards, now), [cards, now]);
   const due = cards.filter((c) => isDue(c.next_due ? Date.parse(c.next_due) : null, now));
   const dominados = cards.filter((c) => c.mastery === "dominado");
   const novos = cards.filter((c) => c.mastery === "novo");
@@ -89,14 +108,18 @@ function FlashcardsHome() {
   const [topicFilter, setTopicFilter] = useState(goalFilters.subject ?? "");
   const [diff, setDiff] = useState("Todas");
   const [sort, setSort] = useState("recentes");
+  const [deckView, setDeckView] = useState<"tree" | "flat">("tree");
+  const [flatLimit, setFlatLimit] = useState(120);
+  const filterKey =
+    q.trim() || areaFilter || topicFilter || diff !== "Todas"
+      ? JSON.stringify([q, areaFilter, topicFilter, diff])
+      : "";
+  useEffect(() => setFlatLimit(120), [filterKey, sort, deckView]);
   const shown = useMemo(() => {
-    const score: Record<string, number> = { Fácil: 1, Média: 2, Difícil: 3 };
     const info = new Map(
       decks.map((d) => {
-        const dc = cards.filter((c) => c.deck_id === d.id && c.difficulty);
-        const avg = dc.length
-          ? dc.reduce((s, c) => s + (score[c.difficulty!] ?? 2), 0) / dc.length
-          : 0;
+        const stat = deckCounters.get(d.id) ?? emptyDeckCounters();
+        const avg = stat.difficultyCount ? stat.difficultyTotal / stat.difficultyCount : 0;
         const label = !avg ? "" : avg < 1.67 ? "Fácil" : avg < 2.34 ? "Média" : "Difícil";
         return [d.id, { avg, label }] as const;
       }),
@@ -107,20 +130,20 @@ function FlashcardsHome() {
         (d) =>
           (!areaFilter || d.area === areaFilter) && (!topicFilter || d.subject === topicFilter),
       )
-      .filter((d) => !t || `${d.name} ${d.area} ${d.subject}`.toLowerCase().includes(t))
+      .filter((d) => !t || searchHierarchy(d, t))
       .filter((d) => !haveStats || diff === "Todas" || info.get(d.id)?.label === diff)
       .sort((a, b) =>
         sort === "az"
-          ? a.name.localeCompare(b.name)
+          ? compareHierarchicalDeckNames(a, b)
           : sort === "za"
-            ? b.name.localeCompare(a.name)
+            ? compareHierarchicalDeckNames(b, a)
             : sort === "antigos"
               ? a.created_at.localeCompare(b.created_at)
               : sort === "dificil" && haveStats
                 ? info.get(b.id)!.avg - info.get(a.id)!.avg
                 : b.created_at.localeCompare(a.created_at),
       );
-  }, [decks, cards, q, diff, sort, haveStats, areaFilter, topicFilter]);
+  }, [decks, deckCounters, q, diff, sort, haveStats, areaFilter, topicFilter]);
 
   /** Wrong-answer ranking across private + public banks (min. 3 answered per subject). */
   const ranking = useMemo(() => {
@@ -227,6 +250,88 @@ function FlashcardsHome() {
     } finally {
       setGenerating(false);
     }
+  }
+
+  function renderDeckRow(d: Deck, depth: number) {
+    const stats = deckCounters.get(d.id) ?? emptyDeckCounters();
+    const done = stats.mastered;
+    const dueN = stats.due;
+    const target = { deckId: d.id, title: d.name };
+    const classification = [...new Set([d.area || "Sem vínculo", d.subject || "Sem vínculo"])];
+    return (
+      <li
+        key={d.id}
+        className="flashcard-shelf-row deck-hierarchy-indent"
+        style={hierarchyIndent(depth)}
+      >
+        <StudyIconEditButton
+          className="flashcard-shelf-icon"
+          badgeClassName="size-11 rounded-lg bg-brand-wine"
+          icon={icons.resolve(target)}
+          label={`Alterar ícone do baralho: ${d.name}`}
+          disabled={!owner}
+          onEdit={(trigger) => {
+            if (!owner) return;
+            iconTrigger.current = trigger;
+            setIconEdit({ owner, target });
+          }}
+        />
+        <Link
+          to="/flashcards/$deckId"
+          params={{ deckId: d.id }}
+          aria-label={`Abrir baralho: ${ankiDeckLeafName(d.name)}`}
+          title={deckHierarchyPath(d).join(" › ")}
+          className="flashcard-shelf-link"
+        >
+          <div className="min-w-0">
+            <p
+              className="flashcard-shelf-name font-display font-semibold"
+              title={deckHierarchyPath(d).join(" › ")}
+            >
+              {ankiDeckLeafName(d.name)}
+            </p>
+            <div className="flashcard-shelf-meta">
+              <span>{classification.join(" · ")}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {!haveStats ? (
+                  loadError ? (
+                    "cartões a confirmar"
+                  ) : (
+                    <LoadingLine label="Carregando cartões…" className="w-20" />
+                  )
+                ) : (
+                  `${stats.cards} ${stats.cards === 1 ? "cartão" : "cartões"}`
+                )}
+              </span>
+              {haveStats && dueN > 0 && (
+                <span className="flashcard-shelf-due">{dueN} para revisar</span>
+              )}
+            </div>
+          </div>
+          {haveStats && (
+            <div className="flashcard-shelf-progress">
+              <p className="flex justify-between gap-2 text-xs text-muted-foreground">
+                <span>Dominados</span>
+                <span className="text-success tabular-nums">
+                  {done}/{stats.cards}
+                </span>
+              </p>
+              <div className="progress-track">
+                <div
+                  className="progress-fill"
+                  style={{ width: stats.cards ? `${(done / stats.cards) * 100}%` : 0 }}
+                />
+              </div>
+            </div>
+          )}
+          <ChevronRight
+            className="flashcard-shelf-chevron size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+        </Link>
+      </li>
+    );
   }
 
   return (
@@ -384,7 +489,9 @@ function FlashcardsHome() {
         {showImport && (
           <DeckImporter
             decks={decks}
-            onCreate={async (name, link) => (await createDeck({ name, ...link })).id}
+            onCreate={async (name, link, hierarchyPath) =>
+              (await createDeck({ name, ...link, ...(hierarchyPath ? { hierarchyPath } : {}) })).id
+            }
             onImport={async (id, parsed) => {
               if (parsed.images.length) await importDeckImages(id, parsed);
               else await saveToDeck(id, parsed.deck, parsed.cards, "json");
@@ -492,86 +599,70 @@ function FlashcardsHome() {
         ) : shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhum baralho encontrado.</p>
         ) : (
-          <ul className="flashcard-shelf-list divide-y divide-border">
-            {shown.map((d) => {
-              const dc = cards.filter((c) => c.deck_id === d.id);
-              const done = dc.filter((c) => c.mastery === "dominado").length;
-              const dueN = dc.filter((c) =>
-                isDue(c.next_due ? Date.parse(c.next_due) : null, now),
-              ).length;
-              const target = { deckId: d.id, title: d.name };
-              const classification = [
-                ...new Set([d.area || "Sem vínculo", d.subject || "Sem vínculo"]),
-              ];
-              return (
-                <li key={d.id} className="flashcard-shelf-row">
-                  <StudyIconEditButton
-                    className="flashcard-shelf-icon"
-                    badgeClassName="size-11 rounded-lg bg-brand-wine"
-                    icon={icons.resolve(target)}
-                    label={`Alterar ícone do baralho: ${d.name}`}
-                    disabled={!owner}
-                    onEdit={(trigger) => {
-                      if (!owner) return;
-                      iconTrigger.current = trigger;
-                      setIconEdit({ owner, target });
-                    }}
-                  />
-                  <Link
-                    to="/flashcards/$deckId"
-                    params={{ deckId: d.id }}
-                    aria-label={`Abrir baralho: ${ankiDeckLeafName(d.name)}`}
-                    title={d.name}
-                    className="flashcard-shelf-link"
+          <div className="space-y-3">
+            {!isNativeShell && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold">Organização dos baralhos</p>
+                  <p className="text-xs text-muted-foreground">
+                    Hierarquia original do Anki, sem mudar áreas e assuntos.
+                  </p>
+                </div>
+                <div
+                  className="flex gap-1 rounded-lg border border-border p-1"
+                  role="group"
+                  aria-label="Visualização dos baralhos"
+                >
+                  <button
+                    type="button"
+                    className={
+                      deckView === "tree" ? "chip bg-brand-wine text-primary-text" : "chip"
+                    }
+                    aria-pressed={deckView === "tree"}
+                    onClick={() => setDeckView("tree")}
                   >
-                    <div className="min-w-0">
-                      <p className="flashcard-shelf-name font-display font-semibold" title={d.name}>
-                        {ankiDeckLeafName(d.name)}
-                      </p>
-                      <div className="flashcard-shelf-meta">
-                        <span>{classification.join(" · ")}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {!haveStats ? (
-                            loadError ? (
-                              "cartões a confirmar"
-                            ) : (
-                              <LoadingLine label="Carregando cartões…" className="w-20" />
-                            )
-                          ) : (
-                            `${dc.length} ${dc.length === 1 ? "cartão" : "cartões"}`
-                          )}
-                        </span>
-                        {haveStats && dueN > 0 && (
-                          <span className="flashcard-shelf-due">{dueN} para revisar</span>
-                        )}
-                      </div>
-                    </div>
-                    {haveStats && (
-                      <div className="flashcard-shelf-progress">
-                        <p className="flex justify-between gap-2 text-xs text-muted-foreground">
-                          <span>Dominados</span>
-                          <span className="text-success tabular-nums">
-                            {done}/{dc.length}
-                          </span>
-                        </p>
-                        <div className="progress-track">
-                          <div
-                            className="progress-fill"
-                            style={{ width: dc.length ? `${(done / dc.length) * 100}%` : 0 }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                    <ChevronRight
-                      className="flashcard-shelf-chevron size-4 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                    <FolderTree className="size-4" aria-hidden="true" /> Pastas
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      deckView === "flat" ? "chip bg-brand-wine text-primary-text" : "chip"
+                    }
+                    aria-pressed={deckView === "flat"}
+                    onClick={() => setDeckView("flat")}
+                  >
+                    <List className="size-4" aria-hidden="true" /> Lista
+                  </button>
+                </div>
+              </div>
+            )}
+            {!isNativeShell && deckView === "tree" ? (
+              <FlashcardHierarchyTree
+                ownerKey={owner ?? ""}
+                decks={shown}
+                counters={deckCounters}
+                haveStats={haveStats}
+                filterKey={filterKey}
+                renderDeckRow={renderDeckRow}
+              />
+            ) : (
+              <>
+                <ul className="flashcard-shelf-list divide-y divide-border">
+                  {shown.slice(0, isNativeShell ? shown.length : flatLimit).map((d) => renderDeckRow(d, 0))}
+                </ul>
+                {!isNativeShell && flatLimit < shown.length && (
+                  <button
+                    type="button"
+                    className="chip min-h-11"
+                    onClick={() => setFlatLimit((old) => old + 120)}
+                  >
+                    Mostrar mais · {flatLimit.toLocaleString("pt-BR")} de{" "}
+                    {shown.length.toLocaleString("pt-BR")} baralhos
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         )}
         {iconEdit && iconEdit.owner === owner && (
           <StudyIconPicker

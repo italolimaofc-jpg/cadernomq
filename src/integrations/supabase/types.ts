@@ -57,6 +57,19 @@ export type Database = {
         }
         Relationships: []
       }
+      flashcard_deck_paths: {
+        Row: { deck_id: string; user_id: string; path: string[] }
+        ComputedFields: never
+        Insert: { deck_id: string; user_id?: string; path: string[] }
+        Update: { deck_id?: string; user_id?: string; path?: string[] }
+        Relationships: [{
+          foreignKeyName: "flashcard_deck_paths_deck_id_fkey"
+          columns: ["deck_id"]
+          isOneToOne: true
+          referencedRelation: "flashcard_decks"
+          referencedColumns: ["id"]
+        }]
+      }
       flashcard_decks: {
         Row: {
           area: string
@@ -607,6 +620,10 @@ export type Database = {
     }
     Functions: {
       caderno_my_profile_stats: { Args: { p_owner: string }; Returns: Json }
+      prepare_flashcard_deck_path: {
+        Args: { p_deck_id: string; p_name: string; p_area: string; p_subject: string; p_path: string[]; p_description?: string | null }
+        Returns: string
+      }
       summary_cover_save: {
         Args: { p_summary_id: string; p_expected_revision: number; p_design: number; p_tone: number; p_image_path?: string | null }
         Returns: { summary_id: string; design: number; tone: number; image_path: string | null; revision: number; updated_at: string; cover_area: string | null; cover_original: boolean }

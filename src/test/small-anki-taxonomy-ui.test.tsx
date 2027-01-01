@@ -16,6 +16,6 @@ it("shows and imports a small Anki deck and its cards with the existing canonica
  expect(onCreate).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole("button",{name:"Confirmar importação"}));
  await waitFor(()=>expect(onImport).toHaveBeenCalledWith("deck",expect.objectContaining({cards:[{...card,area:"Pediatria",subject:"Asma na infância e adolescência"}]})));
- expect(onCreate).toHaveBeenCalledWith("Asma",{area:"Pediatria",subject:"Asma na infância e adolescência"});
+ expect(onCreate).toHaveBeenCalledWith("Asma",{area:"Pediatria",subject:"Asma na infância e adolescência"},["Medicina","Pediatria","Asma"]);
  expect(source.cards[0]?.area).toBe("Geral");
 });

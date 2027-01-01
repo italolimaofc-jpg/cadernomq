@@ -92,6 +92,7 @@ export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
     running.current=true;pause.current=false;setPausing(false);setBusy(true);setError("");
     const ac=new AbortController();controller.current=ac;
     const opened=reader.current;
+    const preparedHierarchyDecks=new Map<string,string>();
     try{
       let current=checkpoint.current;
       if(!current){
@@ -123,7 +124,7 @@ export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
         // On reload, re-read confirmed batches without writing; stable IDs also protect an uncertain commit.
         if(item.batch.processed<=current.processed){pending.current=null;continue;}
         if(item.start!==current.processed)throw Error("A versão do arquivo não corresponde ao ponto de retomada.");
-        const count=await persistLargeDeckBatch(current,item.batch.deck,ac.signal,classifier);
+        const count=await persistLargeDeckBatch(current,item.batch.deck,ac.signal,classifier,preparedHierarchyDecks);
         ac.signal.throwIfAborted();
         let classificationSummary:Partial<ImportJob>={};
         if(current.classification?.mode==="auto"&&classifier){
@@ -219,7 +220,7 @@ export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
                 <h3 className="flex items-center gap-2 text-sm font-semibold"><FolderOpen className="size-4 text-primary-text" aria-hidden="true"/> Destino dos cartões</h3>
                 <label className="block space-y-1.5 text-sm text-muted-foreground"><span>Destino</span>
                   <select className="field w-full" value={destination} onChange={e=>setDestination(e.target.value)} disabled={busy}>
-                    <option value="subdecks">{isAnki?"Criar baralhos com os títulos específicos":"Criar baralhos mantendo os nomes originais"}</option>
+                    <option value="subdecks">{isAnki?"Criar baralhos mantendo a hierarquia original":"Criar baralhos mantendo os nomes originais"}</option>
                     {decks.map(d=><option key={d.id} value={d.id}>Adicionar a: {d.name}</option>)}
                   </select>
                 </label>

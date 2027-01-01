@@ -17,6 +17,7 @@ export type Deck = {
   description: string | null;
   is_public?: boolean;
   image_source?: string | null;
+  hierarchy_path?: string[] | null;
   area: string;
   subject: string;
   created_at: string;
@@ -119,7 +120,13 @@ function set(p: Partial<State>, trackMutation = true) {
 export const CARD_FIELDS =
   "id,deck_id,front,back,area,subject,tags,difficulty,origin,front_count,back_count,media_version,image_side,image_annotation,image_id,image_position,next_due,interval_days,ease,reps,mastery,last_rating,created_at";
 export const OVERVIEW_FIELDS = "id,deck_id,area,difficulty,next_due,mastery,created_at";
-const DECK_LIST_FIELDS = "id,name,description,is_public,area,subject,created_at";
+const DECK_LIST_FIELDS =
+  "id,name,description,is_public,area,subject,created_at,flashcard_deck_paths(path)";
+type DeckWithPath = Deck & { flashcard_deck_paths?: { path: string[] } | null };
+function deckFromRow(row: DeckWithPath): Deck {
+  const { flashcard_deck_paths, ...deck } = row;
+  return { ...deck, hierarchy_path: flashcard_deck_paths?.path ?? null };
+}
 
 function readCards(
   owner: string,
@@ -164,13 +171,27 @@ function readOverview(owner: string, signal: AbortSignal) {
   }, 1000);
 }
 
-function readDeckList(owner: string, signal: AbortSignal) {
-  return supabase
-    .from("flashcard_decks")
-    .select(DECK_LIST_FIELDS)
-    .eq("user_id", owner)
-    .order("created_at", { ascending: false })
-    .abortSignal(signal);
+async function readDeckList(owner: string, signal: AbortSignal) {
+  const data = await readFlashcardPages<DeckWithPath>(async (_offset, size, lastId) => {
+    signal.throwIfAborted();
+    let query = supabase
+      .from("flashcard_decks")
+      .select(DECK_LIST_FIELDS)
+      .eq("user_id", owner)
+      .order("id")
+      .limit(size);
+    if (lastId) query = query.gt("id", lastId);
+    const result = await query.abortSignal(signal).returns<DeckWithPath[]>();
+    if (lastId && result.data?.[0] && result.data[0].id <= lastId)
+      throw Error("Página de baralhos inválida.");
+    return result;
+  }, 300);
+  return {
+    data: data
+      .map(deckFromRow)
+      .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))),
+    error: null,
+  };
 }
 
 export function useFlashcardDeckOptions(owner: string | undefined, enabled: boolean) {
@@ -327,14 +348,16 @@ async function load(owner: string, scope: Scope): Promise<void> {
     generation === loadGeneration && owner === accountId && scope === state.scope;
   const deckId = scope.startsWith("deck:") ? scope.slice(5) : null;
   const detailed = scope !== "overview" && scope !== "decks";
-  const deckRequest = bounded(request.signal, 9_000, (signal) => {
+  const deckRequest = bounded<{data:Deck[]|null;error:unknown}>(request.signal, 9_000, (signal) => {
     if (deckId)
       return supabase
         .from("flashcard_decks")
-        .select("*")
+        .select("*,flashcard_deck_paths(path)")
         .eq("user_id", owner)
         .eq("id", deckId)
-        .abortSignal(signal);
+        .abortSignal(signal)
+        .returns<DeckWithPath[]>()
+        .then((result) => ({ ...result, data: result.data?.map(deckFromRow) ?? null }));
     return readDeckList(owner, signal);
   })
     .then((result) => {
@@ -446,7 +469,7 @@ function useAccountCollection(scope: Scope) {
 async function cacheNewDeck(id: string, owner: string | null, preserveCards = false) {
   const [{ data: deck, error: deckError }, cards, { data: images, error: imageError }] =
     await Promise.all([
-      supabase.from("flashcard_decks").select("*").eq("id", id).single(),
+      supabase.from("flashcard_decks").select("*,flashcard_deck_paths(path)").eq("id", id).single(),
       owner ? readCards(owner, `deck:${id}`) : Promise.resolve([]),
       supabase.from("flashcard_deck_images").select("id,deck_id,position").eq("deck_id", id),
     ]);
@@ -454,6 +477,7 @@ async function cacheNewDeck(id: string, owner: string | null, preserveCards = fa
     throw new Error("Não foi possível carregar o baralho salvo.");
   }
   if (owner === accountId) {
+    const mappedDeck = deckFromRow(deck as DeckWithPath);
     const currentCards = new Map(
       preserveCards
         ? state.cards.filter((card) => card.deck_id === id).map((card) => [card.id, card])
@@ -461,8 +485,8 @@ async function cacheNewDeck(id: string, owner: string | null, preserveCards = fa
     );
     set({
       decks: state.decks.some((d) => d.id === id)
-        ? state.decks.map((d) => (d.id === id ? (deck as Deck) : d))
-        : [deck as Deck, ...state.decks],
+        ? state.decks.map((d) => (d.id === id ? mappedDeck : d))
+        : [mappedDeck, ...state.decks],
       cards: [
         ...state.cards.filter((c) => c.deck_id !== id),
         ...cards.map((card) => currentCards.get(card.id) ?? card),
@@ -634,8 +658,39 @@ export function useFlashcards(scope: Scope = "decks") {
   const visible = owner === s.owner && (scope === "decks" || scope === s.scope) ? s : emptyState;
 
   const createDeck = useCallback(
-    async (d: { name: string; description?: string; area?: string; subject?: string }) => {
+    async (d: {
+      name: string;
+      description?: string;
+      area?: string;
+      subject?: string;
+      hierarchyPath?: string[];
+    }) => {
       const owner = accountId;
+      if (d.hierarchyPath?.length) {
+        if (!owner) throw Error("Entre na conta para criar o baralho.");
+        const id = crypto.randomUUID();
+        const result = await supabase.rpc("prepare_flashcard_deck_path", {
+          p_deck_id: id,
+          p_name: d.name,
+          p_area: d.area ?? "Geral",
+          p_subject: d.subject ?? "Geral",
+          p_path: d.hierarchyPath,
+          p_description: d.description?.trim() || null,
+        });
+        if (result.error || result.data !== id)
+          throw Error("Não foi possível criar o baralho hierárquico.");
+        const saved = await supabase
+          .from("flashcard_decks")
+          .select("*,flashcard_deck_paths(path)")
+          .eq("id", id)
+          .eq("user_id", owner)
+          .single();
+        if (saved.error || !saved.data)
+          throw Error("O baralho foi salvo, mas não foi possível carregá-lo.");
+        const deck = deckFromRow(saved.data as DeckWithPath);
+        if (owner === accountId) set({ decks: [deck, ...state.decks] });
+        return deck;
+      }
       const { data, error } = await supabase
         .from("flashcard_decks")
         .insert({

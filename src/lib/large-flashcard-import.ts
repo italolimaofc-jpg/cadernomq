@@ -2,6 +2,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { mediaFields } from "./card-media";
 import { ankiDeckLeafName } from "./anki-deck-name";
+import { ankiHierarchyPath } from "./flashcard-deck-hierarchy";
 import type { ParsedDeck } from "./flashcard-json";
 import type { MaterialLink } from "./study-material-link";
 import type { AnkiTaxonomyClassifier } from "./anki-taxonomy";
@@ -66,11 +67,22 @@ export function* boundedCardWrites(rows:BulkRow[]){
   if(batch.length)yield batch;
 }
 
-async function deckFor(job:ImportJob,name:string,signal:AbortSignal,link:MaterialLink=job.link){
+async function deckFor(job:ImportJob,name:string,signal:AbortSignal,link:MaterialLink=job.link,prepared?:Map<string,string>){
   await requireOwner(job,signal);
   const id=job.destination==="subdecks"
     ?await importUuid(["caderno-deck-v1",job.owner,job.fingerprint,name])
     :job.destination;
+  if(job.destination==="subdecks" && job.classification){
+    const key=JSON.stringify([job.owner,job.fingerprint,job.destination,name]);
+    if(prepared?.get(key)===id)return id;
+    const result=await supabase.rpc("prepare_flashcard_deck_path",{
+      p_deck_id:id,p_name:ankiDeckLeafName(name),p_area:link.area,p_subject:link.subject,
+      p_path:ankiHierarchyPath(name),
+    }).abortSignal(signal);
+    if(result.error||result.data!==id)throw Error("Não foi possível preparar o subbaralho hierárquico.");
+    prepared?.set(key,id);
+    return id;
+  }
   if(job.destination==="subdecks"){
     const result=await supabase.from("flashcard_decks").upsert({
       id,user_id:job.owner,name:job.classification?ankiDeckLeafName(name):name.trim()||"Baralho importado",area:link.area,subject:link.subject,is_public:false,
@@ -82,13 +94,13 @@ async function deckFor(job:ImportJob,name:string,signal:AbortSignal,link:Materia
   return id;
 }
 
-export async function persistLargeDeckBatch(job:ImportJob,parsed:ParsedDeck,signal:AbortSignal,classifier?:AnkiTaxonomyClassifier):Promise<number>{
+export async function persistLargeDeckBatch(job:ImportJob,parsed:ParsedDeck,signal:AbortSignal,classifier?:AnkiTaxonomyClassifier,prepared?:Map<string,string>):Promise<number>{
   if(!parsed.cards.length)return 0;
   if(parsed.images.length)throw Error("O arquivo grande não aceita cartões por imagem anotada.");
   const automatic=job.classification?.mode==="auto";
   if(automatic&&(!classifier||job.classification?.manifestHash!==classifier.manifestHash))throw Error("A taxonomia mudou ou não foi carregada. Retome com o mesmo catálogo antes de gravar.");
   const deckLink=automatic?classifier!.deck(parsed.deck).link:job.link;
-  const deckId=await deckFor(job,parsed.deck,signal,deckLink);
+  const deckId=await deckFor(job,parsed.deck,signal,deckLink,prepared);
   const unique=new Map<string,BulkRow>();
   for(const card of parsed.cards){
     signal.throwIfAborted();

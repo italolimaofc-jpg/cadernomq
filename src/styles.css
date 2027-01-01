@@ -2701,3 +2701,33 @@ html:not(.native-app) :is(.group-management-dialog,.group-invites-dialog) {
     pointer-events: auto;
   }
 }
+
+/* Personal flashcard hierarchy: flat, compact rows with bounded mobile indentation. */
+.flashcard-tree .deck-hierarchy-indent {margin-inline-start:calc(var(--deck-depth,0) * 1.125rem);min-width:0}
+.deck-hierarchy-folder {
+  min-width:0;width:100%;display:flex;align-items:center;gap:.65rem;padding:.65rem .85rem;
+  border:1px solid var(--border);border-radius:.8rem;background:var(--card);
+  text-align:start;cursor:pointer;transition:background .15s,border-color .15s;
+}
+.deck-hierarchy-folder:hover,.deck-hierarchy-folder:focus-visible {background:color-mix(in oklab,var(--brand-wine) 30%,var(--card));border-color:color-mix(in oklab,var(--primary) 35%,var(--border));outline:none}
+.deck-hierarchy-folder[aria-expanded="true"] {background:color-mix(in oklab,var(--brand-wine) 36%,var(--card));border-color:color-mix(in oklab,var(--primary) 30%,var(--border))}
+.deck-hierarchy-chevron {color:var(--muted-foreground);flex:none;display:grid;place-items:center}
+.deck-hierarchy-chevron svg {width:1rem;height:1rem}
+.deck-hierarchy-folder-icon {width:2.25rem;height:2.25rem;border-radius:.6rem;display:grid;place-items:center;background:var(--brand-wine);color:var(--primary-text);flex:none}
+.deck-hierarchy-folder-icon svg {width:1.2rem;height:1.2rem;stroke-width:1.8}
+.deck-hierarchy-meta,.deck-hierarchy-mastery {display:block;font-size:.75rem;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.deck-hierarchy-stats {display:flex;align-items:flex-end;flex-direction:column;gap:.25rem;flex:none;text-align:right}
+.deck-hierarchy-due {font-size:.75rem;color:var(--primary-text);font-variant-numeric:tabular-nums}
+.flashcard-tree .flashcard-shelf-row {border-bottom:1px solid var(--border);padding-block:.55rem}
+@media(max-width:767px) {
+  .flashcard-tree .deck-hierarchy-indent {margin-inline-start:calc(var(--deck-depth,0)*.38rem)}
+  .deck-hierarchy-folder {gap:.4rem;padding:.5rem .4rem}
+  .deck-hierarchy-folder-icon {width:1.8rem;height:1.8rem}
+  .deck-hierarchy-folder-icon svg {width:1.05rem;height:1.05rem}
+  .deck-hierarchy-chevron svg {width:.875rem;height:.875rem}
+  .deck-hierarchy-mastery {display:none}
+  .deck-hierarchy-due {font-size:.69rem;max-width:4.4rem;white-space:normal}
+  .deck-hierarchy-meta {font-size:.7rem}
+}
+@media(prefers-reduced-motion:reduce){.deck-hierarchy-folder{transition:none}}
+

@@ -3,9 +3,16 @@
 import {beforeEach,expect,it,vi} from "vitest";
 import {boundedCardWrites,importUuid,persistLargeDeckBatch,type ImportJob} from "@/lib/large-flashcard-import";
 
-const M=vi.hoisted(()=>({decks:new Map<string,any>(),cards:new Map<string,any>(),requests:[] as any[],owner:"u",readFailure:false}));
+const M=vi.hoisted(()=>({decks:new Map<string,any>(),paths:new Map<string,string[]>(),prepareCalls:0,cards:new Map<string,any>(),requests:[] as any[],owner:"u",readFailure:false}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{
   auth:{getSession:async()=>({data:{session:{user:{id:M.owner}}},error:null})},
+  rpc:(name:string,args:any)=>({abortSignal:async()=>{
+    if(name!=="prepare_flashcard_deck_path")throw Error(name);
+    M.prepareCalls++;
+    if(!M.decks.has(args.p_deck_id))M.decks.set(args.p_deck_id,{id:args.p_deck_id,user_id:M.owner,name:args.p_name,area:args.p_area,subject:args.p_subject});
+    if(!M.paths.has(args.p_deck_id))M.paths.set(args.p_deck_id,args.p_path);
+    return {data:args.p_deck_id,error:null};
+  }}),
   from:(table:string)=>{
     const map=table==="flashcard_decks"?M.decks:M.cards;
     let data:any,filters:Record<string,any>={},mode="",ids:string[]=[];
@@ -31,7 +38,7 @@ vi.mock("@/integrations/supabase/client",()=>({supabase:{
 const job:ImportJob={version:1,owner:"u",fingerprint:"abc",destination:"subdecks",link:{area:"Geral",subject:"Geral"},processed:0,confirmed:0,skipped:0,reasons:{},finished:false};
 const card={front:"Pergunta",back:"Resposta",area:"Geral",subject:"Geral",tags:["tag"],difficulty:null};
 const parsed={deck:"Med::Cardio",cards:[card],images:[],duplicates:0};
-beforeEach(()=>{M.decks.clear();M.cards.clear();M.requests=[];M.owner="u";M.readFailure=false;});
+beforeEach(()=>{M.decks.clear();M.paths.clear();M.prepareCalls=0;M.cards.clear();M.requests=[];M.owner="u";M.readFailure=false;});
 it("keeps stable identities and no overwrite after an ambiguous acknowledgement",async()=>{
   M.readFailure=true;
   await expect(persistLargeDeckBatch(job,parsed,new AbortController().signal)).rejects.toThrow();
@@ -111,3 +118,13 @@ it("preserves precise organized deck titles and stores explicit private Geral cl
     ["Pediatria","Asma na infância e adolescência"],["Pediatria","Geral"],["Geral","Geral"]
   ]);
 });
+it("persists full organized paths once per deck per import run without merging paths or changing card identities",async()=>{
+ const manual={...job,classification:{mode:"manual" as const}};const signal=new AbortController().signal,prepared=new Map<string,string>();
+ const a={...parsed,deck:"Caderno organizado v1::Pediatria::Asma::Avicena::Clínica::Asma"},b={...parsed,deck:"Caderno organizado v1::Pneumologia::Geral::Avicena::Clínica::[Caderno origem 42]::Asma"};
+ await persistLargeDeckBatch(manual,a,signal,undefined,prepared);
+ await persistLargeDeckBatch(manual,a,signal,undefined,prepared);
+ await persistLargeDeckBatch(manual,b,signal,undefined,prepared);
+ expect(M.prepareCalls).toBe(2);expect(M.paths.size).toBe(2);expect(M.cards.size).toBe(2);expect(M.decks.size).toBe(2);
+ expect([...M.paths.values()]).toEqual([a.deck.split("::"),b.deck.split("::")]);
+});
+

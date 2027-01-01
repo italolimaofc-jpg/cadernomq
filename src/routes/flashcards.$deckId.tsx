@@ -34,6 +34,7 @@ import {
   hasFlashcardBlank,
 } from "@/lib/flashcard-bulk";
 import { ankiDeckLeafName } from "@/lib/anki-deck-name";
+import { deckHierarchyPath } from "@/lib/flashcard-deck-hierarchy";
 import { supabase } from "@/integrations/supabase/client";
 import { buildDeckJson, downloadDeckPayload, type CardDraft } from "@/lib/flashcard-json";
 
@@ -300,6 +301,14 @@ function DeckDetails({ deckId }: { deckId: string }) {
           <FlashcardsBackLink origin={origin} className="study-back-link mb-2">
             <ArrowLeft aria-hidden="true" /> Flashcards
           </FlashcardsBackLink>
+          {deckHierarchyPath(deck).length > 1 && (
+            <p
+              className="mb-2 text-xs text-muted-foreground break-words"
+              title={deckHierarchyPath(deck).join(" › ")}
+            >
+              Pasta: {deckHierarchyPath(deck).slice(0, -1).join(" › ")}
+            </p>
+          )}
           <h1 className="study-title" title={deck.name}>
             {ankiDeckLeafName(deck.name)}
           </h1>
@@ -623,7 +632,9 @@ function DeckDetails({ deckId }: { deckId: string }) {
         <DeckImporter
           decks={importDecks}
           defaultDeckId={deckId}
-          onCreate={async (name, link) => (await createDeck({ name, ...link })).id}
+          onCreate={async (name, link, hierarchyPath) =>
+            (await createDeck({ name, ...link, ...(hierarchyPath ? { hierarchyPath } : {}) })).id
+          }
           onImport={async (id, parsed) => {
             if (parsed.images.length) {
               const importedId = await importDeckImages(id, parsed);
