@@ -1119,6 +1119,12 @@ html:not(.native-app):has(.flashcard-review-focus) main.app-container[data-sessi
 .bottom-nav:has(.bn-item){gap:0;padding-inline:0}
 html {scroll-padding-block:5rem calc(8rem + env(safe-area-inset-bottom,0px))}
 :focus-visible {outline:2px solid var(--ring); outline-offset:3px}
+/* Route and skip-link focus targets are structural, not interactive controls.
+   Keep programmatic focus for assistive technology without outlining whole pages. */
+#conteudo[tabindex="-1"]:focus,
+#conteudo :is(h1,h2,h3,h4,h5,h6)[tabindex="-1"]:focus {
+  outline: none;
+}
 @media(max-width:380px){.topbar-shell .topbar{padding-inline:.5rem;gap:.125rem}.topbar .caderno-wordmark img{width:6rem}}
 
 html[data-reading="Grande"] {--study-size:1.1875rem}
