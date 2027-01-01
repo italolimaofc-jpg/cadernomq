@@ -16,6 +16,21 @@ export const notebookCoverThemes = {
   infectologia: "Infectologia",
   anatomia: "Anatomia",
   farmacologia: "Farmacologia",
+  "pneumologia": "Pneumologia",
+  "hematologia": "Hematologia",
+  "radiologia": "Radiologia",
+  "genetica": "Genética",
+  "bioquimica": "Bioquímica",
+  "neonatologia": "Neonatologia",
+  "nutrologia": "Nutrologia",
+  "medicina-intensiva": "Medicina Intensiva",
+  "emergencia": "Emergências",
+  "otorrinolaringologia": "Otorrinolaringologia",
+  "medicina-nuclear": "Medicina Nuclear",
+  "patologia": "Patologia",
+  "imunologia": "Imunologia",
+  "oncologia": "Oncologia",
+  "residencia": "Residência Médica",
 } as const;
 
 export const notebookCoverColors = {

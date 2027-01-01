@@ -6,8 +6,6 @@ import { ArrowUpRight, Pencil, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { notebookGalleryCardClass, notebookGalleryGridClass, notebookGalleryTitleClass, SavedNotebookCover } from "@/components/NotebookCover";
 import { NotebookDialog } from "@/components/NotebookDialog";
-import { StudyIconBadge, StudyIconPicker, useStudyIcons } from "@/components/StudyIconPicker";
-import type { StudyIconTarget } from "@/lib/study-icons";
 import { Button } from "@/components/ui/button";
 import { notebookSearch, questionCountLabel, useNotebookGallery, type NotebookSummary } from "@/lib/notebooks";
 import { useSession } from "@/lib/store";
@@ -84,8 +82,6 @@ export function NotebookCards({ uid, notebooks }: { uid: string; notebooks: Note
   const position = useElementScrollRestoration({ getElement: () => typeof window === "undefined" ? null : window });
   const x = position?.scrollX;
   const y = position?.scrollY;
-  const preferences = useStudyIcons(uid);
-  const [iconTarget, setIconTarget] = useState<StudyIconTarget | null>(null);
   const [editing, setEditing] = useState<NotebookSummary | null>(null);
   useEffect(() => {
     if (x !== undefined && y !== undefined) window.scrollTo({ left: x, top: y, behavior: "instant" });
@@ -96,11 +92,9 @@ export function NotebookCards({ uid, notebooks }: { uid: string; notebooks: Note
     <>
     <ul className={notebookGalleryGridClass}>
       {notebooks.map(notebook => {
-        const target = { notebookId: notebook.id, title: notebook.name };
-        const icon = preferences.resolve(target);
-        return <li key={notebook.id} className="group/notebook relative min-w-0">
+        return <li key={notebook.id} className="group/notebook relative isolate min-w-0">
         <Link to="/caderno/$id" params={{ id: notebook.id }} state={{ fromNotebookGallery: true }}
-          className={cn(notebookGalleryCardClass, "group flex h-full min-w-0 flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:active:translate-y-px")}>
+          className={cn(notebookGalleryCardClass, "group relative z-0 flex h-full min-w-0 flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:active:translate-y-px")}>
           <SavedNotebookCover userId={uid} id={notebook.id} revision={notebook.coverRevision}
             isDefault={notebook.isDefault} variant="gallery" />
           <div className="flex flex-1 flex-col gap-2.5 p-3 sm:p-4">
@@ -112,23 +106,14 @@ export function NotebookCards({ uid, notebooks }: { uid: string; notebooks: Note
           </div>
         </Link>
         <Button type="button" variant="outline" size="icon"
-          className="absolute right-2 top-2 size-11 rounded-xl bg-card/95 opacity-0 transition-opacity group-hover/notebook:opacity-100 group-focus-within/notebook:opacity-100 [@media(pointer:coarse)]:opacity-100"
+          className="pointer-events-auto absolute right-2 top-2 z-30 size-11 rounded-xl bg-card/95"
           aria-label={"Editar caderno " + notebook.name} title="Editar caderno" aria-haspopup="dialog"
-          onClick={() => setEditing(notebook)}>
+          onClick={(event) => { event.preventDefault(); event.stopPropagation(); setEditing(notebook); }}>
           <Pencil aria-hidden="true" className="text-primary-text" />
-        </Button>
-        <Button type="button" variant="outline" size="icon"
-          className={cn("absolute left-2 top-2 size-11 rounded-xl bg-card/95 p-0 transition-opacity group-hover/notebook:opacity-100 group-focus-within/notebook:opacity-100 [@media(pointer:coarse)]:opacity-100",
-            icon === "book" && "opacity-0")}
-          aria-label={"Alterar ícone do caderno " + notebook.name} title="Alterar ícone" aria-haspopup="dialog"
-          onClick={() => setIconTarget(target)}>
-          <StudyIconBadge id={icon} className="bg-transparent" />
         </Button>
       </li>})}
     </ul>
     {editing && <NotebookDialog userId={uid} notebook={editing} mode="edit" onClose={() => setEditing(null)} />}
-    {iconTarget && <StudyIconPicker target={iconTarget} current={preferences.resolve(iconTarget)}
-      onSave={next => preferences.update(iconTarget, next)} onClose={() => setIconTarget(null)} />}
     </>
   );
 }

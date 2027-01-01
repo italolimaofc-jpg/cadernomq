@@ -155,6 +155,54 @@ describe("capas dos cadernos", () => {
     );
   });
 
+  it("salva uma nova capa de Imunologia e reabre com tema e cor selecionados", async () => {
+    const bytes = readFileSync("public/notebook-covers/frontal/imunologia-azul.webp");
+    const base64 = bytes.toString("base64");
+    const fetchCover = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob([Uint8Array.from(bytes)], { type: "image/webp" }),
+    });
+    vi.stubGlobal("fetch", fetchCover);
+    const { unmount } = render(<NotebookDialog userId="user" mode="create" onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText("Nome do caderno"), {
+      target: { value: "Revisão geral" },
+    });
+    fireEvent.change(screen.getByLabelText("Cor das capas"), { target: { value: "azul" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Imunologia" }));
+    expect(screen.getByText("Prévia: Imunologia · Azul")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Criar caderno" }));
+    await waitFor(() =>
+      expect(saveCard).toHaveBeenCalledExactlyOnceWith(null, "Revisão geral", {
+        mime: "image/webp",
+        base64,
+      }),
+    );
+    expect(fetchCover).toHaveBeenCalledWith("/notebook-covers/frontal/imunologia-azul.webp");
+    unmount();
+
+    useNotebookCover.mockReturnValue({ data: `data:image/webp;base64,${base64}` });
+    render(
+      <NotebookDialog
+        userId="user"
+        mode="edit"
+        notebook={{
+          id: "abc",
+          name: "Revisão geral",
+          isDefault: false,
+          coverRevision: "r1",
+          questions: [],
+        }}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText("Cor das capas")).toHaveValue("azul");
+    expect(screen.getByRole("radio", { name: "Imunologia" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() =>
+      expect(saveCard).toHaveBeenLastCalledWith("abc", "Revisão geral", undefined),
+    );
+  });
+
   it("reusa o corpo de Questões salvas para capas vinho armazenadas", () => {
     const tagged = btoa(
       'imagem anterior XMP 0000<caderno-cover version="1" theme="pediatria" color="vinho"/>',

@@ -15,6 +15,12 @@ describe("biblioteca de capas", () => {
   const colors = Object.keys(notebookCoverColors) as CoverColor[];
   const presets = themes.flatMap((theme) => colors.map((color) => ({ theme, color })));
 
+  it("mantém 32 temas e 9 cores", () => {
+    expect(themes).toHaveLength(32);
+    expect(colors).toHaveLength(9);
+    expect(presets).toHaveLength(288);
+  });
+
   it.each(presets)(
     "preserva $theme/$color no percurso de uma imagem armazenada",
     async (preset) => {
