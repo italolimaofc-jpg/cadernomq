@@ -55,16 +55,48 @@ type BulkRow = {
   front_images:string[]; back_images:string[]; image:string|null; image_side:string;
 };
 
-export function* boundedCardWrites(rows:BulkRow[]){
+function* sizedCardWrites(rows:BulkRow[]){
   let batch:BulkRow[]=[], size=2;
   for(const row of rows){
     const cost=encoder.encode(JSON.stringify(row)).length+1;
     if(cost>28*MiB)throw Error("Um cartão excede o limite de envio.");
-    if(batch.length&&(batch.length>=50||size+cost>4*MiB)){yield batch;batch=[];size=2;}
+    if(batch.length&&(batch.length>=50||size+cost>4*MiB)){yield {rows:batch,bytes:size};batch=[];size=2;}
     batch.push(row);size+=cost;
-    if(size>=4*MiB){yield batch;batch=[];size=2;}
+    if(size>=4*MiB){yield {rows:batch,bytes:size};batch=[];size=2;}
   }
-  if(batch.length)yield batch;
+  if(batch.length)yield {rows:batch,bytes:size};
+}
+
+export function* boundedCardWrites(rows:BulkRow[]){
+  for(const batch of sizedCardWrites(rows))yield batch.rows;
+}
+
+// The database contract remains 50 rows / 4 MiB per request. Only two modest
+// requests can overlap; an oversized single card is always sent by itself.
+// Wait for every started request, even after an ambiguous error, before allowing
+// the caller to pause or retry from its previous contiguous checkpoint.
+export async function runBoundedCardWrites(
+  rows:BulkRow[], signal:AbortSignal, send:(batch:BulkRow[])=>Promise<number>,
+  concurrency:1|2=2,
+):Promise<number>{
+  let group:{rows:BulkRow[];bytes:number}[]=[],bytes=0,confirmed=0;
+  async function drain(){
+    if(!group.length)return;
+    signal.throwIfAborted();
+    const work=group;group=[];bytes=0;
+    const settled=await Promise.allSettled(work.map(batch=>Promise.resolve().then(()=>send(batch.rows))));
+    for(const item of settled)if(item.status==="rejected")throw item.reason;
+    signal.throwIfAborted();
+    for(const item of settled)if(item.status==="fulfilled")confirmed+=item.value;
+  }
+  for(const batch of sizedCardWrites(rows)){
+    signal.throwIfAborted();
+    if(group.length&&(group.length>=concurrency||batch.bytes>4*MiB||bytes+batch.bytes>8*MiB))await drain();
+    group.push(batch);bytes+=batch.bytes;
+    if(group.length>=concurrency||batch.bytes>4*MiB)await drain();
+  }
+  await drain();
+  return confirmed;
 }
 
 async function deckFor(job:ImportJob,name:string,signal:AbortSignal,link:MaterialLink=job.link,prepared?:Map<string,string>){
@@ -118,8 +150,7 @@ export async function persistLargeDeckBatch(job:ImportJob,parsed:ParsedDeck,sign
       ...media,image:card.image??null,image_side:card.image_side??"back",
     });
   }
-  let confirmed=0;
-  for(const batch of boundedCardWrites([...unique.values()])){
+  return runBoundedCardWrites([...unique.values()],signal,async batch=>{
     await requireOwner(job,signal);
     const ids=batch.map(x=>x.id);
     const rpc=await supabase.rpc("caderno_import_flashcards_batch" as never,
@@ -138,7 +169,6 @@ export async function persistLargeDeckBatch(job:ImportJob,parsed:ParsedDeck,sign
       if(read.error||!exactly(read.data?.map(x=>x.id)))
         throw Error("Não foi possível conferir os cartões enviados. Retome o mesmo arquivo para verificar.");
     }else throw Error("Não foi possível confirmar o envio deste lote. Você pode retomar sem duplicá-lo.");
-    confirmed+=ids.length;
-  }
-  return confirmed;
+    return ids.length;
+  });
 }

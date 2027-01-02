@@ -78,3 +78,19 @@ it("routes a large selected APKG to the bounded reader without invoking the smal
   await waitFor(()=>expect(M.open).toHaveBeenCalledWith(big,expect.any(AbortSignal)));
   expect(M.persist).not.toHaveBeenCalled();
 });
+it("prefetches only one batch during save and retains it on same-screen pause",async()=>{
+  const r=reader();M.open.mockResolvedValue(r);
+  let release!: (n:number)=>void;
+  M.persist.mockImplementationOnce(()=>new Promise<number>(resolve=>{release=resolve;}));
+  mount();await accept();fireEvent.click(screen.getByRole("button",{name:"Confirmar importação em lotes"}));
+  await waitFor(()=>expect(M.persist).toHaveBeenCalledTimes(1));
+  expect(r.next).toHaveBeenCalledTimes(2);
+  expect(readImportJob("owner-a","signature")?.processed).toBe(0);
+  fireEvent.click(screen.getByRole("button",{name:"Pausar"}));release(1);
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Retomar importação"})).toBeEnabled());
+  expect(r.next).toHaveBeenCalledTimes(2);expect(readImportJob("owner-a","signature")?.processed).toBe(1);
+  fireEvent.click(screen.getByRole("button",{name:"Retomar importação"}));
+  await screen.findByText(/Importação concluída/);
+  expect(r.next).toHaveBeenCalledTimes(3);
+  expect(M.persist.mock.calls[1]?.[1].cards[0].front).toBe("Pergunta 2");
+});

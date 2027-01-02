@@ -15,6 +15,7 @@ import { makeAnkiTaxonomyClassifier } from "@/lib/anki-taxonomy";
 import { trackWebWrite } from "@/lib/web-release";
 
 type Pending={start:number;batch:LargeImportBatch};
+type ReadAhead={next:IteratorResult<LargeImportBatch>}|{error:unknown};
 
 export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
   file:File;decks:Deck[];defaultDeckId?:string;onClose:()=>void;
@@ -39,6 +40,8 @@ export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
   const [readerFailed,setReaderFailed]=useState(false);
   const reader=useRef<LargeImportReader|null>(null);
   const pending=useRef<Pending|null>(null);
+  // One prefetched batch at most, retained on pause or uncertain writes.
+  const readAhead=useRef<Promise<ReadAhead>|null>(null);
   const offset=useRef(0);
   const running=useRef(false);
   const pause=useRef(false);
@@ -52,7 +55,7 @@ export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
     let active=true;
     const preparation=new AbortController();
     setOpening(true);setError("");setReaderFailed(false);setInfo(null);setSample([]);setJob(null);setReadProgress(0);
-    reader.current=null;pending.current=null;offset.current=0;checkpoint.current=null;
+    reader.current=null;pending.current=null;readAhead.current=null;offset.current=0;checkpoint.current=null;
     async function prepare(){
       if(!owner)throw Error("Entre na sua conta para importar.");
       const opened=await openLargeImport(file,preparation.signal);
@@ -110,7 +113,15 @@ export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
         if(!pending.current){
           const before=offset.current;
           let next:IteratorResult<LargeImportBatch>;
-          try{next=await opened.next();}catch(e){setReaderFailed(true);throw e;}
+          try{
+            const queued=readAhead.current;
+            if(queued){
+              readAhead.current=null;
+              const result=await queued;
+              if("error" in result)throw result.error;
+              next=result.next;
+            }else next=await opened.next();
+          }catch(e){setReaderFailed(true);throw e;}
           if(next.done){
             if(current.processed!==info.total)throw Error("A contagem final não corresponde ao arquivo.");
             current={...current,finished:true};save(current);opened.close();break;
@@ -124,6 +135,10 @@ export function LargeDeckImporter({file,decks,defaultDeckId,onClose}:{
         // On reload, re-read confirmed batches without writing; stable IDs also protect an uncertain commit.
         if(item.batch.processed<=current.processed){pending.current=null;continue;}
         if(item.start!==current.processed)throw Error("A versão do arquivo não corresponde ao ponto de retomada.");
+        // Decode next while current persists; contain failures and retain on pause.
+        if(!pause.current&&!readAhead.current&&item.batch.processed<info.total){
+          readAhead.current=opened.next().then(next=>({next}),error=>({error}));
+        }
         const count=await persistLargeDeckBatch(current,item.batch.deck,ac.signal,classifier,preparedHierarchyDecks);
         ac.signal.throwIfAborted();
         let classificationSummary:Partial<ImportJob>={};

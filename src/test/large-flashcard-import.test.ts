@@ -1,7 +1,7 @@
 
 // @vitest-environment node
 import {beforeEach,expect,it,vi} from "vitest";
-import {boundedCardWrites,importUuid,persistLargeDeckBatch,type ImportJob} from "@/lib/large-flashcard-import";
+import {boundedCardWrites,runBoundedCardWrites,importUuid,persistLargeDeckBatch,type ImportJob} from "@/lib/large-flashcard-import";
 
 const M=vi.hoisted(()=>({decks:new Map<string,any>(),paths:new Map<string,string[]>(),prepareCalls:0,cards:new Map<string,any>(),requests:[] as any[],owner:"u",readFailure:false,rpcMissing:true,rpcFailure:false,rpcWrong:false,rpcCalls:0}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{
@@ -146,4 +146,59 @@ it("uses one RPC per card batch, with exact acknowledgement and no fallback afte
   M.rpcWrong=true;
   await expect(persistLargeDeckBatch(job,parsed,new AbortController().signal)).rejects.toThrow();
   expect(M.requests.filter(r=>r.table==="flashcards")).toHaveLength(0);
+});
+it("keeps two RPCs in flight and drains both before rejecting; stable IDs on retry",async()=>{
+  M.rpcMissing=false;M.rpcFailure=true;
+  const cards=Array.from({length:100},(_,i)=>({...card,front:"Pergunta "+i}));
+  await expect(persistLargeDeckBatch(job,{...parsed,cards},new AbortController().signal)).rejects.toThrow();
+  expect(M.rpcCalls).toBe(2);expect(M.cards.size).toBe(100);
+  const first=[...M.cards.values()][0];first.reps=12;
+  M.rpcFailure=false;
+  await expect(persistLargeDeckBatch(job,{...parsed,cards},new AbortController().signal)).resolves.toBe(100);
+  expect(M.cards.size).toBe(100);expect(first.reps).toBe(12);
+});
+it("does not overlap an oversized singleton and bounds each parallel group",async()=>{
+  const row={id:"id",user_id:"u",deck_id:"d",...card,origin:"json",front_images:[],back_images:[],image:null,image_side:"back"};
+  const rows=[{...row,id:"1",front:"x".repeat(2*1024*1024)},
+              {...row,id:"2",front:"x".repeat(5*1024*1024)},
+              ...Array.from({length:101},(_,i)=>({...row,id:"s"+i}))];
+  let active=0,peak=0;
+  const sends:number[]=[];
+  await expect(runBoundedCardWrites(rows,new AbortController().signal,async batch=>{
+    active++;peak=Math.max(peak,active);
+    if(batch[0]?.id==="2")expect(active).toBe(1);
+    sends.push(batch.length);
+    await new Promise(resolve=>setTimeout(resolve,2));active--;return batch.length;
+  })).resolves.toBe(rows.length);
+  expect(peak).toBe(2);expect(sends).toEqual([1,1,50,50,1]);
+});
+it("stops scheduling after failure or abort and waits for the already started pair",async()=>{
+  const row={id:"id",user_id:"u",deck_id:"d",...card,origin:"json",front_images:[],back_images:[],image:null,image_side:"back"};
+  const rows=Array.from({length:151},(_,i)=>({...row,id:String(i)}));
+  let finish!:()=>void,complete=false,calls=0;
+  const waiting=new Promise<void>(resolve=>{finish=resolve;});
+  const p=runBoundedCardWrites(rows,new AbortController().signal,async()=>{
+    const n=++calls;if(n===1)throw Error("uncertain");await waiting;complete=true;return 50;
+  });
+  const observed=p.catch(e=>e);
+  await new Promise(resolve=>setTimeout(resolve,0));expect(calls).toBe(2);expect(complete).toBe(false);
+  finish();expect((await observed).message).toBe("uncertain");expect(complete).toBe(true);expect(calls).toBe(2);
+  const ac=new AbortController();let abortedCalls=0;
+  await expect(runBoundedCardWrites(rows,ac.signal,async()=>{abortedCalls++;ac.abort();return 50;})).rejects.toThrow();
+  expect(abortedCalls).toBe(2);
+});
+it("synthetic timing: same requests, bounded concurrency vs serial",async()=>{
+  const row={id:"id",user_id:"u",deck_id:"d",...card,origin:"json",front_images:[],back_images:[],image:null,image_side:"back"};
+  const rows=Array.from({length:400},(_,i)=>({...row,id:String(i)}));
+  async function bench(concurrency:1|2){
+    let count=0,peak=0,active=0;const start=performance.now();
+    const confirmed=await runBoundedCardWrites(rows,new AbortController().signal,async batch=>{
+      count++;active++;peak=Math.max(peak,active);await new Promise(resolve=>setTimeout(resolve,40));active--;return batch.length;
+    },concurrency);
+    return {concurrency,ms:Math.round(performance.now()-start),count,peak,confirmed};
+  }
+  const serial=await bench(1),parallel=await bench(2);
+  console.log("synthetic 8 requests / 40 ms delay",JSON.stringify({serial,parallel}));
+  expect(serial.count).toBe(8);expect(parallel.count).toBe(8);
+  expect(parallel.peak).toBe(2);expect(parallel.confirmed).toBe(serial.confirmed);
 });
